@@ -57,10 +57,17 @@ test('1 orders in the digest: the prompt has them under a heading that says they
 });
 
 test('1b no orders (no key, or an empty list): no heading and the same prompt byte for byte', async () => {
-  const a = await run(clone(BASE), [ans(clone(SEED))]);
+  const noKey = clone(BASE); delete noKey.orders;
+  const a = await run(noKey, [ans(clone(SEED))]);
   const b = await run({ ...clone(BASE), orders: [] }, [ans(clone(SEED))]);
+  const c = await run(clone(BASE), [ans(clone(SEED))]);
   assert.ok(!a.calls[0].prompt.includes('THE ORDERS') && !b.calls[0].prompt.includes('THE ORDERS'));
-  assert.equal(a.calls[0].prompt, b.calls[0].prompt.split(',\n  "orders": []').join(''));
+  assert.equal(a.calls[0].prompt, b.calls[0].prompt, 'no key and [] give the same prompt');
+  assert.equal(a.calls[0].prompt, c.calls[0].prompt, 'the digest gather writes gives the same prompt');
+  assert.ok(!b.calls[0].prompt.includes('"orders"'), 'the digest part never prints the orders key');
+  const w = await run(withOrders(), [ans(planWith(KEPT))]);
+  const dg = w.calls[0].prompt.slice(w.calls[0].prompt.indexOf('THE DIGEST'));
+  assert.ok(!dg.includes('"orders"'), 'with orders the digest part still has no orders key');
   assert.equal(a.code, 0); assert.equal(b.code, 0);
   assert.deepEqual(Object.keys(a.plan.provenance).sort(), ['inputs', 'model', 'writtenAt'], 'no orders: no orders rows in the plan');
 });
@@ -236,10 +243,22 @@ test('7 the retry: one failing answer then a good one writes the plan; two faili
 
 test('8 no orders and no given facts: the prompt is the old prompt byte for byte, and the plan is the old plan', async () => {
   const seen = [];
-  const digest = clone(BASE);
-  const r = await F.feed({ digest, seam: async (q) => { seen.push(q.prompt); return JSON.stringify(SEED); }, validate: () => [], playbook: 'pb', schemaText: 'S', exampleText: 'E', now: () => new Date('2026-12-13T00:00:00Z') });
+  const digest = clone(BASE); delete digest.orders;
+  const r = await F.feed({ digest: { ...clone(BASE), orders: [] }, seam: async (q) => { seen.push(q.prompt); return JSON.stringify(SEED); }, validate: () => [], playbook: 'pb', schemaText: 'S', exampleText: 'E', now: () => new Date('2026-12-13T00:00:00Z') });
   const old = ['THE SCHEMA (JSON Schema of site-plan/1):\nS', 'ONE WORKED EXAMPLE (an invented business; copy the shape, never the words):\nE', 'THE DIGEST (the data you plan from):\n' + JSON.stringify(digest, null, 2), 'Write the plan now. Output ONLY the JSON.'].join('\n\n');
   assert.equal(seen[0], old);
   const want = clone(SEED); want.provenance = { inputs: (digest.inputs || []).map((i) => i.path), model: 'opus', writtenAt: '2026-12-13T00:00:00.000Z' };
   assert.equal(JSON.stringify(r.plan), JSON.stringify(want));
+});
+
+test('mutant: the digest part prints the orders key again (test 1b measures something)', async () => {
+  const src = fs.readFileSync(path.join(HERE, '..', 'feeder', 'feed.mjs'), 'utf8');
+  const target = 'JSON.stringify(digestShown(digest), null, 2)';
+  assert.ok(src.includes(target), 'the patch target exists');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'feeder-bind-mut-'));
+  fs.writeFileSync(path.join(dir, 'feed.mjs'), src.split(target).join('JSON.stringify(digest, null, 2)'));
+  const m = await import(new URL('file:///' + path.join(dir, 'feed.mjs').split('\\').join('/')).href);
+  const prompts = [];
+  for (const d of [(() => { const x = clone(BASE); delete x.orders; return x; })(), { ...clone(BASE), orders: [] }]) await m.feed({ ...FEEDARGS(d, clone(SEED)), seam: async (q) => { prompts.push(q.prompt); return JSON.stringify(SEED); } });
+  assert.notEqual(prompts[0], prompts[1], 'with the whole digest printed, [] and no key differ');
 });
