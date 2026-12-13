@@ -26,5 +26,18 @@ try {
     const w = createWriter({ sink: { call: async () => { throw "link down"; }, upload: async () => ({}) }, pewp, run: "run-1", worker: "w1", log: (l) => logs.push(l) });
     await w.settle(step, { state: "RUN", evidence: [] });
     ck("a thrown string is logged with its text", logs.some((l) => /not sent: link down/.test(l)) && !logs.some((l) => /undefined/.test(l)), JSON.stringify(logs)); }
+  // (3) a run_families call the database refuses with a text that matches no wall pattern: logged, the family call is marked refused (unsent), the later run_wait still goes, and the exit line names it
+  { const pewp = mk("c"), logs = [], calls = [];
+    fs.mkdirSync(path.join(pewp, "research"), { recursive: true });
+    fs.writeFileSync(path.join(pewp, "research", "serp.json"), JSON.stringify({ captures: [{ query: "Harbour Bakery near me", location: { localized: true } }] }));
+    const sink = { upload: async () => ({}), call: async (fn, a) => { calls.push(fn); if (fn === "run_families") throw Object.assign(new Error("permission denied for function run_families"), { kind: "refused", code: "42501" }); } };
+    const w = createWriter({ sink, pewp, run: "run-1", worker: "w1", log: (l) => logs.push(l) });
+    await w.settle(step, { state: "RUN", evidence: [] });
+    await w.settle({ id: "harbour-wait" }, { state: "WAITING", waiting: { who: ["a person"], brief: "Check the menu page", inputs: [] } });
+    const fin = await w.finish();
+    const box = fs.readFileSync(path.join(pewp, "db-outbox.jsonl"), "utf8");
+    ck("a refused run_families with an unlisted text does not stop the later calls (run_wait is sent)", calls.includes("run_families") && calls.includes("run_wait") && calls.indexOf("run_wait") > calls.indexOf("run_families"), JSON.stringify(calls));
+    ck("that family call is marked refused, never silently kept or dropped", /"refused":\d+[^\n]*"step":"families"/.test(box) || /"step":"families"[^\n]*"refused"/.test(box), box.split("\n").filter((x) => /refused/.test(x)).join("|"));
+    ck("it is logged and the exit line names it so the run row shows it", logs.some((l) => /families/i.test(l) && /refused/i.test(l)) && fin.exit === 1 && /families/.test(fin.line || ""), JSON.stringify([logs, fin])); }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 if (fails.length) { console.log("FAILED " + fails.length); process.exitCode = 1; } else console.log("ALL OK");
