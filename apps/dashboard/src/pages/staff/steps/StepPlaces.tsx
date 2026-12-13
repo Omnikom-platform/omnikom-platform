@@ -10,6 +10,7 @@ export function StepPlaces({ api, ws, places, onSaved, onNext }: { api: Api; ws:
   const [p, setP] = useState<Place>(EMPTY);
   const { busy, error, run } = useStep();
   const set = (k: keyof Place, v: string) => setP(old => ({ ...old, [k]: v }) as Place);
+  const none = places.length === 0;   // the review needs a place: ADD_QUESTIONS and firstOpenStep hold position.place as required
   const submit = (e: FormEvent) => { e.preventDefault(); void run(async () => { onSaved(await savePlace(api, ws, p)); setP(EMPTY); }); };
   return (
     <div className={css.form}>
@@ -27,8 +28,9 @@ export function StepPlaces({ api, ws, places, onSaved, onNext }: { api: Api; ws:
         {error && <p role="alert" className={css.error} data-plan="DP-1.7-13">{error}</p>}
         <div className={css.actions}>
           <button type="submit" className={css.skip} disabled={busy} data-plan="DP-1.7-13">Add this place</button>
-          <button type="button" className={css.go} onClick={onNext} data-plan="DP-1.7-13">Continue to the review</button>
+          <button type="button" className={css.go} onClick={onNext} disabled={none} aria-describedby={none ? 'places-need' : undefined} data-plan="DP-1.7-13">Continue to the review</button>
         </div>
+        {none && <p id="places-need" className={css.steps} data-plan="DP-1.7-13">Add at least one place before the review.</p>}
       </form>
     </div>
   );

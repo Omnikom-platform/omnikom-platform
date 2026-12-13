@@ -6,7 +6,7 @@ import { canGather, makeGatherer, type ActiveRun, type BoardPart, type QueueRun 
 
 export interface ClientScore { pct: number; firstBreak: string | null }
 export interface FamilyRow { family: string; n: number; state: string; have: number | null; of: number | null; fixedBy: string[] | null; short: string | null; detail: string | null; note?: string | null; source?: string | null }
-export interface Steps { run: number; of: number }
+export interface Steps { done: number; skipped: number; of: number }
 
 export const HERO_WORDS = {
   score: t('DP-1.7-25', 'Completion score'),
@@ -14,7 +14,8 @@ export const HERO_WORDS = {
   noBreak: t('DP-1.7-25', 'No break'),
   firstBreak: t('DP-1.7-25', 'First break'),
   noRun: t('DP-1.7-25', 'No audit run yet'),
-  steps: t('DP-1.7-25', 'Audit steps run'),
+  done: t('DP-1.7-25', 'done'),
+  skipped: t('DP-1.7-25', 'skipped'),
 };
 export const TILE_WORDS = {
   heading: t('DP-1.7-26', 'Data families'),
@@ -32,10 +33,16 @@ export const GATHER_WORD = t('DP-1.7-29', 'Gather');
 /** the id of the page button; a short tile's line links to it */
 export const GATHER_ALL_ID = 'run-missing';
 
+/** the steps of a run as the hero counts them: done and skipped apart, of every step; no step is no count */
+export function stepCounts(steps: { state: string }[]): Steps | null {
+  if (!steps.length) return null;
+  return { done: steps.filter(s => s.state === 'done').length, skipped: steps.filter(s => s.state === 'skipped').length, of: steps.length };
+}
+
 export interface Hero { pct: string | null; bar: number | null; firstBreak: string | null; steps: string }
 /** the hero: the score, its bar, the first break and the steps run. No score is no number, never 0%. */
 export function heroView(client: ClientScore | null, steps: Steps | null): Hero {
-  const stepsLine = steps ? `${HERO_WORDS.steps}: ${steps.run} ${TILE_WORDS.of} ${steps.of}` : HERO_WORDS.noRun;
+  const stepsLine = steps ? `${steps.done} ${HERO_WORDS.done}, ${steps.skipped} ${HERO_WORDS.skipped} ${TILE_WORDS.of} ${steps.of}` : HERO_WORDS.noRun;
   if (!client) return { pct: null, bar: null, firstBreak: null, steps: stepsLine };
   return { pct: `${client.pct}%`, bar: client.pct, firstBreak: client.firstBreak ? `${HERO_WORDS.firstBreak}: ${client.firstBreak}` : HERO_WORDS.noBreak, steps: stepsLine };
 }
