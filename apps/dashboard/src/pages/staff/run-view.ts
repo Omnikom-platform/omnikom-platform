@@ -32,6 +32,8 @@ export const WORDS = {
   back: t('DP-1.7-14', 'Back to the clients'),
   run: t('DP-1.7-14', 'Run'),
   resume: t('DP-1.7-14', 'Resume'),
+  /** a person wait with no question to answer and no file to approve (HEAD 2026-12-13 06:00) */
+  nothingToAnswer: t('DP-1.7-14', 'Nothing to answer here. Press Resume to go on.'),
   noRun: t('DP-1.7-14', 'No run for this client yet.'),
   waitingClaude: t('DP-1.7-14', 'Waiting for Claude. Nothing to do here.'),
   stepsHeading: t('DP-1.7-16', 'Steps'),
@@ -50,10 +52,10 @@ export const WORDS = {
 
 /** ONE label map for every step id and document kind the screen shows; an id not in it shows as words (dashes to spaces, a capital first letter) */
 const LABEL: Record<string, string> = {
-  'site-scan': t('DP-1.7-16', 'Site scan'), 'search-snapshot': t('DP-1.7-16', 'Search snapshot'), 'page-plan': t('DP-1.7-17', 'Page plan'),
+  'page-plan': t('DP-1.7-17', 'Page plan'),
   'approve-business': t('DP-1.7-16', 'Business file approval'), 'approve-seeds': t('DP-1.7-16', 'Seeds approval'),
   'approve-competitors': t('DP-1.7-16', 'Competitors approval'), 'approve-cost': t('DP-1.7-16', 'Research cost approval'), 'approve-targets': t('DP-1.7-16', 'Targets approval'),
-  'audit-pdf': t('DP-1.7-17', 'Audit PDF'), 'client-copy-pdf': t('DP-1.7-17', 'Audit PDF'),
+  'client-copy-pdf': t('DP-1.7-17', 'Audit PDF'),
   'approval-business': t('DP-1.7-17', 'Business file'), 'approval-seeds': t('DP-1.7-17', 'Seeds file'),
   'approval-competitors': t('DP-1.7-17', 'Competitors file'), 'approval-research-cost': t('DP-1.7-17', 'Research cost file'), 'approval-targets': t('DP-1.7-17', 'Targets file'), 'approval-plan': t('DP-1.7-18', 'Page plan file'),
   findings: t('DP-1.7-17', 'Findings'), evidence: t('DP-1.7-17', 'Evidence'),

@@ -94,8 +94,8 @@ function fakeDb(tables: Record<string, unknown[]>, fail?: string) {
     } },
   };
 }
-const STEP: StepRow = { step: 'site-scan', station: 'collect', part: null, state: 'done', skip_reason: null, detail: null };
-const DOC: DocRow = { id: 'd1', kind: 'audit-pdf', name: '', step: null, body: null, storage_path: 'w/r1/audit.pdf', sha256: null };
+const STEP: StepRow = { step: 'snapshot', station: 'site', part: null, state: 'done', skip_reason: null, detail: null };
+const DOC: DocRow = { id: 'd1', kind: 'client-copy-pdf', name: '', step: null, body: null, storage_path: 'w/r1/audit.pdf', sha256: null };
 
 describe('readRun', () => {
   it('reads the newest run of the client, then its steps and documents by that run id, by supabase.from only', async () => {
