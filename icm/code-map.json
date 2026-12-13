@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1609,
+    "sources": 1610,
     "unowned": 0
   },
   "files": [
@@ -623,7 +623,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-text.mjs","owner":"seo-and-audits","exports":["GENERIC_ANCHORS","LocaleMissing","STOP","THRESHOLD","containsHeadTerm","coversTerm","gazetteer","headTerm","isGenericAnchor","missing","overlap","removePlaces","requiredTerms","scanPlaces","seqContains","shingles","showsQuestion","slugify","stem","stemSet","stemmerFor","stopWordsFor","termsOf","titleCase","tokenSet","tokens","uaxWords","words"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-wall-clear.mjs","owner":"seo-and-audits","exports":["clearWall"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-wall-io.mjs","owner":"seo-and-audits","exports":["recoverWall","wallIo"],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-warm-panel.mjs","owner":"seo-and-audits","exports":["CHROME_EXE","EXPR_PAGE","READ_QUERY","footerPlace","isUsPlace","makeWarmPanel","placeClass","seedLocalState","startServer"],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-warm-panel.mjs","owner":"seo-and-audits","exports":["CHROME_EXE","EXPR_PAGE","MEDIA_DIR","PANEL_TITLE","READ_QUERY","RING_GAP_MS","SOUND_NAMES","footerPlace","isUsPlace","makeWarmPanel","placeClass","seedLocalState","startServer"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-warm-pool.mjs","owner":"seo-and-audits","exports":["GAP_MS","SIDES","cleanCopy","isOwnerWarmed","makeWarmPool","profileName"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-writer-check.mjs","owner":"seo-and-audits","exports":["MIN_REPORT_PAGES","TOPICS","checkWriter","pagesFor"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-writing-fixture.mjs","owner":"seo-and-audits","exports":["HEADERS","LLMS","PAGES","PNG","pageHtml","patchFile","patchPages","serveSite","writeGoodSite"],"tests":[],"feature":""},
@@ -895,6 +895,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-waiting-needs.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-wall-clear.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-warm-launcher.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-warm-panel-alert.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-warm-panel.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-warm-pool.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-warm-profile.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

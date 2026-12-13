@@ -5,7 +5,8 @@ import path from "node:path";
 import net from "node:net";
 import { spawn, execFile } from "node:child_process";
 import { isMain } from "./lib-main.mjs";
-import { makeWarmPanel, startServer, seedLocalState } from "./lib-warm-panel.mjs";
+import { fileURLToPath } from "node:url";
+import { makeWarmPanel, startServer, seedLocalState, PANEL_TITLE } from "./lib-warm-panel.mjs";
 
 const PANEL_PROFILE = "omnikom-chrome-panel";   // the panel window's own profile (warm-panel.cmd), never an audit profile
 import { typeQuery } from "./lib-reach-engine.mjs";
@@ -16,6 +17,8 @@ const trace = (port) => new Promise((ok) => execFile("curl.exe", ["-s", "-m", "8
   ok(err || !loc ? null : { ip: ip || null, loc: loc.trim() }); }));
 const spawnChrome = (exe, args) => { const c = spawn(exe, args, { detached: true, stdio: "ignore", windowsHide: false }); c.unref(); return { pid: c.pid }; };
 const kill = (pid) => { spawn("taskkill", ["/T", "/F", "/PID", String(pid)], { stdio: "ignore", windowsHide: true, timeout: 15000 }); };
+// PANEL-ALERT: bring the panel's own window to the front (powershell -File, 15 s timeout); the pid is the one spawn returned
+const raise = (title) => { try { const c = spawn("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", fileURLToPath(new URL("./raise-window.ps1", import.meta.url)), "-Title", title || PANEL_TITLE], { stdio: "ignore", windowsHide: true, timeout: 15000 }); c.on("error", () => {}); } catch {} };
 async function openConn(port) {
   const tab = await (await fetch("http://127.0.0.1:" + port + "/json/new?chrome://newtab/", { method: "PUT", signal: AbortSignal.timeout(8000) })).json();
   const ws = new WebSocket(tab.webSocketDebuggerUrl);
@@ -34,7 +37,7 @@ async function run(argv) {
   const root = opt("--root", process.env.LOCALAPPDATA);
   if (!root) { console.error("no --root and no LOCALAPPDATA"); return 2; }
   if (argv.includes("--seed-panel")) { seedLocalState(path.join(root, PANEL_PROFILE)); console.log("Local State ready for " + PANEL_PROFILE); return 0; }
-  const panel = makeWarmPanel({ root, probe, trace, spawnChrome, kill, openConn, typeQuery });
+  const panel = makeWarmPanel({ root, probe, trace, spawnChrome, kill, openConn, typeQuery, raise });
   try {
     const srv = await startServer(panel, { port: Number(opt("--port", 47600)) });
     console.log("Omnikom profiles on http://127.0.0.1:" + srv.port);

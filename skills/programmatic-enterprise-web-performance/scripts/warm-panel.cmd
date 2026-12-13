@@ -7,4 +7,4 @@ node "%~dp0warm-panel.mjs" --seed-panel
 if errorlevel 1 exit /b 1
 start "" /min node "%~dp0warm-panel.mjs" --port %PORT%
 timeout /t 2 /nobreak >nul
-start "" "C:\Program Files\Google\Chrome\Application\chrome.exe" --app=http://127.0.0.1:%PORT% --user-data-dir="%LOCALAPPDATA%\omnikom-chrome-panel" --window-size=1100,860 --no-first-run --no-default-browser-check --disable-sync
+start "" "C:\Program Files\Google\Chrome\Application\chrome.exe" --app=http://127.0.0.1:%PORT% --user-data-dir="%LOCALAPPDATA%\omnikom-chrome-panel" --window-size=1100,860 --autoplay-policy=no-user-gesture-required --no-first-run --no-default-browser-check --disable-sync
