@@ -48,6 +48,7 @@
   { "file": "test-link-gap.mjs", "plain": [], "mutants": ["--mutants"], "weight": 5 },
   { "file": "test-no-capture.mjs", "plain": [], "mutants": ["--mutants"], "weight": 4 },
   { "file": "test-speed-words.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
+  { "file": "test-social-reason.mjs", "plain": [], "mutants": [], "weight": 2 },
   { "file": "test-social-words.mjs", "plain": [], "mutants": ["--mutants"], "weight": 7 },
   { "file": "test-client-copy-pdf.mjs", "plain": [], "mutants": ["--mutants"], "weight": 128 },
   { "file": "test-copy-steps.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
