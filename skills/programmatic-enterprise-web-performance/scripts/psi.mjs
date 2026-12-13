@@ -184,7 +184,9 @@ export async function run(a) {
     });
     if (runs > 1) console.log(`psi ${strategy} ${url}: median of ${list.length}: performance ${row.performance}, LCP ${row.lcpMs} ms`);
   }
-  const outFile = path.join(loc.pewp, "psi", `${date}.json`);
+  let outFile = path.join(loc.pewp, "psi", `${date}.json`);
+  // a run with fewer pages than the file of the same day never overwrites it: the partial run is written beside it (readers take only <date>.json)
+  try { if (pages.length && JSON.parse(fs.readFileSync(outFile, "utf8")).pages.length > pages.length) outFile = path.join(loc.pewp, "psi", `${date}.partial.json`); } catch { /* no earlier file */ }
   if (pages.length) W(outFile, { generatedAt: iso(), pages, failures });
   const lines = [];
   if (pages.length) lines.push(`wrote ${pages.length} page result(s) to ${outFile}${failures.length ? ` (${failures.length} failed, listed under "failures")` : ""}`);
