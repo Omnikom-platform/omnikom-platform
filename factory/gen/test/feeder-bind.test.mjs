@@ -15,6 +15,7 @@ const FX = path.join(HERE, 'fixtures', 'feeder-bind');
 const RUN = path.join(HERE, 'fixtures', 'run-marlow', 'pewp');
 const CLIENT = path.join(HERE, 'fixtures', 'run-marlow', 'client');
 const SEED = JSON.parse(fs.readFileSync(path.join(HERE, '..', 'plan', 'fixtures', 'marlow-finch.json'), 'utf8'));
+SEED.pages.forEach((p) => { p.sections = p.sections.filter((s) => s.kind !== 'stats' || (s.items || []).length >= 3); }); // F-HOME: a stats section needs 3 or more items; the seed has one figure, which the planner now puts in the hero
 const BASE = gather({ run: RUN, client: CLIENT });
 const ORDERS = JSON.parse(fs.readFileSync(path.join(FX, 'orders.json'), 'utf8'));
 const GIVEN = JSON.parse(fs.readFileSync(path.join(FX, 'given.json'), 'utf8'));
