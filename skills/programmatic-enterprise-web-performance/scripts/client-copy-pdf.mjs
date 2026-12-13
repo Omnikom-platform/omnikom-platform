@@ -65,7 +65,9 @@ export async function printCopy({ htmlPath, outPath, exe, profileDir, waitMs = 9
   const now = io.now || Date.now, nap = io.nap || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const part = outPath.replace(/\.pdf$/i, "") + ".part.pdf", drop = () => fs.rmSync(part, { force: true });
   const done = (state, line, o = {}) => ({ state, line, pages: 0, bytes: 0, ...o });
-  const fail = (why) => { drop(); return done("failed", `FAILED: ${why}`); };
+  let child;
+  const stopBrowser = () => { try { if (child && child.exitCode === null && !child.killed) child.kill(); } catch { /* already gone */ } };   // only the child this call started: never a kill by name or port
+  const fail = (why) => { stopBrowser(); drop(); return done("failed", `FAILED: ${why}`); };
   let html; try { html = fs.readFileSync(htmlPath, "utf8"); } catch (e) { return done("failed", `FAILED: cannot read ${path.basename(htmlPath)} (${e.code || e.message})`); }
   const want = countSections(html);
   if (want === 0) return done("failed", "STOP: not a copy client-copy.mjs wrote (no section of the copy in it)");
@@ -74,7 +76,7 @@ export async function printCopy({ htmlPath, outPath, exe, profileDir, waitMs = 9
   fs.mkdirSync(path.dirname(outPath), { recursive: true }); // Chrome does not make the folder
   drop(); // stale part file
   const args = ["--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--no-pdf-header-footer", "--print-to-pdf-no-header", "--virtual-time-budget=25000", `--print-to-pdf=${part}`, pathToFileURL(htmlPath).href];
-  let child, spawnErr = null;
+  let spawnErr = null;
   try { child = spawnBrowser({ exe, dir: profileDir, args, options: { stdio: "ignore", windowsHide: true } }, io); } catch (e) { return fail(`the browser did not start (${e.message})`); }
   child.on("error", (e) => { spawnErr = e; });
   let last = -1, steady = false; const t0 = now();

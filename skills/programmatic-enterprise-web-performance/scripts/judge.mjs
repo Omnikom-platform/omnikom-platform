@@ -53,6 +53,12 @@ function ownLook(answer) {
   return { object: ans };
 }
 
+/** The refusal lines of a check that ended with 1: its own non-empty lines, or one line when it said nothing (the model is told what to change, never nothing). */
+export function checkLines(text) {
+  const l = String(text).split(/\r?\n/).filter((x) => x.trim() !== "");
+  return l.length ? l : ["the check refused the answer and gave no reason: make every number and name in it one the files hold"];
+}
+
 /** The gathered stations of the profile: [{ id, what }] (a station with at least one step in bucket gathered). */
 function stationsGathered(profile) {
   return (Array.isArray(profile?.stations) ? profile.stations : []).filter((st) => (Array.isArray(st?.steps) ? st.steps : []).some((sp) => sp.bucket === "gathered")).map((st) => ({ id: String(st.id), what: String(st.what || "") }));
@@ -82,14 +88,15 @@ export async function judge(io, argv) {
   if ((model !== undefined && (!model || String(model).startsWith("--"))) || (effort !== undefined && (!effort || String(effort).startsWith("--"))) || !(minutes > 0)) return usage("an option has no usable value");
   let loc; try { loc = locate(key, { cwd }); } catch (e) { return usage(e.message); }
   const pewp = loc.pewp, profileFile = path.join(pewp, "profile.json");
-  const blocked = (what, unblocks) => { out("BLOCKED: " + what + " | unblocks: " + unblocks); return 3; };
+  const clearOutputs = () => { for (const f of OUTPUTS) fs.rmSync(path.join(pewp, f), { force: true }); };
+  // a stop of any kind leaves no checked analysis of an older run (the plan and the check read these files): the stop clears them
+  const blocked = (what, unblocks) => { clearOutputs(); out("BLOCKED: " + what + " | unblocks: " + unblocks); return 3; };
   if (!model || !effort) return blocked("schemas/models.json has no model and effort for analysis-judge", "add the keys analysis-judge and analysis-judge.effort to schemas/models.json");
   const fixProblem = fixesProblem(io.fixes());   // every fix names the kinds of source its reason may rest on, or nothing else is done
   if (fixProblem) return blocked("client-copy/fixes.json: " + fixProblem, "give that fix an evidence list of known topics in client-copy/fixes.json");
   let profile = null; try { profile = JSON.parse(fs.readFileSync(profileFile, "utf8").replace(/^﻿/, "")); } catch { /* none */ }
   if (!isObj(profile)) return blocked("there is no profile (" + norm(profileFile) + ")", "run client-profile first");
 
-  const clearOutputs = () => { for (const f of OUTPUTS) fs.rmSync(path.join(pewp, f), { force: true }); };
   const startedAt = new Date(io.now()).toISOString();
   const topicStations = stationsGathered(profile).filter((s) => TOPICS.includes(s.id));
   const gatheredStations = topicStations.map((s) => s.id);
@@ -150,7 +157,7 @@ export async function judge(io, argv) {
       const cl = ((c.stdout || "") + (c.stderr || "")).split(/\r?\n/).filter((l) => l.trim() !== "");
       if (c.status === 0) { outcome = "checked"; values = Number((/^ANALYSIS OK: (\d+) values/.exec(cl[cl.length - 1] || "") || [])[1]); if (!Number.isFinite(values)) values = null; code = 0; last = cl[cl.length - 1]; break; }
       if (c.status !== 1) { clearOutputs(); return failed("the check could not run, it ended with code " + c.status); }
-      lines = cl;
+      lines = checkLines((c.stdout || "") + (c.stderr || ""));
     }
     refusals.push(lines);
   }
