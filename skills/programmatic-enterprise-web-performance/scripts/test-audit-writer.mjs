@@ -400,6 +400,15 @@ await run("case 19: THE PLAYBOOK holds the coverage words: local (map pack, offi
   if (!t.includes("coverage change HEAD for the owner 2026-12-13 14:30")) bad.push("status line");
   return [bad.length === 0, bad.join(" | ")];
 });
+await run("case 20: THE LIMIT IS COUNTED AS WRITTEN: in the prompt, the lede field line and the line of the 200-character texts say pointers count in full", async () => {
+  const m = mk(DATA_B, FB), r = await go(m, [GOOD_B]), p = (r.calls[0] || {}).prompt || "", bad = [];
+  const lede = p.split("\n").find((l) => /Lede 20 to 200/.test(l)) || "";
+  if (!/pointers? (are |is )?included/i.test(lede)) bad.push("the lede line lacks 'pointers included': " + lede.slice(0, 160));
+  const rule = p.split("\n").find((l) => /at most 200 characters/i.test(l)) || "";
+  if (!/pointers? (are |is )?included/i.test(rule)) bad.push("the 200-character rule lacks 'pointers included': " + rule.slice(0, 160));
+  if (!/points|back|have|why/.test(rule)) bad.push("the rule does not name the other fields");
+  return [bad.length === 0, bad.join(" | ")];
+});
 }
 
 const failed = results.filter((r) => !r.ok);
