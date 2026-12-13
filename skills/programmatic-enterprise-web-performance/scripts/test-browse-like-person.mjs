@@ -94,7 +94,7 @@ async function scenarios(dir) {
   check("EXEMPT: every entry carries the owner's reason (g3)", g.EXEMPT.length > 0 && noReason.length === 0, JSON.stringify(noReason));
   const gone = g.EXEMPT.filter((e) => { try { return !fs.readFileSync(path.join(repoRoot, e.file), "utf8").includes(e.match); } catch { return true; } });
   check("EXEMPT: every entry still matches a line of its file", gone.length === 0, JSON.stringify(gone.map((e) => e.file)));
-  check("EXEMPT: the Maps tbm=map&pb= request and the keyed Bing Webmaster API are the only exceptions", g.EXEMPT.every((e) => /tbm=map|ssl\.bing\.com\/webmaster\/api\.svc/.test(e.match)), JSON.stringify(g.EXEMPT.map((e) => e.match)));
+  check("EXEMPT: the Maps tbm=map&pb= request, the keyed Bing Webmaster API and the Trends widgetdata host are the only exceptions", g.EXEMPT.every((e) => /tbm=map|ssl\.bing\.com\/webmaster\/api\.svc|const TRENDS_HOST = 'https:\/\/trends\.google\.com';/.test(e.match)),JSON.stringify(g.EXEMPT.map((e) => e.match)));
   // a scratch tree
   const t = mkTmp("browseguard");
   const S1 = "skills/programmatic-enterprise-web-performance/scripts/", C1 = "skills/programmatic-enterprise-web-performance/collector/src/";

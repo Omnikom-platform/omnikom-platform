@@ -5,7 +5,9 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 const pexec = promisify(execFile);
 import { parseCard, cardToData } from './mapsList.mjs';
-import { read as usBrowserRead } from './us-browser-reader.mjs';
+import { read as usBrowserRead, parseTrends } from './us-browser-reader.mjs';
+import { portForExit } from './exits.mjs';
+import os from 'node:os';
 
 const pace = () => new Promise(r => setTimeout(r, 9000 + Math.random() * 6000)); // >=4s human pace per request
 
@@ -85,8 +87,38 @@ function extractTrends() {
   const regions = rows('[aria-label*="region" i] li, .geo-widget-wrapper li, [data-id] .label-text');
   return { robot: false, regions };
 }
-export async function trends(service, geo, { egress = 'us', clientState = null } = {}) {
+// Network read (no browser): the Trends API's two plain keyed requests through the US exit, over the transport google-local.mjs uses
+// (curl.exe via SOCKS): explore -> the GEO_MAP widget's token + request -> widgetdata/comparedgeo -> parseTrends (the proven parser).
+// UNPROVEN live: it runs clean on a US exit only on a real run. A wall, a missing widget or an empty table is null: never a fake number.
+const TRENDS_HOST = 'https://trends.google.com';
+const curlTransport = async (args) => (await pexec('curl.exe', args, { maxBuffer: 16 * 1024 * 1024 })).stdout;
+const trendsWalled = (s) => !/^\s*(?:\)\]\}'|\{)/.test(s) && /\/sorry\/|unusual traffic|error 429|too many requests/i.test(s);   // a wall is an HTML page; a JSON body is data
+export async function trendsNet(service, { geo = 'US', socksPort = 1081, exec = curlTransport } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trends-'));
+  const jar = path.join(dir, 'cookies.txt');
+  const get = (url, jarFlag) => exec(['-s', '-m', '30', '--socks5-hostname', '127.0.0.1:' + socksPort, '--compressed', '-A', DIR_UA, '-H', 'Accept-Language: en-US,en;q=0.9', jarFlag, jar, url]).then(String);
+  try {
+    const req1 = JSON.stringify({ comparisonItem: [{ keyword: service, geo, time: 'today 12-m' }], category: 0, property: '' });
+    const body1 = await get(TRENDS_HOST + '/trends/api/explore?hl=en-US&tz=0&req=' + encodeURIComponent(req1), '-c');
+    if (trendsWalled(body1)) return null;
+    let widget;
+    try { widget = (JSON.parse(body1.replace(/^\)\]\}'?,?\s*/, '')).widgets || []).find((w) => w && /GEO_MAP/.test(w.id)); } catch { return null; }
+    if (!widget || !widget.token || !widget.request) return null;
+    const body2 = await get(TRENDS_HOST + '/trends/api/widgetdata/comparedgeo?hl=en-US&tz=0&req=' + encodeURIComponent(JSON.stringify(widget.request)) + '&token=' + encodeURIComponent(widget.token) + '&geo=' + encodeURIComponent(geo), '-b');
+    if (trendsWalled(body2)) return null;
+    const parsed = parseTrends(body2);
+    if (!parsed || !(parsed.regions || []).length) return null;
+    return { service, period: 'past 12 months', geo, address: TRENDS_HOST + '/trends/explore?geo=' + encodeURIComponent(geo) + '&q=' + encodeURIComponent(service), regions: parsed.regions, source: 'google-trends-net', at: Date.now() };
+  } catch { return null; }   // curl failed or the tunnel is down: no read, no number
+  finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+const paceDefault = pace, readPageDefault = readPage, usBrowserReadDefault = usBrowserRead;
+// deps = test seams (the real functions by default)
+export async function trends(service, geo, { egress = 'us', clientState = null, deps = {} } = {}) {
+  const { net = trendsNet, pace = paceDefault, readPage = readPageDefault, usBrowserRead = usBrowserReadDefault } = deps;   // shadows the module's own names inside this function only
   await pace();
+  const viaNet = await net(service, { geo: 'US', socksPort: portForExit(egress) ?? 1081 });   // the regions table is by US state; the exit's own SOCKS port
+  if (viaNet) return { ...viaNet, client: { state: clientState } };
   const url = 'https://trends.google.com/trends/explore?geo=' + encodeURIComponent(geo || 'US') + '&q=' + encodeURIComponent(service);
   let ex = null;
   try {

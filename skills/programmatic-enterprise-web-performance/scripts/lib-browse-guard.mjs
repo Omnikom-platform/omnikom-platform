@@ -92,6 +92,7 @@ export const EXEMPT = [
   { file: 'skills/programmatic-enterprise-web-performance/scripts/research-bing.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/sitemap-submit.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
   { file: 'skills/programmatic-enterprise-web-performance/scripts/measure-sources.mjs', match: 'ssl.bing.com/webmaster/api.svc', reason: 'HEAD 2026-12-12 13:56: the keyed Bing Webmaster API is an official API, not a search page' },
+  { file: 'skills/programmatic-enterprise-web-performance/collector/src/sources-extra.mjs', match: "const TRENDS_HOST = 'https://trends.google.com';", reason: 'owner 2026-12-12 16:52 (CLAUDE.md rule 4, "Trends geo" among the restored network reads; HEAD 2026-12-13 17:18): the Google Trends widgetdata read (explore token, then comparedgeo) is a plain keyed data request through the US exit, not a search page' },
 ];
 
 // a violation is pending when an entry names its file and a substring of its line
