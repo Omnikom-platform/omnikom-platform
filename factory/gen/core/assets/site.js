@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  var DRAFT_TEXT = 'This draft does not send. Nothing left your browser.';
+  var DRAFT_TEXT = 'This draft does not send. Your message was not passed on to anyone.';
   var OK_TEXT = 'Thank you. We have your message and will answer soon.';
   var ERR_TEXT = 'Something went wrong and your message was not sent. Please call or email us instead.';
 
