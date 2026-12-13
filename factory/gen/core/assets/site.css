@@ -218,6 +218,18 @@ textarea { min-height: 8rem; resize: vertical; }
 .site-footer > .powered { margin: 3rem 0 0; padding: 1.25rem max(var(--m), env(safe-area-inset-right, 0px)) calc(1.25rem + env(safe-area-inset-bottom, 0px)) max(var(--m), env(safe-area-inset-left, 0px)); background: var(--ink); color: var(--bg); font-size: var(--t1); display: flex; justify-content: center; align-items: center; gap: 0.75rem; text-decoration: none; }
 .powered img { width: auto; height: 1.75rem; display: block; }
 
+/* pictures: a card with a picture (areas, posts), a figure inside the words, the credit line */
+.area-list li.has-pic { flex: 1 1 14rem; max-width: 20rem; }
+.area-list li.has-pic a { display: block; }
+.area-list li.has-pic img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); margin-bottom: 0.6rem; }
+.posts li.has-pic img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); }
+.prose-fig { margin: 2rem 0; }
+.prose-fig img { width: 100%; border-radius: var(--radius); }
+.credit { margin-top: 0.5rem; color: var(--muted); font-size: var(--t1); }
+@media (min-width: 600px) {
+  .posts li.has-pic { grid-template-columns: 12rem 8rem minmax(0, 1fr); align-items: start; }
+}
+
 /* tablet and up */
 @media (min-width: 600px) {
   .lead-form, .calc { grid-template-columns: repeat(2, minmax(0, 1fr)); }

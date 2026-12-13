@@ -2,7 +2,7 @@
 <div class="wrap">
 {{#heading}}<h2 class="sec-h">{{heading}}</h2>
 {{/heading}}<ul class="posts">
-{{#items}}<li><time>{{date}}</time><div><h3><a href="{{href}}">{{title}}</a></h3><p>{{excerpt}}</p></div></li>
+{{#items}}<li{{#image}} class="has-pic"{{/image}}>{{#image}}<img src="{{src}}" alt="{{alt}}"{{#width}} width="{{width}}"{{/width}}{{#height}} height="{{height}}"{{/height}} loading="lazy" decoding="async">{{/image}}<time>{{date}}</time><div><h3><a href="{{href}}">{{title}}</a></h3><p>{{excerpt}}</p></div></li>
 {{/items}}</ul>
 </div>
 </section>

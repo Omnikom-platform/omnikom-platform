@@ -2,7 +2,7 @@
 <div class="wrap">
 {{#heading}}<h2 class="sec-h">{{heading}}</h2>
 {{/heading}}<ul class="tiles is-people">
-{{#items}}<li class="tile">{{#image}}<img src="{{src}}" alt="{{alt}}" loading="lazy" decoding="async">{{/image}}<div class="tile-body"><h3>{{#href}}<a href="{{href}}">{{name}}</a>{{/href}}{{^href}}{{name}}{{/href}}</h3><p>{{role}}</p>{{#licence}}<p class="fine">{{licence}}</p>{{/licence}}</div></li>
+{{#items}}<li class="tile">{{#image}}<img src="{{src}}" alt="{{alt}}"{{#width}} width="{{width}}"{{/width}}{{#height}} height="{{height}}"{{/height}} loading="lazy" decoding="async">{{/image}}<div class="tile-body"><h3>{{#href}}<a href="{{href}}">{{name}}</a>{{/href}}{{^href}}{{name}}{{/href}}</h3><p>{{role}}</p>{{#licence}}<p class="fine">{{licence}}</p>{{/licence}}</div></li>
 {{/items}}</ul>
 </div>
 </section>
