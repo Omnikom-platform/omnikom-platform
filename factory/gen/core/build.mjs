@@ -12,7 +12,7 @@ import { expandRoutes, collectionEntries } from './lib/routes.mjs';
 import { KINDS } from './lib/types.mjs';
 import { wordsName, parseWords } from './lib/words.mjs';
 import { siteView, menusFor, pageView, makeIndex, val } from './lib/view.mjs';
-import { readMedia, relOf, picture, creditsHtml } from './lib/media.mjs';
+import { readMedia, relOf, picture, creditsHtml, pictureStops } from './lib/media.mjs';
 import { runGates } from './lib/gates.mjs';
 import { readFonts, fontFaceCss, missingFonts, preloadHrefs, findOutsideFonts, FONT_DIR } from './lib/fonts.mjs';
 
@@ -132,7 +132,7 @@ async function buildInto({ root, out, live, templates }) {
   const fontsMissing = missingFonts(tokensCss, fonts);
   const site = siteView(plan, { live, clientCss });
   site.preload = preloadHrefs(tokensCss, fonts);
-  const pages = [], gaps = [], dropped = [], noPicture = [], noSize = [];
+  const pages = [], gaps = [], dropped = [], noPicture = [], noSize = [], noCredit = [];
   for (const e of entries) {
     const v = pageView({ plan, entry: e, words: words.get(e.route) || null, live, siteUrl, index, collections, media });
     if (v.gap) gaps.push(e.route);
@@ -172,8 +172,8 @@ async function buildInto({ root, out, live, templates }) {
     legalMissing: site.legalLines.filter((l) => l.missing).map((l) => ({ id: l.id, question: l.question })),
     gaps, lockProblems,
   });
-  // a picture whose size cannot be read is listed in a draft; a live build stops (G-IMG)
-  if (live) for (const n of noSize) result.stops.push({ gate: 'G-IMG', route: n.route, msg: n.route + ': the size of the picture ' + n.src + ' cannot be read (png, jpeg and webp only)' });
+  // every picture a page shows: a file of this site, sized, with an alt, and (from client/media) a credits row; a draft stops too
+  result.stops.push(...pictureStops([...files].filter(([p]) => p.endsWith('.html')).map(([p, t]) => ({ name: p, text: String(t) })), media, noCredit));
   result.stops.push(...findOutsideFonts([...files].filter(([p]) => /\.(html|css|js|svg)$/.test(p)).map(([p, t]) => ({ name: p.slice(1), text: String(t) }))));
   if (live && fontsMissing.length) result.stops.push({ gate: 'G-FONT', route: '', msg: 'the tokens name a face with no row in client/fonts/fonts.json: ' + fontsMissing.join(', ') + ' (a live build needs a font file for every named face)' });
   if (result.stops.length) {
@@ -187,7 +187,7 @@ async function buildInto({ root, out, live, templates }) {
   for (const e of entries) pageTypes[e.route] = e.type;
   files.set('/_factory/build.json', JSON.stringify({
     routes: entries.map((e) => e.route), menus: plan.menus || {}, tokens: tokenFacts(tokensCss), pageTypes, gaps: result.listed.gaps,
-    legal: result.listed.legal, dropped, noPicture, noSize, live, core: lockVersion(root), fontsMissing,
+    legal: result.listed.legal, dropped, noPicture, noSize, noCredit, live, core: lockVersion(root), fontsMissing,
   }, null, 2) + '\n');
 
   emptyOut(out);

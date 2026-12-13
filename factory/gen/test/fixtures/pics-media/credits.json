@@ -34,5 +34,13 @@
     "licence": "CC0 1.0",
     "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
     "sourcePage": "https://example.com/test-pictures/blog-first-webp"
+  },
+  {
+    "file": "plain.jpg",
+    "title": "Blue gradient (test picture)",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/plain-jpg"
   }
 ]

@@ -67,10 +67,10 @@ function walk(dir, base = dir, out = []) {
 }
 
 export function emptyMedia() { return makeMedia(new Map(), []); }
-function makeMedia(sizes, rows) {
+function makeMedia(sizes, rows, hasCredits = false) {
   const credits = new Map(rows.map((r) => [r.rel, r]));
   return {
-    rows, sizes,
+    rows, sizes, hasCredits,
     has: (rel) => sizes.has(rel),
     size: (rel) => sizes.get(rel) || null,
     credit: (rel) => credits.get(rel) || null,
@@ -98,7 +98,7 @@ export function readMedia(dir) {
       rows.push({ ...row, rel });
     });
   }
-  return makeMedia(sizes, rows);
+  return makeMedia(sizes, rows, fs.existsSync(f));
 }
 
 // the picture of an area: client/media/areas/<slug>.jpg, .webp or .png (the first that exists), as the path under client/media
@@ -136,4 +136,30 @@ export function creditsHtml(rows) {
     (r.author ? ', by ' + esc(r.author) : '') +
     (r.licence ? '. Licence: ' + link(r.licenceUrl, r.licence) : '') +
     (r.sourcePage ? '. ' + link(r.sourcePage, 'Source') : '') + '</li>').join('\n') + '\n</ul>';
+}
+
+// the pictures every built page shows (pages: [{name, text}] of html): each img is a file of this site (no hotlink: no other site, no
+// "//" or data: address), carries a width, a height and an alt that is not empty, and a picture from client/media has its row in
+// credits.json (it is listed on the credits page). With no credits.json at all the picture is only listed (noCredit, build.json);
+// that case stops too once the FACTORY head says so (it adds /photo-credits/ to every example build). Files under /assets/ are the core's own (credited in factory/gen/CREDITS.md).
+export function pictureStops(pages, media, noCredit = []) {
+  const stops = [], seen = new Set();
+  const add = (gate, route, msg) => { if (!seen.has(gate + msg)) { seen.add(gate + msg); stops.push({ gate, route, msg }); } };
+  for (const { name, text } of pages) {
+    const route = '/' + String(name).replace(/^\/+/, '').replace(/index\.html$/, '');
+    for (const m of String(text).matchAll(/<img\b[^>]*>/gi)) {
+      const at = (k) => { const a = new RegExp('\\s' + k + '="([^"]*)"', 'i').exec(m[0]); return a ? a[1] : null; };
+      const src = at('src') || '';
+      if (!/^\/(?!\/)/.test(src)) { add('G-IMG', route, route + ': the picture ' + (src || '(no src)') + ' is not a file of this site (a picture is served from client/media, never linked from elsewhere)'); continue; }
+      if (!String(at('alt') || '').trim()) add('G-ALT', route, route + ': the picture ' + src + ' has an empty alt');
+      if (!/^\d+$/.test(at('width') || '') || !/^\d+$/.test(at('height') || '')) add('G-IMG', route, route + ': the picture ' + src + ' has no width and height (its size cannot be read: png, jpeg and webp only)');
+      if (src.startsWith('/media/')) {
+        if (media.credit(relOf(src))) continue;
+        if (media.hasCredits) add('G-CREDIT', route, route + ': the picture ' + src + ' has no row in client/media/credits.json (every picture a site shows is on its credits page)');
+        else if (!noCredit.includes(src)) noCredit.push(src);
+      }
+      else if (!src.startsWith('/assets/')) add('G-IMG', route, route + ': the picture ' + src + ' is not under /media/ or /assets/');
+    }
+  }
+  return stops;
 }

@@ -77,6 +77,15 @@ const WORDS = {
   'blog__third.md': POST('date: 2026-01-01\nimage: media/plain.jpg\n'),
 };
 
+const HERO_ROW = { file: 'hero.jpg', title: 'Hero gradient (test picture)', author: 'Omnikom test fixture', licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publicdomain/zero/1.0/', sourcePage: 'https://example.com/test-pictures/hero-jpg' };
+// the plan with every section picture taken out (or changed by fn), so a site can show no picture at all
+function planPics(fn = (s) => { delete s.image; }) {
+  const plan = seedPlan();
+  const walk = (x) => { if (Array.isArray(x)) x.forEach(walk); else if (x && typeof x === 'object') { if (x.image && typeof x.image === 'object') fn(x); Object.values(x).forEach(walk); } };
+  walk(plan);
+  return plan;
+}
+
 function realGen(o = {}) {
   const dir = tmpDir('media');
   copyTree(CORE, path.join(dir, 'core'));
@@ -99,7 +108,11 @@ function realGen(o = {}) {
       const rows = JSON.parse(fs.readFileSync(path.join(PICS, 'credits.json'), 'utf8')).filter((x) => !x.file.startsWith('areas/'));
       fs.writeFileSync(path.join(media, 'credits.json'), JSON.stringify(rows));
     }
+    // hero.jpg (a copy of plain.jpg) is the plan's hero picture: it gets its own row, as every picture a site shows must
+    const cf = path.join(media, 'credits.json');
+    if (fs.existsSync(cf) && o.heroRow !== false) fs.writeFileSync(cf, JSON.stringify([...JSON.parse(fs.readFileSync(cf, 'utf8')), HERO_ROW], null, 2));
     if (o.creditsText !== undefined) fs.writeFileSync(path.join(media, 'credits.json'), o.creditsText);
+    if (o.credits === false && fs.existsSync(cf)) fs.rmSync(cf);   // noAreaPics writes one; credits: false means none
   }
   writeLock(dir);
   return dir;
@@ -186,7 +199,10 @@ test('a markdown picture line becomes a figure: size from the file, lazy, async,
   const { out } = await built();
   const h = html(out, 'about/index.html');
   assert.ok(h.includes('<figure class="prose-fig"><img src="/media/figure.png" alt="A red gradient" width="600" height="400" loading="lazy" decoding="async"><figcaption class="credit">Photo: Omnikom test fixture, CC0 1.0</figcaption></figure>'), h.slice(h.indexOf('How I work'), h.indexOf('How I work') + 700));
-  assert.ok(h.includes('<figure class="prose-fig"><img src="/media/plain.jpg" alt="A blue gradient" width="300" height="200" loading="lazy" decoding="async"></figure>'), 'no row, no credit line');
+  assert.ok(h.includes('<figure class="prose-fig"><img src="/media/plain.jpg" alt="A blue gradient" width="300" height="200" loading="lazy" decoding="async"><figcaption class="credit">Photo: Omnikom test fixture, CC0 1.0</figcaption></figure>'), 'its row, its credit line');
+  const { figureHtml, readMedia } = await mediaLib();
+  const m = readMedia(PICS), noLine = { ...m, credit: (rel) => (rel === 'plain.jpg' ? { rel, title: 't' } : m.credit(rel)) };
+  assert.ok(!figureHtml('A blue gradient', 'media/plain.jpg', noLine).includes('figcaption'), 'a row with no author and no licence: no credit line');
 });
 
 test('the words image line is refused: a missing file or an empty alt is G-ALT; another url, a data url, a path out of media, or a picture inside a sentence is G-IMG', async () => {
@@ -242,7 +258,9 @@ test('credits.json with rows: /photo-credits/ lists each picture (title, author,
 });
 
 test('no credits.json, or one with no rows: no credits page, no link, no route', async () => {
-  for (const o of [{ credits: false }, { creditsText: '[]\n' }]) {
+  // a site that shows no picture from client/media (files there that no page shows need no row)
+  const bare = { plan: planPics(), noAreaPics: true, words: { 'about.md': '---\ntitle: About\ndescription: d.\n---\n\nWords.\n' } };
+  for (const o of [{ ...bare, credits: false }, { ...bare, creditsText: '[]\n' }]) {
     const { out, res } = await built(o);
     assert.ok(!fs.existsSync(path.join(out, 'photo-credits')));
     assert.ok(!res.routes.includes('/photo-credits/'));
@@ -257,13 +275,13 @@ test('credits.json that is not valid, or names a file that is not in client/medi
   await stops({ creditsText: '{"file": "x"}' }, 'G-CREDIT');
 });
 
-test('a draft with an image whose size cannot be read is built and listed under noSize; the same site stops when live (G-IMG)', async () => {
+test('a picture whose size cannot be read stops the build, a draft as well as a live one (G-IMG): every img has width and height', async () => {
   const gen = realGen();
   fs.writeFileSync(path.join(gen, 'client', 'media', 'hero.jpg'), 'stub jpeg bytes');
-  const build = await loadBuild(gen), out = tmpDir('out');
-  await build({ root: gen, out });
-  assert.deepEqual(buildJson(out).noSize, [{ route: '/', src: '/media/hero.jpg' }]);
-  assert.deepEqual(imgs(html(out, 'index.html')).filter((i) => i.src === '/media/hero.jpg').map((i) => [i.width, i.height]), [[undefined, undefined]]);
+  await assert.rejects(() => (async () => (await loadBuild(gen))({ root: gen, out: tmpDir('out') }))(), (e) => {
+    assert.ok((e.stops || [e]).some((s) => s.gate === 'G-IMG' && /hero\.jpg/.test(s.msg)), JSON.stringify(e.stops || e.message));
+    return true;
+  });
   const plan = seedPlan();
   plan.site = { url: 'https://marlow.example' };
   const live = realGen({ plan });
@@ -284,4 +302,56 @@ test('two builds of the same folder are byte-identical', async () => {
 test('the pictures and credits of the fixture are the only media this test reads, and none holds a client word (the suite checks the rest)', () => {
   assert.ok(fs.existsSync(path.join(PICS, 'CREDITS.md')));
   assert.ok(GEN_HOME.endsWith('gen'));
+});
+
+// ---- reviewer (department head's order): words with a picture and questions; credits for every shown picture; no hotlink; alt never empty
+const sectionOf = (h, kind) => (h.match(new RegExp('<section[^>]*id="' + kind + '-\\d+"[^>]*>[\\s\\S]*?</section>')) || [''])[0];
+
+test('a words body with a picture line AND a "## Questions" block: the picture is a figure in the prose, the questions are in the faq', async () => {
+  const words = { ...WORDS, 'about.md': '---\ntitle: About Marlow\ndescription: Who Marlow is.\n---\n\n## How I work\n\nI answer the phone.\n\n![A red gradient](media/figure.png)\n\n## Questions\n\n### Do you work on Saturdays?\n\nYes, every Saturday morning.\n' };
+  const { out } = await built({ words });
+  const h = html(out, 'about/index.html'), prose = sectionOf(h, 'prose'), faq = sectionOf(h, 'faq');
+  assert.ok(prose.includes('<figure class="prose-fig"><img src="/media/figure.png" alt="A red gradient" width="600" height="400" loading="lazy" decoding="async">'), 'figure in the prose: ' + prose.slice(0, 600));
+  assert.ok(!/Saturdays/.test(prose) && !/Questions/.test(prose), 'the questions are taken out of the prose');
+  assert.ok(/Do you work on Saturdays\?/.test(faq) && /Yes, every Saturday morning\./.test(faq), 'the question and answer in the faq: ' + faq.slice(0, 600));
+  assert.ok(!/<img/.test(faq), 'no picture in the faq');
+});
+
+test('every picture the site shows has a row on the credits page; a shown picture with no row stops the build (G-CREDIT)', async () => {
+  const { out, gen } = await built();
+  const rows = JSON.parse(fs.readFileSync(path.join(gen, 'client', 'media', 'credits.json'), 'utf8'));
+  const credits = html(out, 'photo-credits/index.html');
+  let shown = 0;
+  for (const f of listFiles(out).filter((x) => x.endsWith('.html'))) for (const i of imgs(html(out, f)).filter((x) => x.src.startsWith('/media/'))) {
+    shown++;
+    const row = rows.find((r) => '/media/' + r.file === i.src);
+    assert.ok(row, f + ': ' + i.src + ' has no credits row');
+    assert.ok(credits.includes(row.title), i.src + ' is not on the credits page');
+  }
+  assert.ok(shown >= 6, 'the fixture shows pictures: ' + shown);
+  const all = JSON.parse(fs.readFileSync(path.join(PICS, 'credits.json'), 'utf8'));
+  await stops({ creditsText: JSON.stringify(all) }, 'G-CREDIT');   // no hero.jpg row; the home hero shows it
+  await stops({ creditsText: JSON.stringify([...all.filter((r) => r.file !== 'figure.png'), HERO_ROW]) }, 'G-CREDIT');   // a words figure
+  await stops({ creditsText: JSON.stringify([...all.filter((r) => r.file !== 'areas/alder-bay.jpg'), HERO_ROW]) }, 'G-CREDIT');   // an area hero and card
+  await stops({ creditsText: JSON.stringify([...all.filter((r) => r.file !== 'blog/first.webp'), HERO_ROW]) }, 'G-CREDIT');   // a post card
+  // no credits.json at all: the shown pictures are listed under noCredit in build.json (the stop waits for the head's word)
+  const none = await built({ credits: false });
+  assert.deepEqual(buildJson(none.out).noCredit.slice().sort(), ['/media/areas/alder-bay.jpg', '/media/areas/port-wren.png', '/media/blog/first.webp', '/media/figure.png', '/media/hero.jpg', '/media/plain.jpg']);
+  assert.deepEqual(buildJson(out).noCredit, [], 'every shown picture has its row');
+});
+
+test('no hotlinked picture: a plan picture on another site, a protocol-relative or a data address stops the build (G-IMG)', async () => {
+  for (const src of ['https://elsewhere.example/hero.jpg', '//elsewhere.example/hero.jpg', 'data:image/png;base64,AAAA']) {
+    const gen = realGen({ plan: planPics((s) => { s.image.src = src; }) }), build = await loadBuild(gen);
+    await assert.rejects(() => build({ root: gen, out: tmpDir('out') }), (e) => {
+      assert.ok((e.stops || []).some((s) => s.gate === 'G-IMG' && s.msg.includes(src) && /not a file of this site/.test(s.msg)), src + ': ' + JSON.stringify(e.stops || e.message));
+      return true;
+    });
+  }
+});
+
+test('alt is never empty: a plan picture with an empty or blank alt stops the build (G-ALT)', async () => {
+  for (const alt of ['', '   ']) await stops({ plan: planPics((s) => { s.image.alt = alt; }) }, 'G-ALT');
+  const { out } = await built();
+  for (const f of listFiles(out).filter((x) => x.endsWith('.html'))) for (const i of imgs(html(out, f))) assert.ok(typeof i.alt === 'string' && i.alt.trim(), f + ': ' + i._tag);
 });
