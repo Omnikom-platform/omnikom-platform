@@ -176,7 +176,7 @@ describe('the client record section (ONE-HOME-SCREENS)', () => {
     golive: { day: '2026-03-02', source: 'told', evidence: null, by: 'staff', confirmed: true },
     deploys: [{ on: '2026-05-09', at: null, stage: 'live', deploy_id: null, project: 'site-a', deployment: null, files: null, clean_sha256: null, signed_sha256: null }], deploys_total: 1,
     requests: [{ id: 'r', on: '2026-05-01', ask: 'Add a page', why: null, asked_again: null, state: 'open', answer: null, answered_on: null }], requests_total: 1,
-    measures: [{ source: 'search-console', method: 'api', family: null, start: { on: '2026-03-01', numbers: { clicks: 5 } }, newest: { on: '2026-06-01', numbers: { clicks: 9 } } }],
+    measures: [{ source: 'gsc', method: 'gsc-api', family: null, start: { on: '2026-03-01', numbers: { clicks: 5 } }, newest: { on: '2026-06-01', numbers: { clicks: 9 } } }],
   };
   const section = (over: Parameters<typeof view>[1]) => walk(view(parts, over)).find(e => e.props['data-plan'] === 'DP-1.7-19' && e.type === 'section');
   it('shows on the client page with the sample client_data: heading, go-live line, one row per kind', () => {

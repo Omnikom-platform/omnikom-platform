@@ -18,7 +18,7 @@ const TITLES = [t('DP-1.7-13', 'The business'), t('DP-1.7-13', 'Website'), t('DP
 /** What an existing client gives the screen (resumeFrom): the wizard opens at its first unanswered step with the answers given. */
 export type Resume = { ws: string; biz: { name: string; industry: string }; answers: Answer[]; step: number };
 
-/** The add-client screen (DP-1.7-13): six steps, one client. Step 1 makes the client; each step after writes its answers. With `resume` the client exists: it opens at the first unanswered step. */
+/** The add-client screen (DP-1.7-13): seven steps, one client. Step 1 makes the client; each step after writes its answers. With `resume` the client exists: it opens at the first unanswered step. */
 export function AddClient({ api = staffBeta as Api, resume }: { api?: Api; resume?: Resume }) {
   useEffect(() => { document.title = t('DP-1.7-13', 'Add a client'); }, []);
   const [step, setStep] = useState(resume?.step ?? 0);

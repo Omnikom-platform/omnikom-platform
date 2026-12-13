@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ClientEntries } from '../../data';
 import * as real from './entries-view';
+import { FAMILY_IDS, MEASURE_PAIRS } from './engine-names.test.kit';
 
 // Invented sample: hosts are example.test, nothing is a real client.
 const full: ClientEntries = {
@@ -17,11 +18,21 @@ const full: ClientEntries = {
   ],
   requests_total: 2,
   measures: [
-    { source: 'search-console', method: 'api', family: 'search', start: { on: '2026-03-01', numbers: { clicks: 120, impressions: 4000 } }, newest: { on: '2026-06-01', numbers: { clicks: 310, impressions: 9100 } } },
-    { source: 'rank-check', method: 'browser', family: 'search', start: null, newest: { on: '2026-06-02', numbers: { position: 0 } } },
+    { source: 'gsc', method: 'gsc-api', family: 'demand', start: { on: '2026-03-01', numbers: { clicks: 120, impressions: 4000 } }, newest: { on: '2026-06-01', numbers: { clicks: 310, impressions: 9100 } } },
+    { source: 'rankings', method: 'browser-serp', family: 'serp', start: null, newest: { on: '2026-06-02', numbers: { position: 0 } } },
   ],
 };
 const none: ClientEntries = { golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] };
+
+describe('the sample measures use names the database has (migrations 60 and 61)', () => {
+  it('every measure is a valid source/method pair of a real family', () => {
+    expect(MEASURE_PAIRS.length).toBeGreaterThan(5);
+    for (const m of full.measures) {
+      expect(MEASURE_PAIRS, m.source + '/' + m.method).toContain(m.source + '/' + m.method);
+      expect(FAMILY_IDS, String(m.family)).toContain(m.family);
+    }
+  });
+});
 
 describe('entriesView rows', () => {
   it('the go-live line names the day, the source and the recorder', () => {
@@ -43,7 +54,7 @@ describe('entriesView rows', () => {
   });
   it('a measure source shows its start read, its newest read and its method word', () => {
     const v = real.entriesView(full).measures.rows;
-    expect(v[0]).toContain('search-console'); expect(v[0]).toContain('api');
+    expect(v[0]).toContain('gsc'); expect(v[0]).toContain('gsc-api');
     expect(v[0]).toContain('2026-03-01'); expect(v[0]).toContain('clicks 120');
     expect(v[0]).toContain('2026-06-01'); expect(v[0]).toContain('clicks 310');
     expect(v[1]).toMatch(/no start read/i); expect(v[1]).toContain('position 0');
@@ -56,7 +67,7 @@ describe('entriesView rows', () => {
     expect(real.entriesView(full).none).toBe(false);
   });
   it('a read with no numbers says no read, never 0', () => {
-    const v = real.entriesView({ ...full, measures: [{ source: 's', method: 'api', family: 'x', start: null, newest: { on: '2026-03-02', numbers: {} } }] });
+    const v = real.entriesView({ ...full, measures: [{ source: 'gsc', method: 'gsc-api', family: 'demand', start: null, newest: { on: '2026-03-02', numbers: {} } }] });
     expect(v.measures.rows[0]).toMatch(/no read/i); expect(v.measures.rows[0]).not.toMatch(/\b0\b/);
   });
 });

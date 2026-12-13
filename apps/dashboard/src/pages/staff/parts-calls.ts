@@ -1,4 +1,4 @@
-// The two writes of the parts screen, to the staff-beta door (set_part, apply_plan); the sender is passed in, so a test needs no network.
+// The writes of the parts screen, to the staff-beta door (set_part, queue_run, replan, apply_plan; the Apply button uses replan, only a test calls apply_plan); the sender is passed in, so a test needs no network.
 import type { PlanEntry, SetPartMode } from './parts-view';
 
 export type Send = (action: string, args: Record<string, unknown>) => Promise<unknown>;

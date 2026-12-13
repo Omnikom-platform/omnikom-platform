@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import * as real from './client-page-view';
+import { FAMILY_IDS, STEP_IDS } from './engine-names.test.kit';
 
 // STAFF-SCREENS-BOARD-LAYOUT, hand-over A: the client page (hero and the 14 tiles). Invented sample, nothing is a real client.
 // The contract for the code (hand-over B): client-page-view.ts exports
@@ -24,19 +25,32 @@ const rows: Fam[] = [
   fam(1, 'demand', 'OK', 73, 150, ['autocomplete-import', 'demand-bing', 'search-console', 'capture-collect', 'index-import', 'trends-import', 'local-grid-plan'], 'Short of 77 seeds'),
   fam(2, 'trends', 'NOT COLLECTED', 1, 6, ['trends-import']),
   fam(4, 'bing', 'NOT BUILT', null, null, null),
-  fam(5, 'maps', 'CANNOT CHECK', 0, 0, ['local-grid-plan', 'capture-maps']),
+  fam(5, 'maps', 'CANNOT CHECK', 0, 0, ['local-grid-plan', 'collect-maps']),
   fam(6, 'competitors', 'NOT APPLICABLE', null, null, ['competitors']),
-  fam(7, 'reviews', 'UNKNOWN', 2, 5, ['capture-directories']),
+  fam(7, 'reviews', 'UNKNOWN', 2, 5, ['collect-reviews']),
 ];
+
+describe('the sample rows use names the engine and the database have', () => {
+  it('every family is one of the 14 of migration 60, every fixedBy step is a step of pipeline.json', () => {
+    for (const r of rows) {
+      expect(FAMILY_IDS, r.family).toContain(r.family);
+      for (const s of r.fixedBy ?? []) expect(STEP_IDS, r.family + ' ' + s).toContain(s);
+    }
+  });
+});
 
 describe('heroView', () => {
   const client = { pct: 37, value: 0.37, atFloor: 5, of: 14, na: 1, firstBreak: 'serp' };
   it('shows the score, the bar, the first break and the steps run', () => {
-    const h = real.heroView(client, { run: 27, of: 47 });
+    const h = real.heroView(client, { done: 27, skipped: 3, of: 47 });
     expect(h.pct).toBe('37%');
     expect(h.bar).toBe(37);
     expect(h.firstBreak).toBe('First break: serp');
-    expect(h.steps).toBe('Audit steps run: 27 of 47');
+    expect(h.steps).toBe('27 done, 3 skipped of 47');
+  });
+  it('counts done and skipped apart, of every step of the run (HEAD 06:03, 4b-2)', () => {
+    expect(real.stepCounts([{ state: 'done' }, { state: 'skipped' }, { state: 'skipped' }, { state: 'failed' }, { state: 'pending' }])).toEqual({ done: 1, skipped: 2, of: 5 });
+    expect(real.stepCounts([])).toBeNull();
   });
   it('a client with no score has no pct, no bar and no first break, never 0%', () => {
     const h = real.heroView(null, null);
@@ -109,7 +123,7 @@ describe('tilesView', () => {
 
 describe('review 2: the 14 tiles and the press that is already in flight', () => {
   it('14 rows arriving in reverse order come out as n 1 to 14', () => {
-    const many = Array.from({ length: 14 }, (_, i) => fam(14 - i, 'f' + (14 - i), 'OK', 1, 2, null));
+    const many = Array.from({ length: 14 }, (_, i) => fam(14 - i, FAMILY_IDS[13 - i]!, 'OK', 1, 2, null));
     const out = real.tilesView(many);
     expect(out).toHaveLength(14);
     expect(out.map(x => x.n)).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));

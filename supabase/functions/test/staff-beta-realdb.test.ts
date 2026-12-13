@@ -13,7 +13,7 @@ const signedAudit = async () => ((await fake.recorded()) as unknown as { signed:
 
 /** a TEST client with a run the worker holds, a step, a document with a file and a step document; the run is then put in the state asked for */
 async function fixture(slug: string, state: 'waiting_person' | 'running' | 'done') {
-  const made = await door('staff', { action: 'add_client', name: 'TEST ' + slug, industry: 'plumbing', slug });
+  const made = await door('staff', { action: 'add_client', name: 'TEST ' + slug, industry: 'real-estate-agent', slug });
   eq(made.status, 200, 'add_client: ' + made.text);
   const ws = String(made.json?.id);
   const q = await door('staff', { action: 'queue_run', workspace: ws });
@@ -22,9 +22,9 @@ async function fixture(slug: string, state: 'waiting_person' | 'running' | 'done
   const path = ws + '/' + run + '/audit.pdf';
   await withSql(async sql => {
     await sql`update public.audit_runs set state = 'running', worker = 't-door', started_at = now(), heartbeat_at = now() where id = ${run}::uuid`;
-    await sql`select service.run_step(${run}::uuid, 't-door', 'capture-serp', 'gather', 'serp', 'done', null, now(), now(), 'TEST')`;
+    await sql`select service.run_step(${run}::uuid, 't-door', 'collect-serp', 'demand', 'serp', 'done', null, now(), now(), 'TEST')`;
     await sql`select service.run_document(${run}::uuid, 't-door', 'pdf', 'audit', null, ${path}, ${'a'.repeat(64)})`;
-    await sql`insert into public.audit_documents (run_id, workspace_id, step, kind, name, body) values (${run}::uuid, ${ws}::uuid, 'capture-serp', 'ranks', '', '{"a":1}'::jsonb)`;
+    await sql`insert into public.audit_documents (run_id, workspace_id, step, kind, name, body) values (${run}::uuid, ${ws}::uuid, 'collect-serp', 'ranks', '', '{"a":1}'::jsonb)`;
     if (state === 'waiting_person') await sql`update public.audit_runs set state = 'waiting_person', waiting_for = 'TEST need', worker = null where id = ${run}::uuid`;
     if (state === 'done') await sql`update public.audit_runs set state = 'done', finished_at = now() where id = ${run}::uuid`;
   });
@@ -122,7 +122,7 @@ t('[RUNDB] audit_documents.step is read under RLS: staff with a window sees the 
     const f = await fixture(slug, 'running');
     const read = (claims: typeof STAFF) => withSql(sql => asCaller(sql, claims, tx => tx`select step, kind from public.audit_documents where run_id = ${f.run}::uuid order by kind`));
     const rows = await read(STAFF) as { step: string | null; kind: string }[];
-    eq(JSON.stringify(rows), JSON.stringify([{ step: null, kind: 'pdf' }, { step: 'capture-serp', kind: 'ranks' }]), 'staff reads the step column: the run-level file has none, the step document names its step');
+    eq(JSON.stringify(rows), JSON.stringify([{ step: null, kind: 'pdf' }, { step: 'collect-serp', kind: 'ranks' }]), 'staff reads the step column: the run-level file has none, the step document names its step');
     eq((await read({ ...STAFF, sub: SUB['owner-a'] }) as unknown[]).length, 0, 'an owner reads no row');
     eq((await read({ ...STAFF, aal: 'aal1' }) as unknown[]).length, 0, 'staff at aal1 reads no row');
     await closeWindows();
