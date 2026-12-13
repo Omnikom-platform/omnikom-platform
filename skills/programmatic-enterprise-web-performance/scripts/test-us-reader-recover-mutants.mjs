@@ -12,6 +12,8 @@ const MUTANTS = [
   ['m2', "if (inRepo(dumpDir)) return 'refused-in-repo';", "if (false) return 'refused-in-repo';"],
   ['m3', "if (CAPTURED.has(key)) return 'skipped-cap';", "if (false) return 'skipped-cap';"],
   ['m5', "|| underRoot(realOf(REPO_ROOT), realOf(dir));", ";"],
+  ['m6', "await humanClick(pointerIo(conn), { to: { x, y } });", "await conn.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await conn.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });"],   // CAPTCHA-1: a teleport click (no move before the press)
+  ['m7', "let parsed = parse(await load());", "await io.sleep(); let parsed = parse(await load());"],   // CAPTCHA-1 (HEAD 12-13): a read with no wall waits
   ['m4', "const shot = await conn.send('Page.captureScreenshot', { format: 'png' });", "await conn.send('Page.reload', {}); const shot = await conn.send('Page.captureScreenshot', { format: 'png' });"],
 ];
 const src = fs.readFileSync(READER, 'utf8');

@@ -30,6 +30,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { recoverWall } from '../../scripts/lib-wall-io.mjs';
+import { humanClick } from '../../scripts/lib-human-pointer.mjs';   // CAPTCHA-1: the wall click moves like a hand before it presses
 import { googleTyped } from '../../scripts/lib-google-typed.mjs';
 import { START_PAGE, reachEngine, reachedConn, typeQuery } from '../../scripts/lib-reach-engine.mjs';   // every Google read types the query (CLAUDE.md rule 4, owner 2026-12-12)
 import { writeKept } from './keep-pages.mjs';
@@ -210,6 +211,9 @@ const nap = (ms) => new Promise((r) => setTimeout(r, ms));
 // (recoverWall in ../../scripts/lib-wall-io.mjs -- the same home read-bing uses): tick a checkbox, else hard-reload, else
 // restart the tab, keyed on the page's HTTP status. 'restart' on a single raw-CDP page = reopen the url by re-navigating.
 // Never solves an image grid; never writes a 24 h stop or a cooldown.
+// one pointer io per page connection, so the pointer's last position is kept across clicks (lib-human-pointer keys it on this object)
+const POINTERS = new WeakMap();
+const pointerIo = (conn) => { let p = POINTERS.get(conn); if (!p) { const at = (type) => (x, y) => conn.send('Input.dispatchMouseEvent', type === 'mouseMoved' ? { type, x, y } : { type, x, y, button: 'left', clickCount: 1 }); p = { moveXY: at('mouseMoved'), pressXY: at('mousePressed'), releaseXY: at('mouseReleased') }; POINTERS.set(conn, p); } return p; };
 export function wallIoFor(conn, url) {
   const evalJS = async (expr) => {
     try { const r = await conn.send('Runtime.evaluate', { expression: expr, returnByValue: true }); return r && r.result ? r.result.value : null; }
@@ -219,7 +223,8 @@ export function wallIoFor(conn, url) {
     readText: async () => { const v = await evalJS("document.body ? document.body.innerText.slice(0,2000) : document.title"); return v || ''; },
     evalJS,
     reload: async () => { try { await conn.send('Page.reload', { ignoreCache: true }); } catch {} await nap(2500); },
-    clickXY: async (x, y) => { try { await conn.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 }); await conn.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 }); } catch {} },
+    send: (method, params) => conn.send(method, params),   // the page CDP, for the nested-frame lookup of lib-wall-io (CAPTCHA-1)
+    clickXY: async (x, y) => { try { await humanClick(pointerIo(conn), { to: { x, y } }); } catch {} },   // CAPTCHA-1: a hand-like move, a dwell, then press and release (never a teleport)
     status: async () => { const v = await evalJS("(performance.getEntriesByType('navigation')[0]||{}).responseStatus||0"); return Number(v) || null; },
     restart: async () => { try { if (url) await conn.send('Page.navigate', { url }); else await conn.send('Page.reload', { ignoreCache: true }); } catch {} await nap(4000); },   // a read with no link of its own (reached by typing) restarts by reloading the page the tab shows
     sleep: () => nap(1500),
