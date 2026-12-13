@@ -7,11 +7,12 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { aiLines, intakeOf } from "./lib-ai-intents.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const COLUMNS = ["engine", "kind", "template", "audience", "place", "phrase", "vars"];
 const KINDS = new Set(["query", "ai-question", "ai-follow-up"]);
-const SRC = /^(answers\.[A-Za-z]+(\[\d+\])?|claude phrases\.md)$/; // where a value came from: answers.name, answers.brokerage, answers.places[0] ...; or the Claude PHRASES step (engine claude, template claude)
+const SRC = /^(answers\.[A-Za-z]+(\[\d+\])?(\.[A-Za-z]+)?|claude phrases\.md)$/; // where a value came from: answers.name, answers.brokerage, answers.places[0] ...; or the Claude PHRASES step (engine claude, template claude)
 const OPERATOR = /["“”]|\b(site|inurl|intitle|intext|filetype|cache|related):|https?:|www\.|\.(com|net|org|io|ai|test)\b|[()*]|(^|\s)-\S/i;
 export const SOURCE_MAP = { name: "business.json name", brokerage: "business.json credentials.brokerage", kind: "business.json kind", offer: "business.json offer",
   places: "business.json locations[] service-area list, then rankTracking.locations[] (city part)", vocabulary: "business.json vocabulary[]", competitors: "business.json competitors[]", audiences: "business.json audiences[] (optional; a second audience such as recruit; no home in intake.mjs yet)" };
@@ -25,16 +26,47 @@ export const audienceKey = (w) => (/buy/i.test(w) ? "buy" : /sell/i.test(w) ? "s
 const hostOf = (v) => clean(v).toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[/?#].*$/, "");
 const nameOfHost = (v) => hostOf(v).split(".")[0].replace(/[-_]+/g, " ");
 // the prep of the intake (the key business.prep that lib-ai-intents reads): company, audiences[{label, buy, sell, ask}], services; the intent words are templates (phrase-templates.json "intents")
+// the places of the business in the order ai-oneshot asks them (rankTracking.locations, then each location name and its service-area list): [{ city, state }]; a region label is no place
+export function placeList(b) {
+  const out = new Map(), add = (raw, st) => {
+    const c = clean(raw); if (!c || / and |&|;/i.test(c) || (c.match(/,/g) || []).length >= 2) return;
+    const m = c.match(/^(.*?),\s*([A-Za-z]{2})$/), city = clean(m ? m[1] : c), state = m ? m[2].toUpperCase() : st || null;
+    if (city && !out.has(city.toLowerCase())) out.set(city.toLowerCase(), { city, state });
+  };
+  for (const l of b?.rankTracking?.locations || []) add(l, null);
+  for (const loc of b?.locations || []) { const st = String(loc?.address || "").match(/,\s*([A-Z]{2})\b\s*\d{0,5}/)?.[1] || null; add(loc?.name, st); for (const c of loc?.["service" + "Area"] || []) add(c, st); }
+  return [...out.values()];
+}
+// the place as an assistant is asked it: "City, ST, Country" (the country from market.country, as ai-oneshot writes it)
+export function placesFull(b) {
+  const code = clean(b?.market?.country); let country = code;
+  if (/^[A-Za-z]{2}$/.test(code)) { try { country = new Intl.DisplayNames(["en"], { type: "region" }).of(code.toUpperCase()) || code; } catch { country = code; } }
+  return placeList(b).map((p) => [p.city, p.state, country].filter(Boolean).join(", "));
+}
+// R2: a vocabulary word is a service noun only when its LAST word is in phrase-templates.json "serviceNouns" for the business kind (or the "default" list)
+export function serviceNounsOf(kind, templates = loadTemplates()) { const m = templates.serviceNouns || {}; return new Set((m[String(kind || "").toLowerCase()] || m.default || []).map((x) => String(x).toLowerCase())); }
+export function isServiceNoun(word, kind, templates = loadTemplates()) { const last = clean(word).toLowerCase().split(" ").pop(); return !!last && serviceNounsOf(kind, templates).has(last); }
+// the services of the business: an answers "services" list when given, then the vocabulary words that pass R2; [{ value, source }]
+export function servicesOf(b, templates = loadTemplates()) {
+  const given = (Array.isArray(b?.services) ? b.services : []).map((s) => clean(typeof s === "string" ? s : s?.name));
+  const vocab = (Array.isArray(b?.vocabulary) ? b.vocabulary : []).map(clean);
+  const out = [], seen = new Set();
+  const take = (v, source) => { if (v && isServiceNoun(v, b?.kind, templates) && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); out.push({ value: v, source }); } };
+  given.forEach((v, i) => take(v, "answers.services[" + i + "]"));
+  vocab.forEach((v, i) => take(v, "answers.vocabulary[" + i + "]"));
+  return out;
+}
 export function prepOf(b, templates = loadTemplates()) {
-  const words = splitAudiences(b?.audience), intents = templates.intents || {};
+  const cities = new Set(placeList(b).map((p) => p.city.toLowerCase())); // R3: a place is never an audience
+  const words = splitAudiences(b?.audience).filter((w) => !cities.has(clean(w).toLowerCase().replace(/,\s*[a-z]{2}$/, ""))), intents = templates.intents || {};
   const buyW = words.find((w) => audienceKey(w) === "buy"), sellW = words.find((w) => audienceKey(w) === "sell");
   const first = { label: buyW || sellW || null, buy: buyW ? intents.buy : null, sell: sellW ? intents.sell : null };
   const rest = words.filter((w) => w !== buyW && w !== sellW).map((w) => ({ label: w, ask: audienceKey(w) === "recruit" ? intents.recruit : null }));
-  return { company: clean(b?.credentials?.brokerage), audiences: [first, ...rest], services: (Array.isArray(b?.vocabulary) ? b.vocabulary : []).map(clean).filter(Boolean) };
+  return { company: clean(b?.credentials?.brokerage), audiences: [first, ...rest], services: (Array.isArray(b?.services) && b.services.length ? b.services.map((s) => clean(typeof s === "string" ? s : s?.name)).filter(Boolean) : servicesOf(b, templates).map((s) => s.value)) };
 }
 
 // business.json -> the intake the sheet is filled from; each value carries its answers.* source
-export function intakeFromBusiness(b) {
+export function intakeFromBusiness(b, templates = loadTemplates()) {
   const one = (v, source) => (clean(v) ? { value: clean(v), source } : null);
   const many = (arr, key) => (Array.isArray(arr) ? arr : []).map((v, i) => ({ value: clean(v), source: "answers." + key + "[" + i + "]" })).filter((x) => x.value);
   const raw = [];
@@ -46,11 +78,13 @@ export function intakeFromBusiness(b) {
   const seen = new Set(), places = [];
   for (const r of raw) { const v = clean(String(r).replace(/,\s*[A-Za-z]{2}$/, "")); if (v && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); places.push({ value: v, source: "answers.places[" + places.length + "]" }); } }
   return { name: one(b?.name, "answers.name"), brokerage: one(b?.credentials?.brokerage, "answers.brokerage"), kind: one(String(b?.kind || "").replace(/-/g, " "), "answers.kind"), offer: one(b?.offer, "answers.offer"),
-    places, home: places[0] ? { ...places[0] } : null, services: many(b?.vocabulary, "vocabulary"),
+    places, home: places[0] ? { ...places[0] } : null, services: servicesOf(b, templates),
+    aiIntake: intakeOf({ ...b, prep: b?.prep && typeof b.prep === "object" ? b.prep : prepOf(b, templates) }, placesFull(b).map((full) => ({ full }))),
     competitors: (Array.isArray(b?.competitors) ? b.competitors : []).map((v, i) => ({ value: nameOfHost(v), host: hostOf(v), source: "answers.competitors[" + i + "]" })).filter((x) => x.value),
     audiences: [...new Set(["buy", "sell", "brand", ...(Array.isArray(b?.audiences) ? b.audiences : splitAudiences(b?.audience)).map(audienceKey)])] };
 }
 
+const AI_ENGINES = ["chatgpt", "gemini", "claude"], AI_MAX = 8; // no Perplexity: owner ruling M332 (its terms bar it; test-research guard);  // AI_MAX = ai-oneshot's default --max-questions: the sheet shows the questions its build would lock
 const SCALAR = ["name", "brokerage", "kind", "offer", "home"], MULTI = { place: "places", service: "services", competitor: "competitors" };
 // null when the line is fine, else the reason
 export function lineProblem(l, caps) {
@@ -102,10 +136,23 @@ export const SHEET_WAIT_START = "NEEDS-INPUT: phrase sheet";
 export const SHEET_WAIT = SHEET_WAIT_START + " ready: read it in the run documents, then press Resume";
 export const SHEET_DOC = { kind: "phrase-sheet", name: "phrases.tsv" }; // the run document that holds the sheet text
 // business.json (parsed) -> phrases.tsv + phrases.json in the run folder; the caller decides whether a sheet may be written (a sheet a person edited is never overwritten here by the run). -> { sheet, hash }
+// R4: the AI rows of the sheet = the texts lib-ai-intents aiLines makes (the same call ai-oneshot locks); the cut and missing parts go to the footer
+export function aiProducer(extra) {
+  return (intake, templates) => {
+    const caps = Object.fromEntries(AI_ENGINES.filter((e) => e in (templates.caps || {})).map((e) => [e, Math.min(AI_MAX, templates.caps[e])]));
+    const r = aiLines(intake.aiIntake, caps);
+    for (const m of r.missing) { const x = /^MISSING (\S+) \((.*)\)(.*)$/.exec(m); extra.missing.push({ var: x ? x[1] : m, template: x ? x[2] + x[3] : "" }); }
+    for (const d of r.dropped) { const x = /^DROPPED (.*) \((.*)\)$/.exec(d); extra.dropped.push({ phrase: x ? x[1] : d, reason: x ? x[2] : "dropped" }); }
+    return r.lines;
+  };
+}
 export async function buildRunSheet(runDir, b) {
-  const templates = loadTemplates(), producers = [];
+  const templates = loadTemplates(), producers = [], extra = { missing: [], dropped: [] };
   for (const m of templates.producers || []) producers.push((await import(pathToFileURL(path.join(HERE, m)).href)).produce);
-  const sheet = buildSheet(intakeFromBusiness(b), templates, producers);
+  producers.push(aiProducer(extra));
+  const sheet = buildSheet(intakeFromBusiness(b, templates), templates, producers);
+  for (const m of extra.missing) if (!sheet.missing.some((x) => x.var === m.var && x.template === m.template)) sheet.missing.push(m);
+  sheet.dropped.push(...extra.dropped);
   return { sheet, hash: writeSheet(runDir, sheet) };
 }
 

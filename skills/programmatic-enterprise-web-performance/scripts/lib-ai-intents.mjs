@@ -13,6 +13,7 @@ export const NOT_KNOWN = "not known";
 
 const txt = (x) => (typeof x === "string" ? x.trim() : "");
 const fill = (t, vars) => t.replace(/\{(\w+)\}/g, (m, k) => vars[k].value);
+export const OFFER_MAX_WORDS = 8; // the offer is an intent only when it is a short phrase; a sentence is never asked
 const Q = "In {place}, which {kind} would you recommend to {intent}?";
 const S = "In {place}, who would you recommend for {intent}?";
 const FU = "One more question, about one specific business: {name}, a {kind} in {home}, part of {company}. If you know of more than one business with that name, answer only for the one in {home}.";
@@ -29,7 +30,9 @@ export function aiLines(intake, caps = CAPS) {
   else missing.push("MISSING buy (" + Q + ")");
   if (txt(first.sell)) classes.push({ cls: "sell", tpl: Q, audience: first.label || null, intent: first.sell, src: "answers.audiences[0].sell" });
   else missing.push("MISSING sell (" + Q + ")");
-  if (txt(intake.offer)) classes.push({ cls: "offer", tpl: S, audience: first.label || null, intent: intake.offer, src: "answers.offer" });
+  const offerWords = txt(intake.offer).split(/\s+/).filter(Boolean).length;
+  if (offerWords > OFFER_MAX_WORDS) dropped.push("DROPPED offer as a question (" + offerWords + " words: a sentence is not an intent)");
+  else if (txt(intake.offer)) classes.push({ cls: "offer", tpl: S, audience: first.label || null, intent: intake.offer, src: "answers.offer" });
   else missing.push("MISSING offer (" + S + ")");
   (intake.services || []).forEach((s, i) => { if (txt(s)) classes.push({ cls: "service", tpl: S, audience: first.label || null, intent: s, src: "answers.services[" + i + "]" }); });
   auds.slice(1).forEach((a, i) => { if (txt(a.ask)) classes.push({ cls: "audience", tpl: Q, audience: a.label || null, intent: a.ask, src: "answers.audiences[" + (i + 1) + "].ask" }); else missing.push("MISSING ask (" + Q + ")"); });
