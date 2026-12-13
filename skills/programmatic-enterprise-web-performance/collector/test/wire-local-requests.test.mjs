@@ -117,7 +117,7 @@ async function runCollect({ localReaders, localRequests, mapsThrows = null, only
     'sources-extra.mjs': X + " const mapsGrid = async (...a) => { if (globalThis.__wlrMaps) throw new Error(globalThis.__wlrMaps); return (await import(" + JSON.stringify(pathToFileURL(path.join(SRC, 'sources-extra.mjs')).href) + ")).mapsGrid(...a); }; " +
       ['trends', 'social', 'reputation', 'ads'].map((n) => X + ' const ' + n + ' = async () => ({});').join(' ') + " " + X + " const indexCoverage = async () => ({ type: 'index' });",
   };
-  for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'stage2.mjs', 'discover.mjs', 'index-tier.mjs', 'rival-reads.mjs', 'client-plan.mjs', 'exits.mjs', 'errors.mjs', 'keep-pages.mjs', 'reading.mjs']) cp(f);
+  for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'stage2.mjs', 'discover.mjs', 'index-tier.mjs', 'rival-reads.mjs', 'client-plan.mjs', 'exits.mjs', 'errors.mjs', 'keep-pages.mjs', 'reading.mjs', 'pin.mjs']) cp(f);
   for (const [f, text] of Object.entries(stubs)) put(path.join(tmp, 'collector', 'src', f), text);
   put(path.join(tmp, 'scripts', 'lib-pace.mjs'), fs.readFileSync(path.join(SKILL, 'scripts', 'lib-pace.mjs'), 'utf8'));
   put(path.join(tmp, 'scripts', 'lib-reach-engine.mjs'), fs.readFileSync(path.join(SKILL, 'scripts', 'lib-reach-engine.mjs'), 'utf8'));
