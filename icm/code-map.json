@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1574,
+    "sources": 1578,
     "unowned": 0
   },
   "files": [
@@ -596,6 +596,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-growth.mjs","owner":"seo-and-audits","exports":["LocaleMissing","carriesQuery","categoryPath","clusterByOverlap","compatibleTypes","containsPhrase","directoryEntry","intentDetail","intentOf","isCompatible","isSchemaType","matchPages","modifiersFor","namesOtherPlace","normResultUrl","pageTypeOf","pageTypeOfPage","placesIn","queryModifiers","schemaInfoOf"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-halves.mjs","owner":"seo-and-audits","exports":["halvesOf","readPosition","recordHalves"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-home.mjs","owner":"seo-and-audits","exports":["HomeError","MERGE_LINE","engineRoot","homeProblems","hostOf","runFolderOf","workspaceRoot"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-human-pointer.mjs","owner":"seo-and-audits","exports":["cursorOf","humanClick","humanMove"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-industry.mjs","owner":"seo-and-audits","exports":["INDUSTRIES_DIR","LICENCE_DEFAULT","detectLicences","licenceDetectFor","readPacks","resolvePack","sellsToSetting","topicSetting"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-keep.mjs","owner":"seo-and-audits","exports":["KeepError","keepProcess","procExe"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/lib-lanes.mjs","owner":"seo-and-audits","exports":["CAPTURE_LANES","CLIENT_NAME","DESKTOP_QUEUE","FIRST_ANSWER_MIN","GOOGLE_HOST","GOOGLE_WALL_MS","ID_ALIASES","LANES","ROBOT_PAGE","WAITS_RESULTS_READER","judgeRecord","laneOf","makeGoogleGuard","makeHost","queryWordsVerdict","siteResultsVerdict","suggestVerdict"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
@@ -658,6 +659,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan-site.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/golive/search-gate.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/plan.mjs","owner":"seo-and-audits","exports":[],"tests":["factory/test/mutate.mjs","factory/test/run.mjs","supabase/functions/test/mutate.mjs","supabase/functions/test/staff-beta-plan.test.ts","tools/omnikom-cli/test/mutate-run.mjs","tools/omnikom-cli/test/mutate.mjs","tools/omnikom-cli/test/part-plan.mjs","tools/part-plan/test/plan.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/position.mjs","owner":"seo-and-audits","exports":["REQUIRED_POSITION","checkAnswers"],"tests":["tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/probe-live-sorry.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/profile-inputs.mjs","owner":"seo-and-audits","exports":["CHECKS","REQUIRED_IDS","STEPS","contractFile","intakeNeed","loadContract","pickAnswer","rowQuestion","typeOptions","validateContract"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/proof-gates.mjs","owner":"seo-and-audits","exports":["LABELS","proofGates","rootHashes"],"tests":["tools/omnikom-cli/test/fixtures/seo/skill/scripts/proof-gates.mjs","tools/omnikom-cli/test/seo-run.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/psi.mjs","owner":"seo-and-audits","exports":["readAnswer","readExtras","run"],"tests":["tools/audit/test/metrics.mjs"],"feature":""},
@@ -768,6 +770,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-google-typed-guard.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-google-typed.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-grid-text.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-human-pointer.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-import-captures-accept.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-importers.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-industry-b2b.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
@@ -868,6 +871,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-verify.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-waiting-needs.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-wall-clear.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-wall-frame.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-work-browser.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-work-lane.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-writing-gate.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},

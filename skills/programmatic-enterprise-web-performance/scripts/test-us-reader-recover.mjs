@@ -99,6 +99,18 @@ test('wallIoFor wires the CDP primitives (reload=ignoreCache, status from naviga
   await io.clickXY(5, 5); assert.equal(conn.calls.click, 1);
   await io.restart(); assert.equal(conn.calls.navigate, 1);
 });
+test('CAPTCHA-1: the wall click is a human move then press then release (no teleport), and wallIoFor hands the page CDP to the nested-frame lookup', async () => {
+  const conn = fakeConn({ status: 200, text: '', image: false, box: null }), ev = [];
+  const inner = conn.send; conn.send = async (m, p = {}) => { if (m === 'Input.dispatchMouseEvent') ev.push({ t: p.type, x: p.x, y: p.y }); return inner(m, p); };
+  const io = wallIoFor(conn, 'https://x/');
+  await io.clickXY(321, 123);
+  const kinds = ev.map((e) => e.t), iPress = kinds.indexOf('mousePressed');
+  assert.ok(iPress >= 8 && kinds.slice(0, iPress).every((k) => k === 'mouseMoved'), 'at least 8 mouseMoved points come before the press, and nothing else');
+  assert.deepEqual(kinds.slice(iPress), ['mousePressed', 'mouseReleased'], 'press then release');
+  assert.deepEqual([ev[iPress].x, ev[iPress].y, ev[iPress + 1].x, ev[iPress + 1].y], [321, 123, 321, 123], 'press and release at the target');
+  assert.deepEqual([ev[iPress - 1].x, ev[iPress - 1].y], [321, 123], 'the last move settles on the target');
+  assert.equal(typeof io.send, 'function', 'wallIoFor passes the page CDP send on, for the nested-frame lookup');
+});
 test('a wall that held carries its kind and the first 160 characters of its page text; a cleared read carries neither', async () => {
   const sorry = fakeConn({ status: 200, text: 'Our systems have detected unusual traffic from your computer network.\n' + 'y'.repeat(300), image: false, box: null });
   const res = await readWithRecovery(sorry, 'https://www.google.com/search?q=x', driver(sorry));
