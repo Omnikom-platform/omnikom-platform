@@ -10,6 +10,13 @@ Output ONLY the JSON of one plan, shape "site-plan/1". No words before it. No wo
 The schema text and one worked example (a different, invented business) follow this playbook in the prompt. Copy the
 SHAPE of the example. Never copy its words, names, numbers or colours into your plan.
 
+## Step 0: the orders
+
+When digest.orders has rows, the prompt shows them under THE ORDERS. Orders bind above every other rule of this playbook. Where an order and a rule differ, the order wins.
+- Answer each order in provenance.orders with one row: {"id": "O1", "kept": "the plan part that keeps it"}. Name a real part of your plan (a page route, a family id, a section, a menu, a legal id), or write "none planned: <the thing left out>". Write one row for every order id. An empty "kept", or filler words such as "ok" or "done", is refused.
+- A side audience is one that the offer names last, or one that an order names as secondary. It gets at most the pages the orders allow. It never gets a per-area family.
+- The program checks the rows (code F-ORDER). A missing row goes back to you once.
+
 ## Step 1: read the digest
 
 Read every part: client, areas, services, audiences, phrases, rivals, marketplaces, existingPages, menu, snapshot, brand, reviews, legal, notes, absent, cut.
@@ -17,6 +24,7 @@ Read every part: client, areas, services, audiences, phrases, rivals, marketplac
 A phrase may carry "audience", "place", "engines" (the search tools that gave it), "intent", "winningPageType" and "targetPage".
 A fact, service, area or audience with "draft": true came from an unconfirmed draft. It may shape a page. Never print it as a claim, a licence, a number or contact data.
 A fact with "confirmed": true was confirmed by the owner.
+A fact with "how": "given" in digest.client, and every row of digest.legal, was given by hand with its source. Use it as given. Never mark a given fact missing. Never leave a given contact fact out. Put a given fact in the field of its name when the schema has one, with the given value. A given fact with no field of its name goes where it fits (people, social, claims) or stays out; the program names an unused one in the log. The program checks this (code F-GIVEN).
 "phrases" are searches that people make, with a volume where one is known. "notes" may say that a data step was blocked.
 "absent" lists files that were not found. Treat what is absent as unknown. Do not guess it.
 
@@ -73,6 +81,8 @@ legal pages, a 404 page, and a posts hub only when the digest shows content to p
 - Each page and family has a title (60 characters or fewer), a description, one h1, a channel, a form id or null, and
   sections. Use only the section kinds and page types that the schema lists.
 - Put {area} and {region} in family text where the area name belongs.
+- A side audience (one the offer names last, or one that an order names as secondary) gets at most the pages the orders allow, and never a per-area family.
+- Every service, service-area, area, about and guide page, and every family of them, holds exactly one prose section. The writer's words show only through that section. A family gets a faq section with items empty only when question-kind phrases exist for it in digest.phrases. The writer fills the items. Without question-kind phrases a family has no faq section.
 
 ## Step 5: menus and forms
 
@@ -85,6 +95,7 @@ legal pages, a 404 page, and a posts hub only when the digest shows content to p
 
 - Every fact has {"value": ..., "source": "the file#key from the digest"}.
 - client.contact (phone, email, address, hours) and client.legal lines may use ONLY values that are in the digest.
+  A given legal row or contact fact (see Step 1) is used as given. It is never marked missing.
   Copy them exactly. If the digest has no phone, leave the phone out. The program checks this. An invented phone,
   email, address or licence stops the run (code F-INVENTED).
 - A legal line that you need but cannot find is {"id": "...", "missing": true, "question": "the one question to ask"}.

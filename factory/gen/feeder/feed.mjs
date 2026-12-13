@@ -62,13 +62,95 @@ export function inventedFacts(plan, digest) {
   return out;
 }
 
+// A kept text names a plan part: a route or family pattern, a family id, a section kind, a menu, a legal id, or "none planned: <what>".
+const SECTION_KINDS = ['hero', 'prose', 'services', 'steps', 'cards', 'stats', 'areas', 'faq', 'reviews', 'posts', 'items', 'team', 'form', 'calculator', 'cta'];
+const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function namesPlanPart(kept, plan) {
+  const t = norm(kept);
+  if (/^none planned\W+\w+/.test(t)) return true;
+  const p = plan && typeof plan === 'object' ? plan : {};
+  const word = (w) => new RegExp('(^|[^\\p{L}\\p{N}_-])' + esc(norm(w)) + '($|[^\\p{L}\\p{N}_-])', 'u').test(t);
+  const routes = [...(Array.isArray(p.pages) ? p.pages : []).map((x) => x && x.route), ...(Array.isArray(p.families) ? p.families : []).map((x) => x && x.pattern)].filter((r) => typeof r === 'string' && r);
+  if (routes.some((r) => (r.length > 1 ? t.includes(norm(r)) : word(r)))) return true;
+  const ids = [...(Array.isArray(p.families) ? p.families : []).map((x) => x && x.id), ...((p.client && p.client.legal && Array.isArray(p.client.legal.lines)) ? p.client.legal.lines : []).map((x) => x && x.id)];
+  if (ids.some((id) => typeof id === 'string' && id && word(id))) return true;
+  if (SECTION_KINDS.some(word)) return true;
+  return /(^|\W)(menus?(\.|\s)(header|footer)|header menu|footer menu)(\W|$)/.test(t);
+}
+
+// F-ORDER: every order of the digest needs one row {id, kept} in the plan's provenance.orders; kept names the plan part that keeps it.
+export function orderProblems(plan, digest) {
+  const orders = Array.isArray(digest && digest.orders) ? digest.orders : [];
+  if (!orders.length) return [];
+  const rows = plan && plan.provenance && Array.isArray(plan.provenance.orders) ? plan.provenance.orders : [];
+  const out = [];
+  for (const o of orders) {
+    if (!o || o.id === undefined || o.id === null) continue;
+    const row = rows.find((r) => r && typeof r === 'object' && String(r.id) === String(o.id));
+    if (!row) out.push({ code: 'F-ORDER', path: 'provenance.orders', msg: 'order ' + o.id + ' has no row {"id": "' + o.id + '", "kept": "the plan part that keeps it"}' });
+    else if (typeof row.kept !== 'string' || !row.kept.trim()) out.push({ code: 'F-ORDER', path: 'provenance.orders', msg: 'order ' + o.id + ' has an empty "kept": name the plan part that keeps it' });
+    else if (!namesPlanPart(row.kept, plan)) out.push({ code: 'F-ORDER', path: 'provenance.orders', msg: 'order ' + o.id + ' has a "kept" that names no plan part ("' + row.kept.slice(0, 60) + '"): name a route, a family id, a section, a menu, a legal id, or write "none planned: <the thing left out>"' });
+  }
+  return out;
+}
+
+// F-GIVEN: a fact given by hand (digest.client[key].how "given", or a digest.legal row) may not be marked missing by the plan.
+// A key with a field of that name in site-plan/1 (FIELDS) must hold the given value there; any other key passes when its value
+// is anywhere in the plan, and is named in the log as "given, not used" when it is not. It is a problem only when the plan marks
+// it missing, or the field is left out or holds another value.
+export const FIELDS = { phone: ['contact', 'phone'], email: ['contact', 'email'], address: ['contact', 'address'], hours: ['contact', 'hours'], name: ['name'], url: ['url'] };
+const flat = (v) => norm(allStrings(v && typeof v === 'object' && !Array.isArray(v) && 'value' in v ? v.value : v).join(' ').replace(/[^\p{L}\p{N}@]+/gu, ' '));
+const sameValue = (given, held) => {
+  const g = flat(given), h = flat(held);
+  if (!g || !h) return false;
+  const dg = digits(g), dh = digits(h);
+  if (dg.length >= 7 && /^[\d\s]+$/.test(g) && dg === dh) return true;
+  return g === h || h.includes(g) || g.includes(h);
+};
+// is there an object marked missing for this key: {missing: true} under the key, or {id: key, missing: true} anywhere
+function markedMissing(v, key, under = '') {
+  if (Array.isArray(v)) return v.some((x) => markedMissing(x, key));
+  if (!v || typeof v !== 'object') return false;
+  if (v.missing === true && (under === key || norm(v.id || '') === norm(key))) return true;
+  return Object.entries(v).some(([k, x]) => markedMissing(x, key, k));
+}
+const givenFacts = (digest) => Object.entries((digest && typeof digest.client === 'object' && digest.client) || {}).filter(([, f]) => f && typeof f === 'object' && f.how === 'given');
+export function givenProblems(plan, digest) {
+  const out = [];
+  const c = (plan && typeof plan.client === 'object' && plan.client) || {};
+  for (const [k, f] of givenFacts(digest)) {
+    const field = FIELDS[k];
+    const where = 'the fact "' + k + '" was given (' + String(f.source || 'by hand') + '); ';
+    const slot = field ? field.reduce((o, p) => (o && typeof o === 'object' ? o[p] : undefined), c) : undefined;
+    if (markedMissing(plan, k) || (slot && typeof slot === 'object' && slot.missing === true)) out.push({ code: 'F-GIVEN', path: 'client.' + (field ? field.join('.') : k), msg: where + 'the plan marks it missing; use it as given' });
+    else if (field && (slot === undefined || slot === null || slot === '')) out.push({ code: 'F-GIVEN', path: 'client.' + field.join('.'), msg: where + 'the plan leaves it out; use it as given' });
+    else if (field && !sameValue(f.value, slot)) out.push({ code: 'F-GIVEN', path: 'client.' + field.join('.'), msg: where + 'the plan holds another value; use the given value' });
+  }
+  const lines = c.legal && Array.isArray(c.legal.lines) ? c.legal.lines : [];
+  const rows = Array.isArray(digest && digest.legal) ? digest.legal : [];
+  lines.forEach((l, i) => {
+    if (!l || typeof l !== 'object' || l.missing !== true) return;
+    const id = norm(l.id || '');
+    const hit = rows.find((r) => r && r.id && id && (norm(r.id) === id || norm(r.id).endsWith('.' + id)));
+    if (hit) out.push({ code: 'F-GIVEN', path: 'client.legal.lines[' + i + ']', msg: 'the legal line "' + l.id + '" is marked missing, but the digest gives it (' + String(hit.source || 'by hand') + '); use the given text' });
+  });
+  return out;
+}
+// The given keys with no field of their name whose value is nowhere in the plan: named in the log, never a problem.
+export function givenUnused(plan, digest) {
+  const all = flat(allStrings(plan));
+  return givenFacts(digest).filter(([k, f]) => !FIELDS[k] && !markedMissing(plan, k) && !(flat(f.value) && all.includes(flat(f.value)))).map(([k]) => k);
+}
+
 const fmtProblems = (ps) => ps.map((p) => '- ' + p.code + ' ' + (p.path || '(plan)') + ': ' + p.msg).join('\n');
 
 export async function feed({ digest, seam, validate, model = 'opus', playbook, schemaText = '', exampleText = '', now = () => new Date() }) {
   const system = playbook;
+  const orders = Array.isArray(digest.orders) ? digest.orders.filter((o) => o && o.id) : [];
   const basePrompt = [
     schemaText ? 'THE SCHEMA (JSON Schema of site-plan/1):\n' + schemaText : '',
     'ONE WORKED EXAMPLE (an invented business; copy the shape, never the words):\n' + exampleText,
+    orders.length ? 'THE ORDERS (they bind above every rule of the playbook; answer each one in provenance.orders as {"id": "O1", "kept": "the plan part that keeps it"}):\n' + orders.map((o) => '- ' + o.id + ': ' + o.text + (o.source ? ' (' + o.source + ')' : '')).join('\n') : '',
     'THE DIGEST (the data you plan from):\n' + JSON.stringify(digest, null, 2),
     'Write the plan now. Output ONLY the JSON.',
   ].filter(Boolean).join('\n\n');
@@ -84,12 +166,15 @@ export async function feed({ digest, seam, validate, model = 'opus', playbook, s
     if (ex.problem) problems = [ex.problem];
     else {
       plan = ex.value;
+      const rows = plan.provenance && Array.isArray(plan.provenance.orders) ? plan.provenance.orders : undefined; // the model's answers to the orders
       plan.provenance = { inputs: (digest.inputs || []).map((i) => i.path), model, writtenAt: now().toISOString() };
+      if (orders.length && rows) plan.provenance.orders = rows; // the plan validator takes extra provenance keys
+      else if (orders.length) plan.provenance.orders = [];
       if (validate) { const v = await validate(plan); if (Array.isArray(v)) problems.push(...v); }
-      problems.push(...inventedFacts(plan, digest));
+      problems.push(...inventedFacts(plan, digest), ...givenProblems(plan, digest), ...orderProblems(plan, digest));
     }
     rounds.push({ call, promptChars: system.length + prompt.length, problems });
-    if (!problems.length) return { ok: true, plan, calls: call, rounds, answer };
+    if (!problems.length) return { ok: true, plan, calls: call, rounds, answer, unused: givenUnused(plan, digest) };
     prompt = basePrompt + '\n\nYOUR PREVIOUS ANSWER:\n' + String(answer).slice(0, 60000) + '\n\nTHIS ANSWER HAS PROBLEMS. Fix every one of them and write the whole plan again. Output ONLY the JSON.\n' + fmtProblems(problems);
   }
   return { ok: false, plan, calls: MAX_CALLS, rounds, answer, problems: rounds[rounds.length - 1].problems };
@@ -130,6 +215,7 @@ export async function main(argv, deps = {}) {
   catch (e) { err('feed: the model call failed: ' + e.message); fs.mkdirSync(path.dirname(path.resolve(o.out)), { recursive: true }); fs.writeFileSync(o.out + '.log', 'model: ' + model + '\nerror: ' + e.message + '\n'); return 1; }
   const log = ['model: ' + model, 'calls: ' + r.calls, 'prompt chars: ' + r.rounds.map((x) => x.promptChars).join(', '), 'validator: ' + vnote, 'schema text: ' + (schemaText ? 'in the prompt' : 'absent')];
   for (const x of r.rounds) log.push('call ' + x.call + ' problems: ' + (x.problems.length ? '\n' + fmtProblems(x.problems) : 'none'));
+  for (const k of r.unused || []) log.push('given, not used: ' + k);
   fs.mkdirSync(path.dirname(path.resolve(o.out)), { recursive: true });
   fs.writeFileSync(o.out + '.log', log.join('\n') + '\n');
   if (!r.ok) {
