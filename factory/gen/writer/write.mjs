@@ -60,11 +60,19 @@ export function actionOf(entry) {
   const s = list.find((x) => x.kind === 'form') || list.find((x) => x.kind === 'cta');
   return s ? { heading: typeof s.heading === 'string' ? s.heading.trim() : '', kind: s.kind } : null;
 }
-// the labels of the fields of the form a form section shows
+// the fields of the form a form section shows: label + type, a select as label + "(a choice of: A, B, C)"
 const formLabels = (plan, entry, s) => {
   const id = s.form || entry.page.form;
   const f = (plan.forms || []).find((x) => x && x.id === id);
-  return f && Array.isArray(f.fields) ? f.fields.map((x) => String(x.label || x.name || '').trim()).filter(Boolean) : [];
+  const opt = (o) => String(o && typeof o === 'object' ? (o.label !== undefined ? o.label : o.value) : o).trim();
+  const one = (x) => {
+    const label = String(x.label || x.name || '').trim();
+    if (!label) return '';
+    const opts = Array.isArray(x.options) ? x.options.map(opt).filter(Boolean) : [];
+    if (x.type === 'select' && opts.length) return label + ' (a choice of: ' + opts.join(', ') + ')';
+    return x.type ? label + ' (' + String(x.type) + ')' : label;
+  };
+  return f && Array.isArray(f.fields) ? f.fields.map(one).filter(Boolean) : [];
 };
 export const NOTHING_TO_WRITE = 'no prose section and no section that reads a words key the writer fills: nothing of a words file is shown';
 
@@ -99,6 +107,16 @@ const allStrings = (v, acc = []) => {
 };
 const ordersOf = (digest) => (Array.isArray(digest.orders) ? digest.orders : digest.orders ? [digest.orders] : []).map((o) => (typeof o === 'string' ? o : o && (o.text || o.order) ? String(o.text || o.order) : JSON.stringify(o)));
 
+// every page the writer may link, family members too: {route, title, type, audience, ...}
+export function pagesOf(plan) {
+  const seen = new Set(), out = [];
+  for (const e of expandRoutes(plan)) {
+    if (seen.has(e.route)) continue;
+    seen.add(e.route);
+    out.push({ route: e.route, title: fillArea(e.page, e.area).title || '', type: e.type, audience: audienceOf(e, plan) });
+  }
+  return out;
+}
 // the audience a page serves: its own, else its service's, else the service named by the first part of its route
 function audienceOf(entry, plan) {
   const pg = entry.page;
@@ -181,16 +199,16 @@ function sectionLines(plan, e) {
 export function buildPrompt({ plan, digest, specs, entries, routes, relatedBodies = [], retry = null }) {
   const areas = entries.filter((e) => e.area).map((e) => e.area);
   const services = ((plan.rhythm && plan.rhythm.services) || []).map((s) => ({ id: s.id, name: s.name, how: s.how, audience: s.audience }));
-  const pageList = (plan.pages || []).map((p) => ({ route: p.route, title: p.title }));
+  const pageList = pagesOf(plan).map((p) => ({ route: p.route, title: p.title, type: p.type, audience: p.audience }));
   const facts = { client: clientFacts(plan), services, phrases: pickPhrases(digest, specs, areas), pages: pageList };
   const orders = ordersOf(digest);
   const factText = [...allStrings(facts), ...orders, ...specs.flatMap((s) => [s.title, s.description, s.h1, s.phrase || '', ...s.placeFacts, ...((s.questions && s.questions.phrases) || [])])].join('\n');
   const parts = [
-    'THE FACTS (the only facts you may use; the phrases are what people search; the pages are the routes you may link to):\n' + JSON.stringify(facts),
+    'THE FACTS (the only facts you may use; the phrases are what people search; the pages are the routes you may link to, each with its type and the audience it is written for):\n' + JSON.stringify(facts),
     orders.length ? 'ORDERS (these bind above every other rule):\n' + orders.map((o) => '- ' + o).join('\n') : '',
     'PAGES TO WRITE (JSON):\n' + JSON.stringify(specs),
     relatedBodies.length ? 'OTHER PAGES OF THIS FAMILY, ALREADY WRITTEN (do not repeat their sentences):\n' + relatedBodies.map((b) => '## ' + b.route + '\n' + b.body.slice(0, 1800)).join('\n\n') : '',
-    'SECTIONS (the section kinds of each page, in order; a page with no form section has no form to point to: send the reader to the contact page instead; a page with a steps section does not tell the same steps again in its body; a section heading listed under a page is already on the page: never write it as a heading in the body; ask the reader only for details the form has a field for):\n' + entries.map((e) => { const k = sectionKindsOf(e); return '- ' + e.route + ': ' + k.join(', ') + ' (' + (k.includes('form') ? 'a form' : 'no form') + '; ' + (k.includes('steps') ? 'a steps section' : 'no steps section') + '; ' + (k.includes('faq') ? 'a faq' : 'no faq') + ')' + sectionLines(plan, e); }).join('\n'),
+    'SECTIONS (the section kinds of each page, in order; a page with no form section has no form to point to: send the reader to the contact page instead; a page with a steps section does not tell the same steps again in its body; a section heading listed under a page is already on the page: never write it as a heading in the body. The fields are listed only so that you never ask the reader for a detail the form has no field for. Never list, count or describe the fields. The reader sees the form):\n' + entries.map((e) => { const k = sectionKindsOf(e); return '- ' + e.route + ': ' + k.join(', ') + ' (' + (k.includes('form') ? 'a form' : 'no form') + '; ' + (k.includes('steps') ? 'a steps section' : 'no steps section') + '; ' + (k.includes('faq') ? 'a faq' : 'no faq') + ')' + sectionLines(plan, e); }).join('\n'),
     spellingLine(countryOf(plan)),
     'QUESTIONS: a page whose "questions.phrases" list is not empty ends its body with one "## Questions" block (the last h2): one "### question?" line for each phrase as people ask it, the area filled in, and under it an answer of 1 to 3 short sentences from THE FACTS only. "required": true means the block must be there. A page whose list is empty gets no block and no question.',
     'Answer with ONLY one JSON object: {"pages": [{"route": "...", "frontMatter": {"title": "...", "description": "...", "h1": "...", "hero_lede": "..."}, "body": "markdown"}]}. One entry for each page above, with the same route. Copy title, description and h1 exactly as given. hero_lede is one short line (optional).',
@@ -287,7 +305,7 @@ export async function writeAll({ plan, digest, places = {}, outDir, only = null,
         const problems = checkPage({
           entry: e, fm, body: p.body, expected: { title: spec.title, description: spec.description, h1: spec.h1 },
           phrase: spec.phrase, areas: Array.isArray(plan.areas) ? plan.areas : [], hasPlaceFacts: !(e.area && !spec.placeFacts.length), routes, factText, questions: spec.questions,
-          hasForm: sectionKindsOf(e).includes('form'), headings: headingsOf(e), action: actionOf(e), titles: [...(plan.pages || []).map((x) => x && x.title), ...[...specsAll.values()].map((s) => s.title)], country: countryOf(plan), names: [...namesOf(plan), ...(e.area ? [e.area.name] : [])],
+          hasForm: sectionKindsOf(e).includes('form'), pages: pagesOf(plan).map((x) => ({ route: x.route, type: x.type })), headings: headingsOf(e), action: actionOf(e), titles: [...(plan.pages || []).map((x) => x && x.title), ...[...specsAll.values()].map((s) => s.title)], country: countryOf(plan), names: [...namesOf(plan), ...(e.area ? [e.area.name] : [])],
         });
         if (problems.length) probs.set(e.route, problems); else { result.set(e.route, { fm, body: p.body }); passed.push(e); }
       }
