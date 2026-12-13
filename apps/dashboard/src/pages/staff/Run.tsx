@@ -9,8 +9,10 @@ import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { useRun, type RunData } from './run-data';
 import { makeApprover, runCalls } from './run-calls';
-import { WORDS, planLinks, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
+import { WORDS, plainFiles, planLinks, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
 import { ProfileConfirm } from './ProfileConfirm';
+import order from 'virtual:run-order';
+import { groupByStation, noteShown, waitsFor, waitsLine, whatOf, personLine } from './run-order';
 import { PROFILE_STEP, WORDS as PROFILE_WORDS, profilePlaces, profileReady, saveProfileAnswer, type ProfileAnswer } from './profile-confirm';
 import css from './Run.module.css';
 import staff from './Staff.module.css';
@@ -91,7 +93,10 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
                     : <p className={css.muted} data-plan="DP-1.7-14">{PROFILE_WORDS.waitAll}</p>}
                 </>
               ) : (
-                <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={onResume}>{WORDS.resume}</button>
+                <>
+                  <p className={css.muted} data-nothing-to-answer="" data-plan="DP-1.7-14">{WORDS.nothingToAnswer}</p>
+                  <button type="button" className={css.primary} data-plan="DP-1.7-14" disabled={busy} onClick={onResume}>{WORDS.resume}</button>
+                </>
               )}
             </div>
           ) : null}
@@ -100,20 +105,28 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
           {steps.length === 0 ? <p data-plan="DP-1.7-16">{WORDS.noSteps}</p> : (
             <>
               <p className={css.muted} data-counts="" data-plan="DP-1.7-16">{countsLine(counts)}</p>
-              <ul className={css.list}>
-                {steps.map(s => {
-                  const v = stepView(s);
-                  return (
-                    <li key={s.step} className={css.line} data-step={s.step} data-state={s.state}>
-                      <span className={css.name}>{stepLabel(s.step)}</span>
-                      {v.kind === 'pill'
-                        ? <span className={css.pill} data-pill="" data-plan="DP-1.7-16">{v.label}{v.note ? <span className={css.muted}>{v.note}</span> : null}</span>
-                        : <span data-plan="DP-1.7-16">{v.label}</span>}
-                      {v.kind === 'plain' && v.note ? <span className={css.reason} data-reason="">{v.note}</span> : null}
-                    </li>
-                  );
-                })}
-              </ul>
+              {groupByStation(steps, order).map(g => (
+                <div key={g.station} className={css.group} data-station={g.station}>
+                  <h3 className={css.groupHead} data-plan="DP-1.7-16">{(g.what ?? stepLabel(g.station)).replace(/^./, c => c.toUpperCase())}</h3>
+                  <ul className={css.list}>
+                    {g.rows.map(s => {
+                      const v = stepView(s), what = whatOf(s, order), wait = waitsFor(s, steps, order), person = personLine(s);
+                      return (
+                        <li key={s.step} className={css.line} data-step={s.step} data-state={s.state}>
+                          <span className={css.name}>{stepLabel(s.step)}</span>
+                          {v.kind === 'pill'
+                            ? <span className={css.pill} data-pill="" data-plan="DP-1.7-16">{v.label}{noteShown(v.note, wait) ? <span className={css.muted}>{noteShown(v.note, wait)}</span> : null}</span>
+                            : <span data-plan="DP-1.7-16">{v.label}</span>}
+                          {v.kind === 'plain' && v.note ? <span className={css.reason} data-reason="">{v.note}</span> : null}
+                          {what ? <span className={css.reason} data-what="">{plainFiles(what)}</span> : null}
+                          {wait ? <span className={css.reason} data-waits-for={wait} data-plan="DP-1.7-16">{waitsLine(wait)}</span> : null}
+                          {person ? <span className={css.reason} data-person="" data-plan="DP-1.7-16">{person}</span> : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
             </>
           )}
           {docs.length > 0 && shown.length === 0 ? null : <h2 data-plan="DP-1.7-17">{WORDS.docsHeading}</h2>}

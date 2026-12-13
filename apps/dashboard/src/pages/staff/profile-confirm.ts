@@ -1,14 +1,15 @@
 // The profile question of the run screen (PROFILE-CONFIRM-SCREEN): per place, staff say whether the profile the collector found is the right one. Pure functions of the rows
 // the run screen reads, and the one save: set_answer { question: 'confirm.profile', item: <place id>, value: { answer, link? } } then confirm_answer (the shape the taker reads).
 import { t } from '../../plan';
+import order from 'virtual:run-order';
 import type { DocRow } from './run-view';
 
 export const PROFILE_STEP = 'confirm-profile';
 export const PROFILE_QUESTION = 'confirm.profile';
 /** the link rule of scripts/confirm-profile.mjs (a test keeps them equal) */
 export const LINK = /^https:\/\/(www\.google\.com\/maps|maps\.google\.com|maps\.app\.goo\.gl|goo\.gl\/maps|g\.page|business\.google\.com)([/?#]|$)/;
-/** where capture-maps' profile lands as a document (lib-run-writer.mjs documents(): <step>/<path in the run folder>) */
-const PROFILE_DOC = 'capture-maps/captures/local/profile.json';
+/** where the profile lands as a document (lib-run-writer.mjs documents(): <step>/<path in the run folder>); the step is the one pipeline.json says writes that file (scripts/run-order.mjs) */
+export const PROFILE_DOC = order.profileStep + '/captures/local/profile.json';
 
 export type ProfileAnswer = 'yes' | 'no' | 'none';
 export const ANSWERS: readonly ProfileAnswer[] = ['yes', 'no', 'none'];
@@ -43,7 +44,7 @@ export function profilePlaces(answers: AnswerRow[], docs: DocRow[]): PlaceRow[] 
     const p = obj(a.value), s = said.get(a.item), v = obj(s?.value);
     const answer = ANSWERS.find(x => x === v.answer) ?? null;
     return {
-      id: a.item, label: [str(p.city) + ', ' + str(p.state), str(p.address)].filter(Boolean).join(', '),
+      id: a.item, label: [[str(p.city), str(p.state)].filter(Boolean).join(', '), str(p.address)].filter(Boolean).join(', ') || a.item,
       found: p.kind === 'branch' ? found : null, answer, link: str(v.link), confirmed: Boolean(s?.confirmed_at) && answer !== null,
     };
   });
