@@ -110,6 +110,26 @@ legal pages, a 404 page, and a posts hub only when the digest shows content to p
 
 Add "provenance": {"inputs": [], "model": "", "writtenAt": ""}. The program fills the three values after you.
 
+## THE HOME PAGE AND THE PICTURES
+
+The home page carries the business. Build it from the digest in this order. Write a section only when its data exists.
+1. hero. Its image is set by the picture rule below.
+2. services. One section of "services".
+3. the person. A "team" section, when client.people has someone. The person's role line may carry one figure (for example the years).
+4. areas. An "areas" section, when the plan has 2 or more areas.
+5. the guides. One "cards" section, when 2 or more guide or article pages are planned. Each item has a title, one line of text and an href to the page. The href is a route of the plan.
+6. cta. The closing call to act.
+
+A "stats" section needs 3 or more items. One or two figures never get their own section. Put the figure in the hero eyebrow or sub, or in the person's role line. The program checks this (code F-HOME).
+
+Pictures. The prompt shows digest.media under THE MEDIA when there are pictures. Each row has a file, a src, an alt, a role ("hero", "portrait", "area" or "other") and, for an area picture, an area.
+- A row with role "hero": the home hero section carries image {"src": "<the row's src>", "alt": "<the row's alt>"}.
+- A row with role "portrait": client.people[0].image is {"src", "alt"} from that row. The about page's hero carries the same image. The about page of a one-person business has NO "team" section: the hero and the prose carry the person.
+- Never invent a picture. Every image src in the plan is a src of digest.media. Copy its alt exactly.
+- An area picture needs nothing in the plan: the core finds it by the area's slug.
+- With no digest.media, put no image in the plan.
+The program checks the pictures (code F-MEDIA): an unknown src, an alt that differs, a "hero" row with no image on the home hero, or a "portrait" row with no image on client.people[0] goes back to you once.
+
 ## Check before you answer
 
 1. Does every non-utility page have a real phrase with a source?

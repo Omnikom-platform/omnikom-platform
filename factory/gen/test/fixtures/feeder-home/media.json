@@ -1,0 +1,27 @@
+[
+  {
+    "file": "hero.jpg",
+    "src": "/media/hero.jpg",
+    "alt": "Houses above the bay at Alder Bay",
+    "role": "hero"
+  },
+  {
+    "file": "portrait.jpg",
+    "src": "/media/portrait.jpg",
+    "alt": "Marlow Finch at the office door",
+    "role": "portrait"
+  },
+  {
+    "file": "areas/alder-bay.jpg",
+    "src": "/media/areas/alder-bay.jpg",
+    "alt": "The harbour at Alder Bay",
+    "role": "area",
+    "area": "alder-bay"
+  },
+  {
+    "file": "desk.jpg",
+    "src": "/media/desk.jpg",
+    "alt": "A desk with keys and a map",
+    "role": "other"
+  }
+]

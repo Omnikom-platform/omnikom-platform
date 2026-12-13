@@ -142,19 +142,67 @@ export function givenUnused(plan, digest) {
   return givenFacts(digest).filter(([k, f]) => !FIELDS[k] && !markedMissing(plan, k) && !(flat(f.value) && all.includes(flat(f.value)))).map(([k]) => k);
 }
 
-// The digest part of the prompt never prints the orders key (empty or not): orders show only under THE ORDERS,
-// so a digest with no key, with [] and the old digest give the same prompt byte for byte.
-export const digestShown = (digest) => { const { orders, ...rest } = digest; return rest; };
+// F-MEDIA: the pictures of the plan come from digest.media = [{file, src, alt, role, area?}] and from nowhere else.
+// Every image {src, alt} in the plan (under a key "image", anywhere) is a row of the media list with its alt copied.
+// A "hero" row needs the home hero to carry an image; a "portrait" row needs client.people[0] to carry one.
+// With no media (absent or []) the check needs nothing.
+export const mediaRows = (digest) => (Array.isArray(digest && digest.media) ? digest.media : []).filter((m) => m && typeof m === 'object' && typeof m.src === 'string' && m.src);
+function imagesIn(v, p, acc = []) {
+  if (Array.isArray(v)) v.forEach((x, i) => imagesIn(x, p + '[' + i + ']', acc));
+  else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) {
+    if (k === 'image' && x && typeof x === 'object' && !Array.isArray(x) && typeof x.src === 'string') acc.push({ path: p + '.image', image: x });
+    else imagesIn(x, p + '.' + k, acc);
+  }
+  return acc;
+}
+export function mediaProblems(plan, digest) {
+  const rows = mediaRows(digest);
+  if (!rows.length) return [];
+  const out = [];
+  for (const { path: p, image } of imagesIn(plan, '')) {
+    const row = rows.find((r) => r.src === image.src);
+    if (!row) out.push({ code: 'F-MEDIA', path: p.replace(/^\./, ''), msg: 'the picture "' + image.src.slice(0, 80) + '" is not in digest.media; use only a src of THE MEDIA list' });
+    else if (image.alt !== row.alt) out.push({ code: 'F-MEDIA', path: p.replace(/^\./, ''), msg: 'the alt of "' + image.src.slice(0, 80) + '" is not the alt of its row in digest.media; copy the alt exactly' });
+  }
+  const pages = Array.isArray(plan && plan.pages) ? plan.pages : [];
+  const hi = pages.findIndex((x) => x && x.type === 'home');
+  const hero = hi >= 0 && Array.isArray(pages[hi].sections) ? pages[hi].sections.findIndex((s) => s && s.kind === 'hero') : -1;
+  if (rows.some((r) => r.role === 'hero') && hero >= 0 && !(pages[hi].sections[hero].image && typeof pages[hi].sections[hero].image.src === 'string'))
+    out.push({ code: 'F-MEDIA', path: 'pages[' + hi + '].sections[' + hero + '].image', msg: 'digest.media has a "hero" picture and the home hero has no image; put {src, alt} of that row in the home hero' });
+  const people = plan && plan.client && Array.isArray(plan.client.people) ? plan.client.people : [];
+  if (rows.some((r) => r.role === 'portrait') && people[0] && typeof people[0] === 'object' && !(people[0].image && typeof people[0].image.src === 'string'))
+    out.push({ code: 'F-MEDIA', path: 'client.people[0].image', msg: 'digest.media has a "portrait" picture and client.people[0] has no image; put {src, alt} of that row there, and in the about hero' });
+  return out;
+}
+
+// F-HOME: a stats section needs 3 or more items, anywhere in the plan.
+function statsIn(v, p, acc = []) {
+  if (Array.isArray(v)) v.forEach((x, i) => statsIn(x, p + '[' + i + ']', acc));
+  else if (v && typeof v === 'object') {
+    if (v.kind === 'stats') acc.push({ path: p, n: Array.isArray(v.items) ? v.items.length : 0 });
+    for (const [k, x] of Object.entries(v)) statsIn(x, p + '.' + k, acc);
+  }
+  return acc;
+}
+export function homeProblems(plan) {
+  return statsIn(plan, '').filter((s) => s.n < 3).map((s) => ({ code: 'F-HOME', path: s.path.replace(/^\./, ''), msg: 'a stats section has ' + s.n + ' item(s) and needs 3 or more; put the figure in the hero or the person\'s line' }));
+}
+
+// The digest part of the prompt never prints the orders key or the media key (empty or not): orders show only under THE ORDERS,
+// media only under THE MEDIA, so a digest with no key, with [] and the old digest give the same prompt byte for byte.
+export const digestShown = (digest) => { const { orders, media, ...rest } = digest; return rest; };
 
 const fmtProblems = (ps) => ps.map((p) => '- ' + p.code + ' ' + (p.path || '(plan)') + ': ' + p.msg).join('\n');
 
 export async function feed({ digest, seam, validate, model = 'opus', playbook, schemaText = '', exampleText = '', now = () => new Date() }) {
   const system = playbook;
   const orders = Array.isArray(digest.orders) ? digest.orders.filter((o) => o && o.id) : [];
+  const media = mediaRows(digest);
   const basePrompt = [
     schemaText ? 'THE SCHEMA (JSON Schema of site-plan/1):\n' + schemaText : '',
     'ONE WORKED EXAMPLE (an invented business; copy the shape, never the words):\n' + exampleText,
     orders.length ? 'THE ORDERS (they bind above every rule of the playbook; answer each one in provenance.orders as {"id": "O1", "kept": "the plan part that keeps it"}):\n' + orders.map((o) => '- ' + o.id + ': ' + o.text + (o.source ? ' (' + o.source + ')' : '')).join('\n') : '',
+    media.length ? 'THE MEDIA (the only pictures you may place; copy the src and the alt exactly, as the playbook says):\n' + media.map((m) => '- ' + (m.role || 'other') + (m.area ? ' (' + m.area + ')' : '') + ': src ' + m.src + ' | alt ' + JSON.stringify(m.alt === undefined ? '' : m.alt)).join('\n') : '',
     'THE DIGEST (the data you plan from):\n' + JSON.stringify(digestShown(digest), null, 2),
     'Write the plan now. Output ONLY the JSON.',
   ].filter(Boolean).join('\n\n');
@@ -175,7 +223,7 @@ export async function feed({ digest, seam, validate, model = 'opus', playbook, s
       if (orders.length && rows) plan.provenance.orders = rows; // the plan validator takes extra provenance keys
       else if (orders.length) plan.provenance.orders = [];
       if (validate) { const v = await validate(plan); if (Array.isArray(v)) problems.push(...v); }
-      problems.push(...inventedFacts(plan, digest), ...givenProblems(plan, digest), ...orderProblems(plan, digest));
+      problems.push(...inventedFacts(plan, digest), ...givenProblems(plan, digest), ...orderProblems(plan, digest), ...mediaProblems(plan, digest), ...homeProblems(plan));
     }
     rounds.push({ call, promptChars: system.length + prompt.length, problems });
     if (!problems.length) return { ok: true, plan, calls: call, rounds, answer, unused: givenUnused(plan, digest) };
