@@ -185,6 +185,10 @@ async function scenarios(dir) {
       check("13h: the same row with zq-w RUN is rulable, its ruling counts and the station closes", eR === null && lib.rulingCounts(handFor(rinR), rinR, def2("zq-in"), () => "RUN") === true && lib.buildSheet(m2, rowsR, { "zq-in": handFor(rinR) }).stations[0].verdict === "CLOSED", eR ? eR.message : "");
       const rowsN = rows2({ "zq-in": { state: "BLOCKED", detail: NOW_ } }), rinN = rowsN.find((r) => r.id === "zq-in");
       check("13i: a missing input that no manifest step writes is rulable and its ruling counts", ask2(rowsN, "zq-in") === null && lib.rulingCounts(handFor(rinN), rinN, def2("zq-in"), () => "RUN") === true, "");
+      const rowsK = rows2({ "zq-w": { state: "SKIPPED", detail: "SKIPPED: no US egress" }, "zq-in": { state: "BLOCKED", detail: MISS } }), rinK = rowsK.find((r) => r.id === "zq-in"), stK = (id) => rowsK.find((r) => r.id === id).state;
+      check("13k: T1 a missing-input row whose source is RUN or SKIPPED is rulable (its block is its own) and its ruling counts", ask2(rowsR, "zq-in") === null && ask2(rowsK, "zq-in") === null && lib.rulingCounts(handFor(rinK), rinK, def2("zq-in"), stK) === true, (ask2(rowsK, "zq-in") || {}).message || "");
+      const rowsW = rows2({ "zq-w": { state: "WAITING", detail: "needs the owner" }, "zq-in": { state: "BLOCKED", detail: MISS } }), eW = ask2(rowsW, "zq-in");
+      check("13l: T2 a source that is WAITING (or BLOCKED, FAILED, NOT RUN) still refuses: judge them instead", eW && /only waits for zq-w: judge them instead/.test(eW.message) && ["BLOCKED", "FAILED", "PARTIAL"].every((st) => { const e2 = ask2(rows2({ "zq-w": { state: st, detail: "x" }, "zq-in": { state: "BLOCKED", detail: MISS } }), "zq-in"); return e2 && /only waits/.test(e2.message); }) && (() => { const e3 = ask2(rows2({ "zq-in": { state: "BLOCKED", detail: MISS } }).filter((r) => r.id !== "zq-w"), "zq-in"); return e3 && /only waits/.test(e3.message); })(), eW ? eW.message : "no refusal");
       check("13j: rulingCounts without stateOf does not count a 'written by' row (fails closed), even when the writer is RUN", lib.rulingCounts(handFor(rinR), rinR, def2("zq-in")) === false, ""); }
   }
   return results;
@@ -205,6 +209,7 @@ const MUTANTS = [
   { name: "a waits-for row can be ruled by ruleStep", patches: [{ file: LS, from: "if (waitsOnly(row, stateOf)) throw", to: "if (false) throw" }], expect: [/^13c: /, /^13f: /] },
   { name: "a hand-written ruling on a waits-for row counts", patches: [{ file: LS, from: "&& !waitsOnly(row, stateOf) &&", to: "&&" }], expect: [/^13d: /, /^13g: /] },
   { name: "a missing-input row waits for any writer, RUN or not", patches: [{ file: LS, from: ".filter((id) => !stateOf || stateOf(id) !== \"RUN\")", to: "" }], expect: [/^13h: /] },
+  { name: "waitsOnly is always false", patches: [{ file: LS, from: "export const waitsOnly = (row, stateOf) =>", to: "export const waitsOnly = (row, stateOf) => false && " }], expect: [/^13c: /, /^13l: /] },
   { name: "a missing-input row never waits", patches: [{ file: LS, from: "if (!detail.startsWith(MISSING)) return [];", to: "return [];" }], expect: [/^13f: /, /^13g: /] },
   { name: "the blank-why refusal is removed", patches: [{ file: LS, from: 'if (!String(why ?? "").trim()) throw', to: "if (false) throw" }], expect: [/^7: an empty why is REFUSED/, /^7: a blank why/] },
 ];
