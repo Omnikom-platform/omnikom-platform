@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Blocked, Usage, stripBom, context, needBusiness, runCli, writeStep, writeBlocked, knownPlaces, normQuery, expandTemplate } from "./research-lib.mjs";
 import { rulesDir } from "./lib-rules.mjs";
-import { sheetPhrases, buildSheet, intakeFromBusiness, loadTemplates, lineProblem } from "./lib-phrase-sheet.mjs";
+import { sheetPhrases, buildSheet, intakeFromBusiness, loadTemplates, lineProblem, buildRunSheet, SHEET_WAIT } from "./lib-phrase-sheet.mjs";
 
 // The seed queries an industry pack ships (rules/industries/<slug>.json seeds.queries): recalled demand, no volume. A {city} template expands per service-area city.
 // The folder follows PEWP_RULES_DIR like every other ruleset (the mutants runner copies the scripts elsewhere and points it at the real rules).
@@ -31,15 +31,19 @@ export function packSeeds(slug, dir = path.join(rulesDir(), "industries")) {
 // No sheet or no ok = BLOCKED, nothing is written. The generator below (services x places x patterns) stays only for a caller that names its own services, queries, file or pack.
 const FROM_SHEET = true;
 export const SHEET_LIST = "phrases.tsv (sheet ok)";
-const fromSheet = (ctx, engines) => {
+// PHRASESHEET: the seeds step is where the run waits for the sheet: it builds phrases.tsv when it is not there (never over a sheet that is), and a sheet with no "sheet ok" is a wait for a person (NeedsInput),
+// not a BLOCKED line with a shell command; take.mjs marks the ok when the person presses Resume.
+export class NeedsInput extends Error {}
+const fromSheet = (ctx, engines, wait = false) => {
   try { return engines.flatMap((e) => sheetPhrases(ctx.pewp, e)); }
-  catch (e) { const m = String(e.message || e); throw new Blocked(m + (/^BLOCKED/.test(m) ? " | unblocks: node phrase-sheet.mjs build <run folder>, read phrases.tsv, then: sheet ok" : "")); }
+  catch (e) { const m = String(e.message || e); if (wait && /^WAIT: sheet not ok/.test(m)) throw new NeedsInput(SHEET_WAIT); throw new Blocked(m + (/^BLOCKED/.test(m) ? " | unblocks: node phrase-sheet.mjs build <run folder>, read phrases.tsv, then: sheet ok" : "")); }
 };
 // what the Bing step asks: the bing lines of the sheet, 40 at most
 export const sheetBingSeeds = (ctx) => [...new Set(fromSheet(ctx, ["bing"]).map((l) => normQuery(l.phrase)).filter(Boolean))].slice(0, 40);
-function sheetSeeds(ctx) {
+async function sheetSeeds(ctx, wait) { // wait false (research.mjs, which has no person to wait for): no sheet built, the old BLOCKED lines
   const out = new Map(), places = [];
-  for (const l of fromSheet(ctx, ["google", "claude"])) {
+  if (wait && !fs.existsSync(path.join(ctx.pewp, "phrases.tsv"))) await buildRunSheet(ctx.pewp, ctx.business);
+  for (const l of fromSheet(ctx, ["google", "claude"], wait)) {
     const q = normQuery(l.phrase); if (!q || out.has(q)) continue;
     if (l.place && !places.includes(l.place)) places.push(l.place);
     const svc = l.vars?.service?.value;
@@ -48,9 +52,9 @@ function sheetSeeds(ctx) {
   return writeStep(ctx, "seeds", { serviceListFrom: SHEET_LIST, placesUsed: places, patterns: [], droppedTemplates: [], queries: [...out.values()] });
 }
 
-export async function run(ctx, { services = [], patterns = [], raw = [], file = null, noPlaces = false, industry = null } = {}) {
+export async function run(ctx, { services = [], patterns = [], raw = [], file = null, noPlaces = false, industry = null, sheetWait = true } = {}) {
   const b = needBusiness(ctx);
-  if (FROM_SHEET && !services.some((x) => String(x).trim()) && !raw.length && !file && !industry) return sheetSeeds(ctx);
+  if (FROM_SHEET && !services.some((x) => String(x).trim()) && !raw.length && !file && !industry) return sheetSeeds(ctx, sheetWait);
   const pats = patterns.length ? patterns : ["{service} in {city} {st}", "best {service} in {city} {st}"]; // with the state: "fremont" alone is also a town in Ohio, Nebraska ... (AMRIT-LIST)
   const out = new Map();
   const places = knownPlaces(b), dropped = [];
@@ -85,6 +89,9 @@ export async function run(ctx, { services = [], patterns = [], raw = [], file = 
 
 await runCli(import.meta.url, "node research-seeds.mjs <target> --service S [--pattern P]... [--query Q]... [--file F] [--industry SLUG] [--no-places] [--cwd DIR]", ["no-places"], async (a) => {
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
-  const r = await run(ctx, { services: a.all("service"), patterns: a.all("pattern"), raw: a.all("query"), file: a.get("file"), noPlaces: a.has("no-places"), industry: a.get("industry") });
+  let r;
+  try {
+    r = await run(ctx, { services: a.all("service"), patterns: a.all("pattern"), raw: a.all("query"), file: a.get("file"), noPlaces: a.has("no-places"), industry: a.get("industry") });
+  } catch (e) { if (e instanceof NeedsInput) { console.log(e.message); process.exitCode = 3; return; } throw e; }
   return `OK seeds: ${r.queries.length} queries (${r.placesUsed.length} places) -> ${path.join(ctx.rdir, "seeds.json")}`;
 });

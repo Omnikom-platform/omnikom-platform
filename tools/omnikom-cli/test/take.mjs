@@ -263,5 +263,20 @@ export async function takeTests({ check, cli }) {
     const w = rworld({ steps: PSTEPS, run: prun([place, pa('p1', 'yes')]), real: true }), rn = runner(0), r = await go(ARGS, w, rn);
     const ap = (() => { try { return JSON.parse(readFileSync(join(pewp, 'approved', 'profile.json'), 'utf8')); } catch { return {}; } })();
     said('the real confirm-profile.mjs records the confirmed yes (approved/profile.json: answer yes, by the staff name) and the child starts', rn.calls.length === 1 && ap.answers && ap.answers.p1 && ap.answers.p1.answer === 'yes' && ap.answers.p1.by === 'Test Staff Person', JSON.stringify(ap).slice(0, 200) + r.all.slice(0, 300)); }
+  // ---- PHRASESHEET: a run that waits on the phrase sheet (the seeds step) is resumed with "sheet ok": take marks it (the sheet's hash) before the child starts; invented business, real files, no database
+  { const REPOROOT = process.env.OMNIKOM_REPO_ROOT || fileURLToPath(new URL('../../..', import.meta.url));
+    const lib = await import(pathToFileURL(join(REPOROOT, 'skills', 'programmatic-enterprise-web-performance', 'scripts', 'lib-phrase-sheet.mjs')).href);
+    const WAIT_DETAIL = 'NEEDS-INPUT: phrase sheet ready: read it in the run documents, then press Resume';
+    const SHEET_BIZ = { name: 'TEST Candle Studio', kind: 'candle-studio', vocabulary: ['soy candles'], competitors: [], locations: [{ name: 'Main', ['service' + 'Area']: ['Pinecrest'] }], credentials: { brokerage: 'TEST Candle Collective' }, audience: 'buyers and sellers' };
+    const sheetFolder = () => { const pewp = folder(), tpl = lib.loadTemplates(); lib.writeSheet(pewp, lib.buildSheet(lib.intakeFromBusiness(SHEET_BIZ), tpl, [])); return pewp; };
+    const okOf = pewp => { try { lib.requireSheetOk(pewp); return true; } catch { return false; } };
+    { const pewp = sheetFolder(), w = rworld({ steps: [{ step: 'seeds', state: 'pending', detail: WAIT_DETAIL }], answers: [] }), rn = runner(0), before = okOf(pewp), r = await go(ARGS, w, rn);
+      said('a resume of a run waiting on the phrase sheet marks "sheet ok" (the sheet is ok for the readers) and then starts seo resume', before === false && okOf(pewp) && rn.calls.length === 1 && rn.calls[0].args.slice(1).join(' ') === 'seo resume profile:test-take --client test-take' && !/service\.run_end\([^)]*'blocked'/.test(sqlAll(w)), r.all.slice(0, 300));
+      writeFileSync(join(pewp, 'phrases.tsv'), readFileSync(join(pewp, 'phrases.tsv'), 'utf8').replace(/^(google\t[^\t]*\t[^\t]*\t[^\t]*\t[^\t]*\t)[^\t]*/m, '$1changed after the ok'));
+      said('a sheet changed after the ok is not ok again (the hash rule holds)', okOf(pewp) === false); }
+    { const pewp = sheetFolder(), w = rworld({ steps: [{ step: 'seeds', state: 'pending', detail: 'a person signs the seeds' }], answers: [] }), rn = runner(0); await go(ARGS, w, rn);
+      said('a resume that does not wait on the phrase sheet marks no "sheet ok"', okOf(pewp) === false && rn.calls.length === 1); }
+    { const pewp = folder(), w = rworld({ steps: [{ step: 'seeds', state: 'pending', detail: WAIT_DETAIL }], answers: [] }), rn = runner(0), r = await go(ARGS, w, rn);
+      said('a resume on the phrase sheet with no sheet in the folder ends the run blocked, no child', rn.calls.length === 0 && /service\.run_end\('11111111[^']*'::uuid, 'w1', 'blocked', 'PHRASE-SHEET-NOT-OK:/.test(sqlAll(w)) && !existsSync(join(pewp, 'sheet-ok.json')), r.all.slice(0, 300)); } }
   rmSync(root, { recursive: true, force: true });
 }
