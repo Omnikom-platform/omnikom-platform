@@ -20,7 +20,7 @@ const ARRAYS = ['areas', 'pages', 'families', 'collections', 'forms', 'rivals'];
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const blank = (v) => typeof v !== 'string' || v.trim() === '';
 const list = (v) => (Array.isArray(v) ? v : []);
-const SKIP_HREF = /^(https?:|mailto:|tel:|#)/i;
+const SKIP_HREF = /^(https?:|mailto:|tel:|sms:|#)/i;
 const esc = (s) => s.replace(/[.*+?^$()|[\]\\{}]/g, '\\$&');
 const fill = (s, a) => String(s).split('{area}').join(a.slug).split('{region}').join(typeof a.region === 'string' ? a.region : '');
 // any JSON value as message text: JSON can hold {"toString": 1} (string joining throws on it) and nesting too deep to stringify
@@ -73,6 +73,10 @@ export function validatePlan(plan) {
     if (!isObj(client.contact)) add('P-SCHEMA', 'client.contact', 'client.contact must be an object');
     else for (const k of ['phone', 'email', 'address', 'hours']) if (client.contact[k] !== undefined) fact(client.contact[k], 'client.contact.' + k, 'contact ' + k);
     list(client.people).forEach((p, i) => { for (const k of ['name', 'role']) fact(isObj(p) ? p[k] : undefined, 'client.people[' + i + '].' + k, 'person ' + k); if (isObj(p) && p.licence !== undefined) fact(p.licence, 'client.people[' + i + '].licence', 'person licence'); });
+    if (client.url !== undefined) {
+      const u = isObj(client.url) ? (fact(client.url, 'client.url', 'the client url'), client.url.value) : client.url;
+      if (!(typeof u === 'string' && /^https:\/\/\S+$/.test(u)) && !(isObj(client.url) && blankValue(client.url.value))) add('P-SCHEMA', 'client.url', 'client.url must be an https URL');
+    }
     list(client.social).forEach((s, i) => fact(isObj(s) ? s.href : undefined, 'client.social[' + i + '].href', 'social link'));
     // ---- legal
     if (!isObj(client.legal) || !Array.isArray(client.legal.lines)) add('P-SCHEMA', 'client.legal.lines', 'client.legal.lines must be a list');

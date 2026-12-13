@@ -7,6 +7,7 @@ import { emptyMedia, areaPicture, picture, relOf, creditLine } from './media.mjs
 
 export const val = (x) => (x && typeof x === 'object' && !Array.isArray(x) && 'value' in x ? x.value : x);
 const str = (x) => { const v = val(x); return v == null ? '' : String(v); };
+import { ldScript, breadcrumbNode, businessNode, articleNode, faqNode } from './ld.mjs';
 
 const BADGES = { 'equal-housing': 'Equal Housing Opportunity' };
 const badgeLabel = (id) => BADGES[id] || String(id).split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
@@ -78,8 +79,21 @@ export function makeIndex(plan, entries) {
     else if (e.type === 'area' && e.area) areaRoute.set(e.area.slug, e.route);
     else if (e.type === 'service-area' && e.area && e.page.service) serviceAreaRoute.set(e.page.service + '|' + e.area.slug, e.route);
   }
-  return { serviceRoute, areaRoute, serviceAreaRoute };
+  // every route and the name a breadcrumb gives it: the menu's label when a menu names it, else the page's h1 or title
+  const routes = new Set(entries.map((e) => e.route)), labels = new Map();
+  const m = plan.menus || {};
+  const menuItems = ((m.header && m.header.items) || []).flatMap((i) => [i].concat(i.children || [])).concat(((m.footer && m.footer.columns) || []).flatMap((c) => c.items || []));
+  for (const i of menuItems) if (i.href && i.label && !labels.has(String(i.href))) labels.set(String(i.href), String(i.label));
+  for (const e of entries) {
+    const p = fillArea(e.page, e.area);
+    if (!labels.has(e.route) && (p.h1 || p.title)) labels.set(e.route, String(p.h1 || p.title));
+  }
+  return { serviceRoute, areaRoute, serviceAreaRoute, routes, labels };
 }
+
+// "/buy/union-city/" -> "/buy/"; "/404.html" -> "/"
+const parentOf = (route) => route.replace(/\/+$/, '').replace(/\/[^/]*$/, '') + '/';
+const BUSINESS_PAGES = new Set(['home', 'about', 'contact']), ARTICLE_PAGES = new Set(['guide', 'post']);
 
 const byDate = (a, b) => (b.date || '').localeCompare(a.date || '') || a.route.localeCompare(b.route);
 
@@ -113,6 +127,13 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
   let list = Array.isArray(pg.sections) && pg.sections.length ? pg.sections : defaultSections(type);
   for (const s of list) if (!KINDS.includes(s.kind)) throw stop('G-KIND', route + ': unknown section kind "' + s.kind + '"');
   if (!list.some((s) => s.kind === 'hero')) list = [{ kind: 'hero' }].concat(list);
+  // questions the words file carries (its "## Questions" block): an faq section is added when the page has none
+  const wq = ((words && words.questions) || []).map((i) => ({ q: String(i.q), a: String(i.a) }));
+  if (wq.length && !list.some((s) => s.kind === 'faq')) {
+    const at = list.map((s) => s.kind).lastIndexOf('prose');
+    list = list.slice(); list.splice(at < 0 ? list.length : at + 1, 0, { kind: 'faq', heading: 'Questions' });
+  }
+  let faqUsed = false;
   const gap = !words && type !== 'notfound' && list.some((s) => s.kind === 'prose');
   let proseUsed = false;
   const coll = (s) => (collections.get(s.collection || pg.collection) || []).slice().sort(byDate);
@@ -177,7 +198,8 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
         return items.length ? { heading: s.heading || '', items } : (drop('areas'), null);
       }
       case 'faq': {
-        const items = (s.items || []).map((i) => ({ q: String(i.q), a: String(i.a) }));
+        const items = (s.items || []).map((i) => ({ q: String(i.q), a: String(i.a) })).concat(faqUsed ? [] : wq);
+        faqUsed = true;
         return items.length ? { heading: s.heading || '', items } : (drop('faq'), null);
       }
       case 'reviews': {
@@ -222,9 +244,25 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
   sections.forEach((s, i) => { s.id = s.kind + '-' + i; s.first = i === 0; });
 
   const faqs = sections.filter((s) => s.kind === 'faq').flatMap((s) => s.items);
-  const jsonld = faqs.length
-    ? '<script type="application/ld+json">' + JSON.stringify({ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })) }).split('<').join('\\u003c') + '</script>'
-    : '';
+  const base = siteUrl.replace(/\/+$/, '');
+  const crumbs = [{ name: 'Home', route: '/' }];
+  if (route !== '/') {
+    const up = parentOf(route);
+    if (up !== '/' && index.routes && index.routes.has(up)) crumbs.push({ name: index.labels.get(up) || up, route: up });
+    crumbs.push({ name: String(h1), route });
+  }
+  const graph = [breadcrumbNode(crumbs, base)];
+  if (BUSINESS_PAGES.has(type)) {
+    const c = plan.client || {}, ad = val(c.contact && c.contact.address);
+    graph.push(businessNode({
+      kind: c.kind, name: str(c.name), base, phone: phone ? phone.href.replace(/^tel:/, '') : '',
+      address: ad && typeof ad === 'object' ? ad : null, areas: (plan.areas || []).map((x) => x.name),
+      social: (c.social || []).map((x) => str(x.href)).filter(Boolean),
+    }));
+  }
+  if (ARTICLE_PAGES.has(type)) graph.push(articleNode({ headline: String(h1), description: String(description), author: str(plan.client && plan.client.name), url: base ? base + route : '', published: fm.date, modified: fm.modified || fm.updated }));
+  if (faqs.length) graph.push(faqNode(faqs));
+  const jsonld = ldScript(graph);
 
   const page = {
     route, type, bodyClass: 'page-' + type, title: String(title), description: String(description), h1: String(h1),

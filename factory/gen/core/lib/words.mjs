@@ -20,6 +20,29 @@ function tokens(text, route, facts, name) {
   });
 }
 
+// the "## Questions" block: "### question" lines, each followed by its answer lines. It is taken OUT of the prose; answers are flat text
+// (links and bold are stripped) because the faq section renders them as text. Returns the body without the block and the questions.
+const plain = (s) => s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\*\*([^*]+)\*\*/g, '$1').replace(/(^|[^*\w])\*([^*\s][^*]*?)\*(?!\*)/g, '$1$2').trim();
+function takeQuestions(body, name) {
+  const L = body.split('\n'), s = L.findIndex((l) => /^##\s+Questions\s*$/i.test(l));
+  if (s < 0) return { body, questions: [] };
+  let e = L.length;
+  for (let i = s + 1; i < L.length; i++) if (/^#{1,2}\s/.test(L[i])) { e = i; break; }
+  const qs = [];
+  for (const l of L.slice(s + 1, e)) {
+    const h = /^###\s+(.+?)\s*$/.exec(l);
+    if (h) qs.push({ q: plain(h[1]), lines: [] });
+    else if (qs.length) qs[qs.length - 1].lines.push(l.trim());
+    else if (l.trim()) throw stop('G-WORDS', name + ': text before the first question under "## Questions": ' + l.trim());
+  }
+  const questions = qs.map((x) => {
+    const a = plain(x.lines.filter(Boolean).join(' '));
+    if (!a) throw stop('G-WORDS', name + ': the question "' + x.q + '" has no answer');
+    return { q: x.q, a };
+  });
+  return { body: L.slice(0, s).concat(L.slice(e)).join('\n'), questions };
+}
+
 export function parseWords(text, { route, facts = {}, name = route, area = null, media = emptyMedia() }) {
   const t = String(text).replace(/\r\n/g, '\n').replace(/^﻿/, '');
   const m = /^---\n([\s\S]*?)\n---\n?/.exec(t);
@@ -34,9 +57,10 @@ export function parseWords(text, { route, facts = {}, name = route, area = null,
   }
   if (fm.description === undefined && fm.meta !== undefined) fm.description = fm.meta;
   const rest = t.slice(m[0].length), end = rest.search(/^---$/m);
-  const body = fillArea(tokens(end < 0 ? rest : rest.slice(0, end), route, facts, name), area);
+  const full = fillArea(tokens(end < 0 ? rest : rest.slice(0, end), route, facts, name), area);
+  const { body, questions } = takeQuestions(full, name);
   const lede = (/^Hero lede: (.+)$/m.exec(body) || [])[1] || fm.hero_lede || '';
-  return { fm, body, lede: lede.trim(), html: markdown(body, media) };
+  return { fm, body, lede: lede.trim(), html: markdown(body, media), questions };
 }
 
 // ---- markdown: h2-h4, paragraphs, lists, tables, quotes, bold, italic, links, bare addresses ----------------------

@@ -14,6 +14,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const GEN = join(HERE, '..');
 const PLAN = join(GEN, 'plan', 'fixtures', 'marlow-finch.json');
 const MEDIA = join(HERE, 'fixtures', 'media-marlow');
+const FONTS = join(HERE, 'fixtures', 'fonts-marlow');   // a live build needs a font file for every face the tokens name (G-FONT)
 const PLAN_VALIDATE = join(GEN, 'plan', 'validate.mjs');
 // until the plan validator is merged, the one file of the plan-shape worktree is copied to a temp dir (brief JOIN-FIX step 1)
 const OTHER_VALIDATOR = 'E:/Omnikom Platform/departments/factory/builders/plan-shape/factory/gen/plan/validate.mjs';
@@ -38,7 +39,7 @@ function listFiles(dir, base = dir) {
 const hashTree = (dir) => { const h = createHash('sha256'); for (const f of listFiles(dir)) { h.update(f + '\0'); h.update(readFileSync(join(dir, f))); } return h.digest('hex'); };
 
 const GENDIR = join(work, 'gen');
-const made = node([join(GEN, 'make-generator.mjs'), '--plan', PLAN, '--out', GENDIR, '--media', MEDIA, '--validator', validator]);
+const made = node([join(GEN, 'make-generator.mjs'), '--plan', PLAN, '--out', GENDIR, '--media', MEDIA, '--fonts', FONTS, '--validator', validator]);
 const OUT = join(work, 'out');
 let draft;
 const htmlPages = (dir) => listFiles(dir).filter((f) => f.endsWith('.html') && !f.startsWith('_')).map((f) => [f, readFileSync(join(dir, f), 'utf8')]);
