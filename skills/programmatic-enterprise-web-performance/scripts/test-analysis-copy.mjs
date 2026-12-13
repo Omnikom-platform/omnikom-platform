@@ -155,7 +155,7 @@ async function scenarios(dir) {
       const sp = path.join(r.pewp, "writer.sheet.json"), sh = readJson(sp); sh.rows = sh.rows.filter((x) => x.at !== "$.numbers[0].value"); writeFile(sp, sh);
       bad.push(...stopped(copy(r), /^STOP: the sheet has no row for .*site\.json#pages.* at \$\.numbers\[0\]\.value$/, "pointer without row"));
       r = mk("s4", ["site", "local", "rivals"], { ...A1(), sections: [A1().sections[0]] });
-      bad.push(...stopped(copy(r), /^STOP: the analysis has the wrong shape \(\$\.sections: .*2 to 4 items/, "shape"));
+      bad.push(...stopped(copy(r), /^STOP: the analysis has the wrong shape \(\$\.sections: .*2 to 6 items/, "shape"));
       r = mk("s5", ["site", "local", "rivals"], A1()); fs.rmSync(path.join(r.pewp, "profile.json"));
       bad.push(...stopped(copy(r), /^STOP: profile\.json is missing$/, "profile missing"));
       const u = node(copyScript, ["https://x.example.test/", "--pewp", tmp]);
@@ -465,6 +465,14 @@ async function scenarios(dir) {
       writeFile(path.join(wd, "fixes.json"), FIX.map((x, i) => (i === 0 ? { id: x.id, fix: x.fix, who: x.who } : x)));
       bad.push(...stopped(copy(mk("ev4", ["site", "local", "rivals"], A1()), { words: wd }), new RegExp("^STOP: client-copy/fixes\\.json: the fix " + FIX[0].id + " names no evidence$"), "a fix with no evidence"));
       check("case 19: a plan row that rests a fix on evidence of another kind stops the copy with the row named and nothing written; a reason with no pointer stops it; the right fix prints, its sentence and who those of fixes.json; a fixes.json row with no evidence stops it", bad.length === 0, bad.join(" | "));
+      // ---- 20: five sections (the audit writer may write six; the copy must not cap at the judge's four)
+      {
+        const bad = [], topics = ["site", "search", "local", "rivals", "assistants"];
+        const a5 = { ...A1(), sections: topics.map((t) => sized(t, 13)) };
+        const c5 = copy(mk("five", topics, a5));
+        if (c5.code !== 0 || /wrong shape/.test(c5.err + c5.lines.join("\n"))) bad.push("five sections: exit " + c5.code + " " + (c5.err + c5.lines.join(" | ")).slice(0, 240));
+        check("case 20: a writer's analysis of five sections is copied with no STOP on its shape (the copy takes the writer's limit, not the judge's four)", bad.length === 0, bad.join(" | "));
+      }
     }
   } finally { rmTmp(tmp); }
   return results;
@@ -490,7 +498,7 @@ const MUTANTS = [
   { name: "the plan's fix is taken from the analysis", patches: [{ file: AC, from: "const fixText = fx.fix;", to: "const fixText = p.fix;" }], expect: [/^case 7:/] },
   { name: "the month row is left out", patches: [{ file: AC, from: 'add([1, "month of the audit", MONTH, "profile.json", "generatedAt", gen, gen, "RUN"]);', to: "" }], expect: [/^case 1:/] },
   { name: "the already-have heading is printed when the list is empty", patches: [{ file: AC, from: "have.length > 0 ?", to: "true ?" }], expect: [/^case 2:/] },
-  { name: "the copy does not make the plan check", patches: [{ file: AC, from: "floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: fileTopicsOf(profile) });", to: "floor: false });" }], expect: [/^case 19:/] },
+  { name: "the copy does not make the plan check", patches: [{ file: AC, from: "floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: fileTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS });", to: "floor: false });" }], expect: [/^case 19:/] },
   { name: "the WORKS rule is not applied", patches: [{ file: AC, from: 'state === "WORKS"', to: "true" }], expect: [/^case 8:/] },
 ];
 

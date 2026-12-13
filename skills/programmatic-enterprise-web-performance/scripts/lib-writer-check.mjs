@@ -5,7 +5,7 @@
 // file, no digit and no number word outside a pointer (analysis-check.mjs checkAnalysis, the same guard the judge uses); P1 the report is 5 to 8 pages (four fixed pages and the
 // analysis pages); S4/S5 no gap word (status words, words in capitals, code and file names; the gate words of client-copy-gates.mjs); V1 to V7 the charts: one of four kinds, each once,
 // only for a kind that was gathered and has a section of its own, 2 to 12 items, every label and value a whole pointer.
-import { checkShape, pagesOf, TOPICS } from "./analysis-shape.mjs";
+import { checkShape, pagesOf, TOPICS, WRITER_MAX_SECTIONS } from "./analysis-shape.mjs";
 import { checkAnalysis } from "./analysis-check.mjs";
 import { gapWord } from "./client-copy-gates.mjs";
 import { CHART_KINDS as CHART_TOPIC } from "./client-copy-charts.mjs";
@@ -13,6 +13,7 @@ import { CHART_KINDS as CHART_TOPIC } from "./client-copy-charts.mjs";
 export const MIN_REPORT_PAGES = 5, MAX_REPORT_PAGES = 8, FIXED_PAGES = 4;   // the cover, the summary, the plan and the pipeline page are fixed
 const POINTER = /\{\{[^{}]+#[^{}]+\}\}/, WHOLE = /^\{\{[^{}]+#[^{}]+\}\}$/;
 const CLAIM = "a claim with no pointer: a sentence about the business holds a figure or a name from a gathered file as a pointer, or it is left out (T2)";
+const COVER = ["search", "local", "rivals", "demand"];
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 /** The pages of the report: the four fixed pages and the analysis pages the sections fill. */
@@ -22,7 +23,10 @@ export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = 
   const lines = [], say = (at, what) => { const l = at + ": " + what; if (!lines.includes(l)) lines.push(l); };
   if (!isObj(answer)) return { lines: ["$: the answer is not a JSON object"], checked: null, rows: [], pages: 0 };
   const { charts = [], ...base } = answer;
-  for (const l of checkShape(base, { gatheredStations, fixIds, floor: true, fixEvidence, fileTopics })) say("shape", l);
+  for (const l of checkShape(base, { gatheredStations, fixIds, floor: true, fixEvidence, fileTopics, maxSections: WRITER_MAX_SECTIONS })) say("shape", l);
+  // coverage (HEAD for the owner 2026-12-13): a gathered topic among these four has a section of its own
+  const have = new Set((Array.isArray(base.sections) ? base.sections : []).map((s) => s?.topic));
+  for (const t of COVER) if (gatheredStations.includes(t) && !have.has(t)) say("$.sections", "a gathered topic has no section: " + t);
 
   // T2: every claim holds a pointer (the verdict and the titles repeat a finding and may stand without one)
   const claim = (v, at) => { if (typeof v === "string" && v !== "" && !POINTER.test(v)) say(at, CLAIM); };

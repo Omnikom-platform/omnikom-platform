@@ -18,7 +18,7 @@ import { gates, visible } from "./client-copy-gates.mjs";
 import { writeSign, signProblem, signerProblem } from "./client-copy-final.mjs";
 import { writeFacts } from "./domain-facts.mjs";
 import { drawChart, CHART_KINDS } from "./client-copy-charts.mjs";
-import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
+import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, fileTopicsOf, fixesProblem, WRITER_MAX_SECTIONS } from "./analysis-shape.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(here, "..");
@@ -140,7 +140,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   const profile = readJson(pewp, "profile.json");
   if (!isObj(analysis) || !isObj(checked) || !isObj(sheetFile) || !Array.isArray(sheetFile.rows) || !isObj(profile)) stop("STOP: the analysis files are not of the form analysis-check.mjs writes");
   const gatheredStations = (Array.isArray(profile.stations) ? profile.stations : []).filter((st) => (Array.isArray(st?.steps) ? st.steps : []).some((sp) => sp.bucket === "gathered")).map((st) => String(st.id));
-  const bad = checkShape(analysis, { gatheredStations, fixIds: fixes.map((f) => f.id), floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: fileTopicsOf(profile) }); // the floor of pages is stopped on below, in the copy's own words
+  const bad = checkShape(analysis, { gatheredStations, fixIds: fixes.map((f) => f.id), floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: fileTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS }); // the floor of pages is stopped on below, in the copy's own words
   if (bad.length) stop("STOP: the analysis has the wrong shape (" + bad[0] + ")");
   const byAt = new Map();
   for (const r of sheetFile.rows) if (r && typeof r.at === "string" && typeof r.pointer === "string" && !byAt.has(r.at + "\u0001" + r.pointer)) byAt.set(r.at + "\u0001" + r.pointer, r);
