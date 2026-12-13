@@ -103,6 +103,10 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
   // R4: a row the page proved name-missing is not proposed; it is listed in dropped with its reason (an owner-named row stays: the owner chose it)
   for (const x of out.rows.filter((y) => y.state === "name-missing" && !y.ownerNamed)) out.dropped.push({ name: x.name, why: "name-missing: " + x.stateReason });
   out.rows = out.rows.filter((y) => !(y.state === "name-missing" && !y.ownerNamed));
+  // a row whose page answered 403 and whose laptop Edge read also failed (reason holds "laptop Edge:") is a walled rival: out with its reason, like name-missing (an owner-named row stays)
+  const walledRow = (y) => y.state === "http-error" && !y.ownerNamed && String(y.stateReason || "").includes("laptop Edge:");
+  for (const x of out.rows.filter(walledRow)) out.dropped.push({ name: x.name, why: "http-error: " + x.stateReason });
+  out.rows = out.rows.filter((y) => !walledRow(y));
   out.needsEvidence = out.rows.filter((x) => x.state !== "shown" && !x.ownerNamed).map((x) => x.name + " (" + x.state + ": " + x.stateReason + ")");
   W(outJson, out);
   W(r.files[1], table(out));
