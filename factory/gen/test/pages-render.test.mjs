@@ -356,7 +356,7 @@ test('seams: the form element carries action="/api/lead" and method="post" liter
 // ---- reviewer additions (CORE-PAGES review, 2026-12-13) ----
 // SEAMS section 7, nested: every object a template can reach has exactly the keys the seam lists, and the templates read
 // no key the seam does not define (render.mjs's own loop index _n aside), so a template cannot lean on a fixture-only key.
-const SEAM7_KEYS = new Set('site name lang draft year phone display href email address street city region postal line hours social label legalLines id text missing question badges css js powered logo menus header mega items current hasChildren children cta footer columns title legal page route type bodyClass description h1 canonical noindex jsonld area slug draftNote eyebrow heading sub image src alt credit cta2 html n value q a date excerpt meta empty role licence form action submit fields required isSelect isTextarea isInput options consent hidden calc kind first main'.split(' '));
+const SEAM7_KEYS = new Set('site name lang draft year phone display href email address street city region postal line hours social label legalLines id text missing question badges css js powered logo menus header mega items current hasChildren children cta footer columns title legal page route type bodyClass description h1 canonical noindex jsonld area slug draftNote eyebrow heading sub image src alt credit width height cta2 html n value q a date excerpt meta empty role licence form action submit fields required isSelect isTextarea isInput options consent hidden calc kind first main'.split(' '));
 test('seams: templates read only SEAMS section 7 keys, and the fixtures hold them at every depth', () => {
   const tdir = path.join(CORE_DIR, 'templates');
   for (const f of fs.readdirSync(tdir)) {
@@ -367,7 +367,7 @@ test('seams: templates read only SEAMS section 7 keys, and the fixtures hold the
   }
   const has = (o, keys, where) => { if (o !== false) assert.equal(sorted(o), [...keys].sort().join(','), where); };
   const LINK = ['href', 'label'], DISP = ['display', 'href'];
-  const ITEM = { services: ['name', 'text', 'href', 'cta'], steps: ['n', 'title', 'text'], cards: ['title', 'text', 'href', 'image'], stats: ['value', 'label'], areas: ['name', 'href'], faq: ['q', 'a'], reviews: ['text', 'name'], posts: ['title', 'href', 'date', 'excerpt'], items: ['title', 'href', 'image', 'meta'], team: ['name', 'role', 'licence', 'image', 'href'] };
+  const ITEM = { services: ['name', 'text', 'href', 'cta'], steps: ['n', 'title', 'text'], cards: ['title', 'text', 'href', 'image'], stats: ['value', 'label'], areas: ['name', 'href', 'image'], faq: ['q', 'a'], reviews: ['text', 'name'], posts: ['title', 'href', 'date', 'excerpt', 'image'], items: ['title', 'href', 'image', 'meta'], team: ['name', 'role', 'licence', 'image', 'href'] };
   for (const { name, view } of VIEWS) {
     const s = view.site;
     has(s.phone, DISP, name + ' site.phone'); has(s.email, DISP, name + ' site.email');
@@ -383,14 +383,14 @@ test('seams: templates read only SEAMS section 7 keys, and the fixtures hold the
     has(view.page.area, ['slug', 'name', 'region'], name + ' page.area');
     for (const sec of view.sections) {
       const w = name + ' ' + sec.id;
-      if (sec.kind === 'hero') { has(sec.image, ['src', 'alt', 'credit'], w + ' image'); has(sec.cta, LINK, w + ' cta'); has(sec.cta2, LINK, w + ' cta2'); }
+      if (sec.kind === 'hero') { has(sec.image, ['src', 'alt', 'credit', 'width', 'height'], w + ' image'); has(sec.cta, LINK, w + ' cta'); has(sec.cta2, LINK, w + ' cta2'); }
       if (sec.kind === 'cta') { has(sec.cta, LINK, w + ' cta'); has(sec.phone, DISP, w + ' phone'); }
       if (sec.kind === 'form') {
         has(sec.form, ['id', 'action', 'submit', 'fields', 'consent', 'hidden', 'draftNote'], w + ' form');
         sec.form.fields.forEach((x) => has(x, ['name', 'type', 'label', 'required', 'isSelect', 'isTextarea', 'isInput', 'options'], w + ' field'));
         sec.form.hidden.forEach((x) => has(x, ['name', 'value'], w + ' hidden'));
       }
-      if (ITEM[sec.kind]) sec.items.forEach((x) => { has(x, ITEM[sec.kind], w + ' item'); if (x.image) has(x.image, ['src', 'alt'], w + ' item image'); });
+      if (ITEM[sec.kind]) sec.items.forEach((x) => { has(x, ITEM[sec.kind], w + ' item'); if (x.image) has(x.image, ['src', 'alt', 'width', 'height'], w + ' item image'); });
     }
   }
 });

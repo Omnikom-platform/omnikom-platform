@@ -1,0 +1,38 @@
+[
+  {
+    "file": "areas/alder-bay.jpg",
+    "alt": "Alder Bay harbour at first light",
+    "title": "Alder Bay harbour at first light (test picture)",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/areas-alder-bay-jpg"
+  },
+  {
+    "file": "areas/port-wren.png",
+    "alt": "Port Wren sea wall in the rain",
+    "title": "Port Wren sea wall (test picture)",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/areas-port-wren-png"
+  },
+  {
+    "file": "figure.png",
+    "alt": "A red gradient used as a figure",
+    "title": "Red gradient (test picture)",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/figure-png"
+  },
+  {
+    "file": "blog/first.webp",
+    "alt": "A one pixel test picture",
+    "title": "One pixel (test picture)",
+    "author": "Omnikom test fixture",
+    "licence": "CC0 1.0",
+    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "sourcePage": "https://example.com/test-pictures/blog-first-webp"
+  }
+]

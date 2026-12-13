@@ -3,6 +3,7 @@
 import { stop } from './stop.mjs';
 import { esc } from './render.mjs';
 import { fillArea } from './routes.mjs';
+import { figureHtml, emptyMedia } from './media.mjs';
 
 // the file name of a route, without .md: "/" is index, "/buy/union-city/" is buy__union-city
 export function wordsName(route) {
@@ -19,7 +20,7 @@ function tokens(text, route, facts, name) {
   });
 }
 
-export function parseWords(text, { route, facts = {}, name = route, area = null }) {
+export function parseWords(text, { route, facts = {}, name = route, area = null, media = emptyMedia() }) {
   const t = String(text).replace(/\r\n/g, '\n').replace(/^﻿/, '');
   const m = /^---\n([\s\S]*?)\n---\n?/.exec(t);
   if (!m) throw stop('G-WORDS', name + ': no front matter');
@@ -35,7 +36,7 @@ export function parseWords(text, { route, facts = {}, name = route, area = null 
   const rest = t.slice(m[0].length), end = rest.search(/^---$/m);
   const body = fillArea(tokens(end < 0 ? rest : rest.slice(0, end), route, facts, name), area);
   const lede = (/^Hero lede: (.+)$/m.exec(body) || [])[1] || fm.hero_lede || '';
-  return { fm, body, lede: lede.trim(), html: markdown(body) };
+  return { fm, body, lede: lede.trim(), html: markdown(body, media) };
 }
 
 // ---- markdown: h2-h4, paragraphs, lists, tables, quotes, bold, italic, links, bare addresses ----------------------
@@ -45,6 +46,7 @@ const fmt = (h) => h.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
   .replace(/(^|[^\w])_([^_\s][^_]*?)_(?!\w)/g, '$1<em>$2</em>');
 
 function inline(s) {
+  if (/!\[[^\]]*\]\(/.test(s)) throw stop('G-IMG', 'a picture must be on a line of its own: ![alt](media/NAME) (found inside a sentence, a list or a table)');
   const keep = [], hold = (h) => '\u0000' + (keep.push(h) - 1) + '\u0000';
   let t = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, a, u) => (SAFE.test(u) ? hold('<a href="' + esc(u) + '">' + fmt(esc(a)) + '</a>') : esc(a)));
   t = t.replace(/https?:\/\/[^\s<>()\u0000]+/g, (u) => {
@@ -54,10 +56,10 @@ function inline(s) {
   return fmt(esc(t)).replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
 }
 
-const START = /^(#{1,4} |- |\d+\. |\||> )/;
+const START = /^(#{1,4} |- |\d+\. |\||> |!\[)/;
 const SKIP = /^(# |Hero lede:|Placement:|Then:)/;
 
-export function markdown(body) {
+export function markdown(body, media = emptyMedia()) {
   const L = String(body).split('\n'), out = [], used = new Set();
   const idOf = (t) => {
     const s = t.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/[*_]/g, '').toLowerCase().replace(/['’]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60).replace(/-+$/, '') || 'part';
@@ -70,6 +72,8 @@ export function markdown(body) {
     if (!l.trim() || SKIP.test(l)) { i++; continue; }
     const h = /^(#{2,4}) (.+)$/.exec(l);
     if (h) { out.push('<h' + h[1].length + ' id="' + idOf(h[2]) + '">' + inline(h[2]) + '</h' + h[1].length + '>'); i++; continue; }
+    const img = /^!\[([^\]]*)\]\(([^)]*)\)\s*$/.exec(l);
+    if (img) { out.push(figureHtml(img[1], img[2].trim(), media)); i++; continue; }
     const run = (re) => { const a = []; while (i < L.length && re.test(L[i])) a.push(L[i++]); return a; };
     if (/^- /.test(l)) { out.push('<ul>' + run(/^- /).map((x) => '<li>' + inline(x.slice(2)) + '</li>').join('') + '</ul>'); continue; }
     if (/^\d+\. /.test(l)) { out.push('<ol>' + run(/^\d+\. /).map((x) => '<li>' + inline(x.replace(/^\d+\. /, '')) + '</li>').join('') + '</ol>'); continue; }

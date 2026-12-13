@@ -3,6 +3,7 @@
 import { fillArea } from './routes.mjs';
 import { defaultSections, KINDS } from './types.mjs';
 import { stop } from './stop.mjs';
+import { emptyMedia, areaPicture, picture, relOf, creditLine } from './media.mjs';
 
 export const val = (x) => (x && typeof x === 'object' && !Array.isArray(x) && 'value' in x ? x.value : x);
 const str = (x) => { const v = val(x); return v == null ? '' : String(v); };
@@ -19,7 +20,6 @@ function phoneView(p) {
   return { display: raw, href: 'tel:' + (raw.startsWith('+') ? '+' : '') + digits };
 }
 const ctaOf = (c) => (c && c.label && c.href ? { label: String(c.label), href: String(c.href) } : false);
-const imageOf = (i) => (i && i.src ? { src: String(i.src), alt: i.alt == null ? '' : String(i.alt) } : false);
 
 export function siteView(plan, { live = false, clientCss = false } = {}) {
   const c = plan.client || {}, contact = c.contact || {};
@@ -50,8 +50,10 @@ export function siteView(plan, { live = false, clientCss = false } = {}) {
 
 const isCurrent = (href, route) => href === route || (href !== '/' && href.endsWith('/') && route.startsWith(href));
 
-export function menusFor(plan, route) {
+export function menusFor(plan, route, { credits = false } = {}) {
   const m = plan.menus || {}, h = m.header || {}, f = m.footer || {};
+  const legal = (f.legal || []).map((i) => ({ label: String(i.label), href: String(i.href) }));
+  if (credits && !legal.some((i) => i.href === '/photo-credits/')) legal.push({ label: 'Photo credits', href: '/photo-credits/' });
   return {
     header: {
       mega: h.kind === 'mega',
@@ -63,7 +65,7 @@ export function menusFor(plan, route) {
     },
     footer: {
       columns: (f.columns || []).map((c) => ({ title: String(c.title), items: (c.items || []).map((i) => ({ label: String(i.label), href: String(i.href) })) })),
-      legal: (f.legal || []).map((i) => ({ label: String(i.label), href: String(i.href) })),
+      legal,
     },
   };
 }
@@ -97,13 +99,13 @@ function formView(plan, id, route, channel, live) {
   };
 }
 
-export function pageView({ plan, entry, words = null, live = false, siteUrl = '', index, collections = new Map() }) {
+export function pageView({ plan, entry, words = null, live = false, siteUrl = '', index, collections = new Map(), media = emptyMedia() }) {
   const area = entry.area;
   const pg = fillArea(entry.page, area);
   const route = entry.route, type = entry.type;
   const fm = (words && words.fm) || {};
   const title = fm.title || pg.title || '', description = fm.description || pg.description || '', h1 = fm.h1 || pg.h1 || title;
-  const dropped = [];
+  const dropped = [], noSize = [];
   const drop = (section, item = '') => dropped.push({ route, section, item });
   const people = ((plan.client && plan.client.people) || []);
   const phone = phoneView(plan.client && plan.client.contact && plan.client.contact.phone);
@@ -114,11 +116,32 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
   const gap = !words && type !== 'notfound' && list.some((s) => s.kind === 'prose');
   let proseUsed = false;
   const coll = (s) => (collections.get(s.collection || pg.collection) || []).slice().sort(byDate);
+  // every picture the page writes carries its size; one whose size cannot be read is listed (build.json noSize; a live build stops)
+  const sized = (p) => { if (p && p.width === '' && !noSize.some((x) => x.src === p.src)) noSize.push({ route, src: p.src }); return p; };
+  const imageOf = (i) => (i && i.src ? sized(picture(media, i.src, i.alt == null ? '' : i.alt)) : false);
+  // the picture of an area, with its alt from credits.json (the area's name when the row has none)
+  const areaImage = (a) => {
+    const rel = a && areaPicture(media, a.slug);
+    if (!rel) return false;
+    const row = media.credit(rel);
+    return sized(picture(media, '/media/' + rel, (row && String(row.alt || '').trim()) || a.name));
+  };
+  let heroImage = false;
 
   const fill = (s) => {
     switch (s.kind) {
-      case 'hero':
-        return { eyebrow: s.eyebrow || '', heading: s.heading || h1, sub: (words && words.lede) || s.sub || '', image: s.image && s.image.src ? { src: String(s.image.src), alt: s.image.alt == null ? '' : String(s.image.alt), credit: s.image.credit == null ? '' : String(s.image.credit) } : false, cta: ctaOf(s.cta), cta2: ctaOf(s.cta2) };
+      case 'hero': {
+        // an area page and a family member page take their area's picture; a plan image is the hero of any other page
+        let image = false;
+        const ap = areaImage(area);
+        if (ap) image = { ...ap, credit: creditLine(media.credit(relOf(ap.src))) };
+        else if (s.image && s.image.src) {
+          const p = imageOf(s.image);
+          image = { ...p, credit: s.image.credit == null ? creditLine(media.credit(relOf(s.image.src))) : String(s.image.credit) };
+        }
+        if (image && !heroImage) heroImage = image;
+        return { eyebrow: s.eyebrow || '', heading: s.heading || h1, sub: (words && words.lede) || s.sub || '', image, cta: ctaOf(s.cta), cta2: ctaOf(s.cta2) };
+      }
       case 'prose': {
         const html = !proseUsed && words ? words.html : '';
         proseUsed = true;
@@ -148,8 +171,8 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
         return items.length ? { heading: s.heading || '', items } : (drop('stats'), null);
       }
       case 'areas': {
-        const items = s.items ? s.items.map((i) => ({ name: String(i.name), href: i.href || '' })) : (plan.areas || []).map((a) => ({
-          name: a.name, href: (pg.service && index.serviceAreaRoute.get(pg.service + '|' + a.slug)) || index.areaRoute.get(a.slug) || '',
+        const items = s.items ? s.items.map((i) => ({ name: String(i.name), href: i.href || '', image: areaImage((plan.areas || []).find((a) => a.slug === i.slug || a.name === i.name)) })) : (plan.areas || []).map((a) => ({
+          name: a.name, href: (pg.service && index.serviceAreaRoute.get(pg.service + '|' + a.slug)) || index.areaRoute.get(a.slug) || '', image: areaImage(a),
         }));
         return items.length ? { heading: s.heading || '', items } : (drop('areas'), null);
       }
@@ -163,11 +186,11 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
         return items.length ? { heading: s.heading || '', items } : (drop('reviews'), null);
       }
       case 'posts': {
-        const items = coll(s).map((c) => ({ title: c.title, href: c.route, date: c.date || '', excerpt: c.description || '' }));
+        const items = coll(s).map((c) => ({ title: c.title, href: c.route, date: c.date || '', excerpt: c.description || '', image: sized(c.image || false) }));
         return items.length ? { heading: s.heading || '', items } : (drop('posts'), null);
       }
       case 'items': {
-        const items = coll(s).map((c) => ({ title: c.title, href: c.route, image: c.image || false, meta: c.date ? [c.date] : [] }));
+        const items = coll(s).map((c) => ({ title: c.title, href: c.route, image: sized(c.image || false), meta: c.date ? [c.date] : [] }));
         const empty = s.empty || '';
         return items.length || empty ? { heading: s.heading || '', items, empty } : (drop('items'), null);
       }
@@ -210,5 +233,5 @@ export function pageView({ plan, entry, words = null, live = false, siteUrl = ''
     area: area ? { slug: area.slug, name: area.name, region: area.region } : false,
     draftNote: live ? '' : 'This is a draft. Forms on it do not send.',
   };
-  return { page, sections, dropped, gap };
+  return { page, sections, dropped, gap, noSize, noPicture: !!area && !heroImage };
 }

@@ -12,6 +12,7 @@ import { expandRoutes, collectionEntries } from './lib/routes.mjs';
 import { KINDS } from './lib/types.mjs';
 import { wordsName, parseWords } from './lib/words.mjs';
 import { siteView, menusFor, pageView, makeIndex, val } from './lib/view.mjs';
+import { readMedia, relOf, picture, creditsHtml } from './lib/media.mjs';
 import { runGates } from './lib/gates.mjs';
 
 const coreDir = path.dirname(fileURLToPath(import.meta.url));
@@ -90,18 +91,31 @@ async function buildInto({ root, out, live, templates }) {
     if (seen.has(c.route)) throw stop('G-ROUTE', 'duplicate route ' + c.route);
     seen.add(c.route); entries.push(c);
   }
+  const media = readMedia(path.join(client, 'media'));
+  // credits.json with rows: one page lists every picture, linked in the footer's legal row (the plan's own /photo-credits/ page wins)
+  const CREDITS = '/photo-credits/', creditsPage = media.rows.length > 0 && !seen.has(CREDITS);
+  if (creditsPage) entries.push({ route: CREDITS, type: 'legal', page: { route: CREDITS, type: 'legal', title: 'Photo credits', description: 'Who made each picture on this site and the licence it is used under.', h1: 'Photo credits', phrase: null, channel: null, form: null, sections: [{ kind: 'hero' }, { kind: 'prose' }] }, area: null, familyId: null });
   const index = makeIndex(plan, entries);
 
   const words = new Map();
   for (const e of entries) {
     const f = path.join(wordsDir, wordsName(e.route) + '.md');
-    if (fs.existsSync(f)) words.set(e.route, parseWords(fs.readFileSync(f, 'utf8'), { route: e.route, facts, name: 'client/words/' + wordsName(e.route) + '.md', area: e.area }));
+    if (fs.existsSync(f)) words.set(e.route, parseWords(fs.readFileSync(f, 'utf8'), { route: e.route, facts, name: 'client/words/' + wordsName(e.route) + '.md', area: e.area, media }));
   }
+  if (creditsPage && !words.has(CREDITS)) words.set(CREDITS, { fm: {}, body: '', lede: '', html: creditsHtml(media.rows) });
   const collections = new Map();
   for (const e of entries.filter((x) => x.page.collection && x.slug)) {
     const w = words.get(e.route), fm = w ? w.fm : {};
     if (!collections.has(e.page.collection)) collections.set(e.page.collection, []);
-    collections.get(e.page.collection).push({ route: e.route, title: fm.h1 || fm.title || e.slug, description: fm.description || '', date: fm.date || '', image: fm.image ? { src: fm.image, alt: fm.image_alt || '' } : false });
+    const title = fm.h1 || fm.title || e.slug;
+    let image = false;
+    if (fm.image) {   // front matter image: a path under client/media; its alt: image_alt, else the credits row's alt, else the title
+      const rel = relOf(fm.image);
+      if (!media.has(rel)) throw stop('G-IMG', e.route + ': the words image "' + fm.image + '" is not a file under client/media');
+      const row = media.credit(rel);
+      image = picture(media, '/media/' + rel, String(fm.image_alt || '').trim() || (row && String(row.alt || '').trim()) || title);
+    }
+    collections.get(e.page.collection).push({ route: e.route, title, description: fm.description || '', date: fm.date || '', image });
   }
 
   // templates
@@ -112,12 +126,14 @@ async function buildInto({ root, out, live, templates }) {
 
   const clientCss = fs.existsSync(path.join(client, 'style.css'));
   const site = siteView(plan, { live, clientCss });
-  const pages = [], gaps = [], dropped = [];
+  const pages = [], gaps = [], dropped = [], noPicture = [], noSize = [];
   for (const e of entries) {
-    const v = pageView({ plan, entry: e, words: words.get(e.route) || null, live, siteUrl, index, collections });
+    const v = pageView({ plan, entry: e, words: words.get(e.route) || null, live, siteUrl, index, collections, media });
     if (v.gap) gaps.push(e.route);
+    if (v.noPicture) noPicture.push(e.route);
     dropped.push(...v.dropped);
-    const rootCtx = { site, page: v.page, menus: menusFor(plan, e.route) };
+    noSize.push(...v.noSize);
+    const rootCtx = { site, page: v.page, menus: menusFor(plan, e.route, { credits: media.rows.length > 0 }) };
     let html;
     try {
       const main = v.sections.map((s) => render(partials['section-' + s.kind], [rootCtx, s], partials, 'section-' + s.kind)).join('\n');
@@ -135,8 +151,8 @@ async function buildInto({ root, out, live, templates }) {
   const tokensCss = fs.existsSync(tokensFile) ? fs.readFileSync(tokensFile, 'utf8') : '';
   if (tokensCss) files.set('/assets/tokens.css', tokensCss);
   if (clientCss) files.set('/assets/client.css', fs.readFileSync(path.join(client, 'style.css'), 'utf8'));
-  const media = path.join(client, 'media');
-  for (const f of walk(media)) files.set('/media/' + f, fs.readFileSync(path.join(media, f)));
+  const mediaDir = path.join(client, 'media');
+  for (const f of walk(mediaDir)) files.set('/media/' + f, fs.readFileSync(path.join(mediaDir, f)));
 
   const base = siteUrl;
   const indexable = entries.filter((e) => e.type !== 'notfound');
@@ -151,6 +167,8 @@ async function buildInto({ root, out, live, templates }) {
     legalMissing: site.legalLines.filter((l) => l.missing).map((l) => ({ id: l.id, question: l.question })),
     gaps, lockProblems,
   });
+  // a picture whose size cannot be read is listed in a draft; a live build stops (G-IMG)
+  if (live) for (const n of noSize) result.stops.push({ gate: 'G-IMG', route: n.route, msg: n.route + ': the size of the picture ' + n.src + ' cannot be read (png, jpeg and webp only)' });
   if (result.stops.length) {
     const first = result.stops[0];
     const err = stop(first.gate, first.msg);   // line 1 of the CLI is the first problem; run() prints every problem after it
@@ -162,7 +180,7 @@ async function buildInto({ root, out, live, templates }) {
   for (const e of entries) pageTypes[e.route] = e.type;
   files.set('/_factory/build.json', JSON.stringify({
     routes: entries.map((e) => e.route), menus: plan.menus || {}, tokens: tokenFacts(tokensCss), pageTypes, gaps: result.listed.gaps,
-    legal: result.listed.legal, dropped, live, core: lockVersion(root),
+    legal: result.listed.legal, dropped, noPicture, noSize, live, core: lockVersion(root),
   }, null, 2) + '\n');
 
   emptyOut(out);
