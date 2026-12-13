@@ -61,6 +61,10 @@ async function scenarios(dir) {
     check("case 1b: message 1 never holds the business's name or address; the follow-up holds the name and the home place", !!text1 && !/sample valley realty/i.test(text1) && !text1.includes(HOST) && text2.includes("Sample Valley Realty") && text2.includes(P1) && !/\{\{/.test(text1 + text2), text1.slice(0, 300));
     const b2 = await cmd(A, "build");
     check("case 1c: a second build with nothing changed leaves the file as it was", b2.code === 0 && /unchanged/.test(b2.out) && jr(pf)?.generatedAt === doc.generatedAt, d(b2));
+    const rd = path.dirname(pf), fs3 = [pf, path.join(rd, "ai-oneshot-1.txt"), path.join(rd, "ai-oneshot-2.txt")], oldT = new Date("2020-01-01T00:00:00Z");
+    for (const p of fs3) fs.utimesSync(p, oldT, oldT);
+    const before = Date.now() - 2000, b3 = await cmd(A, "build");
+    check("case 1d: an unchanged build still marks the prompt and both text files as this run's (modified time now), content and generatedAt kept", b3.code === 0 && /unchanged/.test(b3.out) && jr(pf)?.generatedAt === doc.generatedAt && fs3.every((p) => fs.existsSync(p) && fs.statSync(p).mtimeMs >= before), d(b3) + " | " + fs3.map((p) => fs.existsSync(p) && fs.statSync(p).mtime.toISOString()).join(" "));
 
     const B = world({ ...BIZ, locations: [{ name: "Sampleville", address: "1 Main St", serviceArea: ["Sampleville"] }] }), bb = await cmd(B, "build");
     check("case 2: a place in the United States without its state stops the build (exit 3) and no prompt is written", bb.code === 3 && /state/.test(bb.out) && !fs.existsSync(path.join(B.pewp, "research", "ai-oneshot-prompt.json")), d(bb));

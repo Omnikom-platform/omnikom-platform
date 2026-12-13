@@ -123,6 +123,7 @@ function build(ctx, a) {
   if (!Number.isInteger(max) || max < 1 || max > 10) throw new Usage("--max-questions is a whole number from 1 to 10");
   const doc = compose(ctx, max), f = F(ctx), was = J(f.prompt), same = was?.promptHash === doc.promptHash && was?.max === max, d = doc.dropped;
   if (!same) { W(f.prompt, { step: "ai-oneshot-prompt", generatedAt: iso(), ...doc }); W(f.t1, `${doc.text1}\n`); W(f.t2, `${doc.text2}\n`); }
+  else { const now = new Date(); for (const p of [f.prompt, f.t1, f.t2]) if (fs.existsSync(p)) fs.utimesSync(p, now, now); } // unchanged: content kept, but marked as this run's (the step's evidence age check reads the modified time)
   return `OK ai-oneshot build: ${same ? "unchanged" : "written"}; ${doc.questions.length} questions over ${doc.places.length} place(s): ${doc.places.map((p) => p.full).join("; ")}; message 1 ${doc.text1.length} characters, follow-up ${doc.text2.length}; prompt ${doc.promptHash.slice(0, 8)}`
     + (d.needs.length || d.places.length || (d.lines || []).length ? `\n  NOT ASKED in this run (over --max-questions ${max}): ${[...(d.lines || []), ...d.needs.map((x) => `"${x}"`), ...d.places].join(", ")}` : "") + `\n  -> ${f.prompt}`;
 }
