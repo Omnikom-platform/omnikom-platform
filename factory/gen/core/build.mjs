@@ -152,8 +152,8 @@ async function buildInto({ root, out, live, templates }) {
     gaps, lockProblems,
   });
   if (result.stops.length) {
-    const first = result.stops[0], more = result.stops.length - 1;
-    const err = stop(first.gate, first.msg + (more ? ' (+' + more + ' more: ' + result.stops.slice(1, 6).map((s) => s.gate).join(', ') + ')' : ''));
+    const first = result.stops[0];
+    const err = stop(first.gate, first.msg);   // line 1 of the CLI is the first problem; run() prints every problem after it
     err.stops = result.stops;
     throw err;
   }
@@ -194,7 +194,9 @@ export function run(metaUrl) {
     console.log('BUILT: ' + r.routes.length + ' routes (' + (live ? 'live' : 'draft') + '), ' + r.gates.listed.gaps.length + ' gaps, ' + r.gates.listed.legal.length + ' legal lines to answer');
   }, (e) => {
     const gate = e instanceof Stop ? e.gate : 'G-BUILD';
-    console.error('BUILD STOPPED: ' + gate + ' ' + String(e.message).replace(/\s*\n\s*/g, ' '));
+    const one = (s) => String(s).replace(/\s*\n\s*/g, ' ');
+    console.error('BUILD STOPPED: ' + gate + ' ' + one(e.message));
+    for (const s of (e && e.stops) || []) console.error('  ' + s.gate + ' ' + one(s.msg));   // every problem, one per line, so one run shows them all
     process.exitCode = 1;
   });
 }
