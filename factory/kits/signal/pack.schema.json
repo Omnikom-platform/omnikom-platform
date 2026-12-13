@@ -1563,9 +1563,9 @@
         "object",
         "string"
       ],
-      "description": "Optional: which look the build uses ({\"v\":4} is today; {\"recipe\":\"<name>\"} for a recipe of factory/looks); no key means v4",
+      "description": "Optional: which look the build uses ({\"v\":4} is today; {\"recipe\":\"<name>\"} for a recipe of factory/looks; {\"own\":{\"name\":\"<slug>\",\"palette\":{\"brand\":\"#rrggbb\",\"second\":\"#rrggbb\",\"ground\":\"paper|night\"},\"type\":\"<id>\",\"shape\":\"<id>\",\"depth\":\"<id>\",\"density\":\"<id>\"}} for a look made from the client's own colour, second is optional, the ids are facets of factory/looks; the page is marked data-look=<name>); no key means v4",
       "x-needed": "optional",
-      "x-absent": "the build uses look v4 (today's look); --recipe <name> on the command line also picks a look"
+      "x-absent": "the build uses look v4 (today's look); --recipe <name> or --look <file.json> (an own look, wins over the pack) on the command line also picks a look"
     }
   },
   "required": [

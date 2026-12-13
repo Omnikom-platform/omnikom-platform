@@ -43,8 +43,9 @@ const ORIGIN = P.origin;
 const PLAN = JSON.parse(fs.readFileSync(PK.at(P.files.plan), 'utf8'));
 // look: pack.json "look" ({"v": 4} is today's path; no key means {"v": 4}) or {"recipe": "<name>"}, or --recipe <name> (factory/looks, lib/look.mjs)
 let LOOKSPEC = null, LOOK = null;
-try { LOOKSPEC = LK.lookSpec(P.look, arg('recipe')); } catch (e) { stop('LOOK', e.message); }
-if (LOOKSPEC && CSSFULL) stop('LOOK', 'a recipe is built with the per-template sheets, not --css-full');
+let LOOKFILE = null;   // --look <file.json>: a client's own look, wins over pack.json's
+try { if (arg('look')) { try { LOOKFILE = JSON.parse(fs.readFileSync(path.resolve(arg('look')), 'utf8')); } catch (e) { throw new Error('--look file: ' + e.message); } } LOOKSPEC = LK.lookSpec(P.look, arg('recipe'), LOOKFILE); } catch (e) { stop('LOOK', e.message); }
+if (LOOKSPEC && CSSFULL) stop('LOOK', 'a recipe or an own look is built with the per-template sheets, not --css-full');
 
 // ------------------------------------------------------------------ 1. content: validate, then place
 const data = load();
@@ -90,7 +91,7 @@ if (!CSSFULL) {
   if (MEASURE.inputs.css !== CSS.hash(FULLCSS)) stop('WG-2', 'src/site-measure.json is stale (the stylesheet changed): run node tools/measure-site.mjs');
   if (MEASURE.inputs.markup !== CSS.markupHash(PK.fillFs(fs), path, ROOT)) stop('WG-2', 'src/site-measure.json is stale (a template or partial changed): run node tools/measure-site.mjs');
   UNITS = CSS.parse(FULLCSS);
-  if (LOOKSPEC) { try { LOOK = LK.forRecipe(LOOKSPEC.recipe, ROOT, UNITS); } catch (e) { stop('LOOK', e.message); } }   // the recipe's :root block replaces the kit's token units
+  if (LOOKSPEC) { try { LOOK = LOOKSPEC.own ? LK.forOwn(LOOKSPEC.own, ROOT, UNITS) : LK.forRecipe(LOOKSPEC.recipe, ROOT, UNITS); if (LOOK.moved) console.log('own look ' + LOOK.name + ': ' + LOOK.moved.length + ' role(s) moved from the brand colour' + LOOK.moved.map((m) => '\n  ' + m.role + ' ' + m.from + ' -> ' + m.to).join('') + LOOK.warnings.map((w) => '\n  WARNING ' + w).join('')); } catch (e) { stop('LOOK', e.message); } }   // the recipe's :root block replaces the kit's token units
   const dropTok = (set) => (LOOK ? new Set([...set].filter((i) => !LOOK.dropUnits.has(i))) : set);
   for (const [name, t] of Object.entries(MEASURE.css.templates)) {
     const keep = dropTok(CSS.unranges(t.keep)), crit = dropTok(CSS.unranges(t.critical));
