@@ -92,6 +92,8 @@ const errorPart = (r) => {
   if (r.status !== undefined && r.status !== 'ERROR') bits.push('status=' + r.status);
   return ' error="' + oneLine(bits.join(' '), 200) + '"';
 };
+// ROTATE: the run end report line: how many reads each exit carried (a count for every exit of the run, 0 included)
+export const readsPerExitLine = (exits, counts) => 'reads per exit: ' + exits.map((e) => e + '=' + (counts.get(e) || 0)).join(' ');
 const profilePart = (r) => (r && r.profile ? ' profile=' + r.profile : '') + (r && r.gapS !== undefined ? ' gap=' + r.gapS : '');
 const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r.recovered; return ' cleared=' + (rc ? (rc.cleared ? 'yes' : 'no') : '-') + ' clicks=' + (rc ? seen(rc.clicks) : '-') + ' reloads=' + (rc ? seen(rc.reloads) : '-') + ' restarts=' + (rc ? seen(rc.restarts) : '-') + ' edgePid=' + r.edgePid; };   // profile= and gap= follow it (profilePart)
 
@@ -113,7 +115,7 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
   if (prepareExit) {
     for (const e of lane) { try { await prepareExit(e); } catch (err) { log('profile prepare ' + e + ' failed: ' + String((err && err.message) || err).slice(0, 120)); } }
   }
-  const busy = new Map(), walls = new Map();
+  const busy = new Map(), walls = new Map(), readCounts = new Map();
   const pick = async (pref) => {
     if (!rest) return pref;
     for (;;) {
@@ -129,7 +131,8 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
     let rec, thrown = null;
     try { rec = await call(); } catch (e) { thrown = e; }
     const r = thrown ? { error: String(thrown.message || thrown).slice(0, 120), status: 'ERROR' } : rec;
-    const used = (r && (r.swapExit || r.usedExit)) || j.egress;
+    const used = (r && (r.leasedExit || r.swapExit || r.usedExit)) || j.egress;   // ROTATE: the exit the warm profile was leased from is the exit that read (rest, walls, job line)
+    if (r && r.edgePid != null) { const ex = r.leasedExit || used; readCounts.set(ex, (readCounts.get(ex) || 0) + 1); }   // reads per exit: the exit the profile was leased from
     let held = '', wornNote = '';
     if (rest) {
       if (outcomeOf(r) === 'wall') {
@@ -157,7 +160,7 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
       // the timer also tells the read to stop (an abort signal down to withEdge): its Edge and profile are closed before the job line prints, within abortGraceMs
       let timer, graceTimer, cutting = false;
       const ac = new AbortController();
-      const jobP = Promise.resolve().then(() => browserJob({ ...j, egress: e, signal: ac.signal })).then((rec) => ({ rec }), (err) => ({ err }));
+      const jobP = Promise.resolve().then(() => browserJob({ ...j, egress: e, signal: ac.signal, rotation: { rest, exits: lane } })).then((rec) => ({ rec }), (err) => ({ err }));
       const cut = new Promise((res) => {
         timer = setTimeout(async () => {
           cutting = true; ac.abort();
@@ -183,12 +186,13 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
         }
         let rec = await go(e2);
         // the rest starts here, before the exit is freed: a read that waited for this exit must see it resting
-        if (rest && rec && typeof rec === 'object') { if (outcomeOf(rec) === 'wall') rec = { ...rec, restM: rest.hold(e2) }; else if (outcomeOf(rec) === 'ok') rest.clean(e2); }
+        if (rest && rec && typeof rec === 'object') { const re = rec.leasedExit || e2; if (outcomeOf(rec) === 'wall') rec = { ...rec, restM: rest.hold(re) }; else if (outcomeOf(rec) === 'ok') rest.clean(re); }   // ROTATE: the exit the profile was leased from rests
         return rec && typeof rec === 'object' ? { ...rec, gapS } : rec;
       } finally { lastEnd.set(e2, now()); freeExit(e2); }
     })();
   };
   const gpool = await pool(jobs, (j) => run(j, () => swap((e) => read(j, e), j.egress, j.type, { swapOnWall: false })), concurrency);
   const dpool = await pool(dirJobs, (j) => run(j, () => read(j, j.egress)), 1);   // directories serial: DataDome/Cloudflare are heat-sensitive
+  log(readsPerExitLine([...new Set([...lane, ...readCounts.keys()])], readCounts));
   return { gpool, dpool };
 }

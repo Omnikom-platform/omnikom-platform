@@ -22,7 +22,7 @@ export function usReaderToFb(r) {
 // fb = usReaderToFb(...) result; r = the datacenter result, kept as the base when both paths are walled.
 // Returns { r, via } to apply, or null to keep the datacenter result unchanged (the reader cleared but found no organic).
 export function usSerpFallback(fb, r) {
-  const ran = fb && fb.edgePid != null ? { recovered: fb.recovered, edgePid: fb.edgePid } : {};   // what the wall ladder did and which Edge ran it: kept for the stage-2 outcome line
+  const ran = fb && fb.edgePid != null ? { recovered: fb.recovered, edgePid: fb.edgePid, ...(fb.leasedExit ? { leasedExit: fb.leasedExit } : {}) } : {};   // what the wall ladder did and which Edge ran it: kept for the stage-2 outcome line
   if (fb && fb.serp && (fb.serp.organic || []).length)
     return { r: { status: 200, result: 'PASS', serp: fb.serp, names: fb.serp.organic.map(o => o.title), boxHeld: fb.boxHeld, diag: r && r.diag, ...ran }, via: 'us-browser-reader' };
   if (fb && fb.robot)
@@ -40,7 +40,7 @@ export async function readSerp({ reader, headless }) {
   if (dec) return { r: dec.r, via: dec.via, swaps: 0 };
   const h = await headless();
   // the Edge read cleared its wall but found no rows: the headless result keeps what the ladder did and which Edge ran it (the stage-2 outcome line)
-  const ran = fb && fb.edgePid !== undefined && fb.edgePid !== null ? { recovered: fb.recovered, edgePid: fb.edgePid } : {};
+  const ran = fb && fb.edgePid !== undefined && fb.edgePid !== null ? { recovered: fb.recovered, edgePid: fb.edgePid, ...(fb.leasedExit ? { leasedExit: fb.leasedExit } : {}) } : {};
   const why = fb && fb.error ? { error: String(fb.error) + (h.r && h.r.error ? '; ' + h.r.error : '') } : {};   // the reader's own reason (query-mismatch, no-search-box ...) is kept, never replaced by the generic one
   return { r: { ...h.r, ...ran, ...why }, via: 'google-serp', swaps: h.swaps };
 }

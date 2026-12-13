@@ -11,9 +11,9 @@ import { typedQueryOf, applyFit } from './pin.mjs';
 // Google organic reads go through the US real, non-headless Edge FIRST (owner proof 2026-11-21); the headless datacenter read is only the fallback when the reader could not run (readSerp, us-browser-fallback.mjs).
 // The read leaves by the socks port of the exit collect gave this job (exits.mjs); geo is the Trends/Google region, never an exit name. `read` is the test seam.
 export async function serpViaUsBrowser(job, read = usBrowserRead) {
-  const r = await read({ which: 'serp', query: job.s.query, city: job.s.city, pages: 2, signal: job.signal, socksPort: portForExit(job.egress) ?? undefined, dumpDir: job.keepDir });
+  const r = await read({ which: 'serp', query: job.s.query, city: job.s.city, pages: 2, signal: job.signal, socksPort: portForExit(job.egress) ?? undefined, dumpDir: job.keepDir, ...(job.rotation ? { rotation: job.rotation } : {}) });   // rotation: the run's exit rest and exits (stage2), down to the warm pool
   // {robot:true} | {blocked:true,wall} | {serp,footerCity} -- us-browser-fallback.mjs (pure, unit-tested); wallKind + wallText say why a wall held (stage2 outcome line)
-  return { ...usReaderToFb(r), wallKind: r && r.wallKind, wallText: r && r.wallText, wallCapture: r && r.wallCapture, recovered: r && r.recovered, edgePid: r && r.edgePid };
+  return { ...usReaderToFb(r), wallKind: r && r.wallKind, wallText: r && r.wallText, wallCapture: r && r.wallCapture, recovered: r && r.recovered, edgePid: r && r.edgePid, leasedExit: r && r.leasedExit };
 }
 
 const jitter = () => new Promise(r => setTimeout(r, 6000 + Math.random() * 8000));
@@ -67,14 +67,14 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
     const headlessRead = async () => ({ r: { result: 'ERROR', error: 'the warm US Edge read gave no rows' }, swaps: 0 });
     const { r, via, swaps } = await readSerp({ reader: () => serpViaUsBrowser({ ...job, s: { ...job.s, query: pin.typed } }, seams.read), headless: headlessRead });
     if (r.result === 'BLOCK' && !r.wall) r.wall = wallKindOf({ text: r.wallText, status: r.status });   // a headless wall: kind from its page text
-    return applyFit({ type: 'serp', query: job.s.query, typed: pin.typed, state: job.s.state || '', boxHeld: r.boxHeld, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, error: r.error, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, wallCapture: r.wallCapture, recovered: r.recovered, edgePid: r.edgePid, swaps, source: via, at: Date.now() });
+    return applyFit({ type: 'serp', query: job.s.query, typed: pin.typed, state: job.s.state || '', boxHeld: r.boxHeld, city: job.s.city, canonical: job.s.canonical, device: serpDevice, status: r.status, result: r.result, error: r.error, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, wall: r.wall, wallText: r.wallText, wallCapture: r.wallCapture, recovered: r.recovered, edgePid: r.edgePid, leasedExit: r.leasedExit, swaps, source: via, at: Date.now() });
   }
   if (job.type === 'index') {
     // the business name is typed into the box of the warm US Edge reader (no site: operator, HEAD 13:56): the results are matched by host, the indexed count is not measured
-    const fb = await serpViaUsBrowser({ s: { query: job.name || phraseOfDomain(job.domain) }, egress: job.egress, signal: job.signal, keepDir: job.keepDir }, seams.read).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
+    const fb = await serpViaUsBrowser({ s: { query: job.name || phraseOfDomain(job.domain) }, egress: job.egress, signal: job.signal, keepDir: job.keepDir, rotation: job.rotation }, seams.read).catch((e) => ({ error: String((e && e.message) || e).slice(0, 120) }));
     const serp = fb.serp ? { ...fb.serp, resultStats: null } : fb.serp;   // a typed name gives no site count: the stats of the page are never read as the indexed count
     const walled = fb.robot || fb.blocked;
-    return { type: 'index', domain: job.domain, indexedCount: null, note: 'indexed count not measured', status: serp ? 200 : null, result: walled ? 'BLOCK' : serp ? 'PASS' : 'ERROR', serp, wall: fb.wallKind, wallText: fb.wallText, diag: fb.error ? { reason: fb.error } : undefined, swaps: 0, source: 'google-index', at: Date.now() };
+    return { type: 'index', domain: job.domain, indexedCount: null, note: 'indexed count not measured', status: serp ? 200 : null, result: walled ? 'BLOCK' : serp ? 'PASS' : 'ERROR', serp, wall: fb.wallKind, wallText: fb.wallText, diag: fb.error ? { reason: fb.error } : undefined, swaps: 0, source: 'google-index', leasedExit: fb.leasedExit, at: Date.now() };
   }
   if (job.type === 'localpack') {
     const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url: null, reach: { engine: 'maps', query: job.s.query }, selector: 'a[href*="/maps/place"], div[role="feed"] div[role="article"]', egress: job.egress || 'us', profileId: p, headless: h, device: 'desktop' }));
