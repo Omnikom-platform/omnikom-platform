@@ -70,6 +70,20 @@ async function scenarios(dir, mu = null) {
 
     // (d) no phrases file
     check("D1: no phrases-check output: the 'not checked' line, gaps phrases not-checked, exit 0", nb.r.status === 0 && nb.sum.split("\n").includes("phrases: not checked (no phrases-check output)") && nb.gaps && nb.gaps.phrases.state === "not-checked", nb.r.status + " " + JSON.stringify(nb.gaps && nb.gaps.phrases));
+
+    // (e) AI questions are not pages; a very long query still gets a short brief name (job PLAN-SLUG)
+    const addCluster = (pewp, id, q) => { const t = J(path.join(pewp, "targets.json")), base = t.clusters.find((x) => x.primaryQuery === "home value roseville ca"); t.clusters.push({ ...base, id, primaryQuery: q, queries: [q], targetPage: "new", priority: 1 }); fs.writeFileSync(path.join(pewp, "targets.json"), JSON.stringify(t, null, 1)); };
+    const mk2 = (name, setup) => { const pewp = path.join(tmp, name); fs.cpSync(path.join(FIX, "pewp"), pewp, { recursive: true }); setup(pewp); const r = spawnSync(process.execPath, [path.join(dir, "plan-site.mjs"), pewp, ...PLAN_FLAGS], { encoding: "utf8", timeout: 120000 }); const sm = (() => { try { return JSON.parse(fs.readFileSync(path.join(pewp, "plan", "sitemap.json"), "utf8")); } catch { return null; } })(); const bf = fs.existsSync(path.join(pewp, "plan", "briefs")) ? fs.readdirSync(path.join(pewp, "plan", "briefs")) : []; const sum = fs.existsSync(path.join(pewp, "plan", "summary.md")) ? fs.readFileSync(path.join(pewp, "plan", "summary.md"), "utf8") : ""; return { r, sm, bf, sum }; };
+    const aiQ = "Which neighbourhood should a first buyer pick, and why?";
+    const e1 = mk2("e1", (pewp) => {
+      addCluster(pewp, "c-ai-follow", aiQ.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim());
+      fs.writeFileSync(path.join(pewp, "phrases.json"), JSON.stringify({ lines: [{ engine: "e", kind: "ai-follow-up", phrase: aiQ }, { engine: "e", kind: "query", phrase: "home value roseville ca" }] }));
+    });
+    check("E1: a cluster from an ai-follow-up line is no page and no brief; the summary says how many were left out", e1.r.status === 0 && e1.sm && e1.sm.pages.length === (nb.sm ? nb.sm.pages.length : -1) && !e1.bf.some((f) => /neighbourhood/.test(f)) && /^left out 1 AI question \(not pages\)$/m.test(e1.sum), e1.r.status + " pages " + (e1.sm && e1.sm.pages.length) + " vs " + (nb.sm && nb.sm.pages.length) + " " + e1.bf.join(",") + " " + e1.r.stderr.slice(0, 200));
+    const longQ = Array.from({ length: 30 }, (_, i) => "garden" + "abcdefghijklmnopqrstuvwxyz"[i % 26] + "ing").join(" ") + " roseville ca";
+    const e2 = mk2("e2", (pewp) => addCluster(pewp, "c-long", longQ));
+    const longSlug = e2.sm && e2.sm.pages.find((p) => p.cluster === "c-long");
+    check("E2: a 300-character query writes its brief (exit 0), the slug is at most 89 characters and ends with 8 hex", longQ.length > 200 && e2.r.status === 0 && longSlug && longSlug.slug.length <= 89 && /-[0-9a-f]{8}$/.test(longSlug.slug) && e2.bf.includes(longSlug.slug + ".md"), e2.r.status + " " + (longSlug && longSlug.slug.length) + " " + e2.r.stderr.slice(0, 200));
   } finally { rmTmp(tmp); }
   return R;
 }
