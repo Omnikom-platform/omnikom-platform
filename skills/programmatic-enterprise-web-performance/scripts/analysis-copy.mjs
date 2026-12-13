@@ -1,5 +1,5 @@
 // Usage: node scripts/analysis-copy.mjs <url or profile:slug> --pewp <the run's .pewp folder> --out <folder> [--words <folder>] [--assets <folder>] [--book <file>]
-// The client's report of 6 to 8 pages, printed from the audit writer's answer only (AB-8, parts AU.S-4 and AU.D-47; owner via HEAD 19:19: never from the judge's analysis): <stem>.html and numbers-<date>.tsv, the stem always ending
+// The client's report of 5 to 8 pages, printed from the audit writer's answer only (AB-8, parts AU.S-4 and AU.D-47; owner via HEAD 19:19: never from the judge's analysis): <stem>.html and numbers-<date>.tsv, the stem always ending
 // -draft (a final copy needs a staff sign: --sign-by "<name>" writes it for the draft read, then --final makes the copy without -draft; client-copy-final.mjs). Reads only: <pewp>/writer.answer.json, writer.json, writer.sheet.json, writer/run.json and profile.json (and
 // internal/not-gathered.json when there is one), --words (default client-copy/ of the skill: fixes.json, how-we-work.json, backing.json), --assets (default
 // assets/client-copy/) and --book (default docs/product/1-product.md of the repository). Pages: the cover, the summary, one page for each section of the analysis
@@ -95,7 +95,7 @@ const heldWhy = (pewp) => {
   let oc = "none"; try { oc = String(JSON.parse(fs.readFileSync(path.join(pewp, "writer", "run.json"), "utf8").replace(/^\uFEFF/, "")).outcome); } catch { /* none */ }
   return "the audit writer wrote no client copy in this run (writer/run.json outcome: " + oc + "); the client copy is printed only from its answer, never from the judge's analysis";
 };
-const held = (why) => { const e = new Error("BLOCKED: held: " + why + " | unblocks: run audit-writer until it ends WRITER OK, then client-copy"); e.isHeld = true; throw e; };
+const held = (why) => { const e = new Error("BLOCKED: held: " + why + " | unblocks: press Resume on the Run page until the audit writer ends WRITER OK"); e.isHeld = true; throw e; };
 /** Every pointer of the analysis with the path it stands in, as analysis-check.mjs names the path. */
 const pointersOf = (v, at, out = []) => {
   if (typeof v === "string") for (const m of v.matchAll(/\{\{([^{}]*)\}\}/g)) out.push([at, m[1]]);
