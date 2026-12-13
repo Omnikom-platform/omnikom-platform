@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { client } from './parts.test.kit';
 import { text, walk } from './tree.test.kit';
-import { HERO_WORDS, TILE_WORDS, GATHER_ALL_LABEL } from './client-page-view';
+import { HERO_WORDS, GATHER_ALL_LABEL } from './client-page-view';
 
 // STAFF-SCREENS-BOARD-LAYOUT review 2: the client page as a screen. A loading or a failed read never shows the hero's "No score yet" or "No audit run yet" (they would be untrue);
 // the one Gather button goes through pressGatherAll and sends queue_run kind 'missing' once. Invented sample, nothing is a real client.
@@ -22,9 +22,10 @@ vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQue
 import { ClientPage } from './ClientPage';
 import { staffBeta } from '../../api';
 import * as view from './client-page-view';
+import { FAMILY_IDS } from './engine-names.test.kit';
 
 const board = { ...client, name: 'TEST sample client', pct: 37, first_break: 'serp', last_run: null, parts: [{ part: 'speed', mode: 'on' as const, reason: null, held_by_manager: false, data: 'missing' as const }] };
-const fam = (n: number) => ({ family: 'fam' + n, n, state: 'OK', have: n, of: 20, fixedBy: null, short: null, detail: null });
+const fam = (n: number) => ({ family: FAMILY_IDS[n - 1] ?? 'not-a-family-' + n, n, state: 'OK', have: n, of: 20, fixedBy: null, short: null, detail: null });
 const rows14 = Array.from({ length: 14 }, (_, i) => fam(14 - i));
 const HERO = 'aria-label="' + HERO_WORDS.score + '"';
 const page = () => renderToStaticMarkup(createElement(ClientPage, {}));
@@ -37,9 +38,24 @@ describe('the hero of the client page tells the truth (DP-1.7-25)', () => {
     expect(html).toContain(HERO);
     expect(html).toContain('37%');
     expect(html).toContain(HERO_WORDS.firstBreak + ': serp');
-    expect(html).toContain(HERO_WORDS.steps + ': 2 ' + TILE_WORDS.of + ' 3');
+    expect(html).toContain('2 done, 0 skipped of 3');
+    expect(html).not.toContain('Audit steps run');
     expect(html.split(GATHER_ALL_LABEL).length - 1).toBe(1);
-    expect([...html.matchAll(/data-family="([^"]+)"/g)].map(m => m[1])).toEqual(Array.from({ length: 14 }, (_, i) => 'fam' + (i + 1)));
+    expect([...html.matchAll(/data-family="([^"]+)"/g)].map(m => m[1])).toEqual(FAMILY_IDS);
+    expect(FAMILY_IDS).toHaveLength(14);
+    expect(rows14.map(r => r.family).sort()).toEqual([...FAMILY_IDS].sort());
+  });
+  it('the competitors editor sits on the page, with its box (HEAD 05:46, F)', () => {
+    reset();
+    expect(page()).toContain('name="competitors"');
+  });
+  it('a skipped step is counted as skipped, not left out (HEAD 06:03, 4b-2)', () => {
+    reset(); now.run = { data: { run: { id: 'r1' }, steps: [{ state: 'done' }, { state: 'skipped' }, { state: 'pending' }] }, isLoading: false, isError: false };
+    expect(page()).toContain('1 done, 1 skipped of 3');
+  });
+  it('while the answers are read the competitors box is not drawn empty (a tick of None known then would overwrite the list)', () => {
+    reset(); now.run = { data: undefined, isLoading: true, isError: false };
+    expect(page()).not.toContain('name="competitors"');
   });
   it('while the client record is loading: no hero, so no "No score yet" and no "No audit run yet"', () => {
     reset(); now.data = { data: undefined, isLoading: true, isError: false };
@@ -129,11 +145,11 @@ describe('the Gather button of a short tile goes through pressGatherTile (GATHER
     (staffBeta as unknown as { mockClear: () => void }).mockClear();
     const tree = ClientPage();
     const btns = walk(tree).filter(e => e.type === 'button' && /^Gather /.test(text(e)) && text(e) !== GATHER_ALL_LABEL);
-    expect(btns.map(b => text(b))).toEqual(['Gather fam3']);
+    expect(btns.map(b => text(b))).toEqual(['Gather ' + FAMILY_IDS[2]]);
     const onClick = (btns[0]!.props as { onClick: () => void }).onClick;
     onClick(); onClick();
     await new Promise(r => setTimeout(r, 0));
     const calls = (staffBeta as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(c => c[0] === 'queue_run');
-    expect(calls).toEqual([['queue_run', { workspace: 'ws-1', kind: 'missing', family: 'fam3' }]]);
+    expect(calls).toEqual([['queue_run', { workspace: 'ws-1', kind: 'missing', family: FAMILY_IDS[2] }]]);
   });
 });

@@ -10,7 +10,7 @@ const door = (who: Parameters<typeof call>[3], body: Record<string, unknown>) =>
 const aal1 = async () => ({ token: await mint('staff', { aal: 'aal1' }) });
 /** valid arguments for each action, so a refusal is the wall's and never a bad body */
 const ARGS: Record<string, Record<string, unknown>> = {
-  add_client: { name: 'TEST door refused', industry: 'plumbing', slug: 'te' + 'st-door-refused' },
+  add_client: { name: 'TEST door refused', industry: 'real-estate-agent', slug: 'te' + 'st-door-refused' },
   client_board: {}, client_data: { workspace: NOBODY_ROW }, remove_test_client: { workspace: NOBODY_ROW }, staff_open: { reason: 'TEST door: a window that must not open', minutes: 5 }, staff_close: {},
   set_answer: { workspace: NOBODY_ROW, question: 'position.site', value: 'none', source: 'told' }, confirm_answer: { answer: NOBODY_ROW },
   set_part: { workspace: NOBODY_ROW, part: 'speed', mode: 'off', reason: 'TEST door' }, apply_plan: { workspace: NOBODY_ROW, parts: [] }, replan: { workspace: NOBODY_ROW }, queue_run: { workspace: NOBODY_ROW },
@@ -25,7 +25,7 @@ t('staff-beta: staff at aal2 with an open window: client_board lists the TEST cl
   await closeWindows(); await openWindow();
   const slug = 'te' + 'st-door-one';
   try {
-    const made = await door('staff', { action: 'add_client', name: 'TEST door one', industry: 'plumbing', slug });
+    const made = await door('staff', { action: 'add_client', name: 'TEST door one', industry: 'real-estate-agent', slug });
     eq(made.status, 200, 'add_client: ' + made.text);
     const id = String(made.json?.id);
     const board = await door('staff', { action: 'client_board' });
@@ -62,7 +62,7 @@ t('staff-beta: staff at aal2 whose session sits on another factor gets 404; a bo
     const wrong = { token: await mint('staff', { session_id: otherSession }) };
     const no = await door(wrong, { action: 'client_board' });
     eq(no.status, 404, 'a session of another factor: ' + no.text); eq(no.json?.code, 'S-NOT-FOUND', 'its code');
-    const made = await door(wrong, { action: 'add_client', name: 'TEST door session', industry: 'plumbing', slug });
+    const made = await door(wrong, { action: 'add_client', name: 'TEST door session', industry: 'real-estate-agent', slug });
     eq(made.status, 404, 'add_client on that session: ' + made.text); eq(await clients(slug), 0, 'nothing written');
     // the body or a header naming the paired session does not lend it
     const paired = sessionOf(SUB.staff);
@@ -80,7 +80,7 @@ t('staff-beta: the answers, the parts and a run: set_answer, confirm_answer, set
   await closeWindows(); await openWindow();
   const slug = 'te' + 'st-door-two';
   try {
-    const made = await door('staff', { action: 'add_client', name: 'TEST door two', industry: 'plumbing', slug });
+    const made = await door('staff', { action: 'add_client', name: 'TEST door two', industry: 'real-estate-agent', slug });
     const ws = String(made.json?.id);
     const a = await door('staff', { action: 'set_answer', workspace: ws, question: 'position.site', value: 'none', source: 'told', by_step: 'site' });
     eq(a.status, 200, 'set_answer: ' + a.text);
@@ -135,7 +135,7 @@ t('staff-beta: a bad value answers 400 with the reason, never 500: a question th
   await closeWindows(); await openWindow();
   const slug = 'te' + 'st-door-three';
   try {
-    const made = await door('staff', { action: 'add_client', name: 'TEST door three', industry: 'plumbing', slug });
+    const made = await door('staff', { action: 'add_client', name: 'TEST door three', industry: 'real-estate-agent', slug });
     const ws = String(made.json?.id);
     const bad = await door('staff', { action: 'set_answer', workspace: ws, question: 'Not A Question!', value: 'none', source: 'told' });
     eq(bad.status, 400, 'a CHECK violation answers 400, not 500: ' + bad.text);
@@ -148,7 +148,7 @@ t('staff-beta: INTAKE-SAVE: one value of every answer type the 8 intake answers 
   await closeWindows(); await openWindow();
   const slug = 'te' + 'st-door-intake';
   try {
-    const made = await door('staff', { action: 'add_client', name: 'TEST door intake', industry: 'plumbing', slug });
+    const made = await door('staff', { action: 'add_client', name: 'TEST door intake', industry: 'real-estate-agent', slug });
     const ws = String(made.json?.id);
     // the 8 questions of migration 68 with one value each: enum (kind, launchState), text (offer, audience), list (goals, competitors, brand.constraints), boolean (existing.searchConsole)
     const want: [string, unknown][] = [['kind', 'local-service'], ['offer', 'Door repair'], ['audience', 'Households'], ['goals', ['leads', 'calls']], ['competitors', ['a.example', 'b.example']],
@@ -172,7 +172,7 @@ t('staff-beta: a missing value the function does not check first answers 400 "Th
   await closeWindows(); await openWindow();
   const slug = 'te' + 'st-door-four';
   try {
-    const made = await door('staff', { action: 'add_client', name: 'TEST door four', industry: 'plumbing', slug });
+    const made = await door('staff', { action: 'add_client', name: 'TEST door four', industry: 'real-estate-agent', slug });
     const ws = String(made.json?.id);
     const bad = await door('staff', { action: 'set_answer', workspace: ws, question: 'position.site', value: null, source: 'told' });
     eq(bad.status, 400, 'a NOT NULL violation answers 400, not 500: ' + bad.text);
@@ -185,7 +185,7 @@ t('staff-beta: any other database error (a plan entry that is not an object, 220
   await closeWindows(); await openWindow();
   const slug = 'te' + 'st-door-five';
   try {
-    const made = await door('staff', { action: 'add_client', name: 'TEST door five', industry: 'plumbing', slug });
+    const made = await door('staff', { action: 'add_client', name: 'TEST door five', industry: 'real-estate-agent', slug });
     eq(made.status, 200, 'the client: ' + made.text);
     const bad = await door('staff', { action: 'apply_plan', workspace: String(made.json?.id), parts: [1] });
     eq(bad.status, 500, 'an error that is not a CHECK or a NOT NULL stays 500: ' + bad.text);

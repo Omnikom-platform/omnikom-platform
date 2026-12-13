@@ -39,8 +39,8 @@ function migrationArgs(fn: string): string[] {
 describe('AddClient: step 1, the business', () => {
   it('name and industry make one add_client call with exactly those', async () => {
     const { api, calls } = fake();
-    expect(await addClient(api, '  TEST Add form  ', 'plumbing')).toBe(WS);
-    expect(calls).toEqual([{ action: 'add_client', args: { name: 'TEST Add form', industry: 'plumbing' } }]);
+    expect(await addClient(api, '  TEST Add form  ', IND)).toBe(WS);
+    expect(calls).toEqual([{ action: 'add_client', args: { name: 'TEST Add form', industry: IND } }]);
   });
   it('an add with no industry is refused on the screen and sends nothing', async () => {
     const { api, calls } = fake();
@@ -93,8 +93,8 @@ describe('AddClient: faults found in review', () => {
     let fail = true;
     const api: Api = async (action) => { calls.push(action); if (action === 'set_answer' && fail) { fail = false; throw new Error('down'); } return { id: action === 'add_client' ? WS : 'a-1' }; };
     const made: { id?: string } = {};
-    await expect(startClient(api, 'TEST Retry', 'plumbing', 'trade', made)).rejects.toThrow('down');
-    const r = await startClient(api, 'TEST Retry', 'plumbing', 'trade', made);
+    await expect(startClient(api, 'TEST Retry', IND, 'trade', made)).rejects.toThrow('down');
+    const r = await startClient(api, 'TEST Retry', IND, 'trade', made);
     expect(r.id).toBe(WS);
     expect(calls.filter(c => c === 'add_client')).toHaveLength(1);
     expect(calls.filter(c => c === 'set_answer')).toHaveLength(2);
@@ -108,7 +108,7 @@ describe('AddClient: the calls hold the argument names of migrations 56 and 57',
   it('every call the form makes uses only those names, and the required ones', async () => {
     const { api, calls } = fake();
     const a = await saveReach(api, WS, 'local', '');
-    await addClient(api, 'TEST Names', 'plumbing');
+    await addClient(api, 'TEST Names', IND);
     await savePlace(api, WS, PLACE);
     await confirmAnswer(fakeBoard(api, calls), WS, a);
     expect(calls.map(c => c.action)).toEqual(['set_answer', 'add_client', 'set_answer', 'client_board', 'confirm_answer', 'client_board']);
@@ -142,7 +142,7 @@ describe('AddClient: step 6 lists every answer', () => {
     expect(reviewRows('n', 'not-a-trade', []).find(r => r.label === 'Industry')?.text).toBe('not-a-trade');
   });
   it('the markup shows every row', () => {
-    const rows = reviewRows('TEST Add form', 'plumbing', answers);
+    const rows = reviewRows('TEST Add form', IND, answers);
     const html = renderToStaticMarkup(<AnswerList rows={rows} />);
     expect(rows.length).toBeGreaterThan(answers.length);
     for (const r of rows) { expect(html).toContain(r.label); expect(html).toContain(r.text); }
@@ -164,7 +164,7 @@ describe('AddClient: the industry pick', () => {
 
 describe('AddClient: Confirm for a found answer', () => {
   it('a found answer shows Confirm and a told answer does not', () => {
-    const rows = reviewRows('TEST Add form', 'plumbing', [FOUND, { ...FOUND, id: 't1', source: 'told' }]);
+    const rows = reviewRows('TEST Add form', IND, [FOUND, { ...FOUND, id: 't1', source: 'told' }]);
     const html = renderToStaticMarkup(<AnswerList rows={rows} onConfirm={() => {}} />);
     expect(html.match(/>Confirm</g)).toHaveLength(1);
   });
@@ -190,6 +190,11 @@ describe('AddClient: Confirm for a found answer', () => {
 import { vi } from 'vitest';
 import { AddClient } from './AddClient';
 import { titleOf } from './effects.test.kit';
+import { INDUSTRY_SLUGS } from './engine-names.test.kit';
+
+// An industry the engine has a rule file for (the rows used to say 'plumbing', which has none).
+const IND = 'real-estate-agent';
+it('the industry the add-client rows use is a real industry file', () => { expect(INDUSTRY_SLUGS).toContain(IND); });
 vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: (f: () => void) => { ((globalThis as unknown as { __effects?: Array<() => void> }).__effects ??= []).push(f); } }));
 vi.mock('../../supabase', () => ({ supabase: {} }));
 vi.mock('@tanstack/react-router', () => ({ Link: () => null }));

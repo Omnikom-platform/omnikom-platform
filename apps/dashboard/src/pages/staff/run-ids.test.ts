@@ -1,12 +1,12 @@
 // RUNORDER guard: every step id and station id written as a literal in the staff pages (source and tests) and in the run-screen fixture exists in pipeline.json.
-// Skipped on purpose: client-page-view.test.ts (its families come from service.client_data, not step names), the AddClient tests (their steps are form steps, not pipeline steps), and this file and run-order.test.ts (each holds its own small TEST pipeline).
+// Skipped on purpose: client-page-view.test.ts (its families come from service.client_data, not step names), the AddClient tests and StepPlaces.test.tsx (their steps are form steps, not pipeline steps), and this file and run-order.test.ts (each holds its own small TEST pipeline).
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import order from 'virtual:run-order';
 
 const APP = resolve(import.meta.dirname, '..', '..', '..');
-const SKIP = ['client-page-view.test.ts', 'run-ids.test.ts', 'run-order.test.ts', 'AddClient.resume.test.ts', 'AddClient.test.tsx', 'AddClientResume.test.tsx'];
+const SKIP = ['client-page-view.test.ts', 'run-ids.test.ts', 'run-order.test.ts', 'AddClient.resume.test.ts', 'AddClient.test.tsx', 'AddClientResume.test.tsx', 'StepPlaces.test.tsx'];
 /** the approval steps the site-build stage makes after the audit pipeline (start.mjs), read from the one file the worker and take read: not in pipeline.json, still real (HEAD 2026-12-13 05:36) */
 const APPROVALS = readFileSync(join(APP, '..', '..', 'skills', 'programmatic-enterprise-web-performance', 'scripts', 'lib-approval-files.mjs'), 'utf8');
 const NOT_IN_PIPELINE = Object.keys((new Function('return ' + /export const APPROVAL_STEP = (\{[^}]*\});/.exec(APPROVALS)![1]!))() as Record<string, string>);
