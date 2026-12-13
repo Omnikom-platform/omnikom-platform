@@ -14,6 +14,11 @@ const MAX_LIGHT = 0.96, MIN_LIGHT = 0.14;   // above: near-white, below: near-bl
 const MERGE_DIST = 0.03;          // OKLab distance under which two colours are one
 const MIN_ALPHA = 0.3;            // a fainter colour is an overlay, not a colour of the brand
 const TOP = 5;
+// a chromatic colour of a picture must cover this share of it to be a candidate. A photo (a plant at 0.10%, a portrait's backdrop at 1.20%) is not the brand; a button, a band or a logo fill is more.
+// The design farm's floors (tools/palette.py fills() 0.1%, extract() 0.2%) let both photo colours through, so this one is measured: the signal baseline home
+// screen gives #101844 at 4.98% and #f0b43c at 3.52%; 2% is the geometric middle of 1.20% and 3.52%.
+export const IMAGE_MIN_SHARE = 0.02;
+const NO_IMAGE_COLOUR = 'no brand colour found in the picture: only greys, white, black and colours under ' + IMAGE_MIN_SHARE * 100 + '% of it';
 const W_BIG = 3, W_TEXT = 2, W_PLAIN = 1;
 const NIGHT_BELOW = 0.45;         // OKLab lightness of the body background under which the ground is night
 const MAX_FILE = 5 * 1024 * 1024; // a file bigger than this is not read
@@ -262,8 +267,8 @@ export function readBrand(dir) {
 // then the colours only the css read found, then those only the picture found (by share). Every entry says which read found it: found = ['css'], ['image'] or both.
 export function readImageBrand(file) {
   const r = readImage(file);
-  const fills = r.fills.filter((f) => { const o = hexToOklch(f.hex); return o.C >= MIN_CHROMA && o.L <= MAX_LIGHT && o.L >= MIN_LIGHT; }).slice(0, TOP);
-  return { fills, ground: r.dominant && hexToOklch(r.dominant).L < NIGHT_BELOW ? 'night' : 'paper' };
+  const fills = r.fills.filter((f) => { const o = hexToOklch(f.hex); return f.share >= IMAGE_MIN_SHARE && o.C >= MIN_CHROMA && o.L <= MAX_LIGHT && o.L >= MIN_LIGHT; }).slice(0, TOP);
+  return { fills, note: fills.length ? '' : NO_IMAGE_COLOUR, ground: r.dominant && hexToOklch(r.dominant).L < NIGHT_BELOW ? 'night' : 'paper' };
 }
 export function combineReads(css, image) {
   const out = (css ? css.top : []).map((c) => ({ ...c, found: ['css'] }));
@@ -275,7 +280,8 @@ export function combineReads(css, image) {
   }
   const rank = (c) => (c.found.length === 2 ? 0 : c.found[0] === 'css' ? 1 : 2);
   out.sort((a, b) => rank(a) - rank(b) || b.weight - a.weight || (b.share || 0) - (a.share || 0) || (a.hex < b.hex ? -1 : 1));
-  return { top: out.slice(0, TOP), ground: css ? css.ground : image ? image.ground : 'paper', fonts: css ? css.fonts : [] };
+  const top = out.slice(0, TOP);
+  return { top, ground: css ? css.ground : image ? image.ground : 'paper', fonts: css ? css.fonts : [], note: top.length ? '' : css && css.note ? css.note : image && image.note ? image.note : '' };
 }
 
 // ---------------------------------------------------------------- live read

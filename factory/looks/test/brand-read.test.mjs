@@ -8,7 +8,7 @@ import http from 'node:http';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
-import { readBrand, fetchSite, Blocked, readImageBrand, combineReads } from '../lib/brand-read.mjs';
+import { readBrand, fetchSite, Blocked, readImageBrand, combineReads, IMAGE_MIN_SHARE } from '../lib/brand-read.mjs';
 import { decodePng, readImage } from '../lib/palette-fills.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -312,15 +312,50 @@ test('R6 both reads: a colour both found ranks first and says so; then css only;
 test('R6 command line: --image alone, --image with --dir, and a file that is no picture', async () => {
   const f = save('cli', pagePng());
   const one = JSON.parse((await run(['--image', f, '--json'])).stdout);
-  assert.deepEqual(one.brand, ['#d85020', '#287098']);
-  assert.deepEqual(one.detail.map((d) => d.found), [['image'], ['image']]);
+  assert.deepEqual(one.brand, ['#d85020']);   // the 0.67% bar is under the share floor (R4)
+  assert.deepEqual(one.detail.map((d) => d.found), [['image']]);
   const both = JSON.parse((await run(['--dir', FX('button'), '--image', f, '--json'])).stdout);
   assert.deepEqual(both.brand, ['#d94f1e', '#2a6f97']);
-  assert.deepEqual(both.detail.map((d) => d.found), [['css', 'image'], ['css', 'image']]);
+  assert.deepEqual(both.detail.map((d) => d.found), [['css', 'image'], ['css']]);
   assert.match((await run(['--dir', FX('button'), '--image', f])).stdout, /found: css\+image/);
   const bad = path.join(TMP, 'brand-read-' + process.pid + '-bad.png');
   fs.writeFileSync(bad, 'nope nope nope nope nope nope nope nope nope nope');
   const r = await run(['--image', bad]);
   assert.equal(r.code, 1);
   assert.match(r.stderr, /not a PNG/);
+});
+
+// ---------------------------------------------------------------- SECOND-BAND R4: a photo colour is not a brand colour
+// the farm's own floors (tools/palette.py: fills() 0.1%, extract() 0.2%) keep a plant (0.10%) and a portrait's backdrop (1.20%) that a real page gave as the brand colour;
+// the floor here is chosen from measurements: the signal baseline home capture gives #101844 at 4.98% and #f0b43c at 3.52%, those two photo colours 0.10% and 1.20%
+// (the geometric middle of 1.20% and 3.52% is 2.05%)
+const W4 = 400, H4 = 250;   // 100000 pixels: one pixel is 0.001%
+const blockPng = (blocks) => png(W4, H4, (x, y) => { let end = 0; for (const [px, c] of blocks) { end += px; if (y * W4 + x < end) return c; } return [250, 250, 250]; });
+// each block is px pixels in reading order, one after the other: its share is px / 100000
+test('R4 the floor is chosen between the photo colours and the baseline colours', () => {
+  assert.ok(IMAGE_MIN_SHARE > 0.012 && IMAGE_MIN_SHARE < 0.0352, 'the floor ' + IMAGE_MIN_SHARE);
+});
+test('R4 a chromatic colour under the share floor is not returned; the result says no brand colour was found in the picture', () => {
+  for (const [what, rgb, px] of [['a plant at 0.10%', [24, 60, 16], 100], ['a portrait backdrop at 1.20%', [72, 20, 0], 1200], ['just under the floor', [24, 60, 16], Math.round(IMAGE_MIN_SHARE * 100000) - 50]]) {
+    const f = save('floor-' + px, blockPng([[px, rgb]]));
+    assert.equal(readImage(f).fills.length, 1, what + ': the farm method still finds it');
+    const r = readImageBrand(f);
+    assert.deepEqual(r.fills, [], what);
+    assert.match(r.note, /^no brand colour found in the picture: only greys, white, black and colours under 2% of it$/, what);
+    assert.deepEqual(combineReads(null, r).top, [], what + ': nothing reaches the candidate list');
+    assert.match(combineReads(null, r).note, /^no brand colour found in the picture/);
+  }
+  const at = readImageBrand(save('floor-at', blockPng([[Math.round(IMAGE_MIN_SHARE * 100000), [24, 60, 16]]])));
+  assert.equal(at.fills.length, 1, 'at the floor it is returned'); assert.equal(at.note, '');
+});
+test('R4 the baseline home colours (a navy at 4.98%, a gold at 3.52%) are still returned, with a photo colour at 0.10% beside them', () => {
+  const r = readImageBrand(save('baseline', blockPng([[4980, [16, 24, 68]], [3520, [240, 180, 60]], [100, [24, 60, 16]]])));
+  assert.deepEqual(r.fills.map((x) => x.hex), ['#101844', '#f0b43c']);
+  assert.deepEqual(r.fills.map((x) => x.share), [0.0498, 0.0352]); assert.equal(r.note, '');
+});
+test('R4 on the command line a picture with only a photo colour gives no brand colour', async () => {
+  const f = save('cli-photo', blockPng([[1200, [72, 20, 0]]]));
+  const r = await run(['--image', f]);
+  assert.equal(r.code, 0); assert.match(r.stdout, /^no brand colour found: only greys, white and black \(or nothing\) in the image$/m);
+  assert.deepEqual(JSON.parse((await run(['--image', f, '--json'])).stdout).brand, []);
 });
