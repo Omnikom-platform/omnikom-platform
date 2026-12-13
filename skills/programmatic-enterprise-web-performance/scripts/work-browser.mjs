@@ -20,7 +20,7 @@ import net from "node:net";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { isMain } from "./lib-main.mjs";
+import { isMain, chromeExe } from "./lib-main.mjs";   // CHROME-SWAP: Google Chrome, never Edge
 import { listProcs, killPid, rootOf, closeRecorded, treeGone } from "./lib-pidtree.mjs";
 import { spawnBrowser as libSpawnBrowser } from "./lib-browser-profile.mjs";
 import { keepProcess } from "./lib-keep.mjs";
@@ -104,8 +104,8 @@ export async function openBrowser(io) {
   await closeRecorded(io, readState(io), { waitMs: POLITE_WAIT_MS, what: "work browser" });
 
   // the browser: Local State is kept as it is (keepState)
-  const exe = io.edgeExe();
-  if (!exe) return blocked(io, "Microsoft Edge not found", "install Edge or set EDGE_PATH");
+  const exe = io.chromeExe();
+  if (!exe) return blocked(io, "Google Chrome not found", "install Chrome or set CHROME_PATH");
   const before = await io.failedLogons();
   const startedMs = io.now();
   let child;
@@ -124,7 +124,7 @@ export async function openBrowser(io) {
   }
   if (!port) {
     const alive = child?.pid != null && (await io.listProcs()).some((p) => p.pid === child.pid);
-    return blocked(io, `Edge did not open its DevTools port in 180 s; the Edge it started ${alive ? "is still running" : "has exited"}: pid ${child?.pid ?? "unknown"}`, "no other Edge window holding the audit profile; run open again");
+    return blocked(io, `Chrome did not open its DevTools port in 180 s; the Chrome it started ${alive ? "is still running" : "has exited"}: pid ${child?.pid ?? "unknown"}`, "no other Chrome window holding the audit profile; run open again");
   }
   const bound = await checkBound(io, port);
   if (bound !== 0) { await io.browserClose(port).catch(() => {}); return 3; }
@@ -184,7 +184,7 @@ export function realIo(env = process.env, seam = {}) { // seam: { run, exists } 
     now: () => Date.now(),
     sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
     log: (l) => console.log(l),
-    edgeExe: () => [env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"].find((p) => p && nodeFs.existsSync(p)) || null,
+    chromeExe: () => { try { return chromeExe(env); } catch { return null; } },
     keyPath: () => path.join(os.homedir(), ".ssh", "omnikom-us-vantage"), // named by path only: never read here
     keyExists: () => nodeFs.existsSync(path.join(os.homedir(), ".ssh", "omnikom-us-vantage")),
     listProcs: async () => listProcs(),   // pid, ppid, start time only (lib-pidtree.mjs)

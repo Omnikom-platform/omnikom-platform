@@ -39,7 +39,7 @@ function fakePage(m, { noBox = false, defaultHost = "www.bing.com", startMode = 
       if (method === "Target.closeTarget") { st.closed.push(p.targetId); return { success: true }; }
       if (method === "Page.navigate") {
         log.push({ nav: p.url }); st.href = p.url; startLoad();
-        if (/^edge:\/\/newtab/.test(p.url)) { st.mode = "start"; st.host = "newtab"; } else { st.mode = "engine"; st.host = hostOf(p.url); }
+        if (/^chrome:\/\/newtab/.test(p.url)) { st.mode = "start"; st.host = "newtab"; } else { st.mode = "engine"; st.host = hostOf(p.url); }
         return {};
       }
       if (method === "Input.dispatchKeyEvent") {
@@ -155,7 +155,7 @@ async function scenarios(dir) {
   // 1: google
   const g = await reach("google");
   const kd = g.f.log.filter((x) => x.key === "keyDown" && x.k !== "Enter").length, ku = g.f.log.filter((x) => x.key === "keyUp" && x.k !== "Enter").length;
-  check("case1 google: the only Page.navigate is the start page, never an engine URL", JSON.stringify(navs(g.f)) === JSON.stringify([m.START_PAGE]) && m.START_PAGE === "edge://newtab/", JSON.stringify(navs(g.f)) + " " + (g.r.crash || ""));
+  check("case1 google: the only Page.navigate is the start page, never an engine URL", JSON.stringify(navs(g.f)) === JSON.stringify([m.START_PAGE]) && m.START_PAGE === "chrome://newtab/", JSON.stringify(navs(g.f)) + " " + (g.r.crash || ""));
   check("case1 google: the word 'google' is typed in the start-page box, one keyDown and one keyUp per character, no char event", typedKeys(g.f) === "google" && kd === 6 && ku === 6 && !g.f.log.some((x) => x.ch), JSON.stringify({ typed: typedKeys(g.f), kd, ku }));
   check("case1 google: the www.google.com result is clicked, not the ad above it and not a look-alike host", JSON.stringify(g.f.st.clicked) === "[3]" && g.r.ok === true && g.r.host === "www.google.com", JSON.stringify({ clicked: g.f.st.clicked, r: g.r }));
   for (const name of Object.keys(m.ENGINES || {})) {

@@ -56,7 +56,7 @@ async function scenarios(dir, mu) {
 
     // K9b, aimed at the pool: a read waits while both warm profiles are in use (the pool answers {waitMs}), then takes the one that frees
     const order = [];
-    const picks = [{ waitMs: 5 }, { waitMs: 5 }, { name: "omnikom-google-us-a", dir: mk("lease", "warm"), release: async () => { order.push("release"); } }];
+    const picks = [{ waitMs: 5 }, { waitMs: 5 }, { name: "omnikom-chrome-us-a", dir: mk("lease", "warm"), release: async () => { order.push("release"); } }];
     const pool = { pick: async (x) => { order.push("pick:" + x); return picks.shift(); }, onHeldWall: async () => {}, onClean: () => {} };
     spawnLog.length = 0;
     const eW = await fail(r.withWarmEdge({ deps: stubDeps({ spawn: () => { order.push("spawn"); throw new Error("stub launcher: no browser in tests"); } }) }, async () => "ran", { pool, sleep: async (ms) => { order.push("sleep"); } }));

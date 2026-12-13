@@ -1,5 +1,5 @@
 // lib-warm-pool.mjs -- PROFILE-WARM: each exit keeps two warm profiles (-a, -b) that take turns, so one rests while the other works (HEAD 03:27 (4)).
-// A profile is a folder <root>/omnikom-google-<exit>-<a|b> with profile.json { state: warm|cold|worn }. A read takes one under a wx lock file { pid, time }
+// A profile is a folder <root>/omnikom-chrome-<exit>-<a|b> with profile.json { state: warm|cold|worn }. A read takes one under a wx lock file { pid, time }
 // and gives it back with a gap of 120 s plus jitter. Two held walls in a row mark a profile worn; the WARM step re-warms it beside the run, never on a resting exit.
 // Pure of engine imports: every outside is an option (now, rand, rest, pidAlive, copySeasoned, warm).
 import fs from "node:fs";
@@ -9,7 +9,7 @@ export const SIDES = ["a", "b"];
 export const GAP_MS = 120000, JITTER_MS = 40000, WORN_AFTER_WALLS = 2, LOCK_WAIT_MS = 5000;
 // a profile the owner warmed by hand is locked: code never marks it worn, re-warms it or copies over it (HEAD 03:47)
 export const isOwnerWarmed = (meta) => !!meta && meta.warmedBy === "owner";
-export const profileName = (exit, side) => "omnikom-google-" + exit + "-" + side;
+export const profileName = (exit, side) => "omnikom-chrome-" + exit + "-" + side;
 const alive = (pid) => { try { process.kill(Number(pid), 0); return true; } catch (e) { return e.code === "EPERM"; } };
 
 export function makeWarmPool({ root, now = Date.now, rand = Math.random, rest = null, pidAlive = alive, copySeasoned = defaultCopy(root), warm = async () => ({ state: "cold" }) }) {
@@ -70,7 +70,7 @@ export function makeWarmPool({ root, now = Date.now, rand = Math.random, rest = 
   }
   async function tick() {
     let names = []; try { names = fs.readdirSync(root); } catch {}
-    const exits = [...new Set(names.map((n) => (n.match(/^omnikom-google-(.+)-[ab]$/) || [])[1]).filter(Boolean))];
+    const exits = [...new Set(names.map((n) => (n.match(/^omnikom-chrome-(.+)-[ab]$/) || [])[1]).filter(Boolean))];
     for (const e of exits) await warmExit(e);
   }
   // a new exit: copy the seasoned profile twice, warm both; no read is handed out until one is warm (pick sees only warm profiles)
@@ -95,13 +95,10 @@ export function cleanCopy(dir) {
   } catch {}
 }
 
-// the copy of the seasoned omnikom-google-us folder (caches and lock files skipped, signed into nothing); profile.json starts cold
+// a new pool profile is made fresh (CHROME-SWAP): Local State and Preferences seeded before the first launch, signed into nothing; profile.json starts cold
 function defaultCopy(root) {
   return async (dir, exit) => {
-    const k = await import("../collector/src/kept-profile.mjs");
-    k.copyKept(k.keptDir(root, "us"), dir);
-    cleanCopy(dir);
-    k.seedLocalState(dir);
-    fs.writeFileSync(path.join(dir, "profile.json"), JSON.stringify({ state: "cold", exit }), "utf8");
+    const k = await import("../collector/src/kept-profile.mjs");   // CHROME-SWAP: a fresh Chrome profile, never a copy of an Edge folder
+    k.makeFreshProfile(dir, exit);
   };
 }

@@ -64,7 +64,7 @@ export async function main(argv, { withEdge = null, portForExit = null, rest = m
   const exit = argv.find((a) => !a.startsWith("--") && argv[argv.indexOf(a) - 1] !== "--root");
   const root = argv.includes("--root") ? argv[argv.indexOf("--root") + 1] : rootDefault();
   if (!exit) { console.error("usage: warm-profile.mjs <exit> [--dry-run] [--root <dir>]"); return 2; }
-  const prefix = "omnikom-google-" + exit + "-";
+  const prefix = "omnikom-chrome-" + exit + "-";
   const dirs = fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith(prefix)).map((e) => e.name).sort() : [];
   for (const n of dirs) console.log(n + "  " + stateOf(path.join(root, n)));
   if (argv.includes("--dry-run")) { if (!dirs.length) console.log("no profiles for exit " + exit); return 0; }

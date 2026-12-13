@@ -46,13 +46,13 @@ async function scenarios(dir) {
 
   { const [ok, detail] = await T(async () => {
     const bad = [];
-    for (const u of ["edge://newtab/", "https://ipinfo.io/json", "https://example.test/page"]) {
+    for (const u of ["chrome://newtab/", "https://ipinfo.io/json", "https://example.test/page"]) {
       const c = fakeCdp(); await v.openPlain(c, u, { sleep: nap });
       const nav = c.calls.find((x) => x.method === "Page.navigate");
       if (!nav || nav.params.url !== u) bad.push("did not open " + u);
     }
     return [bad.length === 0, bad.join(" | ")];
-  }); check("V2: the start page edge://newtab/ and a non-engine address still open", ok, detail); }
+  }); check("V2: the start page chrome://newtab/ and a non-engine address still open", ok, detail); }
 
   { const [ok, detail] = await T(async () => {
     const bad = [], seen = [];
@@ -68,7 +68,7 @@ async function scenarios(dir) {
 
   { const [ok, detail] = await T(async () => {
     const bad = [], vs = src(dir, "vantage.mjs");
-    if (v.FOOTER_URL !== "edge://newtab/") bad.push("the footer proof opens " + v.FOOTER_URL + ", not the start page");
+    if (v.FOOTER_URL !== "chrome://newtab/") bad.push("the footer proof opens " + v.FOOTER_URL + ", not the start page");
     if (!/defaultSearchHost/.test(vs)) bad.push("the probe does not record defaultSearchHost");
     if (/ORIGINS\s*=\s*\[\s*["'\x60]https?:\/\//.test(vs) || /GOOGLE_HOME\s*=\s*["'\x60]https?:/.test(vs)) bad.push("an engine address is still written as a literal");
     return [bad.length === 0, bad.join(" | ")];

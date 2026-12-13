@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const KEPT_PREFIX = 'omnikom-google-';
+export const KEPT_PREFIX = 'omnikom-chrome-';   // CHROME-SWAP: the Chrome profiles; the old omnikom-google-* Edge folders are never used
 const SKIP = new Set(['cache', 'code cache', 'gpucache', 'shadercache', 'grshadercache', 'dawncache', 'crashpad', 'cachestorage', 'lockfile', 'devtoolsactiveport', 'lock', 'profile.json']);
 export const keptDir = (root, exit) => path.join(root, KEPT_PREFIX + exit);
 export const lockPath = (root, exit) => keptDir(root, exit) + '.lock';
@@ -17,6 +17,15 @@ export function seedLocalState(dir) {
     const micros = String(Math.round((Date.now() + 11644473600000) * 1000));
     fs.writeFileSync(ls, JSON.stringify({ password_manager: { os_password_blank: false, os_password_last_changed: micros } }), 'utf8');
   }
+}
+
+// CHROME-SWAP: a fresh Chrome profile never lets the laptop's place leak: Default/Preferences blocks geolocation (2) before the first launch (one source: scripts/lib-main.mjs, also the clean ai lane's)
+import { seedPreferences } from '../../scripts/lib-main.mjs';
+export { seedPreferences };
+// a NEW pool profile: seeded Local State and Preferences BEFORE any launch, cold, nothing copied from another browser's folder
+export function makeFreshProfile(dir, exit) {
+  seedLocalState(dir); seedPreferences(dir);
+  fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify({ state: 'cold', exit, browser: 'chrome' }), 'utf8');
 }
 
 // Make or reuse the kept profile of one exit. Returns { dir, profile: 'kept' }. Throws, before any launch, when the folder belongs to another exit,

@@ -285,7 +285,7 @@ async function scenarios(dir) {
       ace.io.sleep = async () => {};
       let out = null, err = null;
       try { out = await mod.drv.recover(cdp, { sessionId: "s1", targetId: "t-old" }, "q recover"); } catch (e) { err = e; } finally { Object.assign(mod.drv, saved); ace.io.sleep = savedSleep; }
-      const want = ["close:t-old", "open:" + "edge://newtab/", "reach:t-new:bing", "type:t-new:q recover"];
+      const want = ["close:t-old", "open:" + "chrome://newtab/", "reach:t-new:bing", "type:t-new:q recover"];
       const got = calls.filter((c) => !c.startsWith("eval"));
       check("P9s: drv.recover restarts the tab through the injected driver: the old tab is closed, the start page opened, Bing reached by its name, the phrase typed, the fresh tab returned, a reload sent", !err && JSON.stringify(got) === JSON.stringify(want) && !!out && out.tab && out.tab.targetId === "t-new" && sent.includes("Page.reload") && !!out.outcome && out.outcome.cleared === false && out.outcome.wall === "throttled", JSON.stringify({ err: err && err.message, got, tab: out && out.tab, outcome: out && out.outcome, sent: [...new Set(sent)] }));
     }
