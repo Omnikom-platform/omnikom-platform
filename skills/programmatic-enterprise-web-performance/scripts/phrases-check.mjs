@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { ask, argvOf, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { context, runCli, normQuery, Blocked, placesOf } from "./research-lib.mjs";
-import { readSheet, addLines } from "./lib-phrase-sheet.mjs";
+import { readSheet, addLines, NEED_WORDS } from "./lib-phrase-sheet.mjs";
 
 export const FENCE_START = "<<<BUSINESS-DATA";
 export const FENCE_END = "BUSINESS-DATA" + ">>>";
@@ -29,7 +29,7 @@ const SCHEMA = { type: "object", properties: { phrases: { type: "array", minItem
 const USAGE = "node phrases-check.mjs <target> [--cwd DIR]";
 // PHRASES-KINDS-BRAND: the five kinds of search a business is found by. A kept phrase (or, for brand, a brand seed) covers a kind; seeds.json "kindGaps": { kind: why } states a gap on purpose.
 export const SEARCH_KINDS = ["buy", "sell", "need", "compare", "brand"];
-const KIND_WORDS = { buy: /\b(buy|buying|purchase|order|price|prices|pricing|cost|cheap|cheapest|for sale|shop)\b/, sell: /\b(sell|selling|wholesale|consign|trade in)\b/, need: /\b(need|needs|fix|repair|emergency|help|how to|how do i|problem|where can i)\b/, compare: /\b(best|top|vs|versus|compare|comparison|review|reviews|alternative|alternatives)\b/ };
+const KIND_WORDS = { buy: /\b(buy|buying|purchase|order|price|prices|pricing|cost|cheap|cheapest|for sale|shop)\b/, sell: /\b(sell|selling|wholesale|consign|trade in)\b/, need: NEED_WORDS, compare: /\b(best|top|vs|versus|compare|comparison|review|reviews|alternative|alternatives)\b/ };
 
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch { return null; } };
 const jwrite = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 1) + "\n"); };
