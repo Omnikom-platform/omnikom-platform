@@ -128,3 +128,29 @@ test('usage: missing args exit 2; a missing folder exits 1 with one line', () =>
   assert.equal(r.status, 1);
   assert.equal((r.stdout + r.stderr).trim().split('\n').length, 1);
 });
+
+// ---- CHECK-FIX: a mega menu reads right
+const MEGA = join(HERE, 'fixtures', 'check-mega');
+test('mega menu: the panel links are the top item\'s children; label first, description kept apart as note; the panel CTA is not a menu item', () => {
+  const out = join(tmp('mega'), 'truth.json');
+  const r = read(MEGA, out);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  const t = JSON.parse(readFileSync(out, 'utf8'));
+  assert.deepEqual(t.menus.header, [
+    { label: 'Buy', href: 'buy/', children: [
+      { label: 'Buyer guide', href: 'buy/guide/', children: [], note: 'Ten steps, search to keys' },
+      { label: 'First-time buyers', href: 'buy/first-time/', children: [], note: 'Help with the first costs' },
+      { label: 'Payment calculator', href: 'buy/calculator/', children: [], note: 'Estimate a monthly payment' },
+    ] },
+    { label: 'Sell', href: 'sell/', children: [] },
+  ]);
+});
+
+test('truth.json names the site\'s own host from the home page canonical link (no www); a page without one has no host key', () => {
+  const out = join(tmp('host'), 'truth.json');
+  read(MEGA, out);
+  assert.equal(JSON.parse(readFileSync(out, 'utf8')).host, 'marlow-finch.example');
+  const out2 = join(tmp('host2'), 'truth.json');
+  read(writeSite(join(tmp('host3'), 'site'), { 'index.html': page('bare') }), out2);
+  assert.ok(!('host' in JSON.parse(readFileSync(out2, 'utf8'))));
+});
