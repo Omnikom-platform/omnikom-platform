@@ -84,7 +84,7 @@ export async function browserJob(job, headless = process.env.HEADLESS !== '0', s
   }
   if (job.type === 'bing-serp') {
     const { r, swaps } = await withSwap(pid, headless, (p, h) => readPage({ url: null, reach: { engine: 'bing', query: job.s.query }, selector: 'li.b_algo h2 a', egress: job.egress || 'us', profileId: p, headless: h, extract: 'bing', device: 'desktop' }));
-    return { type: 'bing-serp', engine: 'bing', query: job.s.query, city: job.s.city, status: r.status, result: r.result, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, swaps, source: 'bing-serp', at: Date.now() };
+    return { type: 'bing-serp', engine: 'bing', query: job.s.query, city: job.s.city, status: r.status, result: r.result, error: r.error, results: (r.names || []).slice(0, 10), serp: r.serp, diag: r.diag, swaps, source: 'bing-serp', at: Date.now() };
   }
   return { error: 'unknown job type ' + job.type };
 }

@@ -4,7 +4,8 @@ import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
 import { setLiveExits, swapOnCatch } from './transport.mjs';
 import { pool } from './pool.mjs';
 import { laneCap } from './exits.mjs';
-import { runStage2, boundFromEnv, MIN_GAP_MS } from './stage2.mjs';
+import path from 'node:path';
+import { runStage2, runBeside, boundFromEnv, MIN_GAP_MS } from './stage2.mjs';
 import * as src from './sources.mjs';
 import { writeSnapshot } from './snapshot.mjs';
 import { mapsGrid, trends, social, reputation, ads, indexCoverage } from './sources-extra.mjs';
@@ -12,7 +13,7 @@ import { discoverCompetitors } from './discover.mjs';
 import { indexSkipMarker } from './index-tier.mjs';
 import { crossCuttingPlan, clientStateOf } from './rival-reads.mjs';
 import { FAMILIES } from './families.mjs';
-import { keepRootFrom, keepingJob } from './keep-pages.mjs';
+import { keepRootFrom, keepingJob, splitKept, mergeKept, recordingJob } from './keep-pages.mjs';
 
 // Staged lanes (a small DAG), not a flat fan-out:
 //   STAGE 1 RESOLVE  (network)  seeds both engines + entities      -> feeds everything
@@ -20,6 +21,7 @@ import { keepRootFrom, keepingJob } from './keep-pages.mjs';
 //   STAGE 3 PROFILE  (network)  the DISCOVERED competitors' sites   -> depends on stage 2 output
 //   CROSS-CUTTING    our own reputation/social/ads/trends/maps      -> after stage 1, independent
 // Lanes fan out WITHIN a stage, spread round-robin across `exits` (one IP each); each stage gates on the one before.
+export const LOCAL_GAP_MS = 3000;   // COLLECT-FIT: the pause between two plain local-pack requests (it was minGapMs = 120 s, the Google browser read's gap: 37 lookups x 2 engines would take hours)
 const safe = (p, ctx) => Promise.resolve(p).then(r => r, e => ({ error: String((e && e.message) || e).slice(0, 160), status: 'ERROR', ctx, at: Date.now() }));
 // Seeds ordered one service at a time, so a cap smaller than the seed list still asks for every service it can.
 function spreadByService(seeds) {
@@ -41,7 +43,7 @@ export function mergeAutocomplete(s, g, b) {
   return { seed: s.query, status: g && g.status, suggestions: [...new Set([...gl, ...bl])], google: gl, bing: bl, source: read.join('+') || 'none', ...(note ? { note } : {}), at: Date.now() };
 }
 export function indexArgs(profile, socksPort) { return { socksPort, name: profile.name || (profile.business && profile.business.name) || null }; }
-export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS, localRequests = true, localReaders = null } = {}) {   // localReaders = test seam { googleLocal, collectLocal, collectLocalBing }; null = the real ones, loaded when the step runs
+export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS, localGapMs = LOCAL_GAP_MS, localRequests = true, localReaders = null } = {}) {   // localReaders = test seam { googleLocal, collectLocal, collectLocalBing }; null = the real ones, loaded when the step runs
   const keepRoot = keepRootFrom({ keepPagesDir });   // PAGE-KEEP: null = off (default); each Google read keeps its page in its own folder under it
   if (only && !Object.hasOwn(FAMILIES, only)) throw new Error('not a collector family: ' + only);
   const lanes = only ? new Set(FAMILIES[only].lanes) : null;
@@ -93,7 +95,44 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     const dirJobs = (on('directories') ? plan.directory : []).map(j => ({ ...j, egress: exits[0] }));
     // the plan line, the stop at 0 s when it cannot fit the bound, one outcome line per job (stage2.mjs); directories run serial inside it
     const { makeExitRest } = await import('../../scripts/lib-pace.mjs');   // the exit rest, in memory for this run (owner 2026-12-11 fix 4)
-    const { gpool, dpool } = await runStage2({ jobs, dirJobs, concurrency: laneCap(concurrency, exits.length), rest: makeExitRest(), minGapMs, exits, prepareExit: src.prepareExit, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: keepingJob(src.browserJob, keepRoot), swap, log: clog });
+    const name = profile.name || (profile.business && profile.business.name) || profile.id;
+    // COLLECT-FIT: the plain reads (own profile, local pack, Maps grid) need no browser and no Google exit gap: they start before the Google queue and run beside it (runBeside).
+    // Their own pace is localGapMs (a plain request); minGapMs is the Google browser read's gap and never paced these.
+    const localPart = async () => {
+    // WIRE-0825: the PRIMARY local signal = plain requests, no browser: the client's own profile (googleLocal), then the local pack per seed on Google and Bing (stream-collect).
+    // A failed read is recorded on its row (err) and never stops the run.
+    if (on('maps')) {
+      clog('local start');
+      const rd = localReaders || { ...(await safe(import('./google-local.mjs'), 'local-import-google')), ...(await safe(import('./stream-collect.mjs'), 'local-import-stream')) };
+      const socksPort = Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081;
+      const nameKey = (name || '').split(/\s+/)[0], pt = seeds.find(s => typeof s.lat === 'number' && typeof s.lng === 'number') || {};
+      const business = { domain: clientDomain, nameKey, phone: String((profile.business && profile.business.phone) || profile.phone || '').replace(/\D/g, '') };
+      const lookups = capped(seeds).map(s => ({ query: s.query, location: [s.city, s.state].filter(Boolean).join(', ') || undefined, lat: s.lat, lng: s.lng }));
+      if (typeof rd.googleLocal === 'function' && pt.lat != null) {
+        const rows = await safe(rd.googleLocal(name, pt.lat, pt.lng, { socksPort }), 'gbp-local');
+        const own = Array.isArray(rows) ? rows.find(r => (clientDomain && (r.website || '').toLowerCase().includes(clientDomain)) || (nameKey && (r.name || '').toLowerCase().includes(nameKey.toLowerCase())) || (business.phone && (r.phone || '').replace(/\D/g, '').endsWith(business.phone.slice(-7)))) : null;
+        snap.data.gbp = own ? { found: true, name: own.name, rating: own.rating, reviews: own.reviews, placeId: own.placeId, categories: own.categories, phone: own.phone, website: own.website, lat: own.lat, lon: own.lon }
+          : { found: false, note: Array.isArray(rows) ? 'no profile matched this name and place' : (rows && rows.error) || 'not read' };
+      }
+      const [lo, bi] = typeof rd.collectLocal === 'function' ? [await safe(rd.collectLocal(lookups, business, { socksPort, gapMs: localGapMs, log: clog }), 'local-pack'), await safe(rd.collectLocalBing(lookups, business, { socksPort, gapMs: localGapMs, log: clog }), 'local-bing')] : [null, null];
+      snap.data.local = Array.isArray(lo) ? lo : []; snap.data.bingLocal = Array.isArray(bi) ? bi : [];
+      if (lo && lo.error) snap.timing.localNote = 'google local pack: ' + lo.error; if (bi && bi.error) snap.timing.bingLocalNote = 'bing local: ' + bi.error;
+      clog('local done (' + snap.data.local.length + ' google, ' + snap.data.bingLocal.length + ' bing)');
+    }
+    };
+    const mapsPart = async () => {
+      let mp = { maps: [], note: plan.maps ? undefined : 'no city (national or whole-state business): no maps grid' };
+      if (pewpDir && plan.maps && on('maps')) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits, localRequests }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
+      return mp;
+    };
+    // PASS rows of an earlier run (captures/collect/jobs/<key>.json) are kept: only the jobs without one are read; each PASS is written as its job ends
+    const jobsDir = pewpDir ? path.join(pewpDir, 'captures', 'collect', 'jobs') : null;
+    const { todo, kept } = splitKept(jobsDir, [...jobs, ...dirJobs]);
+    if (kept.size) clog('kept ' + kept.size + ' PASS records of an earlier run; reading ' + todo.length + ' jobs');
+    const todoSet = new Set(todo);
+    const [stage, [, mapsOut]] = await runBeside(() => runStage2({ jobs: jobs.filter((j) => todoSet.has(j)), dirJobs: dirJobs.filter((j) => todoSet.has(j)), concurrency: laneCap(concurrency, exits.length), rest: makeExitRest(), minGapMs, exits, prepareExit: src.prepareExit, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: recordingJob(keepingJob(src.browserJob, keepRoot), jobsDir), swap, log: clog }), [localPart, mapsPart]);
+    const gpool = mergeKept(jobs, kept, stage.gpool), dpool = mergeKept(dirJobs, kept, stage.dpool);
+    const mp = mapsOut && mapsOut.maps ? mapsOut : { maps: [], note: mapsOut && mapsOut.error };
     snap.data.browser = [...gpool, ...dpool];
     snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
     clog('stage2 discover done');
@@ -110,7 +149,6 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     clog('stage3 profile done');
 
     // ---------- CROSS-CUTTING — our own signals (independent of discover) ----------
-    const name = profile.name || (profile.business && profile.business.name) || profile.id;
     const socialList = (profile.social || []).filter(p => !['linkedin', 'facebook'].includes((p.platform || '').toLowerCase()));  // owner 2026-12-01: not logged in → no public data, skip
     const cc = [];                                                     // cross-cutting browser tasks, each pinned to one exit, <= exits.length browsers at once
     const plan3 = crossCuttingPlan({ services: profile.services || [], rivals: toProfile, name, on, capped, clientState: clientStateOf(profile) });
@@ -124,27 +162,6 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     clog('cross-cutting done');
     const bucket = { trends: [], social: [], reputation: [], ads: [] };
     ccOut.forEach((v, i) => { if (v != null) bucket[cc[i].k].push(v); });
-    // WIRE-0825: the PRIMARY local signal = plain requests, no browser: the client's own profile (googleLocal), then the local pack per seed on Google and Bing (stream-collect).
-    // A failed read is recorded on its row (err) and never stops the run.
-    if (on('maps')) {
-      clog('local start');
-      const rd = localReaders || { ...(await safe(import('./google-local.mjs'), 'local-import-google')), ...(await safe(import('./stream-collect.mjs'), 'local-import-stream')) };
-      const socksPort = Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081;
-      const nameKey = (name || '').split(/\s+/)[0], pt = seeds.find(s => typeof s.lat === 'number' && typeof s.lng === 'number') || {};
-      const business = { domain: clientDomain, nameKey, phone: String((profile.business && profile.business.phone) || profile.phone || '').replace(/\D/g, '') };
-      const lookups = capped(seeds).map(s => ({ query: s.query, location: [s.city, s.state].filter(Boolean).join(', ') || undefined, lat: s.lat, lng: s.lng }));
-      if (typeof rd.googleLocal === 'function' && pt.lat != null) {
-        const rows = await safe(rd.googleLocal(name, pt.lat, pt.lng, { socksPort }), 'gbp-local');
-        const own = Array.isArray(rows) ? rows.find(r => (clientDomain && (r.website || '').toLowerCase().includes(clientDomain)) || (nameKey && (r.name || '').toLowerCase().includes(nameKey.toLowerCase())) || (business.phone && (r.phone || '').replace(/\D/g, '').endsWith(business.phone.slice(-7)))) : null;
-        snap.data.gbp = own ? { found: true, name: own.name, rating: own.rating, reviews: own.reviews, placeId: own.placeId, categories: own.categories, phone: own.phone, website: own.website, lat: own.lat, lon: own.lon }
-          : { found: false, note: Array.isArray(rows) ? 'no profile matched this name and place' : (rows && rows.error) || 'not read' };
-      }
-      const [lo, bi] = typeof rd.collectLocal === 'function' ? [await safe(rd.collectLocal(lookups, business, { socksPort, gapMs: minGapMs, log: clog }), 'local-pack'), await safe(rd.collectLocalBing(lookups, business, { socksPort, gapMs: minGapMs, log: clog }), 'local-bing')] : [null, null];
-      snap.data.local = Array.isArray(lo) ? lo : []; snap.data.bingLocal = Array.isArray(bi) ? bi : [];
-      if (lo && lo.error) snap.timing.localNote = 'google local pack: ' + lo.error; if (bi && bi.error) snap.timing.bingLocalNote = 'bing local: ' + bi.error;
-      clog('local done (' + snap.data.local.length + ' google, ' + snap.data.bingLocal.length + ' bing)');
-    }
-    let mp = { maps: [], note: plan.maps ? undefined : 'no city (national or whole-state business): no maps grid' }; if (pewpDir && plan.maps && on('maps')) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits, localRequests }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
     snap.data.trends = bucket.trends; snap.data.social = bucket.social; snap.data.reputation = bucket.reputation; snap.data.ads = bucket.ads; snap.data.maps = mp.maps;
     // index coverage (curl-Bing site:<domain>, the engine's primary proxy when Google is walled) -> appended to browser[] for writeIndexCaptures
     // site-none: no client site -> indexCoverage is NOT called (|| short-circuits past it); the tier is

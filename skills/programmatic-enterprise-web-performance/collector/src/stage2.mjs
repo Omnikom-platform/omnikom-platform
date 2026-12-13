@@ -27,6 +27,18 @@ export function wallKindOf({ wall = '', text = '', status = null } = {}) {
 export const oneLine = (t, n = 160) => String(t == null ? '' : t).replace(/\s+/g, ' ').replace(/"/g, "'").trim().slice(0, n);
 
 
+// COLLECT-FIT: the Google queue of one exit, in seconds: one read at a time per exit, each SECONDS_PER_READ.google (the gap, its jitter and the read). Other exits run beside it only when they hold a warm profile.
+export const queueSeconds = (googleJobs, exits = 1, per = SECONDS_PER_READ) => Math.ceil(googleJobs * per.google / Math.max(1, exits));
+export const QUEUE_HEADROOM = 1.25;
+export const DEFAULT_GOOGLE_PHRASES = 40;   // a full run asks 37 phrases (Cara's run); 40 leaves a few more
+// the capture-collect default timeout: the queue of the default phrase count on one exit, with headroom (OMNIFRAME_COLLECT_TIMEOUT_MS still wins)
+export const queueTimeoutMs = (googleJobs = DEFAULT_GOOGLE_PHRASES, exits = 1) => Math.ceil(queueSeconds(googleJobs, exits) * QUEUE_HEADROOM * 1000);
+// COLLECT-FIT: the plain Maps/local reads start first and run beside the Google queue; one that throws becomes an ERROR row and never sinks the main read.
+export async function runBeside(main, sides = []) {
+  const started = sides.map((fn) => Promise.resolve().then(fn).then((r) => r, (e) => ({ error: String((e && e.message) || e).slice(0, 160), status: 'ERROR', at: Date.now() })));
+  const m = await main();
+  return [m, await Promise.all(started)];
+}
 export const boundFromEnv = (env = process.env) => { const ms = Number(env.HEAVY_MAX_HOLD_MS); return Number.isFinite(ms) && ms > 0 ? ms / 1000 : null; };
 export const expectedSeconds = (jobs, concurrency, per = SECONDS_PER_READ) => Math.ceil(jobs.reduce((n, j) => n + secondsFor(j, per), 0) / Math.max(1, concurrency));
 
@@ -53,6 +65,8 @@ const wallPart = (r) => (outcomeOf(r) !== 'wall' ? '' : ' wall=' + (r.wall || wa
 // the wall ladder's work on a Google read and the Edge that ran it: cleared=yes|no|- (- = no wall met), clicks, reloads, restarts, edgePid; no part when the read had no Edge
 // a wall ladder that threw left no counts, and a read that threw left no result: they print as err, never as undefined (- stays "no wall met")
 const seen = (v) => (v === undefined || v === null ? 'err' : v);
+// an error line says why: the read's own error text, else its diag reason, one line, 120 characters
+const errorPart = (r) => { if (!r || outcomeOf(r) !== 'error') return ''; const t = oneLine((r.error || (r.diag && r.diag.reason) || ''), 120); return t ? ' error="' + t + '"' : ''; };
 const profilePart = (r) => (r && r.profile ? ' profile=' + r.profile : '') + (r && r.gapS !== undefined ? ' gap=' + r.gapS : '');
 const ladderPart = (r) => { if (!r || r.edgePid == null) return ''; const rc = r.recovered; return ' cleared=' + (rc ? (rc.cleared ? 'yes' : 'no') : '-') + ' clicks=' + (rc ? seen(rc.clicks) : '-') + ' reloads=' + (rc ? seen(rc.reloads) : '-') + ' restarts=' + (rc ? seen(rc.restarts) : '-') + ' edgePid=' + r.edgePid; };   // profile= and gap= follow it (profilePart)
 
@@ -100,7 +114,7 @@ export async function runStage2({ jobs, dirJobs = [], concurrency, browserJob, s
       }
       else if (outcomeOf(r) === 'ok') rest.clean(used);
     }
-    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + used + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + seen(r && r.result) + ' swapped=' + Boolean(r && r.swapped) + profilePart(r) + wallPart(r) + ladderPart(r) + held);
+    log('job ' + j.type + ' "' + label(j) + '" city=' + cityOf(j) + ' exit=' + used + ' outcome=' + outcomeOf(r) + ' seconds=' + ((now() - t) / 1000).toFixed(1) + ' result=' + seen(r && r.result) + ' swapped=' + Boolean(r && r.swapped) + profilePart(r) + errorPart(r) + wallPart(r) + ladderPart(r) + held);
     if (wornNote) log(wornNote);
     if (thrown) throw thrown;
     return rec;

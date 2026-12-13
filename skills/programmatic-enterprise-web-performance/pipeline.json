@@ -735,7 +735,7 @@
    "heavy": true,
    "hits": "third-party:google.com",
    "pace": null,
-   "timeoutMinutes": 30,
+   "timeoutMinutes": 150,
    "evidence": [
     "{pewp}/captures/serp/"
    ],

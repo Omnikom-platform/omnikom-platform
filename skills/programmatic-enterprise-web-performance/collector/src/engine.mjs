@@ -18,12 +18,13 @@ const MOBILE_UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (
 
 const resolveUs = usEgress;                      // the registry (exits.mjs) holds the ports: us=us1=1081 ... us5=1085
 
-export async function launch({ profileId = 'default', egress = 'direct', headless = process.env.HEADLESS !== '0' ? true : false, webrtcLeak = false, device = 'desktop' } = {}) {
+export async function launch({ profileId = 'default', egress = 'direct', headless = process.env.HEADLESS !== '0' ? true : false, webrtcLeak = false, device = 'desktop', channel = undefined } = {}) {
   const eg = EGRESS[egress] || resolveUs(egress) || EGRESS.direct;
   const args = [...(webrtcLeak ? [] : WEBRTC_FLAGS), '--disable-features=msImplicitSignin', '--no-first-run'];
   const mobile = device === 'mobile';
   const { ctx, profile } = await openProfile(profileId, egress, (dir) => chromium.launchPersistentContext(dir, {
     headless,
+    channel,   // 'msedge' for a reach read: the engine start page edge://newtab/ is an Edge page, the bundled Chromium aborts it (COLLECT-FIT)
     proxy: eg.proxy,
     locale: eg.locale,
     timezoneId: eg.timezoneId,
