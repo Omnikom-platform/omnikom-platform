@@ -48,7 +48,7 @@ async function scenarios(dir, mu) {
     check("B2: never two Google reads on one exit at once under concurrency 5", maxOne === 1, "max on one exit " + maxOne);
     check("B2: different exits still read side by side", maxAll === 2, "max at once " + maxAll);
     const cs = fs.readFileSync(path.join(src, "collect.mjs"), "utf8");
-    check("B2: collect gives stage 2 its option as a cap on the live exits", /runStage2\(\{[^)]*concurrency: laneCap\(concurrency, exits\.length\)/.test(cs) && /concurrency = null/.test(cs), "collect.mjs runStage2 call");
+    check("B2: collect gives stage 2 its option as a cap on the live exits", /runStage2\(\{[^\n]*concurrency: laneCap\(concurrency, exits\.length\)/.test(cs) && /concurrency = null/.test(cs), "collect.mjs runStage2 call");
     // C3 + C4: the option is a cap of min(option, live exits); no option = one lane per live exit
     const XM = await import(pathToFileURL(path.join(src, "exits.mjs")).href + stamp);
     const live5 = ["us", "us2", "us3", "us4", "us5"]; let one = 0, many = 0;
