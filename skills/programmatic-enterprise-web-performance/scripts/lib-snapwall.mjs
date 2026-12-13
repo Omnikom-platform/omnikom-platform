@@ -81,7 +81,13 @@ export async function readBy(readers, p, url) {
 // One browser read. io: { navigate(), look() -> { status, title, text }, clearWall() -> { cleared }, fetchText() -> { status, headers, text }, sleep(ms) }
 export async function readTab(io, { waitMs = 30000, pollMs = 1000 } = {}) {
   await io.navigate();
-  const wallNow = async () => { const v = await io.look(); return { v, w: wallOf({ status: v.status || 200, body: "<title>" + (v.title || "") + "</title>" + (v.text || "") }) }; };
+  // Cloudflare's challenge page answers 403 and a real Edge keeps that navigation status after the page clears: judge the title (the challenge marker), not the status; a page with no wall marker is read at 200 and re-checked by fetchText
+  const wallNow = async () => {
+    const v = await io.look(), challenge = CHALLENGE_TITLE.test(v.title || "");
+    const st = challenge ? (v.status || 403) : WALL_CODES.has(Number(v.status)) ? 200 : (v.status || 200);
+    const w = wallOf({ status: st, body: "<title>" + (v.title || "") + "</title>" + (v.text || "") });
+    return { v, w: challenge && w ? { ...w, kind: "challenge", cloudflare: true } : w };
+  };
   let { v, w } = await wallNow(), waited = 0;
   while (w && w.kind === "challenge" && waited < waitMs) { await io.sleep(pollMs); waited += pollMs; ({ v, w } = await wallNow()); }   // a challenge that clears by itself is no wall
   if (w) {
