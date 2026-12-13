@@ -22,6 +22,29 @@ function phoneView(p) {
   if (m) return { display: '(' + m[1] + ') ' + m[2] + '-' + m[3], href: 'tel:+1' + m[1] + m[2] + m[3] };
   return { display: raw, href: 'tel:' + (raw.startsWith('+') ? '+' : '') + digits };
 }
+// CORE-TEL: the client's own phone number, printed as plain text in body text, becomes a tel: link (the same display and href as the footer,
+// so the nowrap rule on tel: links keeps it on one line). The text between tags is the only place it links: never inside a link, a heading,
+// a button, a label, a form control, a script or a style, and never inside a tag (an attribute). No number in the text: the same string back.
+const NO_LINK = new Set(['a', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'script', 'style', 'button', 'label', 'select', 'option', 'textarea', 'title']);
+const reOf = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export function phoneLinker(plan) {
+  const raw = str(plan && plan.client && plan.client.contact && plan.client.contact.phone).trim();
+  const p = phoneView(raw);
+  if (!p) return (html) => html;
+  const forms = [...new Set([p.display, raw].filter(Boolean).flatMap((t) => [esc(t), t]))].sort((x, y) => y.length - x.length);
+  const re = new RegExp('(?<!\\d)(?:' + forms.map(reOf).join('|') + ')(?!\\d)', 'g');
+  return (html) => {
+    let skip = 0;
+    return String(html).split(/(<[^>]*>)/).map((part, i) => {
+      if (i % 2) {
+        const m = /^<(\/?)([a-zA-Z][a-zA-Z0-9]*)/.exec(part);
+        if (m && NO_LINK.has(m[2].toLowerCase())) skip = Math.max(0, skip + (m[1] ? -1 : 1));
+        return part;
+      }
+      return skip ? part : part.replace(re, (t) => '<a href="' + p.href + '">' + t + '</a>');
+    }).join('');
+  };
+}
 const ctaOf = (c) => (c && c.label && c.href ? { label: String(c.label), href: String(c.href) } : false);
 
 export function siteView(plan, { live = false, clientCss = false } = {}) {
