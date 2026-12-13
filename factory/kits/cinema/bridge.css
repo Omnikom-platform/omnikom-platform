@@ -1,0 +1,26 @@
+/* The bridge of the cinema kit: the one block that sets every kit colour token and both font tokens from a design-farm role (--ds-*).
+   A look (a recipe of factory/looks) fills the roles; this file is the whole contract between the look and this kit's sheet.
+   Used only when a build asks for a recipe (pack.json "look": {"recipe": "<name>"} or --recipe <name>); without one the sheet reads its own
+   :root block as before. On the recipe path look.mjs takes the 14 colour tokens and the 2 font tokens out of the sheet's :root block and
+   puts this block (with the recipe's roles) in their place. The scale tokens (--fs-*, --m, --g, ...) stay the sheet's own.
+   Rows are the kit's role of each token; the brass-paper recipe was lifted from the sheet's own values, so it gives them back. */
+:root {
+  --paper: var(--ds-bg-surface);                 /* the page ground */
+  --stone: var(--ds-bg-sunken);                  /* the alternate light band */
+  --night: var(--ds-bg-inverse);                 /* the dark band */
+  /* the lifted tone on the dark band (cards, the soon bar): no farm role. A few percent of the band's own text colour over the band. */
+  --night-2: color-mix(in srgb, var(--ds-bg-inverse) 96%, var(--ds-text-inverse));
+  --ink: var(--ds-text-primary);                 /* headings, the dark button */
+  --text: var(--ds-text-body);                   /* body text on the light page */
+  --mute: var(--ds-text-secondary);              /* quiet text on the light page */
+  --mute-dark: var(--ds-text-inverse-soft);      /* quiet text on the dark band */
+  --white: var(--ds-text-on-photo);              /* the white of text over a photo and on the dark band: a constant, not a palette tone */
+  --line: var(--ds-border-default);              /* hairlines on the light page */
+  /* hairlines on the dark band: no farm role. The accent-on-band tone and the band's text colour mixed, at 16 % opacity. */
+  --line-dark: color-mix(in srgb, color-mix(in srgb, var(--ds-text-accent-on-band) 56%, var(--ds-text-inverse)) 16%, transparent);
+  --brass: var(--ds-bg-accent);                  /* the accent: rules, fills, the focus ring */
+  --brass-hi: var(--ds-text-accent-on-band);     /* the accent on the dark band and over a photo */
+  --brass-deep: var(--ds-text-accent);           /* the accent as small text on the light page */
+  --serif: var(--ds-font-display);               /* headings */
+  --sans: var(--ds-font-sans);                   /* body */
+}

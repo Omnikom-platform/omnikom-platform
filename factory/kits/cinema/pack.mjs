@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { lookSpec, refusal, fontRefusal } from './look.mjs';
 
 export const KIT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv;
@@ -21,6 +22,10 @@ export const DATA = PACK.data || {};
 export const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');   // the client's lists and tables the code reads (listing slugs, overrides)
 // the internal code prefix of the client's output (class names, page globals, id stems): a pack value, put in by the build
 export const PFX = ID.prefix || '';
+// the look of the build: null (today's path: no "look" key, or {"v": 4}) or { recipe } from pack.json "look" or --recipe <name> (look.mjs, factory/looks)
+export const LOOKSPEC = (() => { try { return lookSpec(PACK.look, arg('recipe')); } catch (e) { throw new Error('cinema kit: LOOK ' + e.message); } })();
+// a recipe is checked against the kit's own text pairs before anything else is read or written; a refused or unknown recipe stops the build by name
+if (LOOKSPEC) { const fc = path.join(PACK_DIR, 'fonts', 'fonts.css'); const why = refusal(LOOKSPEC.recipe) || fontRefusal(LOOKSPEC.recipe, fs.existsSync(fc) ? fs.readFileSync(fc, 'utf8') : ''); if (why) { console.error('BUILD STOPPED: LOOK ' + why); process.exit(1); } }
 // a named identity value the build cannot do without ('social.instagram' = identity.social.instagram): the pack lacks it, the build stops
 export const need = (name) => { let o = ID; for (const p of name.split('.')) { if (o === undefined || o === null || !(p in Object(o))) throw new Error('cinema kit: the pack lacks identity.' + name); o = o[p]; } return o; };
 // T('page.part.key', a, b): the pack's text with ⟦0⟧ ⟦1⟧ ... replaced by the arguments (one pass, never a replacement string)
