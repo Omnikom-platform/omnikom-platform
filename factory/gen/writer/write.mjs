@@ -94,7 +94,7 @@ function pickPhrases(digest, specs, areas) {
 }
 
 // The question phrases of one page (W-QUESTIONS): the digest's question-kind phrases that fit the page's place and audience, the
-// area and region filled in, own place first. A page type with no Questions block, or fewer than 3 phrases: none (no block, never an invented question).
+// area and region filled in, own place first. A page with no audience takes the phrases of any audience (audience-free first). A page type with no Questions block, or fewer than 3 phrases: none (no block, never an invented question).
 export const QUESTION_TYPES = new Set(['service', 'service-area', 'area', 'guide']);
 export const MAX_QUESTIONS = 5;
 export function questionPhrasesOf(entry, audience, digest) {
@@ -110,10 +110,10 @@ export function questionPhrasesOf(entry, audience, digest) {
     const pl = lc(p.place);
     if (pl && !places.some((x) => x && (pl === x || pl.startsWith(x + ',') || pl.startsWith(x + ' ')))) continue;
     const au = lc(p.audience);
-    if (au && au !== aud) continue; // a phrase made for an audience goes only to a page of that audience
+    if (au && aud && au !== aud) continue; // a phrase made for an audience goes only to a page of that audience; a page with no audience takes any
     const text = fill(p.text).trim();
     if (text.includes('\u0000') || out.some((o) => o.text.toLowerCase() === text.toLowerCase())) continue;
-    out.push({ text, rank: pl ? 0 : au ? 1 : 2 });
+    out.push({ text, rank: pl ? 0 : (aud ? au : !au) ? 1 : 2 }); // own place, then own audience (no audience: the audience-free phrases), then the rest
   }
   const phrases = out.map((o, i) => ({ ...o, i })).sort((a, b) => a.rank - b.rank || a.i - b.i).slice(0, MAX_QUESTIONS).map((o) => o.text);
   return phrases.length >= 3 ? phrases : [];

@@ -5,7 +5,8 @@ import { mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { main } from '../writer/write.mjs';
+import { main, questionPhrasesOf } from '../writer/write.mjs';
+import { parseWords } from '../core/lib/words.mjs';
 import { checkPage, checkLength, checkPhrase, checkSame, checkQuestions, splitQuestions, parseQuestions } from '../writer/checks.mjs';
 import { fakeModel, pageFor, filler } from './fixtures/writer-fake/model.mjs';
 
@@ -27,8 +28,8 @@ async function run(client, { fake = fakeModel(), extra = [] } = {}) {
 }
 const row = (r, route) => r.rep.pages.find((p) => p.route === route);
 const specsOf = (call) => JSON.parse(/PAGES TO WRITE \(JSON\):\n(.*)\n/.exec(call.prompt)[1]);
-// the core's reader of the block (core/lib/words.mjs takeQuestions, job CORE-SEO) is not in this worktree: the same rules in checks.mjs read it
-const wordsOf = (dir, file) => { const b = splitQuestions(readFileSync(join(dir, file), 'utf8').split('\n---\n').slice(1).join('\n---\n')); return { body: b.prose, questions: b.lines ? parseQuestions(b.lines).questions : [] }; };
+// the core's own reader of the block (core/lib/words.mjs parseWords, job CORE-SEO)
+const wordsOf = (dir, file) => parseWords(readFileSync(join(dir, file), 'utf8'), { route: '/' + file.replace(/\.md$/, '').split('__').join('/') + '/', name: file });
 
 // ---- the check, on a page of its own ----------------------------------------------------------------------------------
 const PH = ['what streets are in Alder Bay', 'what home types are in Alder Bay', 'how do people get around Alder Bay'];
@@ -134,8 +135,8 @@ test('Marlow: each member gets its own question phrases (the area filled in); a 
   assert.equal(r.code, 0, r.log.join('\n') + r.errs.join('\n'));
   const specs = r.fake.calls.flatMap(specsOf);
   const sp = (route) => specs.find((s) => s.route === route);
-  assert.deepEqual(sp('/areas/alder-bay/').questions, { required: true, phrases: ['what streets are in Alder Bay', 'what home types are in Alder Bay', 'how do people get around Alder Bay'] });
-  assert.equal(sp('/areas/port-wren/').questions.phrases.length, 4, 'a place phrase only for its own place');
+  assert.deepEqual(sp('/areas/alder-bay/').questions, { required: true, phrases: ['what streets are in Alder Bay', 'what home types are in Alder Bay', 'how do people get around Alder Bay', 'how long does it take to buy a house', 'what does a listing agent do'] }, 'an area page has no audience: the audience-free phrases first, then those of any audience');
+  assert.equal(sp('/areas/port-wren/').questions.phrases.length, 5, 'a place phrase only for its own place; 5 at most');
   assert.ok(sp('/areas/port-wren/').questions.phrases.includes('is there a ferry from port wren'));
   assert.ok(!sp('/areas/alder-bay/').questions.phrases.some((p) => /ferry/.test(p)));
   assert.equal(sp('/buy/quince-hollow/').questions.phrases.length, 4, 'two buyer phrases and the two of any audience that fit a page with an area... three of any audience');
@@ -148,11 +149,11 @@ test('Marlow: each member gets its own question phrases (the area filled in); a 
 test('Marlow: the files hold the block, the core reads it back, _writer.json counts it', async () => {
   const r = await run('marlow');
   const w = wordsOf(r.dir, 'areas__port-wren.md');
-  assert.equal(w.questions.length, 4);
+  assert.equal(w.questions.length, 5);
   assert.ok(w.questions.every((x) => x.q.endsWith('?') && x.a.split(/\s+/).length >= 8));
   assert.ok(!/Questions/.test(w.body), 'the core takes the block out of the prose');
-  assert.equal(row(r, '/areas/port-wren/').questions, 4);
-  assert.equal(row(r, '/areas/alder-bay/').questions, 3);
+  assert.equal(row(r, '/areas/port-wren/').questions, 5);
+  assert.equal(row(r, '/areas/alder-bay/').questions, 5);
   assert.equal(row(r, '/buy/alder-bay/').questions, 4, 'the buyers audience: its two phrases and the three of any audience');
   assert.equal(row(r, '/sell/').questions, 0);
   assert.equal(row(r, '/').questions, 0);
@@ -170,7 +171,7 @@ test('Tessera: a service-area page with no plan faq gets a block; a page with pl
   const txt = readFileSync(join(r.dir, impl[0].file), 'utf8');
   assert.ok(/Can i get an implant in Harrow Fen\?/.test(txt), 'the area is filled in');
   assert.ok(!/\{area\}/.test(txt));
-  for (const p of r.rep.pages.filter((x) => x.route.startsWith('/dentist-in-'))) assert.equal(p.questions, 0, 'one phrase of the digest has no audience match: no block');
+  for (const p of r.rep.pages.filter((x) => x.route.startsWith('/dentist-in-'))) assert.equal(p.questions, 4, 'a page with no audience takes the question phrases of any audience: ' + p.route);
 });
 
 test('a plan faq that has items makes the block optional: the page may end without it', async () => {
@@ -194,7 +195,7 @@ test('a required block that the model leaves out is sent back once with the W-QU
   assert.equal(r.code, 0, r.log.join('\n') + r.errs.join('\n'));
   const retry = fake.calls.find((c) => /W-QUESTIONS/.test(c.prompt));
   assert.ok(retry, 'the retry prompt names W-QUESTIONS');
-  assert.equal(row(r, '/areas/alder-bay/').questions, 3);
+  assert.equal(row(r, '/areas/alder-bay/').questions, 5);
 });
 
 test('an invented question, a block of 2, a block that is not last: the page is not written when the retry repeats it', async () => {
@@ -225,4 +226,15 @@ test('the prompt tells the model about the block, and the playbook names W-QUEST
   const r = await run('marlow');
   assert.ok(/## Questions/.test(r.fake.calls[0].prompt), 'prompt');
   assert.ok(/W-QUESTIONS/.test(readFileSync(join(GEN, 'writer', 'playbook.md'), 'utf8')));
+});
+
+test('a page with no audience takes any question phrase of its place, also when every phrase carries an audience; a page with an audience never takes another audience\'s', () => {
+  const q = (text, audience = 'Buyers', place = '') => ({ text, kind: 'question', audience, place, source: 'fixture' });
+  const digest = { phrases: [q('what streets are in {area}'), q('what home types are in {area}'), q('how do people get around {area}'), q('is there a ferry from port wren', 'Buyers', 'Port Wren'), q('what does a seller pay', 'Sellers')] };
+  const area = { type: 'area', area: { name: 'Alder Bay', slug: 'alder-bay', region: 'CA' } };
+  assert.deepEqual(questionPhrasesOf(area, '', digest), ['what streets are in Alder Bay', 'what home types are in Alder Bay', 'how do people get around Alder Bay', 'what does a seller pay'], 'no audience: every audience, own place only');
+  assert.deepEqual(questionPhrasesOf(area, 'Buyers', digest), ['what streets are in Alder Bay', 'what home types are in Alder Bay', 'how do people get around Alder Bay']);
+  assert.deepEqual(questionPhrasesOf(area, 'Sellers', digest), [], 'one phrase of its audience is not enough for a block');
+  const mixed = { phrases: [q('what does a seller pay', 'Sellers'), q('one free question', ''), q('two free question', ''), q('three free question', '')] };
+  assert.deepEqual(questionPhrasesOf(area, '', mixed), ['one free question', 'two free question', 'three free question', 'what does a seller pay'], 'no audience: the audience-free phrases first');
 });
