@@ -1,0 +1,22 @@
+{
+  "rows": [
+    {
+      "name": "Bramble Dental",
+      "domain": "brambledental.example",
+      "platform": "wordpress",
+      "kind": "local-practice",
+      "evidenceUrl": "https://brambledental.example/about",
+      "closeness": "direct",
+      "note": "same town"
+    },
+    {
+      "name": "Fen Smiles",
+      "domain": "fensmiles.example",
+      "platform": "wix",
+      "kind": "chain",
+      "evidenceUrl": "https://fensmiles.example/",
+      "closeness": "adjacent",
+      "note": "two towns away"
+    }
+  ]
+}

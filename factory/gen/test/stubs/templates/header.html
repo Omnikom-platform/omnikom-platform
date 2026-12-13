@@ -1,0 +1,5 @@
+<header class="site-header" data-mega="{{menus.header.mega}}">
+<a class="brand" href="/">{{site.name}}</a>
+<nav>{{#menus.header.items}}<a href="{{href}}"{{?current}} aria-current="page"{{/current}}>{{label}}</a>{{#children}}<a class="sub" href="{{href}}">{{label}}</a>{{/children}}{{/menus.header.items}}
+{{#menus.header.cta}}<a class="btn" href="{{href}}">{{label}}</a>{{/menus.header.cta}}</nav>
+</header>

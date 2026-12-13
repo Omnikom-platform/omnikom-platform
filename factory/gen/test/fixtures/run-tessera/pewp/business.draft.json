@@ -1,0 +1,8 @@
+{
+  "name": "DRAFT-ONLY-MARKER-14",
+  "services": [
+    {
+      "name": "Draft service"
+    }
+  ]
+}

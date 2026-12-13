@@ -1,0 +1,11 @@
+<footer class="site-footer">
+{{#menus.footer.columns}}<div class="col"><p>{{title}}</p>{{#items}}<a href="{{href}}">{{label}}</a>{{/items}}</div>{{/menus.footer.columns}}
+{{#site.phone}}<a href="{{href}}">{{display}}</a>{{/site.phone}}
+{{#site.email}}<a href="{{href}}">{{display}}</a>{{/site.email}}
+{{#site.address}}<p>{{line}}</p>{{/site.address}}
+{{#site.social}}<a href="{{href}}">{{label}}</a>{{/site.social}}
+{{#site.badges}}<span data-badge="{{id}}">{{label}}</span>{{/site.badges}}
+{{#site.legalLines}}<p data-legal="{{id}}">{{text}}</p>{{/site.legalLines}}
+{{#menus.footer.legal}}<a href="{{href}}">{{label}}</a>{{/menus.footer.legal}}
+<p class="powered"><a href="{{site.powered.href}}" target="_blank" rel="noopener">{{site.powered.label}} <img src="{{site.powered.logo}}" alt="Omnikom" width="80" height="20"></a></p>
+</footer>

@@ -1,0 +1,21 @@
+{
+  "step": "social",
+  "status": "ok",
+  "rows": [
+    {
+      "platform": "instagram",
+      "kind": "business",
+      "handle": "marlowfinch",
+      "profileUrl": "https://instagram.example/marlowfinch",
+      "status": "ok"
+    },
+    {
+      "platform": "facebook",
+      "kind": "person",
+      "handle": "marlow.finch",
+      "profileUrl": "https://facebook.example/marlow.finch",
+      "status": "blocked",
+      "blocked": "login wall"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ proven on staging through the CLI the testing department provides.
 
 ## Owns
 - `supabase/`
-- `factory/`
+- `factory/` except `factory/gen`
 - `contracts/`
 - `docs/blueprint/` except `docs/blueprint/26-PLATFORM-CLI.md` and except `docs/blueprint/22-SEARCH-AND-ANALYTICS.md`
 - `sites/`

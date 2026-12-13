@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="{{site.lang}}">
+<head>
+<meta charset="utf-8">
+<title>{{page.title}}</title>
+<meta name="description" content="{{page.description}}">
+{{?page.noindex}}<meta name="robots" content="noindex, nofollow">{{/page.noindex}}
+{{?page.canonical}}<link rel="canonical" href="{{page.canonical}}">{{/page.canonical}}
+{{#site.css}}<link rel="stylesheet" href="{{.}}">
+{{/site.css}}{{{page.jsonld}}}
+</head>
+<body class="{{page.bodyClass}}">
+{{?page.draftNote}}<p class="draft-note">{{page.draftNote}}</p>{{/page.draftNote}}
+{{>header}}
+<main>
+{{{main}}}
+</main>
+{{>footer}}
+<script src="{{site.js}}" defer></script>
+</body>
+</html>

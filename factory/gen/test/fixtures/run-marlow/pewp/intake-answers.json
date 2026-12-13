@@ -1,0 +1,16 @@
+{
+  "kind": {
+    "value": "real-estate-agent",
+    "answeredBy": {
+      "by": "owner",
+      "at": "2026-12-01"
+    }
+  },
+  "audience": {
+    "value": "First-time and move-up buyers; owners in the three towns",
+    "answeredBy": {
+      "by": "owner",
+      "at": "2026-12-01"
+    }
+  }
+}

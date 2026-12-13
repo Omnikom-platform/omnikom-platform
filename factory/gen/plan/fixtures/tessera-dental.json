@@ -1,0 +1,902 @@
+{
+  "schema": "site-plan/1",
+  "client": {
+    "slug": "tessera-dental",
+    "name": {
+      "value": "Tessera Dental",
+      "source": "fixture: invented run data, 2026-12-13"
+    },
+    "kind": "dental-practice",
+    "industry": "dentistry",
+    "contact": {
+      "phone": {
+        "value": "+1-555-010-0177",
+        "source": "fixture: invented run data, 2026-12-13"
+      },
+      "email": {
+        "value": "front@tesseradental.example",
+        "source": "fixture: invented run data, 2026-12-13"
+      },
+      "address": {
+        "value": {
+          "street": "4 Mosaic Row",
+          "city": "Harrow Fen",
+          "region": "WA",
+          "postal": "98000"
+        },
+        "source": "fixture: invented run data, 2026-12-13"
+      },
+      "hours": {
+        "value": "Mon-Thu 8:00-17:00, Fri 8:00-13:00",
+        "source": "fixture: invented run data, 2026-12-13"
+      }
+    },
+    "legal": {
+      "lines": [
+        {
+          "id": "licence",
+          "text": {
+            "value": "Ines Calder, DDS, WA dental licence DN000001",
+            "source": "fixture: invented run data, 2026-12-13"
+          }
+        },
+        {
+          "id": "insurance-notice",
+          "missing": true,
+          "question": "Which dental plans does the practice accept, in the words it wants shown?"
+        }
+      ],
+      "badges": [],
+      "privacy": "standard-us",
+      "terms": "standard-us"
+    },
+    "people": [
+      {
+        "name": {
+          "value": "Ines Calder",
+          "source": "fixture: invented run data, 2026-12-13"
+        },
+        "role": {
+          "value": "Dentist and owner",
+          "source": "fixture: invented run data, 2026-12-13"
+        },
+        "licence": {
+          "value": "WA DN000001",
+          "source": "fixture: invented run data, 2026-12-13"
+        }
+      },
+      {
+        "name": {
+          "value": "Tomas Wray",
+          "source": "fixture: invented run data, 2026-12-13"
+        },
+        "role": {
+          "value": "Dental hygienist",
+          "source": "fixture: invented run data, 2026-12-13"
+        },
+        "licence": {
+          "value": "WA DH000002",
+          "source": "fixture: invented run data, 2026-12-13"
+        }
+      }
+    ],
+    "social": [
+      {
+        "label": "Facebook",
+        "href": {
+          "value": "https://facebook.example/tesseradental",
+          "source": "fixture: invented run data, 2026-12-13"
+        }
+      }
+    ],
+    "claims": [
+      {
+        "id": "same-week",
+        "text": "New patients are seen within the same week",
+        "source": "fixture: invented run data, 2026-12-13"
+      }
+    ]
+  },
+  "rhythm": {
+    "summary": "A two-chair family practice. Most visitors search for a dentist in their town, want to see the price and the first-visit steps, and book online or by phone. Pain and emergencies call first.",
+    "goal": "bookings",
+    "services": [
+      {
+        "id": "checkup",
+        "name": "Check-ups and cleaning",
+        "how": "A short exam, a clean, and a plain plan for the next visit.",
+        "audience": "Adults and children",
+        "cta": {
+          "label": "Book a check-up",
+          "form": "booking"
+        },
+        "source": "fixture: invented run data, 2026-12-13"
+      },
+      {
+        "id": "implants",
+        "name": "Dental implants",
+        "how": "A scan, a plan with the full price, then a staged fit over a few months.",
+        "audience": "Adults with a missing tooth",
+        "cta": {
+          "label": "Ask about implants",
+          "form": "booking"
+        },
+        "source": "fixture: invented run data, 2026-12-13"
+      },
+      {
+        "id": "emergency",
+        "name": "Emergency dentist",
+        "how": "Call first. Same-day pain visits when a chair is free.",
+        "audience": "Anyone with sudden pain",
+        "cta": {
+          "label": "Book an urgent visit",
+          "form": "booking"
+        },
+        "source": "fixture: invented run data, 2026-12-13"
+      }
+    ],
+    "channels": [
+      {
+        "id": "organic-city",
+        "label": "Dentist in town searches"
+      },
+      {
+        "id": "direct",
+        "label": "Direct and referral"
+      }
+    ]
+  },
+  "style": {
+    "direction": {
+      "product": "A practice site that shows the price and the first visit before it asks for a booking.",
+      "character": "Clean, gentle, unhurried.",
+      "world": "Pale tile, soft daylight, a little brass.",
+      "moments": "The first screen offers a booking and a phone number.",
+      "signature": "A small tile pattern in the page footer."
+    },
+    "palette": {
+      "bg": {
+        "value": "#fbfaf7",
+        "from": "fixture brand sheet"
+      },
+      "ink": {
+        "value": "#16303a",
+        "from": "fixture brand sheet"
+      },
+      "accent": {
+        "value": "#2f7f86",
+        "from": "fixture brand sheet"
+      },
+      "surface": {
+        "value": "#ffffff",
+        "default": true,
+        "why": "no surface colour in the data"
+      },
+      "muted": {
+        "value": "#5a6b72",
+        "default": true,
+        "why": "derived from ink for 4.5:1 on bg"
+      }
+    },
+    "type": {
+      "display": {
+        "value": "Source Serif 4",
+        "from": "fixture brand sheet"
+      },
+      "text": {
+        "value": "Inter",
+        "default": true,
+        "why": "no text face in the data; open licence"
+      }
+    },
+    "tone": {
+      "value": "friendly and plain",
+      "from": "fixture reviews"
+    },
+    "motion": {
+      "value": "none",
+      "default": true,
+      "why": "no motion signal in the data"
+    },
+    "photo": {
+      "value": "bright treatment rooms and smiling staff",
+      "from": "fixture profile photos"
+    },
+    "shape": {
+      "radius": {
+        "value": 10,
+        "default": true,
+        "why": "no shape signal in the data"
+      }
+    }
+  },
+  "areas": [
+    {
+      "slug": "harrow-fen",
+      "name": "Harrow Fen",
+      "region": "WA",
+      "source": "fixture: invented run data, 2026-12-13"
+    },
+    {
+      "slug": "saltmarsh",
+      "name": "Saltmarsh",
+      "region": "WA",
+      "source": "fixture: invented run data, 2026-12-13"
+    },
+    {
+      "slug": "lower-eddy",
+      "name": "Lower Eddy",
+      "region": "WA",
+      "source": "fixture: invented run data, 2026-12-13"
+    }
+  ],
+  "pages": [
+    {
+      "route": "/",
+      "type": "home",
+      "title": "Tessera Dental | Dentist in Harrow Fen",
+      "description": "A family dental practice in Harrow Fen. Book a check-up or ask about implants.",
+      "h1": "A dentist in Harrow Fen who shows you the plan first",
+      "phrase": {
+        "text": "dentist harrow fen",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "booking",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Book online or call. New patients are seen the same week.",
+          "eyebrow": "Harrow Fen, Saltmarsh, Lower Eddy",
+          "image": {
+            "src": "/media/hero.jpg",
+            "alt": "A bright treatment room",
+            "credit": "fixture"
+          },
+          "cta": {
+            "label": "Book a visit",
+            "href": "/book/"
+          },
+          "cta2": {
+            "label": "See treatments",
+            "href": "/treatments/"
+          }
+        },
+        {
+          "kind": "services",
+          "heading": "Treatments"
+        },
+        {
+          "kind": "stats",
+          "heading": "At a glance",
+          "items": [
+            {
+              "value": "Same week",
+              "label": "for new patients",
+              "source": "fixture: invented run data, 2026-12-13"
+            }
+          ]
+        },
+        {
+          "kind": "areas",
+          "heading": "Where we see patients"
+        },
+        {
+          "kind": "reviews",
+          "heading": "What patients say",
+          "items": [
+            {
+              "text": "No surprises on the bill.",
+              "name": "J. Orme",
+              "source": "fixture: invented run data, 2026-12-13"
+            }
+          ]
+        },
+        {
+          "kind": "cta",
+          "heading": "Ready when you are",
+          "text": "Pick a time online.",
+          "cta": {
+            "label": "Book a visit",
+            "href": "/book/"
+          }
+        }
+      ]
+    },
+    {
+      "route": "/about/",
+      "type": "about",
+      "title": "About | Tessera Dental",
+      "description": "Who runs the practice and how a visit works.",
+      "h1": "About Tessera Dental",
+      "phrase": {
+        "text": "family dentist harrow fen",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "direct",
+      "form": null,
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "A two-chair family practice."
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "steps",
+          "heading": "Your first visit",
+          "items": [
+            {
+              "title": "Book",
+              "text": "Online or by phone."
+            },
+            {
+              "title": "Exam",
+              "text": "A scan and a plain plan."
+            },
+            {
+              "title": "Price",
+              "text": "Written before any work starts."
+            }
+          ]
+        },
+        {
+          "kind": "cta",
+          "heading": "Book a visit",
+          "text": "A first visit takes about an hour.",
+          "cta": {
+            "label": "Book",
+            "href": "/book/"
+          }
+        }
+      ]
+    },
+    {
+      "route": "/treatments/",
+      "type": "service",
+      "title": "Treatments | Tessera Dental",
+      "description": "Check-ups, implants and emergency visits.",
+      "h1": "Treatments",
+      "phrase": {
+        "text": "dental treatments harrow fen",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "booking",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "What we do and what it costs."
+        },
+        {
+          "kind": "services",
+          "heading": "All treatments"
+        },
+        {
+          "kind": "form",
+          "heading": "Book a visit",
+          "form": "booking"
+        }
+      ]
+    },
+    {
+      "route": "/treatments/check-ups/",
+      "type": "service",
+      "service": "checkup",
+      "title": "Check-ups and cleaning | Tessera Dental",
+      "description": "A short exam, a clean and a plan.",
+      "h1": "Check-ups and cleaning",
+      "phrase": {
+        "text": "dental check up harrow fen",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "booking",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Twice a year keeps problems small."
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "faq",
+          "heading": "Questions",
+          "items": [
+            {
+              "q": "How long is a check-up?",
+              "a": "About forty minutes."
+            }
+          ]
+        },
+        {
+          "kind": "form",
+          "heading": "Book a check-up",
+          "form": "booking"
+        }
+      ]
+    },
+    {
+      "route": "/treatments/implants/",
+      "type": "service",
+      "service": "implants",
+      "title": "Dental implants | Tessera Dental",
+      "description": "A scan, a plan with the price, a staged fit.",
+      "h1": "Dental implants",
+      "phrase": {
+        "text": "dental implants harrow fen",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "booking",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "A missing tooth, replaced in stages."
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "steps",
+          "heading": "How it goes",
+          "items": [
+            {
+              "title": "Scan",
+              "text": "A 3D scan of your jaw."
+            },
+            {
+              "title": "Plan",
+              "text": "The full price in writing."
+            },
+            {
+              "title": "Fit",
+              "text": "Over a few months."
+            }
+          ]
+        },
+        {
+          "kind": "form",
+          "heading": "Ask about implants",
+          "form": "booking"
+        }
+      ]
+    },
+    {
+      "route": "/emergency-dentist/",
+      "type": "service",
+      "service": "emergency",
+      "title": "Emergency dentist | Tessera Dental",
+      "description": "Call first. Same-day pain visits when a chair is free.",
+      "h1": "Emergency dentist in Harrow Fen",
+      "phrase": {
+        "text": "emergency dentist harrow fen",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "booking",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Call first, then come in.",
+          "cta": {
+            "label": "Book an urgent visit",
+            "href": "/book/"
+          }
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "form",
+          "heading": "Book an urgent visit",
+          "form": "booking"
+        }
+      ]
+    },
+    {
+      "route": "/team/",
+      "type": "team",
+      "title": "Our team | Tessera Dental",
+      "description": "The dentist and hygienist you will meet.",
+      "h1": "Our team",
+      "phrase": {
+        "text": "dentist team harrow fen",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "direct",
+      "form": null,
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "The people you will meet."
+        },
+        {
+          "kind": "team",
+          "heading": "Who you will see"
+        }
+      ]
+    },
+    {
+      "route": "/reviews/",
+      "type": "reviews",
+      "title": "Reviews | Tessera Dental",
+      "description": "What patients say.",
+      "h1": "Patient reviews",
+      "phrase": {
+        "text": "dentist reviews harrow fen",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "direct",
+      "form": null,
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "In their words."
+        },
+        {
+          "kind": "reviews",
+          "heading": "Reviews",
+          "items": [
+            {
+              "text": "No surprises on the bill.",
+              "name": "J. Orme",
+              "source": "fixture: invented run data, 2026-12-13"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "/faq/",
+      "type": "faq",
+      "title": "Questions | Tessera Dental",
+      "description": "Prices, insurance and first visits.",
+      "h1": "Questions patients ask",
+      "phrase": {
+        "text": "dentist questions harrow fen",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": null,
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Short answers."
+        },
+        {
+          "kind": "faq",
+          "heading": "Questions",
+          "items": [
+            {
+              "q": "Do you take new patients?",
+              "a": "Yes, usually within the week."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "route": "/areas/",
+      "type": "areas-hub",
+      "title": "Where we work | Tessera Dental",
+      "description": "The three towns we serve.",
+      "h1": "Dentist near you",
+      "phrase": {
+        "text": "dentist near me",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": null,
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Three towns, one practice."
+        },
+        {
+          "kind": "areas",
+          "heading": "Towns"
+        }
+      ]
+    },
+    {
+      "route": "/book/",
+      "type": "contact",
+      "title": "Book a visit | Tessera Dental",
+      "description": "Book online or call the practice.",
+      "h1": "Book a visit",
+      "phrase": null,
+      "channel": "direct",
+      "form": "booking",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Pick a time, or call."
+        },
+        {
+          "kind": "form",
+          "form": "booking"
+        }
+      ]
+    },
+    {
+      "route": "/privacy/",
+      "type": "legal",
+      "legal": "privacy",
+      "title": "Privacy | Tessera Dental",
+      "description": "How this site handles your data.",
+      "h1": "Privacy",
+      "phrase": null,
+      "channel": null,
+      "form": null,
+      "sections": [
+        {
+          "kind": "prose"
+        }
+      ]
+    },
+    {
+      "route": "/terms/",
+      "type": "legal",
+      "legal": "terms",
+      "title": "Terms | Tessera Dental",
+      "description": "The terms of using this site.",
+      "h1": "Terms",
+      "phrase": null,
+      "channel": null,
+      "form": null,
+      "sections": [
+        {
+          "kind": "prose"
+        }
+      ]
+    },
+    {
+      "route": "/404.html",
+      "type": "notfound",
+      "title": "Page not found | Tessera Dental",
+      "description": "This page does not exist.",
+      "h1": "Page not found",
+      "phrase": null,
+      "channel": null,
+      "form": null,
+      "sections": [
+        {
+          "kind": "cta",
+          "heading": "Not here",
+          "text": "Try the home page or book a visit.",
+          "cta": {
+            "label": "Book a visit",
+            "href": "/book/"
+          }
+        }
+      ]
+    }
+  ],
+  "families": [
+    {
+      "id": "dentist-area",
+      "type": "area",
+      "pattern": "/dentist-in-{area}/",
+      "areas": "all",
+      "title": "Dentist in {area}, {region} | Tessera Dental",
+      "description": "A family dentist serving {area}: how to book and what a visit costs.",
+      "h1": "Dentist in {area}",
+      "phrase": {
+        "text": "dentist in {area}",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "booking",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "Seeing patients from {area} every week."
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "faq",
+          "heading": "Questions from {area}",
+          "items": []
+        },
+        {
+          "kind": "form",
+          "heading": "Book from {area}",
+          "form": "booking"
+        }
+      ]
+    },
+    {
+      "id": "implants-area",
+      "type": "service-area",
+      "service": "implants",
+      "pattern": "/dental-implants-{area}/",
+      "areas": [
+        "harrow-fen",
+        "saltmarsh"
+      ],
+      "title": "Dental implants in {area}, {region} | Tessera Dental",
+      "description": "Implants for {area} patients: the steps and the price in writing.",
+      "h1": "Dental implants in {area}",
+      "phrase": {
+        "text": "dental implants {area}",
+        "source": "fixture research/kwp.json"
+      },
+      "channel": "organic-city",
+      "form": "booking",
+      "sections": [
+        {
+          "kind": "hero",
+          "sub": "What implants look like for {area} patients.",
+          "cta": {
+            "label": "Ask about implants",
+            "href": "/treatments/implants/"
+          }
+        },
+        {
+          "kind": "prose"
+        },
+        {
+          "kind": "form",
+          "heading": "Ask about implants",
+          "form": "booking"
+        }
+      ]
+    }
+  ],
+  "collections": [],
+  "menus": {
+    "header": {
+      "kind": "bar",
+      "items": [
+        {
+          "label": "Treatments",
+          "href": "/treatments/",
+          "children": []
+        },
+        {
+          "label": "Team",
+          "href": "/team/",
+          "children": []
+        },
+        {
+          "label": "Reviews",
+          "href": "/reviews/",
+          "children": []
+        },
+        {
+          "label": "Questions",
+          "href": "/faq/",
+          "children": []
+        },
+        {
+          "label": "About",
+          "href": "/about/",
+          "children": []
+        }
+      ],
+      "cta": {
+        "label": "Book a visit",
+        "href": "/book/"
+      }
+    },
+    "footer": {
+      "columns": [
+        {
+          "title": "Treatments",
+          "items": [
+            {
+              "label": "Check-ups",
+              "href": "/treatments/check-ups/"
+            },
+            {
+              "label": "Implants",
+              "href": "/treatments/implants/"
+            },
+            {
+              "label": "Emergency",
+              "href": "/emergency-dentist/"
+            }
+          ]
+        },
+        {
+          "title": "Towns",
+          "items": [
+            {
+              "label": "Harrow Fen",
+              "href": "/dentist-in-harrow-fen/"
+            },
+            {
+              "label": "Saltmarsh",
+              "href": "/dentist-in-saltmarsh/"
+            },
+            {
+              "label": "Lower Eddy",
+              "href": "/dentist-in-lower-eddy/"
+            }
+          ]
+        }
+      ],
+      "legal": [
+        {
+          "label": "Privacy",
+          "href": "/privacy/"
+        },
+        {
+          "label": "Terms",
+          "href": "/terms/"
+        }
+      ]
+    }
+  },
+  "forms": [
+    {
+      "id": "booking",
+      "purpose": "A booking request for a visit",
+      "channel": "direct",
+      "submit": "Request a visit",
+      "fields": [
+        {
+          "name": "name",
+          "type": "text",
+          "label": "Your name",
+          "required": true
+        },
+        {
+          "name": "phone",
+          "type": "tel",
+          "label": "Phone",
+          "required": true
+        },
+        {
+          "name": "email",
+          "type": "email",
+          "label": "Email",
+          "required": false
+        },
+        {
+          "name": "visit",
+          "type": "select",
+          "label": "What is the visit for?",
+          "required": true,
+          "options": [
+            "Check-up and cleaning",
+            "Dental implants",
+            "Urgent pain",
+            "Something else"
+          ]
+        },
+        {
+          "name": "when",
+          "type": "text",
+          "label": "Best days and times",
+          "required": false
+        }
+      ],
+      "consent": {
+        "text": {
+          "value": "By sending this form you agree that Tessera Dental may call, text or email you about your booking. Consent is not a condition of any treatment.",
+          "source": "fixture: invented run data, 2026-12-13"
+        }
+      }
+    }
+  ],
+  "rivals": [
+    {
+      "name": "Eddy Bridge Dental",
+      "domain": "eddybridgedental.example",
+      "source": "fixture: invented run data, 2026-12-13"
+    }
+  ],
+  "provenance": {
+    "inputs": [
+      "fixture"
+    ],
+    "model": "none (hand-written fixture)",
+    "writtenAt": "2026-12-13T04:30:00Z"
+  }
+}
