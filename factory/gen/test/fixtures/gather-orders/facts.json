@@ -1,0 +1,22 @@
+[
+  {
+    "key": "legal.licence",
+    "value": "Licence 0000000 (invented)",
+    "source": "prep-sheet.md#L12"
+  },
+  {
+    "key": "legal.broker",
+    "value": "Marlow Finch Realty Group, licence 1111111 (invented)",
+    "source": "prep-sheet.md#L13"
+  },
+  {
+    "key": "phone",
+    "value": "+1-555-010-0199",
+    "source": "prep-sheet.md#L4"
+  },
+  {
+    "key": "brokerage",
+    "value": "Marlow Finch Realty Group",
+    "source": "prep-sheet.md#L9"
+  }
+]
