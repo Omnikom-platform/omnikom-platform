@@ -370,7 +370,7 @@ export async function runSeo(o) {
   }
   const evidenceOf = ev => uniq(ev.files.map(f => f.path));
   const runEntry = (step, ev, extra = {}) => { const all = evidenceOf(ev); return { ...extra, id: step.id, module: step.module, state: 'RUN', evidence: all.slice(0, MAX_EVIDENCE), evidenceCount: all.length }; };
-  const blocked = (step, reason, outside = false) => ({ id: step.id, module: step.module, state: 'BLOCKED', exit: undefined, line: null, reason, outside, endedAt: iso(Date.now()) });   // outside (ruling 3): a key, an engine stop, or a wait only on steps that are; a missing input file, a missing tool, a step that is not done are inside
+  const blocked = (step, reason, outside = false) => ({ id: step.id, module: step.module, state: 'BLOCKED', exit: undefined, line: /^BLOCKED:/.test(String(reason)) ? reason : `BLOCKED: ${reason}`, reason, outside, endedAt: iso(Date.now()) });   // outside (ruling 3): a key, an engine stop, or a wait only on steps that are; a missing input file, a missing tool, a step that is not done are inside
   const skipped = (step, pr) => {   // the plan turns it off: never started; the row says why, and {pewp}/skipped/<id>.json is the fact the client copy reads (it reads files, never the log)
     const rule = pr.rule || 'manager';   // a part the manager turned OFF has no rule: rule manager, the manager's own reason
     const source = !pr.rule ? 'switches.json' : rule === 'beta' ? 'engine-parts.json' : (rule === 'site-none' && posSource === 'run-key.json' ? 'run-key.json' : 'position.json');

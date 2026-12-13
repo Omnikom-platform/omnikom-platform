@@ -145,6 +145,8 @@ export function buildSheet(intake, templates, producers = []) {
 
 // PHRASESHEET: the run builds the sheet itself (research-seeds.mjs, when phrases.tsv is not there), then waits for a person: the line staff read on the Run page (plain words, no shell command).
 // take.mjs knows the wait by SHEET_WAIT_START and marks "sheet ok" when the person presses Resume.
+// PHRASES-GAP: the words of a "need" search (one home: phrases-check KIND_WORDS and research-seeds kindGapsOf read it)
+export const NEED_WORDS = /\b(need|needs|fix|repair|emergency|help|how to|how do i|problem|where can i)\b/;
 export const SHEET_WAIT_START = "NEEDS-INPUT: phrase sheet";
 export const SHEET_WAIT = SHEET_WAIT_START + " ready: read it in the run documents, then press Resume";
 export const SHEET_DOC = { kind: "phrase-sheet", name: "phrases.tsv" }; // the run document that holds the sheet text

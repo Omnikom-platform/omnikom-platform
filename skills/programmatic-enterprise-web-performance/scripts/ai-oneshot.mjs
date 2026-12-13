@@ -61,6 +61,8 @@ const norm = (s) => String(s || "").toLowerCase().replace(/&/g, " and ").replace
 const normName = (s) => norm(s).replace(/\b(llc|inc|ltd|corp|co|company|pllc|llp)\b/g, " ").replace(/\s+/g, " ").trim();
 const impNorm = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();   // the text check of import-ai.mjs
 const words = (s) => lf(s).split(/\s+/).filter(Boolean);
+// the box check only: a rich editor drops or turns into bullets the lone "-" of a list line, so a lone list mark is not a word of the text (a changed, missing or added word still differs)
+const boxWords = (s) => words(s).filter((w) => !/^[-•◦▪‣–]$/.test(w));
 const firstDiff = (a, b) => { const n = Math.max(a.length, b.length); for (let i = 0; i < n; i++) if (a[i] !== b[i]) return i; return -1; };
 const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, "").toLowerCase(); } catch { return null; } };
 const dom = (d) => String(d || "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
@@ -198,10 +200,10 @@ function clip(ctx, a, engine, nRaw) {
 
 function box(ctx, a, engine, nRaw) {
   const t = turn(ctx, engine, nRaw), want = t.text, got = unbullet(input(a));
-  const at = firstDiff(words(want), words(got));
+  const at = firstDiff(boxWords(want), boxWords(got));
   W(path.join(t.f.dir, `${engine}-${t.n}.box.json`), { engine, message: t.n, textHash: t.hash, ok: at < 0, checkedAt: iso(), differsAtWord: at < 0 ? null : at + 1 });
-  if (at >= 0) throw new Refused(`BOX DIFFERS for ${engine} message ${t.n} at word ${at + 1}: the locked text has "${words(want)[at] ?? "(nothing)"}", the box has "${words(got)[at] ?? "(nothing)"}". Clear the box and paste again; do not send.`);
-  return `BOX OK ${engine} message ${t.n}: the box holds the locked text word for word (${words(want).length} words). Send it.`;
+  if (at >= 0) throw new Refused(`BOX DIFFERS for ${engine} message ${t.n} at word ${at + 1}: the locked text has "${boxWords(want)[at] ?? "(nothing)"}", the box has "${boxWords(got)[at] ?? "(nothing)"}". Clear the box and paste again; do not send.`);
+  return `BOX OK ${engine} message ${t.n}: the box holds the locked text word for word (${boxWords(want).length} words). Send it.`;
 }
 
 function save(ctx, a, engine, nRaw) {

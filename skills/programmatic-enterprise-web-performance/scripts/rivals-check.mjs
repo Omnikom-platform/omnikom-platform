@@ -9,11 +9,14 @@
 //   rate-limited  the page answered 429; no later row on that host is asked in this run
 //   not-checked   never asked, because its host had answered 429 earlier in this run
 // Only "shown" rows keep their evidence URL; every other row stays in the list with evidenceUrl null (competitors-discover lists it in needsEvidence, approve.mjs refuses it
-// until a page shows it), its state, its reason and the page that was tried. One GET per page, 15 s timeout, no retry, no browser.
+// until a page shows it), its state, its reason and the page that was tried. One GET per page, 15 s timeout, no retry.
+// Only a 403 is read once more, by the laptop's own Edge (debug Edge 9333, its own tab, no proxy; named reason CLOUDFLARE_LOCAL_EDGE, lib-browse-guard.mjs): never a click on a robot check, never a solve.
+// A wall still standing after that read keeps http-error with both reasons. A name-missing row (not owner-named) is left out of the rows and listed in "dropped" with its reason, so approve.mjs does not refuse on it.
 import fs from "node:fs";
 import path from "node:path";
 import { context, J, W, UA, runCli } from "./research-lib.mjs";
 import { run as discover, table } from "./competitors-discover.mjs";
+import { wallOf, realReaders, readBy } from "./lib-snapwall.mjs";   // CLOUDFLARE_LOCAL_EDGE: the laptop-edge reader (lib-snapwall.mjs realReaders().laptopEdge via readBy), the one snapshot-site.mjs uses
 
 import { Blocked } from "./research-lib.mjs"; // its own line: RIVALS-LOCAL edits the import lines above
 export const STATES = ["shown", "name-missing", "not-found", "http-error", "no-answer", "rate-limited", "not-checked"];
@@ -32,20 +35,34 @@ async function fetchPage(url, timeoutMs, fetchFn) {
   }
   return { code: res.status, body };
 }
+// a 403 page, read once by the laptop Edge: a page { code, body, edge:true }, or the 403 kept with the Edge's own reason
+async function viaEdge(url, edgeFn) {
+  let r;
+  try { r = await edgeFn(url); } catch (e) { r = { error: String(e && e.message || e).slice(0, 120) }; }
+  if (!r || r.error) return { code: 403, edgeWhy: "laptop Edge: " + String(r?.error || "no answer").slice(0, 120) };
+  const w = wallOf({ status: r.status, body: r.body, headers: r.headers });
+  if (w) return { code: 403, edgeWhy: "laptop Edge: still a wall (" + w.status + ", " + w.kind + ")" };
+  const st = Number(r.status);
+  if (!(st >= 200 && st < 300)) return { code: 403, edgeWhy: "laptop Edge: answered " + st };
+  return { code: st, body: String(r.body ?? ""), edge: true };
+}
 function judge(row, url, got) {
   if (got.failed) return got.failed;
   const { code, body } = got;
+  if (code === 403 && got.edgeWhy) return { state: "http-error", reason: "403 from " + url + "; " + got.edgeWhy };
   if (code === 429) return { state: "rate-limited", reason: "429 from " + url };
   if (code === 404 || code === 410) return { state: "not-found", reason: code + " from " + url };
   if (code < 200 || code >= 300) return { state: "http-error", reason: code + " from " + url };
   const page = String(body).toLowerCase();
   const needles = [row.name, strip(row.domain), row.handle].filter(Boolean).map((x) => String(x).toLowerCase());
-  if (needles.some((n) => page.includes(n))) return { state: "shown", reason: "page shows " + (needles.find((n) => page.includes(n))) };
+  if (needles.some((n) => page.includes(n))) return { state: "shown", reason: "page shows " + (needles.find((n) => page.includes(n))) + (got.edge ? "; read by laptop Edge (CLOUDFLARE_LOCAL_EDGE)" : "") };
   return { state: "name-missing", reason: "the page " + url + " shows neither the name nor the domain" };
 }
 
 // ctx: { pewp, rdir, domain, business } -> { counts, limitedHosts }
-export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch } = {}) {
+export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edgeFn = null } = {}) {
+  let readers = null;   // the real laptop Edge reader, made only on the first 403 (PEWP_NO_REAL_EDGE=1 makes it answer an error)
+  const edge = edgeFn || (async (url) => { readers ||= realReaders({ ua: UA }); return readBy(readers, "laptop-edge", url); });
   const candFile = path.join(ctx.rdir, "competitors-candidates.json");
   const doc = J(candFile, null), list = Array.isArray(doc) ? doc : Array.isArray(doc?.rows) ? doc.rows : null;
   if (!list) throw new Blocked("competitors-candidates.json is not readable | unblocks: run the rivals step first");
@@ -58,7 +75,9 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch } = 
     else if (limited.has(host)) {
       checked = { state: "not-checked", reason: "not asked: " + host + " answered 429 earlier in this run" };
     } else if (!seen.has(url)) {
-      seen.set(url, await fetchPage(url, timeoutMs, fetchFn));
+      let got = await fetchPage(url, timeoutMs, fetchFn);
+      if (got.code === 403) got = await viaEdge(url, edge);   // R2: only a 403 takes the Edge path; one read per URL (the seen map)
+      seen.set(url, got);
     }
     if (host && !checked) {
       checked = judge(row, url, seen.get(url));
@@ -74,14 +93,24 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch } = 
   const r = discover(ctx, { candidatesFile: checkedFile });
   if (r.status !== "written") throw new Error("competitors-discover wrote nothing");
   const out = r.doc, outJson = r.files[0];
+  const counts = {};
+  try {
   for (const x of out.rows) {
     const c = states.get(strip(x.domain) || String(x.handle || "").toLowerCase() || String(x.name).toLowerCase());
     if (c) { x.state = c.state; x.stateReason = c.reason; }
   }
+  for (const x of out.rows) counts[x.state] = (counts[x.state] || 0) + 1;
+  // R4: a row the page proved name-missing is not proposed; it is listed in dropped with its reason (an owner-named row stays: the owner chose it)
+  for (const x of out.rows.filter((y) => y.state === "name-missing" && !y.ownerNamed)) out.dropped.push({ name: x.name, why: "name-missing: " + x.stateReason });
+  out.rows = out.rows.filter((y) => !(y.state === "name-missing" && !y.ownerNamed));
+  // a row whose page answered 403 and whose laptop Edge read also failed (reason holds "laptop Edge:") is a walled rival: out with its reason, like name-missing (an owner-named row stays)
+  const walledRow = (y) => y.state === "http-error" && !y.ownerNamed && String(y.stateReason || "").includes("laptop Edge:");
+  for (const x of out.rows.filter(walledRow)) out.dropped.push({ name: x.name, why: "http-error: " + x.stateReason });
+  out.rows = out.rows.filter((y) => !walledRow(y));
   out.needsEvidence = out.rows.filter((x) => x.state !== "shown" && !x.ownerNamed).map((x) => x.name + " (" + x.state + ": " + x.stateReason + ")");
   W(outJson, out);
   W(r.files[1], table(out));
-  const counts = {}; for (const x of out.rows) counts[x.state] = (counts[x.state] || 0) + 1;
+  } finally { if (readers) await readers.close().catch(() => {}); }   // closes our own tab; the browser stays open
   return { counts, limitedHosts: [...limited], file: outJson };
 }
 

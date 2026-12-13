@@ -2,7 +2,7 @@
   { "id": "site", "fix": "Give your business a website of its own, with a page for each thing you sell.", "who": "Omnikom, in the site we draft", "evidence": ["search", "local", "rivals", "demand", "assistants"] },
   { "id": "words", "fix": "Let search engines read the words of every page straight away.", "who": "Omnikom, in the site we draft", "evidence": ["site"] },
   { "id": "top-page", "fix": "Build a page for what buyers search for most, first.", "who": "Omnikom and you", "evidence": ["demand", "search"] },
-  { "id": "other-pages", "fix": "Build a page for each of the other things you sell.", "who": "Omnikom and you", "evidence": ["site", "demand", "search", "rivals"] },
+  { "id": "other-pages", "fix": "Build a page for each of the other things you sell.", "fixByPhrases": "Build {audiences} for each of your towns: {towns}.", "who": "Omnikom and you", "evidence": ["site", "demand", "search", "rivals"] },
   { "id": "speed", "fix": "Speed up the phone page: main picture first, sized images.", "who": "Omnikom, in the site we draft", "evidence": ["site"] },
   { "id": "card", "fix": "Name your profiles on other sites in the company details your site gives Google.", "who": "Omnikom, in the site we draft", "evidence": ["site", "standing", "local"] },
   { "id": "analytics", "fix": "Add a visitor counter, so you can see where each customer came from.", "who": "Omnikom, in the site we draft", "evidence": ["site"] },
