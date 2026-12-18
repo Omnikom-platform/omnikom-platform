@@ -322,6 +322,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
     if ("lane" in s && (!Array.isArray(s.lane) || !s.lane.length || s.lane.some((l) => !LANES.includes(l)))) bad("lane", at, `lane must be a list of ${LANES.join(", ")} (at least one)`);
     else if (isStr(s.id) && Object.hasOwn(CAPTURE_LANES, s.id) && JSON.stringify(s.lane) !== JSON.stringify(CAPTURE_LANES[s.id])) bad("lane", at, `the capture step ${s.id} must carry lane ${JSON.stringify(CAPTURE_LANES[s.id])}, it has ${JSON.stringify(s.lane ?? null)}`);
     if (Array.isArray(s.needsKeys)) for (const k of s.needsKeys) if (!KEY_NAME.test(k)) bad("type", at, `needsKeys holds '${k}', which is not a variable name`);
+    if (Array.isArray(s.args) && s.args.some((a, i) => a === "{skill}" && s.args[i - 1] === "--cwd") && [...(Array.isArray(s.outputs) ? s.outputs : []), ...(Array.isArray(s.evidence) ? s.evidence : [])].some((p) => typeof p === "string" && /\{(pewp|runDir|work|data)\}/.test(p))) bad("skill-cwd", at, "args hold --cwd {skill} while the step writes run files: use --cwd {data} (the engine folder never holds a client's run files)");
     if (Array.isArray(s.optionalKeys)) for (const k of s.optionalKeys) {
       if (!KEY_NAME.test(k)) bad("type", at, `optionalKeys holds '${k}', which is not a variable name`);
       else if (Array.isArray(s.needsKeys) && s.needsKeys.includes(k)) bad("type", at, `optionalKeys holds '${k}', which needsKeys already names`);
