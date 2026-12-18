@@ -15,6 +15,12 @@ export const NAV_NAMED = /\b(GOOGLE_HOME|homeUrl|FOOTER_URL|C\.base|\.base)\b/;
 export const OPERATOR_IN_STRING = /(?:['"\x60]|\^)(site|inurl|intitle|intext|allinurl|allintitle|filetype|related|cache):(?:\$\{|['"\x60]\s*\+|\\S)/i;
 export const URL_AS_QUERY = /\b(?:typeQuery|googleTyped)\(\s*[\w.]+\s*,\s*[\w.]*(?:url|href|link|origin)[\w.]*\s*[,)]/i;
 
+// a file that tells engines apart by the address it is given (engineOf) and then opens that address as it is: a built search link comes in through the argument
+export const OPEN_GIVEN_URL = /\b(?:await|return)\s+open(?:Page|Tab|Plain)\(\s*\w+\s*,\s*url\b/;
+// the call is allowed when one of the 3 lines before it refuses an engine host (isEngineHost(url)): a built engine link never reaches it
+export const ENGINE_REFUSAL = /\bisEngineHost\(/;
+export const ENGINE_AWARE_FILE = /\bengineOf\(/;
+
 export const isTestFile = (rel) => /(^|\/)(test-[^/]*|[^/]*\.test)\.(mjs|js|cjs)$/.test(rel) || /(^|\/)(test|tests|__fixtures__|fixtures|node_modules)\//.test(rel);
 const isComment = (line) => /^\s*(\/\/|\*|\/\*)/.test(line);
 
@@ -35,11 +41,15 @@ export function scan(root, { exempt = EXEMPT, dirs = SCAN_DIRS } = {}) {
     const rel = path.relative(root, abs).split(path.sep).join('/');
     if (isTestFile(rel) || /(^|\/)lib-reach-engine\.mjs$|(^|\/)lib-browse-guard\.mjs$/.test(rel)) continue;
     const ex = exempt.filter((e) => e.file === rel);
-    fs.readFileSync(abs, 'utf8').split(/\r?\n/).forEach((text, i) => {
+    const source = fs.readFileSync(abs, 'utf8');
+    const ENGINE_AWARE = ENGINE_AWARE_FILE.test(source);
+    const lines = source.split(/\r?\n/);
+    lines.forEach((text, i) => {
       if (isComment(text) || ex.some((e) => text.includes(e.match))) return;
       const at = (kind) => found.push({ file: rel, line: i + 1, kind, text: text.trim().slice(0, 160) });
       if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) ? 'R1' : 'R2');
       else if (NAV_VERB.test(text) && NAV_NAMED.test(text)) at('R1');
+      else if (ENGINE_AWARE && OPEN_GIVEN_URL.test(text) && !lines.slice(Math.max(0, i - 3), i).some((l) => ENGINE_REFUSAL.test(l))) at('R1');
       if (OPERATOR_IN_STRING.test(text) || URL_AS_QUERY.test(text)) at('R3');
     });
   }

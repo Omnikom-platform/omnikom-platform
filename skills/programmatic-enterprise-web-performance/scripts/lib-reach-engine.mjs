@@ -144,6 +144,11 @@ export async function maybeClickResult(conn, opts = {}) {
 }
 
 const bare = (h) => String(h || '').toLowerCase().replace(/^www\./, '');
+// isEngineHost(url): the address is on a search or AI engine host of ENGINES (any subdomain). A page read of such an address goes through reachEngine, never a built link.
+export function isEngineHost(url) {
+  let h; try { h = bare(new URL(String(url)).hostname); } catch { return false; }
+  return Object.values(ENGINES).some((s) => [s.host, ...(s.alt || [])].some((x) => h === bare(x) || h.endsWith('.' + bare(x))));
+}
 export const hostMatches = (host, path, spec) => [spec.host, ...(spec.alt || [])].some((h) => bare(host) === bare(h)) && (!spec.path || String(path || '').startsWith(spec.path));
 // the first result whose visible host is the engine's, never an ad, never a look-alike host
 export function pickResult(items, spec) {

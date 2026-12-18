@@ -132,11 +132,6 @@ t("capture refuses when the vantage is not verified (exit 3)", () => {
   const r = cap(tmpHome({}), G, "--out", "x.json");
   eq(r.status, 3); eq(/not verified/.test(r.stdout), true, r.stdout);
 });
-t("capture adds the locale parameters only when the agent left them out", () => {
-  eq(V.withLocale("https://www.google.com/search?q=a"), "https://www.google.com/search?q=a&gl=us&hl=en");
-  eq(V.withLocale("https://www.google.com/search?q=a&gl=ca&hl=fr"), "https://www.google.com/search?q=a&gl=ca&hl=fr");
-  eq(V.withLocale("https://www.bing.com/search?q=a"), "https://www.bing.com/search?q=a&cc=US&setlang=en-US");
-});
 t("the capture shape records the vantage: method, egress country, footer, gl, hl, date", () => {
   const now = new Date("2026-11-11T10:00:00Z");
   const r = V.vantageRecord({ state: { egress: "none", verified: { ok: true, egressCountry: "EG" } }, footer: "Sacramento, California", url: "https://www.google.com/search?q=a&gl=us&hl=en", now });
@@ -339,6 +334,44 @@ t("ORIGINS (permission grant) holds the same two engine origins and no engine li
   eq(V.ORIGINS, ["https://www.google.com", "https://www.bing.com"]);
   const src = fs.readFileSync(target, "utf8").split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l));
   eq(src.filter((l) => /https?:\/\/(?:[\w-]+\.)*(?:google|bing)\.com/.test(l)).length, 0, "engine URL literal in vantage.mjs");
+});
+
+t("capture of a search engine reaches it from the start page and types the query as a phrase (reachSearch), never a built q= link", async () => {
+  const calls = [];
+  const cdp = { send: async (m, p, sid) => { calls.push(["send", m, sid]); return {}; } };
+  const reach = async (conn, name) => { calls.push(["reach", name]); await conn.send("Page.enable", {}); return { ok: true, host: "www.google.com" }; };
+  const type = async (conn, q) => { calls.push(["type", q]); return { ok: true, matched: true, boxValue: q }; };
+  const r = await V.reachSearch(cdp, "S1", "google", "business loans", { reach, type });
+  eq(r.ok, true);
+  eq(calls.map((c) => c[0]), ["reach", "send", "type"], "reach first, then type");
+  eq(calls[0][1], "google"); eq(calls[2][1], "business loans");
+  eq(calls[1][2], "S1", "the connection is bound to the page's session");
+  const bad = await V.reachSearch(cdp, "S1", "google", "x", { reach: async () => ({ ok: false, blocked: "no start-page search box" }), type });
+  eq([bad.ok, bad.blocked], [false, "no start-page search box"]);
+  const bad2 = await V.reachSearch(cdp, "S1", "bing", "x", { reach, type: async () => ({ ok: false, blocked: "no search box" }) });
+  eq([bad2.ok, bad2.blocked], [false, "no search box"]);
+});
+t("cmdCapture opens the start page for a search engine and no longer builds a locale link from the address", () => {
+  const src = fs.readFileSync(target, "utf8");
+  const body = src.slice(src.indexOf("async function cmdCapture"), src.indexOf("function usage("));
+  eq(/withLocale\(/.test(src), false, "withLocale gone");
+  eq(/reachSearch\(/.test(body) && /START_PAGE/.test(body), true, "cmdCapture reaches a search engine through reachSearch from START_PAGE");
+});
+
+t("isEngineHost: a search or AI engine address, any subdomain, is an engine host; a profile site or a client site is not", async () => {
+  const R = await import(pathToFileURL(path.join(path.dirname(target), "lib-reach-engine.mjs")).href + "?h=" + Date.now());
+  eq(typeof R.isEngineHost, "function", "isEngineHost exported");
+  for (const u of ["https://www.google.com/search?q=a", "https://google.com/", "https://www.bing.com/", "https://chatgpt.com/", "https://chat.openai.com/", "https://copilot.microsoft.com/", "https://www.yelp.com/biz/x", "https://m.bbb.org/x"]) eq(R.isEngineHost(u), true, u);
+  for (const u of ["https://example.org/", "https://www.linkedin.com/company/x", "https://www.reddit.com/r/x", "not a url"]) eq(R.isEngineHost(u), false, u);
+});
+t("an AI engine is reached by typing too (reachesByTyping), and a given address to any other page is refused first when it is an engine host", () => {
+  eq(["google", "bing", "chatgpt", "copilot"].map(V.reachesByTyping), [true, true, true, true]);
+  eq(["linkedin", "reddit", "bbb", "facebook", "trustpilot"].map(V.reachesByTyping), [false, false, false, false, false]);
+  const src = fs.readFileSync(target, "utf8");
+  const body = src.slice(src.indexOf("async function cmdCapture"), src.indexOf("function usage("));
+  const at = body.indexOf("return openPage(cdp, url)");
+  eq(at > 0 && /isEngineHost\(url\)/.test(body.slice(Math.max(0, at - 400), at)), true, "isEngineHost(url) is checked right before openPage(cdp, url)");
+  eq(/!isSearch\(engine\)\) return openPage/.test(body), false, "AI engines no longer open the built link");
 });
 
 await Promise.all(pending);
