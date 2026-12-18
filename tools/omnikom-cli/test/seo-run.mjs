@@ -471,7 +471,8 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     check('seo run: a step that is not heavy does not go through heavy.mjs (o1 ran, and no heavy.mjs call carries its label)', starts(s, 'o1') === 1 && !hv.some(x => String(x.label).includes('o1')), JSON.stringify(hv));
 
     // ================================================================ resume after a stop (the CLI process is killed in the middle of a step)
-    const stopRepo = join(root, 'stop-repo');
+    for (const order of ['cli', 'step']) {   // both kill orders are forced: the CLI killed first, then the step; and the step killed first (a person who stops a run kills the tree in no fixed order)
+    const stopRepo = join(root, `stop-repo-${order}`);
     const stopSkill = join(stopRepo, ...SKILL);
     cpSync(join(FIX, 'skill'), stopSkill, { recursive: true });
     for (const f of RULE_ENGINE_FILES) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(stopSkill, 'scripts', f));   // this child is a whole CLI process: it takes the rule engine from its repository at load
@@ -480,10 +481,10 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     cpSync(join(REPO_ROOT, 'tools', 'proc-guard'), join(stopRepo, 'tools', 'proc-guard'), { recursive: true, filter: f => !/[\\/]test([\\/]|$)/.test(f) });
     const stopManifest = slow => M(S('first'), S('slow', slow ? { script: 'scripts/hang.mjs', args: ['--id', 'slow', '--pidfile', '{work}/pid'], timeoutMinutes: 5, dependsOn: ['first'] } : { dependsOn: ['first'] }));
     writeFileSync(join(stopSkill, 'pipeline.json'), JSON.stringify(stopManifest(true)));
-    const stopS = { skill: stopSkill, record: join(root, 'stop-record.jsonl'), pewp: join(stopSkill, 'site-checks', HOST, '.pewp'), work: join(stopSkill, 'site-checks', HOST, 'work') };
+    const stopS = { skill: stopSkill, record: join(root, `stop-record-${order}.jsonl`), pewp: join(stopSkill, 'site-checks', HOST, '.pewp'), work: join(stopSkill, 'site-checks', HOST, 'work') };
     // this child is a whole CLI process, so it runs the real skill check (P3.4 R1, no seam): stop-repo is a git checkout with its skill committed, at backup-gh/master,
     // and a skills folder of this test holds a junction to its copy of the skill
-    const stopSkills = join(root, 'stop-skills');
+    const stopSkills = join(root, `stop-skills-${order}`);
     mkdirSync(stopSkills, { recursive: true });
     const stopGit = (...a) => { const x = spawnSync('git', ['-c', 'user.name=seotest', '-c', 'user.email=seotest@example.invalid', '-c', 'commit.gpgsign=false', '-c', `core.hooksPath=${join(root, 'no-hooks')}`, ...a], { cwd: stopRepo, env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_(DIR|WORK_TREE|INDEX_FILE|PREFIX|OBJECT_DIRECTORY|COMMON_DIR|NAMESPACE)$/.test(k))), encoding: 'utf8', timeout: 60000, windowsHide: true }); if (x.status !== 0) throw new Error(`git ${a.join(' ')}: ${x.error ? x.error.message : String(x.stderr).trim().split('\n')[0]}`); };
     stopGit('init', '-q'); stopGit('config', 'core.autocrlf', 'false'); stopGit('add', 'skills'); stopGit('commit', '-q', '-m', 'the skill'); stopGit('update-ref', 'refs/remotes/backup-gh/master', 'HEAD');
@@ -491,16 +492,30 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     const child = spawn(process.execPath, [join(CLI_ROOT, 'omnikom.mjs'), 'seo', 'run', URL_, '--client', 'demo', '--json'], { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, OMNIKOM_REPO_ROOT: stopRepo, OMNIKOM_SKILLS_DIR: stopSkills, SEO_FIXTURE_RECORD: stopS.record }, windowsHide: true, stdio: 'ignore' });
     const reached = await until(() => starts(stopS, 'slow') === 1 && existsSync(join(stopS.work, 'pid')), 30000);
     const stopPid = Number(existsSync(join(stopS.work, 'pid')) ? readFileSync(join(stopS.work, 'pid'), 'utf8') : 0);
-    guard.killTree(child.pid);
-    await until(() => !pidAlive(child.pid), 6000);
+    // stopPid is the grandchild (hang.mjs writes its child's pid); its parent is the step, hang.mjs
+    let stepPid = 0;
+    for (let k = 0; k < 3 && !(stepPid > 0); k++) stepPid = Number(String(spawnSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${stopPid}").ParentProcessId`], { encoding: 'utf8', timeout: 20000, windowsHide: true }).stdout).trim()) || 0;   // one lookup can come back empty under load: up to 3 tries
+    const killOne = pid => spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 20000, windowsHide: true });   // that process alone, never its tree
+    let forced = false;
+    if (order === 'cli') { killOne(child.pid); forced = await until(() => !pidAlive(child.pid), 6000); }   // the runner is killed alone and waited for before anything touches the step (the step may die with it: either way the runner cannot record an end)
+    else { if (stepPid > 0) killOne(stepPid); forced = stepPid > 0 && await until(() => !pidAlive(child.pid), 60000); if (!forced) guard.killTree(child.pid); }   // the step is gone and the runner ends by itself
+    if (stepPid > 0 && pidAlive(stepPid)) guard.killTree(stepPid);
     try { unlinkSync(join(stopSkills, SKILL[1])); } catch { rmdirSync(join(stopSkills, SKILL[1])); }   // the junction goes as a link, never through its target
     if (stopPid > 0) { await until(() => !pidAlive(stopPid), 6000); if (pidAlive(stopPid)) guard.killTree(stopPid); }
-    check('seo resume: the run reached the slow step before it was stopped', reached, `slow started ${starts(stopS, 'slow')} times`);
+    check(`seo resume: the run reached the slow step before it was stopped${order === 'cli' ? '' : ' (step killed first)'}`, reached, `slow started ${starts(stopS, 'slow')} times`);
     r = await go(stopS, ['status', URL_, '--json']);
-    check('seo status after a stop: the finished step is RUN, the one that was running is FAILED (interrupted, no end recorded), nothing is started', row(r, 'first').state === 'RUN' && row(r, 'slow').state === 'FAILED' && row(r, 'slow').detail.includes('interrupted') && starts(stopS, 'slow') === 1, JSON.stringify(row(r, 'slow')));
+    if (order === 'cli') {
+      check('seo status after a stop (CLI killed first): no end recorded: the finished step is RUN, the one that was running is FAILED (interrupted, no end recorded), nothing is started', forced && row(r, 'first').state === 'RUN' && row(r, 'slow').state === 'FAILED' && row(r, 'slow').detail.includes('interrupted') && starts(stopS, 'slow') === 1, `forced ${forced} stepPid ${stepPid} ${JSON.stringify(row(r, 'slow'))}`);
+    }
+    const startsBefore = starts(stopS, 'slow'), slowRow = row(r, 'slow');
     writeFileSync(join(stopSkill, 'pipeline.json'), JSON.stringify(stopManifest(false)));
     r = await resume(stopS);
-    check('seo resume after a stop: the finished step is not run again, the interrupted one runs and the run ends clean', r.exit === 0 && starts(stopS, 'first') === 1 && starts(stopS, 'slow') === 2 && row(r, 'slow').state === 'RUN' && row(r, 'first').how === 'already done', JSON.stringify(states(r)));
+    if (order === 'cli') {
+      check('seo resume after a stop: the finished step is not run again, the interrupted one runs and the run ends clean', r.exit === 0 && starts(stopS, 'first') === 1 && starts(stopS, 'slow') === 2 && row(r, 'slow').state === 'RUN' && row(r, 'first').how === 'already done', JSON.stringify(states(r)));
+    } else {
+      check('seo status after a stop (step killed first): the end is the step\'s failure and the next run takes the step again', forced && slowRow.state === 'FAILED' && slowRow.exit === 1 && !!slowRow.endedAt && !slowRow.detail.includes('interrupted') && startsBefore === 1 && r.exit === 0 && starts(stopS, 'slow') === 2 && row(r, 'slow').state === 'RUN', `forced ${forced} stepPid ${stepPid} ${JSON.stringify(slowRow)} next ${JSON.stringify(states(r))}`);
+    }
+    }
 
     // ================================================================ --only, --from, --module, --fresh
     const chain = () => site(M(S('a'), S('b', { dependsOn: ['a'], inputs: ['{pewp}/a.json'] }), S('c', { dependsOn: ['b'], inputs: ['{pewp}/b.json'] }), S('d', { module: 'other' })));
