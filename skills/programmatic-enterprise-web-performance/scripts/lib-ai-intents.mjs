@@ -16,6 +16,8 @@ const fill = (t, vars) => t.replace(/\{(\w+)\}/g, (m, k) => vars[k].value);
 export const OFFER_MAX_WORDS = 8; // the offer is an intent only when it is a short phrase; a sentence is never asked
 const Q = "In {place}, which {kind} would you recommend to {intent}?";
 const S = "In {place}, who would you recommend for {intent}?";
+const R = "In {place}, I am a {kind} and I want to {intent}. Which brokerage would you recommend?"; // an agent choosing an office to join
+const SE = "In {place}, I want to {intent}. Which {kind} would you recommend?"; // a seller, in the first person
 const FU = "One more question, about one specific business: {name}, a {kind} in {home}, part of {company}. If you know of more than one business with that name, answer only for the one in {home}.";
 const FU_NO = "One more question, about one specific business: {name}, a {kind} in {home}. If you know of more than one business with that name, answer only for the one in {home}.";
 
@@ -28,14 +30,18 @@ export function aiLines(intake, caps = CAPS) {
   const first = auds[0] || {};
   if (txt(first.buy)) classes.push({ cls: "buy", tpl: Q, audience: first.label || null, intent: first.buy, src: "answers.audiences[0].buy" });
   else missing.push("MISSING buy (" + Q + ")");
-  if (txt(first.sell)) classes.push({ cls: "sell", tpl: Q, audience: first.sellLabel || first.label || null, intent: first.sell, src: "answers.audiences[0].sell" });
+  // a seller who says what they want ("who want a hard negotiator" in an audience label) asks for it
+  const wants = auds.map((a) => /\bwho wants?\s+(.+)$/i.exec(txt(a.label))?.[1]).find(Boolean);
+  if (txt(first.sell)) classes.push({ cls: "sell", tpl: SE, audience: first.sellLabel || first.label || null, intent: first.sell + (wants ? " with " + txt(wants) : ""), src: "answers.audiences[0].sell" });
   else missing.push("MISSING sell (" + Q + ")");
   const offerWords = txt(intake.offer).split(/\s+/).filter(Boolean).length;
   if (offerWords > OFFER_MAX_WORDS) dropped.push("DROPPED offer as a question (" + offerWords + " words: a sentence is not an intent)");
   else if (txt(intake.offer)) classes.push({ cls: "offer", tpl: S, audience: first.label || null, intent: intake.offer, src: "answers.offer" });
   else missing.push("MISSING offer (" + S + ")");
-  (intake.services || []).forEach((s, i) => { if (txt(s)) classes.push({ cls: "service", tpl: S, audience: first.label || null, intent: s, src: "answers.services[" + i + "]" }); });
-  auds.slice(1).forEach((a, i) => { if (txt(a.ask)) classes.push({ cls: "audience", tpl: Q, audience: a.label || null, intent: a.ask, src: "answers.audiences[" + (i + 1) + "].ask" }); else missing.push("MISSING ask (" + Q + ")"); });
+  (intake.services || []).forEach((s, i) => { if (txt(s) && /\bbuy/i.test(s) && !txt(first.buy)) dropped.push("DROPPED " + s + " (the audience names no buyers)"); else if (txt(s)) classes.push({ cls: "service", tpl: S, audience: first.label || null, intent: s, src: "answers.services[" + i + "]" }); });
+  auds.slice(1).forEach((a, i) => { if (txt(a.ask)) classes.push({ cls: "audience", tpl: /^join\b/i.test(txt(a.ask)) ? R : Q, audience: a.label || null, intent: a.ask, src: "answers.audiences[" + (i + 1) + "].ask" }); else missing.push("MISSING ask (" + Q + ")"); });
+  // no buyer named: the agent choosing an office is asked first, then the seller
+  if (!txt(first.buy)) classes.sort((x, y) => (y.tpl === R) - (x.tpl === R));
   if (!kind) missing.push("MISSING kind (" + Q + ")");
   const engines = Object.keys(caps);
   for (const engine of engines) {

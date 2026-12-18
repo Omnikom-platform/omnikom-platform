@@ -3,7 +3,7 @@
   {"id":"trends","label":"Search trends over time","steps":["capture-collect","collect-trends","trends-import"],"offWhen":[]},
   {"id":"serp","label":"Google search results for the market's phrases","steps":["capture-collect","collect-serp","research"],"offWhen":[]},
   {"id":"bing","label":"Bing search results and demand","steps":["demand-bing"],"offWhen":[]},
-  {"id":"maps","label":"Google Maps: city centres, the grid, the local pack","steps":["city-centres","local-grid-plan","collect-maps","local-grid-import","capture-maps","local"],"offWhen":["not-local"],"beta":"off","betaWhy":"Maps is not in the beta (owner: it opens later, by a measurement); it comes back when the beta key is removed from engine-parts.json"},
+  {"id":"maps","label":"Google Maps: city centres, the grid, the local pack","steps":["city-centres","local-grid-plan","collect-maps","local-grid-import","capture-maps","local"],"offWhen":["not-local"]},
   {"id":"competitors","label":"Local and online competitors","steps":["competitors","rivals","rivals-check","approve-competitors"],"offWhen":[]},
   {"id":"reviews","label":"Ratings and reviews on Google and review sites","steps":["collect-reviews","reputation-import"],"offWhen":[]},
   {"id":"ai","label":"AI assistants: what they say about the business","steps":["ai-prompt","ai-lock","ai-ask","ai-count","ai-import"],"offWhen":[],"betaSteps":{"ai-count":"The hand sitting for AI answers is not in the beta; the AI answers come from the two engineered prompts (owner 2026-12-06 12:09).","ai-import":"The hand sitting for AI answers is not in the beta; the AI answers come from the two engineered prompts (owner 2026-12-06 12:09)."}},
