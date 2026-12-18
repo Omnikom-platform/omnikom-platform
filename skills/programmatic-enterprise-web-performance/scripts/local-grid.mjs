@@ -270,7 +270,10 @@ export function runGridImport(target, { cwd = process.cwd(), today = null, log =
   const had = fs.existsSync(lroot) ? fs.readdirSync(lroot).filter((d) => /^\d{4}-\d{2}-\d{2}/.test(d) && fs.existsSync(path.join(lroot, d, "grid.json"))).sort() : [];
   const lastG = had.length ? readJson(path.join(lroot, had.at(-1), "grid.json")) : null;
   const sameRows = Array.isArray(lastG?.points) && JSON.stringify(lastG.points.map((p) => JSON.stringify([p.file, p.sponsoredRemoved ?? 0, p.pack])).sort()) === JSON.stringify(res.points.map((p) => JSON.stringify([p.file, p.sponsoredRemoved, p.pack])).sort());
-  if (lastG?.signature === signature && sameRows) { log(`grid: no new capture since ${lastG.date}; that grid stands (${path.join(lroot, had.at(-1))})`); return { dir: path.join(lroot, had.at(-1)), unchanged: true, ...lastG }; }
+  if (lastG?.signature === signature && sameRows) {
+    // the step is RUN, not skipped: write the standing grid again in its own folder (date, points, signature unchanged) and say when it was confirmed
+    writeJson(path.join(lroot, had.at(-1), "grid.json"), { ...lastG, stands: true, confirmedAt: now.toISOString() });
+    log(`grid: no new capture since ${lastG.date}; that grid stands (${path.join(lroot, had.at(-1))})`); return { dir: path.join(lroot, had.at(-1)), unchanged: true, ...lastG }; }
   const rows = gridRankingRows(res.points, { domain: business?.domain });
   const out = { status: "ok", date, signature, source: gridWords(res.points).source, plan: plan ? { n: plan.n, spacingKm: plan.spacingKm, captures: plan.captureCount } : null, ...res, rankings: rows };
   const od = path.join(loc.pewp, "local", date); fs.mkdirSync(od, { recursive: true });
