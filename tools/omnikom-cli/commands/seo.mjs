@@ -7,6 +7,8 @@
 // seo ledger <repo root> [--with <root-b>] [--proof] [--checklist <dir>]                                         SEO's merge.mjs, its output and exit code unchanged (0, 2, 3)
 // seo confirm-profile <pewp> --place <id> --answer yes|no|none [--link <url>] --by <name>                         SEO's confirm-profile.mjs, its output and exit code unchanged (0, 2): the staff answer to "is this the right profile?" for one place
 // seo take [--once] --target staging [--worker <name>]                                                                  the laptop takes queued audit runs from staging (commands/take.mjs; beta only: the staging owner URL)
+// seo google-crawl <pewp> [--urls a,b] [--port N]   SEO's google-crawl.mjs, its output and exit code unchanged (0, 2, 3, 4): does Googlebot get the real page (Rich Results Test, one tab, typed like a person)
+// seo gsc-inspect <pewp> [--urls a,b]   SEO's gsc-inspect.mjs, its output and exit code unchanged (0, 2, 3, 4): the URL Inspection API for domains held in our Search Console
 // seo proof-gates <cycle dir> [--verify] [--gates G1,G7] [--checklist <dir>] [--shipgate <dir>]                   SEO's proof-gates.mjs, its output and exit code unchanged (0, 1, 2)
 // The steps come ONLY from SEO's manifest (skills/programmatic-enterprise-web-performance/pipeline.json, read from this repository, never from ~/.claude):
 // lib/seo-manifest.mjs validates it (a bad manifest is exit 2 with every problem listed) and lib/seo-run.mjs runs it. This file adds no step, rewrites no
@@ -36,15 +38,17 @@ export const dataOf = (url, env = process.env, skillDir) => {
 };
 import { makeRunSink } from '../lib/run-sink.mjs';
 
-const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates', 'confirm-profile', 'take'];
+const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates', 'confirm-profile', 'google-crawl', 'gsc-inspect', 'take'];
 const VANTAGE_VERBS = ['status'];
 const VANTAGE_MINUTES = 10;
 // ledger and proof-gates: one script of the skill each. what = the folder the script takes first; flags: true = a switch, 'path' = resolved to absolute, 'text' = passed as written
-export const TOOL_MINUTES = { ledger: 120, 'proof-gates': 360, 'confirm-profile': 1 };   // merge re-runs every check script (600 s each); gate G4 runs claude -p
+export const TOOL_MINUTES = { ledger: 120, 'proof-gates': 360, 'confirm-profile': 1, 'google-crawl': 60, 'gsc-inspect': 10 };   // merge re-runs every check script (600 s each); gate G4 runs claude -p
 const TOOLS = {
   ledger: { script: 'merge.mjs', what: 'the repo root', flags: { with: 'path', proof: true, checklist: 'path' } },
   'proof-gates': { script: 'proof-gates.mjs', what: 'the cycle folder', flags: { verify: true, gates: 'text', checklist: 'path', shipgate: 'path' } },
   'confirm-profile': { script: 'confirm-profile.mjs', what: 'the run folder (.pewp)', flags: { place: 'text', answer: 'text', link: 'text', by: 'text' } },
+  'google-crawl': { script: 'google-crawl.mjs', what: 'the run folder (.pewp)', flags: { urls: 'text', port: 'text' } },   // the live Googlebot test (Rich Results Test), in the work browser
+  'gsc-inspect': { script: 'gsc-inspect.mjs', what: 'the run folder (.pewp)', flags: { urls: 'text' } },   // Google's indexed view (URL Inspection API) for domains held in our Search Console
 };
 export const SKILL = ['skills', 'programmatic-enterprise-web-performance'];
 

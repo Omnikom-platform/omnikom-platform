@@ -143,6 +143,8 @@
   { "file": "test-measure-google-reads.mjs", "plain": [], "mutants": ["--mutants"], "weight": 2 },
   { "file": "test-google-typed.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-google-typed-guard.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
+  { "file": "test-google-crawl.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
+  { "file": "test-gsc-inspect.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-exit-rest.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-kept-profile.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-rerun-print.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
