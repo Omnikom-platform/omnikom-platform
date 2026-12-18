@@ -21,7 +21,7 @@ import { KeepError } from "./lib-keep.mjs";
 import { randomUUID } from "node:crypto";
 import { recoverWall } from "./lib-wall-io.mjs";
 import { googleTyped } from "./lib-google-typed.mjs";
-import { START_PAGE } from "./lib-reach-engine.mjs";   // Google is read like a person: the query is typed (CLAUDE.md rule 4, owner 2026-12-12)
+import { START_PAGE, reachEngine, typeQuery, isEngineHost } from "./lib-reach-engine.mjs";   // Google is read like a person: the query is typed (CLAUDE.md rule 4, owner 2026-12-12)
 import { isMain } from "./lib-main.mjs";
 import { fileURLToPath } from "node:url";
 import { knownPlaces } from "./research-lib.mjs";
@@ -36,6 +36,8 @@ export const AI_GAP_MS = 60_000; // every other host: per host
 export const SETTLE_QUIET_MS = 5000, SETTLE_CAP_MS = 90_000;
 export const isAi = (engine) => ["chatgpt", "copilot"].includes(engine);
 export const isSearch = (engine) => engine === "google" || engine === "bing";
+/** Search and AI engines are reached by typing (reachSearch); no built link is opened on them (CLAUDE.md rule 4). */
+export const reachesByTyping = (engine) => isSearch(engine) || isAi(engine);
 export const gapFor = (engine) => (isSearch(engine) ? GAP_MS : AI_GAP_MS);
 export const IP_LOOKUP = "https://ipinfo.io/json";
 const EDGE = [process.env.EDGE_PATH, "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe"]
@@ -465,12 +467,18 @@ async function cmdStop(a) {
   return 0;
 }
 // ---------- capture: ONE page the agent asked for ----------
-/** The address with the vantage's locale parameters filled in when the agent left them out (Google gl/hl, Bing cc/setlang). */
-export function withLocale(url) {
-  const u = new URL(url); const e = engineOf(url);
-  const set = (k, v) => { if (!u.searchParams.has(k)) u.searchParams.set(k, v); };
-  if (e === "google") { set("gl", "us"); set("hl", "en"); } else if (e === "bing") { set("cc", "US"); set("setlang", "en-US"); }
-  return u.toString();
+/**
+ * Reach a search or AI engine like a person (CLAUDE.md rule 4): from the page already open on START_PAGE, the engine's name is typed in the start page's box,
+ * its own result is picked, then the query is typed in the engine's own box. deps: reach, type (test seams), rand, sleep.
+ * -> { ok, matched } or { ok: false, blocked }
+ */
+export async function reachSearch(cdp, sessionId, engine, query, deps = {}) {
+  const { reach = reachEngine, type = typeQuery, ...opts } = deps;
+  const conn = { send: (m, p) => cdp.send(m, p, sessionId) };
+  const r = await reach(conn, engine, opts);
+  if (!r.ok) return { ok: false, blocked: r.blocked };
+  const t = await type(conn, query, opts);
+  return t.ok ? { ok: true, matched: t.matched } : { ok: false, blocked: t.blocked };
 }
 /** What every capture records about where it was taken. A Google capture also carries its own footer location, so it proves its own vantage. */
 export function vantageRecord({ state, footer, url, now = new Date() }) {
@@ -518,14 +526,29 @@ async function cmdCapture(a) {
   if (refusal) { console.log(`BLOCKED: ${refusal.what} | unblocks: ${refusal.unblocks}`); return 3; }
   const port = await runningPort(home);
   if (!port) { console.log("BLOCKED: no vantage browser running | unblocks: node vantage.mjs start"); return 3; }
-  const url = withLocale(a.url);
+  const url = a.url;
   const query = new URL(url).searchParams.get("q");
   if ((isSearch(engine) || isAi(engine)) && !query) return usage("the address has no q= search");
   const st = readState(home); st.last = { ...(st.last || {}), [engine]: Date.now() }; writeState(st, home); // the attempt counts, loaded or not
   const cdp = await connect(port);
   let code = 0;
   try {
-    let p = await openPage(cdp, url);
+    // a search engine is reached like a person: start page, its name typed, its result picked, the query typed (the address only gives the query)
+    const open = async () => {
+      if (!reachesByTyping(engine)) {
+        if (isEngineHost(url)) {
+          return null;   // an engine address is reached by name (reachSearch), never opened as a link
+        }
+        return openPage(cdp, url);
+      }
+      const pg = await openPage(cdp, START_PAGE);
+      const r = await reachSearch(cdp, pg.sessionId, engine, query);
+      if (!r.ok) pg.blocked = r.blocked;
+      return pg;
+    };
+    let p = await open();
+    if (!p) { console.log(`BLOCKED: ${engine} is an engine address; it is reached by name from the start page, never opened as a link | unblocks: the run continues`); return 3; }
+    if (p.blocked) { console.log(`BLOCKED: ${engine} was not reached from the start page: ${p.blocked} | unblocks: the run continues`); p.detach(); await closePage(cdp, p.targetId); return 3; }
     // owner 2026-12-02: recover the sanctioned way — tick the checkbox, else hard-refresh, else restart the tab, keyed on the real HTTP status from the CDP Network domain. Never a stop.
     const recover = () => recoverWall({
       readText: async () => { try { return await evalIn(cdp, p.sessionId, "document.body ? document.body.innerText.slice(0,2000) : document.title"); } catch { return ""; } },
@@ -533,7 +556,7 @@ async function cmdCapture(a) {
       reload: async () => { await cdp.send("Page.reload", { ignoreCache: true }, p.sessionId, 20000); await sleep(2500); },
       clickXY: async (x, y) => { await cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); await cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", clickCount: 1 }, p.sessionId, 10000); },
       status: () => p.status(),
-      restart: async () => { p.detach(); await closePage(cdp, p.targetId); p = await openPage(cdp, url); },
+      restart: async () => { p.detach(); await closePage(cdp, p.targetId); p = await open(); },
       sleep: () => sleep(1500),
     });
     const recovered = await recover().catch(() => ({ cleared: false }));
@@ -582,7 +605,7 @@ async function cmdCapture(a) {
       if (typeof raw !== "string" || raw.startsWith("ERROR")) { console.log(`BLOCKED: extractor refused the page (${String(raw).slice(0, 160)}) | unblocks: check ${base}.html and the engine's markup in serp-capture.js`); code = 3; }
       else {
         const cap = JSON.parse(raw);
-        cap.vantage = vantageRecord({ state: readState(home), footer: cap.location?.footer, url });
+        cap.vantage = vantageRecord({ state: readState(home), footer: cap.location?.footer, url: f.url || url });
         cap.location.method = `${cap.vantage.method}; ${cap.location.method}`;
         if (settleRec) cap.settle = settleRec;
         fs.writeFileSync(a.out, JSON.stringify(cap, null, 2) + "\n");
