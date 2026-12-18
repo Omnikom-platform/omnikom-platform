@@ -183,7 +183,7 @@ export function collect(cfg) {
   // the grid: the LAST evidence path of the step local-grid-import in seo-run.json (the list is oldest date first)
   // no grid evidence is no STOP: the local ranking comes from import-local-rank, and a copy with neither has no such section (chooseLocalRank)
   const evidence = getMaybe("seorun", "steps[id=local-grid-import].evidence", "array") || [];
-  const hasGrid = evidence.length > 0;
+  let hasGrid = evidence.length > 0;   // a grid file of the wrong shape drops the grid section (below) and this turns false
   const gaps = []; // what the copy does not show, for the internal run log only
   let n = 0, solv = [], pts = [], cities = [];
   if (hasGrid) {
@@ -266,7 +266,7 @@ export function collect(cfg) {
 
   // ---- the application (a hand read: no step of the run walks the lead path)
   if (hand.leadPath && getMaybe("lead", "found", "boolean") === false) put("formFields", null); // domain-facts/lead.json with found false: the form was not read, never a form with no fields
-  else if (hand.leadPath) {
+  else if (hand.leadPath) section("application", ["formFields", "formFieldsOne", "formAsks"], () => {
     const key = getMaybe("lead", "jotformFields", "object") ? "jotformFields" : "formFields";
     const obj = get("lead", key, "object");
     const groups = Object.keys(obj).filter((k) => Array.isArray(obj[k]));
@@ -279,7 +279,7 @@ export function collect(cfg) {
     put("formFields", fields, src("lead", `${key} (group lengths)`, groups.map((k) => `${k} ${obj[k].length}`).join(" + ") + ` = ${fields}`));
     put("formFieldsOne", fields - sum(optional), src("lead", `${key} (group lengths, without the groups ending in Optional)`, `${fields - sum(optional)}`));
     put("formAsks", { taxId, ssn, optional: optional.length > 0 }, src("lead", `${key} (a field naming a tax ID or an SSN; a group ending in Optional)`, { taxId, ssn, optional: optional.length > 0 }));
-  } else put("formFields", null);
+  }); else put("formFields", null);
 
   // ---- products, demand (Bing) and whether a page is listed for each (index)
   // each source below is a section: with no data (a file missing, a field short) it is left out of the client data, never a STOP of the copy; products come from the index, else from Bing's own non-related keywords
@@ -396,14 +396,16 @@ export function collect(cfg) {
   const instead = [...tally].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 5);   // the order of import-ai.mjs count()
   put("aiInstead", instead, src("ai", "rows[status=ok, engine=chatgpt|gemini].competitorsNamed, counted (top 5)", instead.map((x) => `${x.name} ${x.count}`)));
   });
+  section("google-ai", ["googleAi"], () => {
   const citRows = get("aicit", "rows", "array").map((_, i) => ({ engine: get("aicit", `rows[${i}].engine`, "text"), i }));
   const gRows = citRows.filter((r) => r.engine === "google-ai-overview").map((r) => ({ q: get("aicit", `rows[${r.i}].question`, "text"), share: get("aicit", `rows[${r.i}].ourNameMentionedShare.value`, "number") }));
   const gNamed = gRows.filter((r) => r.share > 0);
   put("googleAi", { total: gRows.length, named: gNamed.length, namedForName: gNamed.filter((r) => r.q.toLowerCase().includes(nameWord)).length, namedOther: [...new Set(gNamed.filter((r) => !r.q.toLowerCase().includes(nameWord)).map((r) => r.q))] },
     src("aicit", "rows[engine=google-ai-overview].ourNameMentionedShare.value > 0", `${gNamed.length} of ${gRows.length}: ${gNamed.map((r) => r.q).join("; ")}`));
+  });
 
-  // ---- Google Maps grid (each point is what Maps lists centred there)
-  if (hasGrid) {
+  // ---- Google Maps grid (each point is what Maps lists centred there); a grid file of the wrong shape drops this section: the local ranking then comes from import-local-rank or is left out
+  if (hasGrid && !section("grid", ["grid"], () => {
   n = get("grid", "plan.n", "count");
   const spacing = get("grid", "plan.spacingKm", "number");
   const planned = get("grid", "plan.captures", "count");
@@ -426,7 +428,7 @@ export function collect(cfg) {
   put("grid", { per, spacing, cities, captures: planned, localizedAll: localized === planned, products: products.length, rows: gridRows, awayBest: away.length ? Math.max(...away.map((s) => s.in3)) : null, awayCities: [...new Set(away.map((s) => s.cityName))] },
     src("grid", "plan.n, plan.spacingKm, plan.captures, summary.localized", `${n}, ${spacing}, ${planned}, ${localized}`),
     ...solv.map((s) => src("grid", `solv[query=${s.key} ${s.cityName}].pointsInPack / pointsIn3Pack`, `${s.inPack} / ${s.in3}`)));
-  }
+  })) { hasGrid = false; n = 0; solv = []; pts = []; cities = []; }
   // the local ranking: import-local-rank first, the grid second, neither = no section and no gap line in the copy (the reason goes to the run log)
   const lr = chooseLocalRank(pewp, hasGrid);
   if (lr.source === "import-local-rank") {
@@ -437,14 +439,17 @@ export function collect(cfg) {
   } else gaps.push({ section: "local-ranking", reason: lr.reason });
 
   // ---- the Google listing, other directories, addresses
-  const rating = get("profile", "reviews.rating", "number"), reviews = get("profile", "reviews.count", "count");
-  const ourName = get("profile", "name", "text");
+  let rating = null, reviews = 0, ourName = null;
+  section("profile", ["rating", "profileEmpty"], () => {
+  rating = get("profile", "reviews.rating", "number");  reviews = get("profile", "reviews.count", "count");
+  ourName = get("profile", "name", "text");
   put("rating", { rating: rating.toFixed(1), reviews }, src("profile", "reviews.rating, reviews.count", `${rating}, ${reviews}`));
   // a listing with no Services section is captured as services: null with shown.services "NOT SHOWN ...": that is "lists no services", told apart from "not read"
   const svcList = getMaybe("profile", "services", "array");
   if (svcList === null && !/^NOT SHOWN/.test(getMaybe("profile", "shown.services", "text") || "")) stop(`STOP: ${label(defs.profile)} has no services, and its shown.services does not say the listing shows none`);
   const desc = get("profile", "description", "string"), services = svcList || [];
   put("profileEmpty", { description: desc.trim() === "", services: services.length === 0 }, src("profile", "description, services", { description: desc, services }));
+  });
   // the businesses the owner declared related (a teammate, the brokerage): the rows of excluded[] of the approved competitors that carry a relation. They are no
   // rival anywhere: Maps lists and the review count leave them out by their NAME (case and punctuation aside), a client file naming one STOPs the build.
   const related = (() => {
@@ -467,16 +472,21 @@ export function collect(cfg) {
     });
   }
   const withCount = [...seen.values()].filter((v) => v !== null);
-  if (hasGrid) put("rivalReviews", { more: withCount.filter((v) => v > reviews).length, of: withCount.length, ours: reviews },
+  if (hasGrid && D.rating) put("rivalReviews", { more: withCount.filter((v) => v > reviews).length, of: withCount.length, ours: reviews },
     src("grid", `points[city=${home}].top3[*].name/reviews (distinct names, ads left out, our listing left out${leftOutNote})`, `${withCount.filter((v) => v > reviews).length} of ${withCount.length} above ${reviews}`));
   const dirNames = cfg.dirNames || {};
-  const citeRows = get("cites", "$", "array").map((_, i) => ({ i, directory: get("cites", `[${i}].directory`, "text"), status: get("cites", `[${i}].status`, "text"), at: get("cites", `[${i}].capturedAt`, "date") }));
   const printedName = (d) => dirNames[d] || (d.match(/\(([^)]+)\)/) || [])[1] || d.split(/[ (]/)[0].split(".")[0];
-  const dirRows = citeRows.filter((r) => r.status === "listed" || r.status === "not listed").map((r) => ({ name: printedName(r.directory), status: r.status, at: r.at, directory: r.directory }));
   const rank = (d) => { const k = Object.keys(dirNames).indexOf(d); return k < 0 ? Infinity : k; }; // directories.json's order first, the others after in capture order (stable sort)
+  let citeRows = [], dirRows = [];
+  section("directories", ["directories"], () => {
+  citeRows = get("cites", "$", "array").map((_, i) => ({ i, directory: get("cites", `[${i}].directory`, "text"), status: get("cites", `[${i}].status`, "text"), at: get("cites", `[${i}].capturedAt`, "date") }));
+  dirRows = citeRows.filter((r) => r.status === "listed" || r.status === "not listed").map((r) => ({ name: printedName(r.directory), status: r.status, at: r.at, directory: r.directory }));
   dirRows.sort((a, b) => (rank(a.directory) === rank(b.directory) ? 0 : rank(a.directory) < rank(b.directory) ? -1 : 1));
   put("directories", dirRows, ...dirRows.map((r) => src("cites", `[directory=${r.directory}].status (${r.name})`, r.status, r.at)));
+  });
   // a service-area listing hides its address: captured as address "" with shown.address "READ AND EMPTY ...": Google Maps is then no row of the address list
+  section("addresses", ["addresses"], () => {
+  if (D.directories === null) stop("STOP: the directories section is left out, so the Bing address is not read");
   const gRaw = (getMaybe("profile", "address", "string") || "").trim();
   if (!gRaw && !/^READ AND EMPTY/.test(getMaybe("profile", "shown.address", "text") || "")) stop(`STOP: ${label(defs.profile)} has no address, and its shown.address does not say the listing shows none`);
   const gAddr = gRaw ? street(gRaw, home) : null;
@@ -492,8 +502,10 @@ export function collect(cfg) {
   if (bingRow) { add(printedName(bingRow.directory), bAddr); addSrc.push(src("cites", `[directory=${bingRow.directory}].address`, bAddr, bingRow.at)); }
   if (fAddr !== null) { add("State filing", fAddr); addSrc.push(src("filing", 'the line "| State filing | ... |"', fAddr)); }
   put("addresses", addrRows, ...addSrc);
+  });
 
   // ---- profiles on other sites
+  section("profiles", ["profiles"], () => {
   const socialRows = get("social", "rows", "array").map((_, i) => ({ platform: get("social", `rows[${i}].platform`, "text"), url: get("social", `rows[${i}].profileUrl`, "text") }));
   const broken = get("social", "summary.linksBroken", "array");
   const NAMES = { instagram: "Instagram", youtube: "YouTube", linkedin: "LinkedIn", tiktok: "TikTok", facebook: "Facebook", x: "X", twitter: "Twitter", pinterest: "Pinterest" };
@@ -502,8 +514,11 @@ export function collect(cfg) {
   put("profiles", { total: socialRows.length, names: socialRows.map((r) => pName(r.platform)), inCard: sameAs, broken: brokenNames },
     src("social", "rows (length), rows[*].platform", socialRows.map((r) => r.platform)), src("social", "summary.linksBroken", broken),
     src("mobile", `${sdSame}.sameAs (length)`, sameAs));
+  });
 
   // ---- competitors and links
+  let rivals = [], ourGraph = null;
+  section("rival-sites", ["sitesRead", "rivals", "ourLinks", "usLinks"], () => {
   const approvedRows = get("comp", "approvedRows", "count");
   const sites = get("comp", "sites", "array").map((_, i) => { const status = getMaybe("comp", `sites[${i}].status`, "count"); /* null: the site gave no answer (not read), never a 200 */ return { status, words: status === 200 ? get("comp", `sites[${i}].page.words`, "count") : null, rel: related.length > 0 && relHost(getMaybe("comp", `sites[${i}].domain`, "text")) !== null }; }).filter((s) => !s.rel); // a related business audited from the results is no rival site
   const read = sites.filter((s) => s.status === 200);
@@ -518,41 +533,47 @@ export function collect(cfg) {
       list.push({ domain: d, name: null, type: get("approved", `rows[${i}].note`, "text").split(";")[0].trim(), group: "other" });
     }
   }
-  const rivals = list.map((r) => {
+  rivals = list.map((r) => {
     const d = r.domain;
     const inGraph = get("auth", `results[domain=${d}].inGraph`, "boolean");
     return { domain: d, name: r.name || get("approved", `rows[domain=${d}].name`, "text"), fromClient: Boolean(r.name), type: r.type, group: r.group,
       words: get("comp", `sites[domain=${d}].page.words`, "count"), sitemap: get("comp", `sites[domain=${d}].sitemap.pages`, "count"), links: inGraph ? get("auth", `results[domain=${d}].linkingDomains`, "count") : null };
   });
-  const ourGraph = get("auth", `results[domain=${domain}].inGraph`, "boolean");
+  ourGraph = get("auth", `results[domain=${domain}].inGraph`, "boolean");
   put("rivals", rivals, ...rivals.flatMap((r) => [src("comp", `sites[domain=${r.domain}].page.words, .sitemap.pages`, `${r.words}, ${r.sitemap}`), src("auth", `results[domain=${r.domain}].linkingDomains`, r.links === null ? "not in graph" : r.links), src("approved", `rows[domain=${r.domain}] (the name, the type)`, r.type)]));
   put("ourLinks", ourGraph, src("auth", `results[domain=${domain}].inGraph`, ourGraph));
+  });
+  section("ads", ["ads"], () => {
+  get("ads", "rows", "array");   // the file's own list: a file that holds none is of the wrong shape, not "no rival advertises"
   const adRow = (d) => { if (getMaybe("ads", `rows[advertiser=${d}&library=google-transparency].status`, "text") === "blocked") return null; if (getMaybe("ads", `rows[advertiser=${d}&library=google-transparency].library`, "text") === null) return null; const url = get("ads", `rows[advertiser=${d}&library=google-transparency].url`, "text"); const w3 = url.match(/preset-date=Last\+(\d+)\+days/i); const rv = rivals.find((r) => r.domain === d); return { domain: d, name: rv ? rv.name : d, count: get("ads", `rows[advertiser=${d}&library=google-transparency].adCount`, "count"), days: w3 ? Number(w3[1]) : null }; };
   const ads = (client.adsFor || []).map(adRow).filter((a) => a && a.days !== null); // only a count with its window; a rival whose Google page was not tied is left out
   put("ads", ads, ...ads.map((a) => src("ads", `rows[advertiser=${a.domain}&library=google-transparency].adCount, .url (window)`, `${a.count}, last ${a.days} days`)));
+  });
+  section("link-places", ["linkPlaces"], () => {
   const pursue = get("vet", "summary.PURSUE", "count");
   const vres = get("vet", "results", "array").map((_, i) => ({ verdict: get("vet", `results[${i}].verdict`, "text"), type: get("vet", `results[${i}].type`, "text") }));
   const chambers = vres.filter((r) => r.verdict === "PURSUE" && r.type === "chamber-local");
   const metro = client.linkPlace ? get("opp", `opportunities[domain=${client.linkPlace}].linksToCompetitors`, "count") : null;
   put("linkPlaces", { pursue, chambers: chambers.length, metro }, src("vet", "summary.PURSUE; results[verdict=PURSUE&type=chamber-local] (count)", `${pursue}; ${chambers.length}`),
     ...(metro === null ? [] : [src("opp", `opportunities[domain=${client.linkPlace}].linksToCompetitors`, metro)]));
+  });
 
   // ---- older hand work: mail records, domain renewal, licence wording
-  if (hand.mail) {
+  if (hand.mail) section("mail", ["mail"], () => {
     const spf = get("email", "spfRecordCount", "count");
     const dmarcMissing = getMaybe("email", "dmarc.notFound", "text") !== null;
     const sel = Object.keys(get("email", "dkimSelectors", "object"));
     const dkimFound = sel.some((k) => getMaybe("email", `dkimSelectors.${k}.txt`, "text") !== null || getMaybe("email", `dkimSelectors.${k}.cname`, "text") !== null);
     put("mail", { spf, dmarcMissing, dkimFound }, src("email", "spfRecordCount, dmarc.notFound, dkimSelectors[*].txt/cname", { spf, dmarcMissing, dkimFound }));
-  } else put("mail", null);
-  if (hand.domain) {
+  }); else put("mail", null);
+  if (hand.domain) section("domain-renewal", ["renewBy"], () => {
     const exp = new Date(get("rdap", "events.expiration", "date"));
     put("renewBy", `${exp.getUTCDate()} ${SHORT[exp.getUTCMonth()]} ${exp.getUTCFullYear()}`, src("rdap", "events.expiration", exp.toISOString()));
-  } else put("renewBy", null);
-  if (hand.trust) {
+  }); else put("renewBy", null);
+  if (hand.trust) section("licence", ["licenceWords"], () => {
     const lic = get("trust", `${client.handReads.trustKey}.licenceTermsInRenderedText`, "array").length;
     put("licenceWords", lic, src("trust", `${client.handReads.trustKey}.licenceTermsInRenderedText (length)`, lic));
-  } else put("licenceWords", null);
+  }); else put("licenceWords", null);
 
 
   // ---- page 8: a line stays only if backing.json names its rows and every one of them reads WORKS in the product book
@@ -573,7 +594,7 @@ export function collect(cfg) {
     else put("aiAsked", null);
     // the tiles: every grid point's own state, by product and city (client-copy-rules.mjs mapsTile), checked against solv
     let gp = [], qOf = [];
-    if (hasGrid) {
+    if (hasGrid && !section("maps-tiles", ["mapTiles"], () => {
     if (n !== 3) stop(`STOP: ${label(defs.grid)} has plan.n ${n}, the tile of the copy is 3 by 3`);
     gp = get("grid", "points", "array").map((_, i) => {
       get("grid", `points[${i}].position`, "object");
@@ -588,7 +609,7 @@ export function collect(cfg) {
       return { city: c, query: qOf[i], points: t.points, tile: t.tile, counts: t.counts, inPack: s.inPack };
     }) }));
     put("mapTiles", { per: 9, cities, rows: tileRows }, ...tileRows.flatMap((r) => r.cells.map((c) => src("grid", `points[query=${c.query}].position.value (the tile); solv[query=${c.query}].pointsIn3Pack, .pointsInPack`, `${c.counts["top three"]} of ${c.points} in the top three, ${c.inPack} in the list`))));
-    }
+    })) { gp = []; qOf = []; }
     // ---- page 3: the results lists of the top demand product in the home city (desktop; read from outside the area)
   section("desktop-results", ["serpLists", "textSerp"], () => {
     if (!demand.length) stop(`STOP: no product of the business to ask the desktop results of`);
@@ -645,23 +666,27 @@ export function collect(cfg) {
   });
     // ---- page 5: who Maps shows in its first three (top demand product, home city): the pack rows at position 1 to 3, never top3
     let ms = null, msQ = null;
-    if (hasGrid) {
+    if (hasGrid && D.mapTiles) {
+    const msOk = section("maps-shown", ["mapShown", "textMaps"], () => {
     const msAt = solv.findIndex((s) => s.key === demand[0].key && s.cityName === home); msQ = qOf[msAt];
     const msIdx = gp.map((p, i) => (p.query === msQ && p.city === solv[msAt].city ? i : -1)).filter((i) => i >= 0);
     const msPts = msIdx.map((i) => ({ query: msQ, city: gp[i].city, pack: get("grid", `points[${i}].pack`, "array").map((_, k) => ({ position: get("grid", `points[${i}].pack[${k}].position`, "count"), name: get("grid", `points[${i}].pack[${k}].name`, "text"), reviews: getMaybe("grid", `points[${i}].pack[${k}].reviews`, "count") })) }));
     // the client's name is the data layer's own `ourName` (profile name, read above): 127 of 162 real points have `ours` null, so a point's `ours.name` is never read
     try { ms = mapsFirstThree(related.length ? msPts.map((p) => ({ ...p, pack: p.pack.filter((r) => !relName(r.name)) })) : msPts, msQ, ourName); } catch (e) { stop(`STOP: ${label(defs.grid)}: ${e.message}`); } // a related business is no one Maps shows
     put("mapShown", { query: msQ, points: ms.points, rows: ms.rows, clientAt: ms.rows.findIndex((r) => r.isTheClient) }, src("grid", `points[query=${msQ}].pack[position<=3] (name, reviews); the client is profile name${leftOutNote}`,`${ms.rows.length} businesses over ${ms.points} points`));
+    });
+    if (!msOk) { ms = null; D.mapTiles = null; S.mapTiles = []; }   // page 5 shows the tiles and the first three together, or neither
     }
     const usN = ourGraph ? get("auth", `results[domain=${domain}].linkingDomains`, "count") : null;
-    put("usLinks", usN, src("auth", `results[domain=${domain}].linkingDomains`, usN === null ? "not in graph" : usN));
+    if (D.rivals) put("usLinks", usN, src("auth", `results[domain=${domain}].linkingDomains`, usN === null ? "not in graph" : usN));
     // ---- the texts the pages print that come from a file: one source for each, read by the pages' TX() into a sheet row of kind text
 
-    put("textRival", null, ...rivals.filter((r) => r.printFrom !== "client").map((r) => (r.printFrom === "domain" ? src("comp", `sites[domain=${r.domain}].domain`, r.domain) : src("approved", `rows[domain=${r.domain}].name`, r.name))));
+    if (D.rivals) put("textRival", null, ...rivals.filter((r) => r.printFrom !== "client").map((r) => (r.printFrom === "domain" ? src("comp", `sites[domain=${r.domain}].domain`, r.domain) : src("approved", `rows[domain=${r.domain}].name`, r.name))));
 
-    if (hasGrid) put("textMaps", null, ...ms.rows.map((r) => src("grid", `points[query=${msQ}].pack[position<=3&name=${r.name}].name`, r.name)));
-    if (hasGrid) put("textPlaces", null, ...cities.map((c) => src("grid", `solv[cityName=${c}].city (the part before the comma)`, solv.find((s) => s.cityName === c).city)));
-    put("textDirs", null, ...dirRows.map((r) => src("cites", `[directory=${r.directory}].directory (printed as ${r.name})`, r.directory, r.at)));
+    if (ms) put("textMaps", null, ...ms.rows.map((r) => src("grid", `points[query=${msQ}].pack[position<=3&name=${r.name}].name`, r.name)));
+    // the city names the pages print: from the grid when there is one, else the home city of the business file (pages 6 and 7 name it; a run with no grid still holds)
+    put("textPlaces", null, ...(hasGrid ? cities.map((c) => src("grid", `solv[cityName=${c}].city (the part before the comma)`, solv.find((s) => s.cityName === c).city)) : [src("business", `locations[0].serviceArea[cityName=${home}].city (the part before the comma)`, home)]));
+    if (D.directories) put("textDirs", null, ...dirRows.map((r) => src("cites", `[directory=${r.directory}].directory (printed as ${r.name})`, r.directory, r.at)));
     put("textProducts", null, ...products.map((p) => (D.productPages !== null ? src("index", `rows[engine=google].serviceChecks[service=${p}].service`, p) : src("bing", `keywords[related=false&service=${p}].query`, p))));
     // @@KEYS (job R2b adds its keys above this line; keep it verbatim)
   }
