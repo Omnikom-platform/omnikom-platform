@@ -90,7 +90,7 @@ function parseAllow(text) {
   }
   return { hits, dirs, files, bad };
 }
-const DIR_LINES_RULED = 3;
+const DIR_LINES_RULED = 1;
 const dirCountLine = (n) => (n !== DIR_LINES_RULED ? "CLIENT-NAMES: " + n + " dir lines, the head ruled " + DIR_LINES_RULED : null);
 const fileDriftLine = (d) => "CLIENT-NAMES: file " + d.file + " holds " + d.got + " hits, the head ruled " + d.want;
 function guard({ key, list, files, allow, dirs = [], fileCounts = [] }) {
@@ -166,11 +166,11 @@ CASE("case 9: a dir line that matches no tracked path fails as stale", () => {
   return [!r.dirStale || r.dirStale.length !== 1 ? "stale dirs " + (r.dirStale && r.dirStale.length) : false, p.bad.length !== 1 && "a dir line without its end condition was accepted"];
 });
 
-CASE("case 10: an allow text with a fourth dir line is red, three are not", () => {
-  const three = "dir clients/ a | ends: x\ndir tools/ b | ends: y\ndir skills/ c | ends: z\n";
-  const p3 = parseAllow(three), p4 = parseAllow(three + "dir tools/x/ d | ends: w\n");
-  const r4 = guard({ key: FK, list: FL, files: FILES, allow: [], dirs: p4.dirs.filter((d) => d !== "clients/") });
-  return [p4.dirs.length !== 4 && "parsed dirs " + p4.dirs.length, dirCountLine(p3.dirs.length) !== null && "three dir lines were refused", dirCountLine(p4.dirs.length) !== "CLIENT-NAMES: 4 dir lines, the head ruled 3" && "a fourth dir line was accepted", r4.dirSkipped < 1 && "the fourth line did not match a fixture path"];
+CASE("case 10: an allow text with a second dir line is red, the one ruled line is not", () => {
+  const one = "dir skills/ c | ends: z\n";
+  const p1 = parseAllow(one), p2 = parseAllow(one + "dir tools/x/ d | ends: w\n");
+  const r2 = guard({ key: FK, list: FL, files: FILES, allow: [], dirs: p2.dirs.filter((d) => d !== "skills/") });
+  return [p2.dirs.length !== 2 && "parsed dirs " + p2.dirs.length, dirCountLine(p1.dirs.length) !== null && "the one dir line was refused", dirCountLine(p2.dirs.length) !== "CLIENT-NAMES: 2 dir lines, the head ruled 1" && "a second dir line was accepted", r2.dirSkipped < 1 && "the second line did not match a fixture path"];
 });
 CASE("case 11: a file-count line with exactly its hits lets them pass; the file line does not count as a dir line", () => {
   const files = [{ path: "tools/x/p.mjs", text: "zorblax\nzorblax\nok" }, { path: "tools/x/q.mjs", text: "zorblax" }];
@@ -192,10 +192,10 @@ CASE("case 14: a file-count line without a reason, or with a line number, is bad
   const p = parseAllow("file tools/x/p.mjs 2\nfile tools/x/p.mjs 2 # head-ruled 2026-12-06\nfile tools/x/p.mjs:7 2 # captured public page head-ruled 2026-12-06\nfile tools/x/p.mjs 2 # captured public page\n");
   return [p.bad.length !== 4 && "bad " + p.bad.length, p.files.length !== 0 && "accepted " + p.files.length];
 });
-CASE("case 15: the dir-line count still says three beside file lines", () => {
-  const t = "dir clients/ a | ends: x\ndir tools/ b | ends: y\ndir skills/ c | ends: z\nfile tools/x/p.mjs 2 # captured public page head-ruled 2026-12-06\n";
-  const p = parseAllow(t), p4 = parseAllow(t + "dir tools/x/ d | ends: w\n");
-  return [p.dirs.length !== 3 && "dirs " + p.dirs.length, dirCountLine(p.dirs.length) !== null && "three refused", dirCountLine(p4.dirs.length) !== "CLIENT-NAMES: 4 dir lines, the head ruled 3" && "fourth accepted"];
+CASE("case 15: the dir-line count still says one beside file lines", () => {
+  const t = "dir skills/ c | ends: z\nfile tools/x/p.mjs 2 # captured public page head-ruled 2026-12-06\n";
+  const p = parseAllow(t), p2 = parseAllow(t + "dir tools/x/ d | ends: w\n");
+  return [p.dirs.length !== 1 && "dirs " + p.dirs.length, dirCountLine(p.dirs.length) !== null && "one refused", dirCountLine(p2.dirs.length) !== "CLIENT-NAMES: 2 dir lines, the head ruled 1" && "second accepted"];
 });
 CASE("case 5: the key self-check accepts the right key and refuses a wrong one", () => {
   const chk = hmacOf(FK, CHECK_WORD);
