@@ -1,0 +1,5 @@
+/* Type · poppins — refs/004. Geometric sans; headings medium, section labels semibold and underlined. */
+[data-type="poppins"] {
+  --ds-font-sans: "Poppins", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --ds-font-display: var(--ds-font-sans);
+}

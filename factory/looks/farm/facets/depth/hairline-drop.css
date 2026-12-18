@@ -1,0 +1,29 @@
+/* Depth · hairline-drop — refs/005-assistantly. A 1px hairline ring on every surface plus a shadow that falls only
+   below it: large offset, large blur, strongly negative spread (reference: 0 24px 48px -30px at 40%, and
+   0 54px 120px -60px for the big sheet). Works on any palette: only --ds-shade and role colours are used. */
+[data-depth="hairline-drop"] {
+  --hairline: 0 0 0 1px var(--ds-border-subtle);
+
+  --ds-shadow-0: var(--hairline);
+  --ds-shadow-1: var(--hairline), 0 12px 24px -20px color-mix(in srgb, var(--ds-shade) 55%, transparent);
+  --ds-shadow-2: var(--hairline), 0 24px 48px -30px color-mix(in srgb, var(--ds-shade) 73%, transparent);
+  --ds-shadow-3: var(--hairline), 0 54px 120px -60px color-mix(in srgb, var(--ds-shade) 100%, transparent);
+  --ds-shadow-frame: var(--hairline), 0 54px 120px -60px color-mix(in srgb, var(--ds-shade) 100%, transparent);
+  --ds-shadow-accent: 0 14px 24px -16px color-mix(in srgb, var(--ds-bg-accent) 90%, var(--ds-shade));
+  --ds-filter-1: drop-shadow(0 8px 8px color-mix(in srgb, var(--ds-shade) 14%, transparent));
+  --ds-filter-2: drop-shadow(0 18px 16px color-mix(in srgb, var(--ds-shade) 22%, transparent));
+
+  --ds-shadow-inset: inset 0 0 0 1px var(--ds-border-subtle);
+  --ds-shadow-inset-sm: inset 0 0 0 1px var(--ds-border-subtle);
+  --ds-shadow-control: var(--hairline);
+  --ds-shadow-tile: var(--hairline);
+  --ds-shadow-selected: 0 0 0 3px var(--ds-bg-accent-soft);
+  --ds-track-size: 4px;
+
+  --ds-rail-fill: var(--ds-bg-accent);
+  --ds-rail-fg: var(--ds-text-on-accent);
+  --ds-rail-active-bg: var(--ds-bg-surface);
+  --ds-rail-active-fg: var(--ds-text-accent);
+  --ds-rail-active-shadow: var(--ds-shadow-1);
+  --ds-rail-filter: none;
+}

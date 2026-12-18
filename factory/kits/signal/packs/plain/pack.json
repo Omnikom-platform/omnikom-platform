@@ -1,0 +1,329 @@
+{
+ "areas": {
+  "roads": "Main Road · Ring Road"
+ },
+ "hero": {
+  "eyebrowFull": "Sample Region · Sample County",
+  "cityExample": "Sample City 1 or 00000",
+  "eyebrowShort": "Sample Region"
+ },
+ "trust": {
+  "reach": "Three sample cities"
+ },
+ "homeSearchUrl": "https://search.example.com/search",
+ "phone": {
+  "display": "(555) 555-0100",
+  "tel": "+15555550100"
+ },
+ "demo": {
+  "phone": "(555) 555-0142"
+ },
+ "instagram": {
+  "handle": "@samplerealty"
+ },
+ "photos": {
+  "hills": {
+   "file": "hero-financing.jpg",
+   "alt": "A flat grey placeholder picture",
+   "credit": "Placeholder image"
+  },
+  "lake": {
+   "file": "band-lake.jpg"
+  },
+  "stone": {
+   "credit": "Placeholder image"
+  }
+ },
+ "name": {
+  "full": "Sample Realty Group",
+  "short": "Sample",
+  "noGroup": "Sample Realty"
+ },
+ "slug": "sample",
+ "files": {
+  "plan": "plan/sitemap.json",
+  "measure": "site-measure.json",
+  "fxRows": "fx-rows.json",
+  "rows": "rows.json",
+  "contract": "contract.json",
+  "factsCities": "facts/cities"
+ },
+ "origin": "https://www.example.com",
+ "photoLicenceUrls": {},
+ "site": {
+  "brokerLineHtml": "Sample Realty Group is a team of independent agents. Each agent is licensed under their own broker of record, shown on their profile. Sample Brokerage, Inc., licence {brokerNumber}.",
+  "financingLineHtml": "Financing by Sample Agent Two, licensed loan officer, NMLS {nmls}, {lender}. Sample Realty does not lend."
+ },
+ "route": [
+  "sample-city-1",
+  "sample-city-2",
+  "sample-city-3"
+ ],
+ "partners": {
+  "items": [
+   {
+    "mark": "<img class=\"pt-logo\" src=\"/assets/brand/sample-wordmark-light.svg\" width=\"91\" height=\"32\" alt=\"Sample Realty Group\" loading=\"lazy\" decoding=\"async\">",
+    "line": "Your local team"
+   },
+   {
+    "mark": "<img class=\"pt-logo pt-mono\" src=\"/assets/brand/partners/sample-partner-1.svg\" width=\"160\" height=\"32\" alt=\"Partner One\" loading=\"lazy\" decoding=\"async\">",
+    "line": "Licensed broker of record · Sample Brokerage, Inc., licence {brokerNumber}"
+   },
+   {
+    "mark": "<img class=\"pt-logo pt-mono\" src=\"/assets/brand/partners/sample-partner-2.svg\" width=\"160\" height=\"32\" alt=\"Partner Two\" loading=\"lazy\" decoding=\"async\">",
+    "line": "Licensed lender, Sample Agent Two, NMLS {nmlsNumber}"
+   }
+  ],
+  "bg": "/assets/stock/band-patio.jpg",
+  "eyebrow": "Our brokerage &amp;amp; lending partners",
+  "credit": "Placeholder image"
+ },
+ "heroPhotos": {
+  "/buying": {
+   "file": "hero-buying.jpg",
+   "w": 640,
+   "h": 427,
+   "credit": "Placeholder image",
+   "alt": "A flat grey placeholder picture"
+  },
+  "/selling": {
+   "file": "hero-selling.jpg",
+   "w": 640,
+   "h": 427,
+   "credit": "Placeholder image",
+   "alt": "A flat grey placeholder picture"
+  },
+  "/financing": {
+   "file": "hero-financing.jpg",
+   "w": 640,
+   "h": 427,
+   "credit": "Placeholder image",
+   "alt": "A flat grey placeholder picture"
+  },
+  "/home_value": {
+   "file": "hero-value.jpg",
+   "w": 606,
+   "h": 500,
+   "credit": "Placeholder image",
+   "alt": "A flat grey placeholder picture"
+  },
+  "/connect": {
+   "file": "hero-connect.jpg",
+   "w": 640,
+   "h": 427,
+   "credit": "Placeholder image",
+   "alt": "A flat grey placeholder picture"
+  },
+  "/areas-we-serve/": {
+   "file": "hero-areas.jpg",
+   "w": 640,
+   "h": 427,
+   "credit": "Placeholder image",
+   "alt": "A flat grey placeholder picture"
+  },
+  "default": {
+   "file": "hero-default.jpg",
+   "w": 640,
+   "h": 427,
+   "credit": "Placeholder image",
+   "alt": "A flat grey placeholder picture"
+  },
+  "team": {
+   "file": "hero-team.jpg",
+   "w": 640,
+   "h": 427,
+   "credit": "Placeholder image",
+   "alt": "A flat grey placeholder picture"
+  }
+ },
+ "mega": {
+  "buy": {
+   "eyebrow": "Buy",
+   "title": "Find the right home, without the guesswork.",
+   "text": "A local agent, a clear plan and matching homes sent to you.",
+   "cta": [
+    "Get matching homes",
+    "/connect",
+    "home-finder"
+   ],
+   "primary": [
+    [
+     "Buying a home, step by step",
+     "/buying",
+     "How the process works with us"
+    ],
+    [
+     "Home finder",
+     "/connect",
+     "Tell us what you want; we send matches",
+     "home-finder"
+    ],
+    [
+     "Our listings",
+     "/listings/",
+     "Homes we are selling"
+    ],
+    [
+     "Financing",
+     "/financing",
+     "Talk to a licensed loan officer"
+    ]
+   ],
+   "citiesTitle": "Homes for sale in your city"
+  },
+  "sell": {
+   "eyebrow": "Sell",
+   "title": "Sell with a plan and a fair price.",
+   "text": "Comparable homes behind every price we suggest.",
+   "cta": [
+    "Get my home value",
+    "/home_value",
+    "home-value"
+   ],
+   "primary": [
+    [
+     "The selling plan",
+     "/selling",
+     "Pricing, preparation, marketing"
+    ],
+    [
+     "What is my home worth?",
+     "/home_value",
+     "Free, no obligation"
+    ],
+    [
+     "Cash offer",
+     "/selling",
+     "Sell as is, on your timeline",
+     "cash-offer"
+    ]
+   ],
+   "citiesTitle": "Sell fast in your city"
+  },
+  "areas": {
+   "eyebrow": "Areas",
+   "title": "Three cities, one local team.",
+   "text": "Local pages for every city.",
+   "cta": [
+    "See all areas",
+    "/areas-we-serve/"
+   ]
+  },
+  "team": {
+   "eyebrow": "Team",
+   "title": "Six people, one local team.",
+   "text": "Each profile shows the person role and licence.",
+   "cta": [
+    "Meet the team",
+    "/team"
+   ]
+  },
+  "about": {
+   "eyebrow": "About",
+   "title": "Straight answers, on the record.",
+   "text": "Reviews, questions and plain-language guides.",
+   "cta": [
+    "Contact us",
+    "/connect"
+   ],
+   "primary": [
+    [
+     "Reviews",
+     "/reviews",
+     "What clients say"
+    ],
+    [
+     "Questions",
+     "/faq",
+     "Fees, timing, cash offers"
+    ],
+    [
+     "Articles",
+     "/blog",
+     "Guides for buyers and sellers"
+    ],
+    [
+     "Contact",
+     "/connect",
+     "Call, text or send a message"
+    ],
+    [
+     "Accessibility",
+     "/accessibility-statement/",
+     "How to reach us any way you need"
+    ]
+   ]
+  }
+ },
+ "hvCityDefault": "Sample City 1",
+ "ogImage": "/assets/stock/og-image.jpg",
+ "emptyLine": "We are getting our next homes ready. Tell the home finder what you want and an agent sends you matching homes.",
+ "areasHome": {
+  "eyebrow": "Areas we serve",
+  "heading": "Three cities, *one team*",
+  "lead": "Homes for sale, a local realtor and a cash offer, city by city."
+ },
+ "areasHub": {
+  "eyebrow": "Where we work",
+  "heading": "Three cities, *one team*",
+  "lead": "Pick a city: homes for sale, a local realtor and a cash offer, city by city."
+ },
+ "orgLogo": "/assets/brand/sample-wordmark.svg",
+ "contentDate": "2026-12-13T12:00:00-08:00",
+ "teamGroups": [
+  {
+   "key": "partners",
+   "label": "Partners",
+   "title": "Our *partners*",
+   "match": "^Partner"
+  },
+  {
+   "key": "leaders",
+   "label": "Team Leaders",
+   "title": "Our *team leaders*",
+   "match": "Team Leader"
+  },
+  {
+   "key": "realtors",
+   "label": "Realtors",
+   "title": "Our *realtors*",
+   "match": null
+  }
+ ],
+ "brokerOf": {
+  "0000001": "0000100",
+  "0000002": "0000100",
+  "0000003": "0000100",
+  "0000004": "0000100",
+  "0000005": "0000100"
+ },
+ "brokerName": {
+  "0000100": "Sample Brokerage, Inc."
+ },
+ "t": {
+  "reviewsSource": "From the sample website (date not shown there)",
+  "teamNote": "Licence numbers are sample numbers.",
+  "postsNote": "Articles are on their way.",
+  "listingsDesc": "Homes listed by Sample Realty Group. Tell the home finder what you want and an agent sends you matching homes."
+ },
+ "agentsNote": {
+  "text": "Agents who serve {city}: {primary} (all cities){extra}.",
+  "primary": "Sample Agent One",
+  "extraCities": [
+   "sample-city-2"
+  ],
+  "extra": " and Sample Agent Three"
+ },
+ "homeSearchHost": "search.example.com",
+ "sourceLinks": {
+  "agentProfile": "https://www.example.com/agent-profile",
+  "licenceLookup": "https://www.example.com/licence-lookup",
+  "censusDefault": "https://www.example.com/census"
+ },
+ "securityExpires": "2027-12-13T00:00:00.000Z",
+ "wizard": {
+  "financingConsent": "Talk to Sample Agent Two, a licensed loan officer (NMLS 0000010), about financing"
+ },
+ "clientWords": [],
+ "widePattern": "^$"
+}

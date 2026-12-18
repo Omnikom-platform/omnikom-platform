@@ -1,0 +1,68 @@
+/* Palette · signal-navy — the colours of the Signal kit's look (kit foundations/base.css, [data-v="4"]): white, navy, amber.
+   Every value of a kit token is written here once, as the farm role it is bridged to; the roles the kit does not use are derived. */
+[data-palette="signal-navy"] {
+  color-scheme: light;
+
+  --ds-bg-canvas: #f2f3f7;
+  --ds-bg-app: #ffffff;
+  --ds-bg-surface: #ffffff;
+  --ds-bg-sunken: #f2f3f7;
+  --ds-bg-hover: color-mix(in srgb, var(--ds-bg-sunken) 85%, var(--ds-border-default));
+  --ds-bg-inverse: #101a44;
+  --ds-bg-accent: #f2b33d;
+  --ds-bg-accent-hover: color-mix(in srgb, var(--ds-bg-accent) 85%, #fff);
+  --ds-bg-accent-soft: color-mix(in srgb, var(--ds-bg-accent) 22%, var(--ds-bg-surface));
+  --ds-bg-accent-subtle: color-mix(in srgb, var(--ds-bg-accent) 10%, var(--ds-bg-surface));
+  --ds-bg-success: #2f8a68;
+  --ds-bg-success-soft: color-mix(in srgb, var(--ds-bg-success) 18%, var(--ds-bg-surface));
+  --ds-bg-danger-soft: color-mix(in srgb, var(--ds-text-danger) 14%, var(--ds-bg-surface));
+
+  --ds-text-primary: #0d1330;
+  --ds-text-secondary: #545b78;
+  --ds-text-muted: #7c829c;
+  --ds-text-inverse: #f4f5fa;
+  --ds-text-on-accent: #0d1330;
+  --ds-text-accent: #8a5a12;
+  --ds-text-success: #1f7a4d;
+  --ds-text-danger: #b42318;
+
+  --ds-border-subtle: color-mix(in srgb, var(--ds-border-default) 55%, var(--ds-bg-surface));
+  --ds-border-default: #dcdfea;
+  --ds-border-dashed: #7c829c;
+  --ds-border-focus: #101a44;
+
+  --ds-status-online: #2f8a68;
+  --ds-status-new: #f2b33d;
+  --ds-status-attention: #f2b33d;
+  --ds-chart-track: #f2f3f7;
+
+  --ds-bg-selected: var(--ds-bg-inverse);
+  --ds-text-on-selected: var(--ds-text-inverse);
+  --ds-bg-highlight: #f2b33d;
+  --ds-text-on-highlight: #0d1330;
+  --ds-ink: #0d1330;
+  --ds-promo-cta-bg: #101a44;
+  --ds-promo-cta-fg: #f4f5fa;
+
+  /* the accent on the dark band is the accent itself */
+  --ds-text-accent-on-band: #f2b33d;
+
+  /* site roles (factory/looks/site-roles.css): the exact values of the kit's own look */
+  --ds-text-body: #2a3150;
+  --ds-border-strong: #7c829c;
+  --ds-text-inverse-soft: #b8bdd6;
+  --ds-border-focus-on-inverse: #f2b33d;
+  --ds-border-focus-on-photo: #fff;
+  /* the same for the places over a photo and for the logo tile: the kit's band values (--deep, --on-deep, --on-deep-2, --acc-on-deep, --focus-on-deep) */
+  --ds-bg-photo: var(--ds-bg-inverse);
+  --ds-text-on-photo: var(--ds-text-inverse);
+  --ds-text-on-photo-soft: var(--ds-text-inverse-soft);
+  --ds-text-accent-on-photo: var(--ds-text-accent-on-band);
+  --ds-border-focus-on-photo-band: var(--ds-border-focus-on-inverse);
+  --ds-bg-logo: var(--ds-bg-inverse);
+  --ds-text-on-map: var(--ds-text-primary);
+
+  /* Light physics consumed by depth facets */
+  --ds-light: rgba(255, 255, 255, 0.95);
+  --ds-shade: rgba(20, 23, 26, 0.55);
+}

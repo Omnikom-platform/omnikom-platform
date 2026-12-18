@@ -1,0 +1,13 @@
+/* Shape · pebble — refs/005-assistantly. Large even radii and fully round controls.
+   Measured from the stylesheet: cards --r 22px (about 2% of a 1016px card row), the dark guarantee band and the
+   quote sheet --r2 28px, icon tiles 16px, focus corners 10px, buttons and chips 100px (pill). */
+[data-shape="pebble"] {
+  --ds-radius-xs: 6px;
+  --ds-radius-sm: 10px;
+  --ds-radius-md: 16px;
+  --ds-radius-lg: 20px;
+  --ds-radius-xl: 22px;
+  --ds-radius-2xl: 28px;
+  --ds-radius-control: var(--ds-radius-pill);
+  --ds-radius-control-sm: var(--ds-radius-pill);
+}

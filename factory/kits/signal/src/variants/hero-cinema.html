@@ -1,0 +1,22 @@
+<section id="hero" class="hb on-deep hx" aria-labelledby="hro-h1">
+  <div class="hro-photo"><img src="{{hero.image.src}}" width="{{hero.image.width}}" height="{{hero.image.height}}" alt="{{hero.image.alt}}" fetchpriority="high"><div class="hd-scrim"></div><div class="hb-scrim"></div></div>
+  
+  <div class="wrap hb-in">
+    <div class="hb-top"><span class="eyebrow hx-eb"><span class="hx-rule" aria-hidden="true"></span><span class="eb-full">@@hero.eyebrowFull@@</span><span class="eb-short">@@hero.eyebrowShort@@</span><span class="hx-rule" aria-hidden="true"></span></span>
+      <h1 class="hb-h1" id="hro-h1">{{{hero.headingHtml}}}</h1></div>
+    <div class="hb-low">
+      <div class="hro-card hb-bar"><div class="hro-tabs" role="tablist" aria-label="What would you like to do?"><button type="button" role="tab" id="hro-t-buy" data-tab="buy" aria-selected="true" aria-controls="hro-p" tabindex="0"><span class="i i-sm ic-search" aria-hidden="true"></span>Buy</button><button type="button" role="tab" id="hro-t-sell" data-tab="sell" aria-selected="false" aria-controls="hro-p" tabindex="-1"><span class="i i-sm ic-sell" aria-hidden="true"></span>Sell</button><button type="button" role="tab" id="hro-t-value" data-tab="value" aria-selected="false" aria-controls="hro-p" tabindex="-1"><span class="i i-sm ic-value" aria-hidden="true"></span><span class="tl-l">Home value</span><span class="tl-s">Value</span></button><button type="button" role="tab" id="hro-t-cash" data-tab="cash" aria-selected="false" aria-controls="hro-p" tabindex="-1"><span class="i i-sm ic-cash" aria-hidden="true"></span><span class="tl-l">Cash offer</span><span class="tl-s">Cash</span></button></div>
+    <div class="hro-panel" id="hro-p" role="tabpanel" aria-labelledby="hro-t-buy"><form class="hro-form" action="{{site.homeSearchUrl}}" method="get" novalidate data-live>
+      
+      <div class="hro-row">
+        <div class="hro-field"><span class="i  ic-search" aria-hidden="true"></span><span class="hb-fl"><label class="hro-label" for="hro-q">City or ZIP</label><input class="hro-input" id="hro-q" name="q" type="text" inputmode="text" autocomplete="off" placeholder="@@hero.cityExample@@" aria-describedby="hro-m"></span></div>
+        <button class="btn btn-pri hro-go" type="submit"><span class="hro-gl"><span data-for="buy" class="on">Search homes</span><span data-for="sell">Get my selling plan</span><span data-for="value">Get my home value</span><span data-for="cash">Get a cash offer</span></span><span class="spin" aria-hidden="true"></span></button>
+      </div>
+      <div class="hb-under"><div class="hro-msg" id="hro-m" role="status" hidden></div><div class="hro-quick" data-mode="buy"><a class="hro-find" href="#find"><span class="hro-ft">Or tell us what you want: we'll send matching <span class="nw">homes<span class="i i-sm ic-arrow" aria-hidden="true"></span></span></span></a><div class="hro-qr"><span class="hro-ql">Homes in</span><ul>{{#cities}}<li><a href="{{homes}}">{{name}}</a></li>{{/cities}}</ul></div>
+      <span class="hro-free"><span class="i i-sm ic-check" aria-hidden="true"></span>Free, no obligation. <span class="tbc">[client to confirm: is the home value report free with no obligation? — draft: yes]</span></span></div></div>
+    </form></div></div>
+
+    </div>
+    <div class="hro-foot hx-foot"><span class="hro-eho"><span class="i i-sm ic-eho" aria-hidden="true"></span>Equal Housing Opportunity</span><span class="hx-cue" aria-hidden="true"><span>Scroll</span><i></i></span><span>{{{hero.image.creditHtml}}}</span></div>
+  </div>
+</section>

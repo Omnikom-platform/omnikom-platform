@@ -1,0 +1,48 @@
+<section id="home-value" class="tint" aria-labelledby="hv-title">
+  <div class="wrap hv-grid">
+    <div class="hv-head">
+      <p class="eyebrow">Home value</p>
+      <h2 id="hv-title" class="title">{{{hv.headingHtml}}}</h2>
+      <p class="lead">{{hv.lead}}</p>
+    </div>
+
+    <figure class="hv-art">
+      <div class="hv-card">
+        <img class="c4" src="/assets/code/home-value-value-card-v4.png" width="400" height="411" alt="Sample home value report: your address, an estimated value range, based on comparable homes nearby.">
+      </div>
+      <div class="hv-pc" role="img" aria-label="Sample home value report: your address, an estimated value range, based on comparable homes nearby.">
+        <div class="hv-pc-top"><span class="hv-pc-eb">Home value report</span><span class="hv-pc-tag">Sample</span></div>
+        <div class="hv-pc-addr"><span class="i" style="--i:url(/assets/code/icon-pin.svg)"></span><b>Your street address</b></div>
+        <div class="hv-pc-est"><small>Estimated value</small><strong>$ <em>estimate</em></strong>
+          <div class="hv-pc-bar"></div><div class="hv-pc-ends"><span>$ low</span><span>$ high</span></div></div>
+        <small class="hv-pc-foot">Based on comparable homes near yours</small>
+      </div>
+    </figure>
+
+    <form class="hv-form" id="hv-form" action="/home_value" method="post" novalidate>
+      <label for="hv-addr">Your home address</label>
+      <div class="hv-field" id="hv-field">
+        <div class="hv-in"><span class="i hv-pin" style="--i:url(/assets/code/icon-pin.svg)" aria-hidden="true"></span>
+        <input class="input" id="hv-addr" name="address" type="text" inputmode="text" autocomplete="street-address" placeholder="e.g. 123 Main St, {{hv.city}}" aria-describedby="hv-hint" required></div>
+        <p class="msg" id="hv-err" hidden><span class="i i-sm" style="--i:url(/assets/code/home-value-icon-alert.svg)" aria-hidden="true"></span>Enter your street address</p>
+        <button class="btn btn-pri" id="hv-btn" type="submit"><span class="hv-bl">Get my home value</span><span class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></span></button>
+      </div>
+      <div class="hv-under"><small class="note" id="hv-hint">Free, no obligation. An estimate from recent sales, not an appraisal. <span class="tbc">[client to confirm: is the home value report free with no obligation? — draft: yes]</span> <a href="/privacy_policy">Privacy policy</a>{{{consent.valueHtml}}}</small></div>
+      <div class="sent" id="hv-sent" role="status" hidden><span class="i" style="--i:url(/assets/code/icon-check.svg)" aria-hidden="true"></span><span><b>Draft: nothing was sent.</b> On the live site you get your report by email.</span></div>
+    </form>
+
+    <ul class="hv-list" id="hv-list" tabindex="0" aria-label="What you get">
+      <li class="hv-b"><span class="i" style="--i:url(/assets/code/icon-value.svg)" aria-hidden="true"></span><h3>{{hv.points.0.title}}</h3><p>{{{hv.points.0.bodyHtml}}}</p></li>
+      <li class="hv-b"><span class="i" style="--i:url(/assets/code/icon-calendar.svg)" aria-hidden="true"></span><h3>{{hv.points.1.title}}</h3><p>{{{hv.points.1.bodyHtml}}}</p></li>
+      <li class="hv-b"><span class="i" style="--i:url(/assets/code/icon-pin.svg)" aria-hidden="true"></span><h3>{{hv.points.2.title}}</h3><p>{{{hv.points.2.bodyHtml}}}</p></li>
+      <li class="hv-b"><span class="i" style="--i:url(/assets/code/icon-sell.svg)" aria-hidden="true"></span><h3>{{hv.points.3.title}}</h3><p>{{{hv.points.3.bodyHtml}}}</p></li>
+    </ul>
+    <div class="hv-ctrl" role="group" aria-label="What you get: controls">
+      <span class="meta" id="hv-count" aria-live="polite">1 of 4</span>
+      <div class="row">
+        <button class="circ" id="hv-prev" type="button" aria-label="Previous" aria-controls="hv-list" aria-disabled="true"><span class="i i-sm flip" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></span></button>
+        <button class="circ" id="hv-next" type="button" aria-label="Next" aria-controls="hv-list"><span class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></span></button>
+      </div>
+    </div>
+  </div>
+</section>

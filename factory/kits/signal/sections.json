@@ -1,0 +1,382 @@
+{
+  "about": "The registry of the signal kit's home page. The source of truth: the build reads the allowed names for pack.json home.order and home.variants from this file, SECTIONS.md is generated from it (node tools/make-sections-md.mjs; test/sections.test.mjs fails when they differ). No client word belongs here: structure and style only.",
+  "kit": "factory/kits/signal",
+  "buildFile": "build.mjs",
+  "buildAfter": "case 'home':",
+  "fixedFirst": "hero",
+  "fixedLast": "closing-cta",
+  "home": [
+    {
+      "name": "hero",
+      "id": "hero",
+      "movable": false,
+      "fixed": "first: the first screen and the search form",
+      "partial": "src/v4/partials/hero.html",
+      "code": "hero: () =>",
+      "css": {
+        "file": "src/v4/site.css",
+        "anchor": "#hero.hb { position"
+      },
+      "reads": [
+        "hero.heading (page /)",
+        "hero.image (page /)",
+        "hero.eyebrowFull",
+        "hero.eyebrowShort",
+        "hero.cityExample",
+        "homeSearchUrl",
+        "route cities (name, homes link)"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        },
+        {
+          "name": "cinema",
+          "from": "cinema",
+          "harvested": "heroFilm",
+          "partial": "src/variants/hero-cinema.html",
+          "css": "src/variants/hero-cinema.css"
+        }
+      ]
+    },
+    {
+      "name": "trust",
+      "id": "trust",
+      "movable": true,
+      "partial": "src/v4/partials/trust.html",
+      "code": "trust: () =>",
+      "css": {
+        "file": "src/v4/site.css",
+        "anchor": "#trust { padding-block"
+      },
+      "reads": [
+        "page / sections.trust.items[0..1] label and value",
+        "settings licence holder and number",
+        "name.short",
+        "trust.reach"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        }
+      ]
+    },
+    {
+      "name": "three-ways",
+      "id": "three-ways",
+      "movable": true,
+      "partial": "src/v4/partials/three-ways.html",
+      "code": "'three-ways': () =>",
+      "css": {
+        "file": "src/v4/site.css",
+        "anchor": "#three-ways { position"
+      },
+      "reads": [
+        "page / sections.three-ways.heading",
+        "page / sections.three-ways.cards[0..2] title, text, linkLabel, linkTo",
+        "photos.lake.file"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        },
+        {
+          "name": "cinema",
+          "from": "cinema",
+          "harvested": "purpose (paths)",
+          "partial": "src/variants/three-ways-cinema.html",
+          "css": "src/variants/three-ways-cinema.css"
+        }
+      ]
+    },
+    {
+      "name": "home-value",
+      "id": "home-value",
+      "movable": true,
+      "partial": "src/v4/partials/home-value.html",
+      "code": "'home-value': () =>",
+      "css": {
+        "file": "src/v4/site.css",
+        "anchor": "#home-value { position"
+      },
+      "reads": [
+        "page / sections.home-value.heading",
+        "page / sections.home-value.lead",
+        "page / sections.home-value.points[0..3] text",
+        "hvCityDefault",
+        "consent text"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        }
+      ]
+    },
+    {
+      "name": "how-we-sell",
+      "id": "how-we-sell",
+      "movable": true,
+      "partial": "src/v4/partials/how-we-sell.html",
+      "code": "'how-we-sell': () =>",
+      "css": {
+        "file": "src/v4/site.css",
+        "anchor": "#how-we-sell { padding-block"
+      },
+      "reads": [
+        "page / sections.how-we-sell.heading",
+        "page / sections.how-we-sell.steps[0..4] title and text"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        }
+      ]
+    },
+    {
+      "name": "areas",
+      "id": "areas",
+      "movable": true,
+      "partial": "src/v4/partials/areas.html",
+      "code": "areas: () =>",
+      "css": {
+        "file": "src/v4/site.css",
+        "anchor": "#areas.ar { position"
+      },
+      "reads": [
+        "areasHome eyebrow, heading, lead",
+        "areas.roads",
+        "route cities (name, homes, realtor, sell links)",
+        "fragments/areas-map.html"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        }
+      ]
+    },
+    {
+      "name": "our-listings",
+      "id": "listings",
+      "movable": true,
+      "partial": "src/v4/partials/listings.html",
+      "code": "'our-listings': () =>",
+      "css": {
+        "file": "src/v4/site.css",
+        "anchor": "#listings.ls { padding-block"
+      },
+      "reads": [
+        "listing rows placed on page / (our-listings)",
+        "homeSearchUrl",
+        "route cities",
+        "consent text (home finder)"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        }
+      ]
+    },
+    {
+      "name": "recently-sold",
+      "id": "recently-sold",
+      "movable": true,
+      "partial": "src/pages/cards-section.html",
+      "code": "'recently-sold': () =>",
+      "css": {
+        "file": "src/pages/pages.css",
+        "anchor": ".pg-cards"
+      },
+      "reads": [
+        "listing rows placed on page / (recently-sold); no row means no section",
+        "homeSearchUrl"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        }
+      ]
+    },
+    {
+      "name": "about-team",
+      "id": "about-team",
+      "movable": true,
+      "partial": "src/v4/partials/about-team.html",
+      "code": "'about-team': () =>",
+      "css": {
+        "file": "src/v4/site.css",
+        "anchor": "#about-team { padding-block"
+      },
+      "reads": [
+        "page / sections.about-team.heading and body",
+        "team rows fed to page / (team-grid)",
+        "photos.hills (file, alt, credit)"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        }
+      ]
+    },
+    {
+      "name": "partners",
+      "id": "partners",
+      "movable": true,
+      "partial": "build.mjs partnersHtml",
+      "code": "partners: () =>",
+      "css": {
+        "file": "src/pages/pages.css",
+        "anchor": ".pt { position"
+      },
+      "reads": [
+        "partners (items, background)"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        }
+      ]
+    },
+    {
+      "name": "closing-cta",
+      "id": "closing-cta",
+      "movable": false,
+      "fixed": "last: the page's last form, directly above the footer (site.js binds it)",
+      "partial": "src/v4/partials/closing-cta.html",
+      "code": "'closing-cta': () =>",
+      "css": {
+        "file": "src/v4/site.css",
+        "anchor": "main > section#closing-cta"
+      },
+      "reads": [
+        "page / sections.closing-cta.heading and lead",
+        "contact topics",
+        "consent text",
+        "photos.stone (credit)",
+        "phone"
+      ],
+      "variants": [
+        {
+          "name": "default",
+          "from": "signal"
+        }
+      ]
+    }
+  ],
+  "cinema": {
+    "kit": "factory/kits/cinema",
+    "buildFile": "build.mjs",
+    "cssFile": "src/style.css",
+    "buildAfter": "file: 'index.html', over: true",
+    "home": [
+      {
+        "name": "heroFilm",
+        "code": "${heroFilm(r)}",
+        "defined": "const heroFilm",
+        "css": ".hero {",
+        "nearest": "hero",
+        "differs": "Full-height film still, one centred stack (rule-flanked eyebrow, wide uppercase serif name, one line, two buttons) and a foot row with caption, scroll cue and pause. Signal: a 90svh photo, heading left-aligned, the search card as the main action.",
+        "harvested": "variant hero/cinema"
+      },
+      {
+        "name": "purpose",
+        "code": "<section class=\"purpose\"",
+        "css": ".paths {",
+        "nearest": "three-ways",
+        "differs": "A centred statement, then three photo tiles in a 12-column collage: one tall tile of seven columns over two rows, two of five columns. Signal: three equal accordion cards over one dark photo.",
+        "harvested": "variant three-ways/cinema"
+      },
+      {
+        "name": "proof",
+        "code": "class=\"band-night proof\"",
+        "css": ".proof {",
+        "nearest": "trust",
+        "differs": "A tall night band, centred heading and five large numerals in ruled columns over a map line pattern. Signal: a slim strip of two figures. Not ported: the signal pack holds two figures, the band needs five.",
+        "harvested": null
+      },
+      {
+        "name": "meet",
+        "code": "<section class=\"meet\"",
+        "css": ".meet {",
+        "nearest": "about-team",
+        "differs": "An editorial split: a full-height portrait on one half, serif lede and body on a stone panel on the other. Signal: heading and body on one side, a landscape photo on the other, then a team grid.",
+        "harvested": null
+      },
+      {
+        "name": "featured",
+        "code": "${featured(r)}",
+        "defined": "const featured",
+        "css": ".feat {",
+        "nearest": "our-listings",
+        "differs": "One listing as a full-bleed photograph with price, address and one button over a gradient. Signal: a home finder form and a card grid.",
+        "harvested": null
+      },
+      {
+        "name": "homes",
+        "code": "<section class=\"homes\"",
+        "css": ".homes {",
+        "nearest": "our-listings",
+        "differs": "A centred head and a horizontal rail of listing cards with a progress bar and arrows. Signal: the same cards in a three-column grid.",
+        "harvested": null
+      },
+      {
+        "name": "valleys",
+        "code": "${valleys(r)}",
+        "defined": "const valleys",
+        "css": ".valleys {",
+        "nearest": "areas",
+        "differs": "A night band: copy and grouped city lists on the left, a dark terrain map with glowing city marks on the right. Signal: a light map with a route line and a card listing every city.",
+        "harvested": null
+      },
+      {
+        "name": "words",
+        "code": "class=\"band-night words\"",
+        "css": ".words {",
+        "nearest": null,
+        "differs": "A night quote slider with a side heading. Signal has no testimonial section on the home page.",
+        "harvested": null
+      },
+      {
+        "name": "value",
+        "code": "<section class=\"value",
+        "css": ".value {",
+        "nearest": "home-value",
+        "differs": "A full-bleed photograph with a floating card: heading, three points, one button. Signal: a light two-column block with the address form and an estimate card.",
+        "harvested": null
+      },
+      {
+        "name": "accolades",
+        "code": "class=\"accolades\"",
+        "css": ".accolades {",
+        "nearest": "partners",
+        "differs": "A thin ruled strip of credentials. Signal: a strip of partner logos over a photograph.",
+        "harvested": null
+      },
+      {
+        "name": "journal",
+        "code": "<section class=\"journal\"",
+        "css": ".journal {",
+        "nearest": null,
+        "differs": "A feature post and two side posts on a stone ground. Signal has no blog block on the home page.",
+        "harvested": null
+      },
+      {
+        "name": "cta-band",
+        "code": "class=\"cta-band film\"",
+        "css": ".cta-band {",
+        "nearest": "closing-cta",
+        "differs": "A centred call over a film still with two buttons. Signal: a split with a photograph and the contact form.",
+        "harvested": null
+      }
+    ]
+  }
+}

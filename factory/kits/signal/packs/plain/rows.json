@@ -1,0 +1,1109 @@
+[
+ {
+  "id": "settings",
+  "collection": "settings",
+  "data": {
+   "businessName": "Sample Realty Group",
+   "logo": {
+    "asset": "/assets/brand/sample-wordmark.svg",
+    "alt": "Sample Realty Group",
+    "width": 280,
+    "height": 98
+   },
+   "logoOnDark": {
+    "asset": "/assets/brand/sample-wordmark-light.svg",
+    "alt": "Sample Realty Group",
+    "width": 280,
+    "height": 98
+   },
+   "phone": "(555) 555-0100",
+   "email": "hello@example.com",
+   "address": {
+    "street": "100 Sample Street",
+    "city": "Sample City 1",
+    "region": "CA",
+    "postalCode": "00000",
+    "source": "plain pack"
+   },
+   "socials": [
+    {
+     "network": "instagram",
+     "url": "https://www.example.com/sample-instagram"
+    }
+   ],
+   "licences": [
+    {
+     "authority": "Sample State Real Estate Commission, salesperson: Sample Agent One, Partner",
+     "number": "0000001",
+     "source": "https://www.example.com/source/licence-1"
+    },
+    {
+     "authority": "Sample State broker: Sample Brokerage, Inc.",
+     "number": "0000100",
+     "source": "https://www.example.com/source/licence-100"
+    },
+    {
+     "authority": "NMLS loan originator: Sample Agent Two (Sample Lending, Inc., NMLS 0000200)",
+     "number": "0000010",
+     "source": "https://www.example.com/source/licence-10"
+    }
+   ],
+   "footerNotice": "Never wire money based on instructions sent by email. Call us at a number you know to confirm.",
+   "homeSearchUrl": "https://search.example.com/search"
+  }
+ },
+ {
+  "id": "area-sample-city-1",
+  "collection": "areas",
+  "data": {
+   "name": "Sample City 1",
+   "slug": "sample-city-1",
+   "region": "Sample County",
+   "heroImage": {
+    "asset": "/assets/stock/city-1.jpg",
+    "alt": "A flat grey placeholder picture for Sample City 1",
+    "width": 1200,
+    "height": 800,
+    "credit": "Placeholder image"
+   },
+   "intro": "<p>Sample text about living in Sample City 1.</p>",
+   "localFacts": [
+    {
+     "label": "Households (sample)",
+     "value": {
+      "value": "1,000",
+      "source": "https://www.example.com/source",
+      "date": "2026-12-13"
+     }
+    },
+    {
+     "label": "Average commute to work (sample)",
+     "value": {
+      "value": "20 minutes",
+      "source": "https://www.example.com/source",
+      "date": "2026-12-13"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "area-sample-city-2",
+  "collection": "areas",
+  "data": {
+   "name": "Sample City 2",
+   "slug": "sample-city-2",
+   "region": "Sample County",
+   "heroImage": {
+    "asset": "/assets/stock/city-2.jpg",
+    "alt": "A flat grey placeholder picture for Sample City 2",
+    "width": 1200,
+    "height": 800,
+    "credit": "Placeholder image"
+   },
+   "intro": "<p>Sample text about living in Sample City 2.</p>",
+   "localFacts": [
+    {
+     "label": "Households (sample)",
+     "value": {
+      "value": "1,000",
+      "source": "https://www.example.com/source",
+      "date": "2026-12-13"
+     }
+    },
+    {
+     "label": "Average commute to work (sample)",
+     "value": {
+      "value": "20 minutes",
+      "source": "https://www.example.com/source",
+      "date": "2026-12-13"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "area-sample-city-3",
+  "collection": "areas",
+  "data": {
+   "name": "Sample City 3",
+   "slug": "sample-city-3",
+   "region": "Other Sample County",
+   "heroImage": {
+    "asset": "/assets/stock/city-3.jpg",
+    "alt": "A flat grey placeholder picture for Sample City 3",
+    "width": 1200,
+    "height": 800,
+    "credit": "Placeholder image"
+   },
+   "intro": "<p>Sample text about living in Sample City 3.</p>",
+   "localFacts": [
+    {
+     "label": "Households (sample)",
+     "value": {
+      "value": "1,000",
+      "source": "https://www.example.com/source",
+      "date": "2026-12-13"
+     }
+    },
+    {
+     "label": "Average commute to work (sample)",
+     "value": {
+      "value": "20 minutes",
+      "source": "https://www.example.com/source",
+      "date": "2026-12-13"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "id": "team-sample-agent-one",
+  "collection": "team",
+  "data": {
+   "name": "Sample Agent One",
+   "slug": "sample-agent-one",
+   "role": "Partner | Realtor",
+   "bio": "<p>Sample Agent One is part of the Sample Realty Group team. This is sample text for the plain pack: a few plain words about how the person works with buyers and sellers.</p>",
+   "order": 1,
+   "group": "leadership",
+   "licences": [
+    {
+     "type": "DRE",
+     "number": "0000001",
+     "status": "active",
+     "source": "https://www.example.com/source/licence-0000001",
+     "readOn": "2026-12-13"
+    }
+   ],
+   "phone": "(555) 555-0101",
+   "email": "agent1@example.com",
+   "languages": [
+    {
+     "name": "English"
+    }
+   ],
+   "photo": {
+    "asset": "/assets/team/agent-1.jpg",
+    "alt": "Sample Agent One, Partner | Realtor"
+   },
+   "areas": [
+    "area-sample-city-1",
+    "area-sample-city-2",
+    "area-sample-city-3"
+   ]
+  }
+ },
+ {
+  "id": "team-sample-agent-two",
+  "collection": "team",
+  "data": {
+   "name": "Sample Agent Two",
+   "slug": "sample-agent-two",
+   "role": "Partner | Realtor",
+   "bio": "<p>Sample Agent Two is part of the Sample Realty Group team. This is sample text for the plain pack: a few plain words about how the person works with buyers and sellers.</p>",
+   "order": 2,
+   "group": "leadership",
+   "licences": [
+    {
+     "type": "DRE",
+     "number": "0000002",
+     "status": "active",
+     "source": "https://www.example.com/source/licence-0000002",
+     "readOn": "2026-12-13"
+    },
+    {
+     "type": "NMLS",
+     "number": "0000010",
+     "status": "active",
+     "source": "https://www.example.com/source/licence-0000010",
+     "readOn": "2026-12-13"
+    }
+   ],
+   "phone": "(555) 555-0102",
+   "email": "agent2@example.com",
+   "languages": [
+    {
+     "name": "English"
+    },
+    {
+     "name": "Spanish"
+    }
+   ],
+   "photo": {
+    "asset": "/assets/team/agent-2.jpg",
+    "alt": "Sample Agent Two, Partner | Realtor"
+   },
+   "areas": []
+  }
+ },
+ {
+  "id": "team-sample-agent-three",
+  "collection": "team",
+  "data": {
+   "name": "Sample Agent Three",
+   "slug": "sample-agent-three",
+   "role": "Team Leader | Realtor",
+   "bio": "<p>Sample Agent Three is part of the Sample Realty Group team. This is sample text for the plain pack: a few plain words about how the person works with buyers and sellers.</p>",
+   "order": 3,
+   "group": "leadership",
+   "licences": [
+    {
+     "type": "DRE",
+     "number": "0000003",
+     "status": "active",
+     "source": "https://www.example.com/source/licence-0000003",
+     "readOn": "2026-12-13"
+    }
+   ],
+   "phone": "(555) 555-0103",
+   "email": "agent3@example.com",
+   "languages": [
+    {
+     "name": "English"
+    }
+   ],
+   "photo": {
+    "asset": "/assets/team/agent-3.jpg",
+    "alt": "Sample Agent Three, Team Leader | Realtor"
+   },
+   "areas": [
+    "area-sample-city-1",
+    "area-sample-city-2"
+   ]
+  }
+ },
+ {
+  "id": "team-sample-agent-four",
+  "collection": "team",
+  "data": {
+   "name": "Sample Agent Four",
+   "slug": "sample-agent-four",
+   "role": "Realtor",
+   "bio": "<p>Sample Agent Four is part of the Sample Realty Group team. This is sample text for the plain pack: a few plain words about how the person works with buyers and sellers.</p>",
+   "order": 4,
+   "group": "agents",
+   "licences": [
+    {
+     "type": "DRE",
+     "number": "0000004",
+     "status": "active",
+     "source": "https://www.example.com/source/licence-0000004",
+     "readOn": "2026-12-13"
+    }
+   ],
+   "phone": "(555) 555-0104",
+   "email": "agent4@example.com",
+   "languages": [
+    {
+     "name": "English"
+    }
+   ],
+   "areas": [
+    "area-sample-city-2",
+    "area-sample-city-3"
+   ]
+  }
+ },
+ {
+  "id": "team-sample-agent-five",
+  "collection": "team",
+  "data": {
+   "name": "Sample Agent Five",
+   "slug": "sample-agent-five",
+   "role": "Realtor",
+   "bio": "<p>Sample Agent Five is part of the Sample Realty Group team. This is sample text for the plain pack: a few plain words about how the person works with buyers and sellers.</p>",
+   "order": 5,
+   "group": "agents",
+   "licences": [
+    {
+     "type": "DRE",
+     "number": "0000005",
+     "status": "active",
+     "source": "https://www.example.com/source/licence-0000005",
+     "readOn": "2026-12-13"
+    }
+   ],
+   "phone": "(555) 555-0105",
+   "email": "agent5@example.com",
+   "languages": [
+    {
+     "name": "English"
+    }
+   ],
+   "areas": [
+    "area-sample-city-3"
+   ]
+  }
+ },
+ {
+  "id": "team-sample-agent-six",
+  "collection": "team",
+  "data": {
+   "name": "Sample Agent Six",
+   "slug": "sample-agent-six",
+   "role": "Realtor",
+   "bio": "<p>Sample Agent Six is part of the Sample Realty Group team. This is sample text for the plain pack: a few plain words about how the person works with buyers and sellers.</p>",
+   "order": 6,
+   "group": "agents",
+   "licences": [],
+   "phone": "(555) 555-0106",
+   "email": "agent6@example.com",
+   "languages": [
+    {
+     "name": "English"
+    }
+   ],
+   "areas": [
+    "area-sample-city-1"
+   ]
+  }
+ },
+ {
+  "id": "review-1",
+  "collection": "testimonials",
+  "data": {
+   "author": "Sample Client A",
+   "source": "direct",
+   "sourceUrl": "https://www.example.com/reviews",
+   "givenOn": "2026-01-15",
+   "permission": true,
+   "text": "<p><strong>“Sample review title 1”</strong></p><p>“Sample review text. The agent was available and made each step easy to understand.”</p>"
+  }
+ },
+ {
+  "id": "review-2",
+  "collection": "testimonials",
+  "data": {
+   "author": "Sample Client B",
+   "source": "direct",
+   "sourceUrl": "https://www.example.com/reviews",
+   "givenOn": "2026-02-15",
+   "permission": true,
+   "text": "<p><strong>“Sample review title 2”</strong></p><p>“Sample review text. The agent was available and made each step easy to understand.”</p>"
+  }
+ },
+ {
+  "id": "review-3",
+  "collection": "testimonials",
+  "data": {
+   "author": "Sample Client C",
+   "source": "direct",
+   "sourceUrl": "https://www.example.com/reviews",
+   "givenOn": "2026-03-15",
+   "permission": true,
+   "text": "<p><strong>“Sample review title 3”</strong></p><p>“Sample review text. The agent was available and made each step easy to understand.”</p>"
+  }
+ },
+ {
+  "id": "faq-1",
+  "collection": "faqs",
+  "data": {
+   "topic": "faq",
+   "question": "Which cities do you work in?",
+   "answer": "<p>Three sample cities: Sample City 1, Sample City 2, Sample City 3. Each one has its own pages: see the <a href=\"/areas-we-serve/\">areas we serve</a>.</p>",
+   "order": 1
+  }
+ },
+ {
+  "id": "faq-2",
+  "collection": "faqs",
+  "data": {
+   "topic": "faq",
+   "question": "How do I start?",
+   "answer": "<p>Use the home finder or the contact form. A local agent gets back to you.</p>",
+   "order": 2
+  }
+ },
+ {
+  "id": "faq-3",
+  "collection": "faqs",
+  "data": {
+   "topic": "faq",
+   "question": "What does it cost to ask for a home value?",
+   "answer": "<p>Nothing. The home value report is free and has no obligation.</p>",
+   "order": 3
+  }
+ },
+ {
+  "id": "faq-4",
+  "collection": "faqs",
+  "data": {
+   "topic": "all",
+   "question": "Can I use more than one service?",
+   "answer": "<p>Yes. You can buy and sell at the same time; the agent plans both steps with you.</p>",
+   "order": 4
+  }
+ },
+ {
+  "id": "faq-5",
+  "collection": "faqs",
+  "data": {
+   "topic": "all",
+   "question": "Who answers my questions?",
+   "answer": "<p>A local agent. You can call, text or send a message from the contact page.</p>",
+   "order": 5
+  }
+ },
+ {
+  "id": "faq-6",
+  "collection": "faqs",
+  "data": {
+   "topic": "agent-in-area",
+   "question": "How do I choose an agent in my city?",
+   "answer": "<p>Look at the agents listed on the page, read each profile, then send a message to the one you like.</p>",
+   "order": 6
+  }
+ },
+ {
+  "id": "faq-7",
+  "collection": "faqs",
+  "data": {
+   "topic": "buyer-guide",
+   "question": "How do I see homes that match?",
+   "answer": "<p>Fill in the home finder with a city, a budget, the bedrooms you need and your timing.</p>",
+   "order": 7
+  }
+ },
+ {
+  "id": "faq-8",
+  "collection": "faqs",
+  "data": {
+   "topic": "sell-in-area",
+   "question": "How is a sale price set?",
+   "answer": "<p>From comparable homes nearby. The agent shows you the comparable homes behind the number.</p>",
+   "order": 8
+  }
+ },
+ {
+  "id": "faq-9",
+  "collection": "faqs",
+  "data": {
+   "topic": "service-page",
+   "question": "Do you lend money?",
+   "answer": "<p>No. This team helps you buy and sell homes. For a loan, talk to a licensed loan officer: see the financing page.</p>",
+   "order": 9
+  }
+ },
+ {
+  "id": "notice-marketing-consent",
+  "collection": "notices",
+  "data": {
+   "title": "Marketing consent",
+   "slug": "marketing-consent",
+   "appliesTo": "every form (optional box)",
+   "text": "Also send me occasional market updates by email or text. Optional; unsubscribe any time."
+  }
+ },
+ {
+  "id": "notice-form-consent",
+  "collection": "notices",
+  "data": {
+   "title": "Form consent",
+   "slug": "form-consent",
+   "appliesTo": "every form (box, needed to send)",
+   "text": "I agree that Sample Realty Group may contact me about this request by phone, text or email. Message and data rates may apply; reply STOP to opt out. Consent is not a condition of buying or selling a home."
+  }
+ },
+ {
+  "id": "notice-privacy-policy",
+  "collection": "notices",
+  "data": {
+   "title": "Privacy policy",
+   "slug": "privacy-policy",
+   "appliesTo": "/privacy_policy",
+   "text": "<h2>What we collect</h2><p>When you send a form on this website we receive what you type: your name, phone number, email address and the details of your request. This is sample text for the plain pack.</p><h2>How we use it</h2><p>Only to answer your request. We do not sell what you send.</p><p>Effective {{effectiveDate}}.</p>"
+  }
+ },
+ {
+  "id": "notice-accessibility-statement",
+  "collection": "notices",
+  "data": {
+   "title": "Accessibility statement",
+   "slug": "accessibility-statement",
+   "appliesTo": "/accessibility-statement/",
+   "text": "<h2>Our goal</h2><p>We want everyone to be able to use this website, including people who use a screen reader, a keyboard only, zoom or voice control. This is sample text for the plain pack.</p><h2>Tell us</h2><p>If something is hard to use, send a message from the contact page and we will help another way.</p><p>Effective {{effectiveDate}}.</p>"
+  }
+ },
+ {
+  "id": "notice-terms-of-use",
+  "collection": "notices",
+  "data": {
+   "title": "Terms of use",
+   "slug": "terms-of-use",
+   "appliesTo": "/tos",
+   "text": "<h2>This website</h2><p>This website is run by Sample Realty Group. The information on it is for general guidance and may change. This is sample text for the plain pack.</p><h2>Homes and prices</h2><p>Prices and availability are confirmed only by the listing agent.</p><p>Effective {{effectiveDate}}.</p>"
+  }
+ },
+ {
+  "id": "page:/realtor-in-sample-city-1/",
+  "collection": "pages",
+  "data": {
+   "path": "/realtor-in-sample-city-1/",
+   "type": "agent-in-area",
+   "title": "Realtor in Sample City 1",
+   "seo": {
+    "title": "Realtor in Sample City 1 | Sample Realty Group",
+    "description": "Realtor in Sample City 1: Sample Realty Group helps you buy or sell with a local agent and a written plan."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Realtor in *Sample City 1*",
+     "lead": "Looking for a realtor in Sample City 1? Sample Realty Group is a local team that helps you buy or sell, with a written plan and updates at every step."
+    },
+    "body": {
+     "body": "<p>Sample text about Sample City 1. A short opening paragraph says who the page is for and what it covers, in plain words.</p><h2>How it works</h2><p>The plain pack holds neutral words, so a site built from it shows how every block looks with ordinary data.</p><ul><li><strong>Say which side you are on.</strong> Buyers use the home finder; sellers ask for the home value report.</li><li><strong>Look at the evidence together.</strong> The agent shows the comparable homes behind each number.</li><li><strong>Agree a plan.</strong> Price, presentation and timing are talked through.</li></ul><h2>What to expect in Sample City 1</h2><p>Sample text about the city. Replace it with facts that carry a source and a date.</p><h3>Next step</h3><p>Send a message or call (555) 555-0100.</p>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/homes-for-sale-in-sample-city-1/",
+  "collection": "pages",
+  "data": {
+   "path": "/homes-for-sale-in-sample-city-1/",
+   "type": "buyer-guide",
+   "title": "Homes for sale in Sample City 1",
+   "seo": {
+    "title": "Homes for Sale in Sample City 1 | Sample Realty Group",
+    "description": "Homes for sale in Sample City 1: see our own listings, or tell the home finder what you want and a local agent sends matching homes."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Homes for sale in *Sample City 1*",
+     "lead": "Homes for sale in Sample City 1: tell the home finder what you want and a local agent sends you homes that match."
+    },
+    "guide": {
+     "body": "<p>Sample text for buyers in Sample City 1. Start with the home finder, then ask an agent to narrow the list.</p><h2>How it works</h2><h3>Move 1: look at what is for sale</h3><p>Sample text. Save the places you keep going back to.</p><h3>Move 2: give us your brief</h3><p>The home finder asks for four things: the city, your budget, the bedrooms and your timing.</p><h3>Move 3: check the money</h3><p>Before you write an offer, find out what a lender would approve. See the financing page.</p><h3>Move 4: tour, compare, offer</h3><p>Walk only the homes that passed your screen test.</p><ul><li>The monthly payment you are comfortable with</li><li>The bedrooms you need</li><li>The day you want to move</li></ul>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/sell-my-house-fast-in-sample-city-1/",
+  "collection": "pages",
+  "data": {
+   "path": "/sell-my-house-fast-in-sample-city-1/",
+   "type": "sell-in-area",
+   "title": "Sell your house fast in Sample City 1",
+   "seo": {
+    "title": "Sell My House Fast in Sample City 1 | Sample Realty Group",
+    "description": "Sell your house fast in Sample City 1: a free home value report, a written selling plan and the option of a cash offer."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Sell my house fast in *Sample City 1*",
+     "lead": "Need to sell your house fast in Sample City 1? Get a free home value report and a written selling plan."
+    },
+    "body": {
+     "body": "<p>Sample text for sellers in Sample City 1. Ask for the free home value report, then choose a plan.</p><h2>How it works</h2><h3>Step one: see the reasoning behind a price</h3><p>The report uses comparable homes nearby. You can ask for the home value report before you decide anything else.</p><h3>Step two: choose a plan</h3><ul><li><strong>A listing built around a timetable.</strong> Photos, marketing and updates to you.</li><li><strong>A cash offer.</strong> Sample text: terms are agreed with the client.</li></ul><h3>Step three: build the calendar backward</h3><p>Start from the day you need the keys handed over and count back.</p>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/realtor-in-sample-city-2/",
+  "collection": "pages",
+  "data": {
+   "path": "/realtor-in-sample-city-2/",
+   "type": "agent-in-area",
+   "title": "Realtor in Sample City 2",
+   "seo": {
+    "title": "Realtor in Sample City 2 | Sample Realty Group",
+    "description": "Realtor in Sample City 2: Sample Realty Group helps you buy or sell with a local agent and a written plan."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Realtor in *Sample City 2*",
+     "lead": "Looking for a realtor in Sample City 2? Sample Realty Group is a local team that helps you buy or sell, with a written plan and updates at every step."
+    },
+    "body": {
+     "body": "<p>Sample text about Sample City 2. A short opening paragraph says who the page is for and what it covers, in plain words.</p><h2>How it works</h2><p>The plain pack holds neutral words, so a site built from it shows how every block looks with ordinary data.</p><ul><li><strong>Say which side you are on.</strong> Buyers use the home finder; sellers ask for the home value report.</li><li><strong>Look at the evidence together.</strong> The agent shows the comparable homes behind each number.</li><li><strong>Agree a plan.</strong> Price, presentation and timing are talked through.</li></ul><h2>What to expect in Sample City 2</h2><p>Sample text about the city. Replace it with facts that carry a source and a date.</p><h3>Next step</h3><p>Send a message or call (555) 555-0100.</p>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/homes-for-sale-in-sample-city-2/",
+  "collection": "pages",
+  "data": {
+   "path": "/homes-for-sale-in-sample-city-2/",
+   "type": "buyer-guide",
+   "title": "Homes for sale in Sample City 2",
+   "seo": {
+    "title": "Homes for Sale in Sample City 2 | Sample Realty Group",
+    "description": "Homes for sale in Sample City 2: see our own listings, or tell the home finder what you want and a local agent sends matching homes."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Homes for sale in *Sample City 2*",
+     "lead": "Homes for sale in Sample City 2: tell the home finder what you want and a local agent sends you homes that match."
+    },
+    "guide": {
+     "body": "<p>Sample text for buyers in Sample City 2. Start with the home finder, then ask an agent to narrow the list.</p><h2>How it works</h2><h3>Move 1: look at what is for sale</h3><p>Sample text. Save the places you keep going back to.</p><h3>Move 2: give us your brief</h3><p>The home finder asks for four things: the city, your budget, the bedrooms and your timing.</p><h3>Move 3: check the money</h3><p>Before you write an offer, find out what a lender would approve. See the financing page.</p><h3>Move 4: tour, compare, offer</h3><p>Walk only the homes that passed your screen test.</p><ul><li>The monthly payment you are comfortable with</li><li>The bedrooms you need</li><li>The day you want to move</li></ul>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/sell-my-house-fast-in-sample-city-2/",
+  "collection": "pages",
+  "data": {
+   "path": "/sell-my-house-fast-in-sample-city-2/",
+   "type": "sell-in-area",
+   "title": "Sell your house fast in Sample City 2",
+   "seo": {
+    "title": "Sell My House Fast in Sample City 2 | Sample Realty Group",
+    "description": "Sell your house fast in Sample City 2: a free home value report, a written selling plan and the option of a cash offer."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Sell my house fast in *Sample City 2*",
+     "lead": "Need to sell your house fast in Sample City 2? Get a free home value report and a written selling plan."
+    },
+    "body": {
+     "body": "<p>Sample text for sellers in Sample City 2. Ask for the free home value report, then choose a plan.</p><h2>How it works</h2><h3>Step one: see the reasoning behind a price</h3><p>The report uses comparable homes nearby. You can ask for the home value report before you decide anything else.</p><h3>Step two: choose a plan</h3><ul><li><strong>A listing built around a timetable.</strong> Photos, marketing and updates to you.</li><li><strong>A cash offer.</strong> Sample text: terms are agreed with the client.</li></ul><h3>Step three: build the calendar backward</h3><p>Start from the day you need the keys handed over and count back.</p>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/realtor-in-sample-city-3/",
+  "collection": "pages",
+  "data": {
+   "path": "/realtor-in-sample-city-3/",
+   "type": "agent-in-area",
+   "title": "Realtor in Sample City 3",
+   "seo": {
+    "title": "Realtor in Sample City 3 | Sample Realty Group",
+    "description": "Realtor in Sample City 3: Sample Realty Group helps you buy or sell with a local agent and a written plan."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Realtor in *Sample City 3*",
+     "lead": "Looking for a realtor in Sample City 3? Sample Realty Group is a local team that helps you buy or sell, with a written plan and updates at every step."
+    },
+    "body": {
+     "body": "<p>Sample text about Sample City 3. A short opening paragraph says who the page is for and what it covers, in plain words.</p><h2>How it works</h2><p>The plain pack holds neutral words, so a site built from it shows how every block looks with ordinary data.</p><ul><li><strong>Say which side you are on.</strong> Buyers use the home finder; sellers ask for the home value report.</li><li><strong>Look at the evidence together.</strong> The agent shows the comparable homes behind each number.</li><li><strong>Agree a plan.</strong> Price, presentation and timing are talked through.</li></ul><h2>What to expect in Sample City 3</h2><p>Sample text about the city. Replace it with facts that carry a source and a date.</p><h3>Next step</h3><p>Send a message or call (555) 555-0100.</p>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/homes-for-sale-in-sample-city-3/",
+  "collection": "pages",
+  "data": {
+   "path": "/homes-for-sale-in-sample-city-3/",
+   "type": "buyer-guide",
+   "title": "Homes for sale in Sample City 3",
+   "seo": {
+    "title": "Homes for Sale in Sample City 3 | Sample Realty Group",
+    "description": "Homes for sale in Sample City 3: see our own listings, or tell the home finder what you want and a local agent sends matching homes."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Homes for sale in *Sample City 3*",
+     "lead": "Homes for sale in Sample City 3: tell the home finder what you want and a local agent sends you homes that match."
+    },
+    "guide": {
+     "body": "<p>Sample text for buyers in Sample City 3. Start with the home finder, then ask an agent to narrow the list.</p><h2>How it works</h2><h3>Move 1: look at what is for sale</h3><p>Sample text. Save the places you keep going back to.</p><h3>Move 2: give us your brief</h3><p>The home finder asks for four things: the city, your budget, the bedrooms and your timing.</p><h3>Move 3: check the money</h3><p>Before you write an offer, find out what a lender would approve. See the financing page.</p><h3>Move 4: tour, compare, offer</h3><p>Walk only the homes that passed your screen test.</p><ul><li>The monthly payment you are comfortable with</li><li>The bedrooms you need</li><li>The day you want to move</li></ul>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/",
+  "collection": "pages",
+  "data": {
+   "path": "/",
+   "type": "home",
+   "title": "Sample Realty Group",
+   "seo": {
+    "title": "Sample Realty Group: sample homepage",
+    "description": "Sample Realty Group: find a home, sell yours or take a cash offer in three sample cities."
+   },
+   "sections": {
+    "hero": {
+     "heading": "Find a home. Sell yours. *Or take a cash offer.*",
+     "image": {
+      "asset": "/assets/stock/home-hero.jpg",
+      "alt": "A flat grey placeholder picture",
+      "width": 1600,
+      "height": 900,
+      "credit": "Placeholder image"
+     },
+     "searchTabs": [
+      {
+       "label": "Buy",
+       "mode": "buy"
+      },
+      {
+       "label": "Sell",
+       "mode": "sell"
+      },
+      {
+       "label": "Home value",
+       "mode": "value"
+      },
+      {
+       "label": "Cash offer",
+       "mode": "cash-offer"
+      }
+     ]
+    },
+    "trust": {
+     "items": [
+      {
+       "value": {
+        "value": "3",
+        "source": "https://www.example.com/source",
+        "date": "2026-12-13"
+       },
+       "label": "cities, one team"
+      },
+      {
+       "value": {
+        "value": "6",
+        "source": "https://www.example.com/source",
+        "date": "2026-12-13"
+       },
+       "label": "people on the team"
+      }
+     ]
+    },
+    "three-ways": {
+     "heading": "Pick the path *that fits your move*",
+     "cards": [
+      {
+       "title": "Buy",
+       "text": "Sample text: whether you are buying a first home or a tenth, who you work with matters.",
+       "linkLabel": "How buying works",
+       "linkTo": "/buying"
+      },
+      {
+       "title": "Sell",
+       "text": "Sample text: a free marketing plan that shows how the team sells your home for a fair price.",
+       "linkLabel": "See the selling plan",
+       "linkTo": "/selling"
+      },
+      {
+       "title": "Sell fast for cash",
+       "text": "Sample text: the team can also make a cash offer for your house.",
+       "linkLabel": "Cash offer in your city",
+       "linkTo": "#areas"
+      }
+     ]
+    },
+    "home-value": {
+     "heading": "What is your home *worth*?",
+     "lead": "Find out how much your home is worth. It might be more than you think.",
+     "points": [
+      {
+       "text": "Your report: an estimated value for your address, with the comparables behind it."
+      },
+      {
+       "text": "How fast: sent to your email."
+      },
+      {
+       "text": "Local review: a local agent reviews it."
+      },
+      {
+       "text": "Your options: list your home or take a cash offer."
+      }
+     ]
+    },
+    "how-we-sell": {
+     "heading": "The plan, *step by step*",
+     "steps": [
+      {
+       "title": "Your goals",
+       "text": "A clear understanding of your goals and of the selling process."
+      },
+      {
+       "title": "The right price",
+       "text": "Your home compared to similar homes nearby."
+      },
+      {
+       "title": "The presentation",
+       "text": "Photography, virtual tours and video."
+      },
+      {
+       "title": "The exposure",
+       "text": "Marketed where buyers are looking."
+      },
+      {
+       "title": "The updates",
+       "text": "Real-time updates throughout the sale."
+      }
+     ]
+    },
+    "about-team": {
+     "heading": "A team that *shows its work*",
+     "body": "<p>Sample text about the team: local expertise, clear marketing and plain guidance. It is neutral text for the plain pack.</p><p>Replace it with the words of the client.</p>"
+    },
+    "closing-cta": {
+     "heading": "Ready when *you* are.",
+     "lead": "Buying, selling or need a cash offer: talk to a local agent."
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/areas-we-serve/",
+  "collection": "pages",
+  "data": {
+   "path": "/areas-we-serve/",
+   "type": "areas-hub",
+   "title": "Areas we serve",
+   "seo": {
+    "title": "Areas We Serve | Sample Realty Group",
+    "description": "Areas we serve: three sample cities, each with homes for sale, a local realtor and a cash offer page."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Areas *we serve*",
+     "lead": "Areas we serve: three sample cities. Pick a city for homes for sale, a local realtor or a cash offer.",
+     "body": "<h2>How we choose what to cover</h2><p>We cover the cities our team works in. Each city gets pages for buying, for choosing an agent and for selling quickly.</p>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/buying",
+  "collection": "pages",
+  "data": {
+   "path": "/buying",
+   "type": "service-page",
+   "title": "Buying a home",
+   "seo": {
+    "title": "Buying a Home | Sample Realty Group",
+    "description": "Buying a home with Sample Realty Group: a local agent, homes sent to you, and help from the first showing to closing."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Buying a home, *step by step*",
+     "lead": "Whether you are buying a first home or a tenth, who you choose to work with is important."
+    },
+    "body": {
+     "body": "<h2>How buying works</h2><p>Sample text. We start with what you want: the city, your budget, the bedrooms and when you want to move.</p><h2>What you get</h2><ul><li>A local agent in your city</li><li>Homes sent to you that match</li><li>What similar homes sold for, before you offer</li></ul><h2>Find your city</h2><ul><li><a href=\"/homes-for-sale-in-sample-city-1/\">Homes for sale in Sample City 1</a></li><li><a href=\"/homes-for-sale-in-sample-city-2/\">Homes for sale in Sample City 2</a></li><li><a href=\"/homes-for-sale-in-sample-city-3/\">Homes for sale in Sample City 3</a></li><li><a href=\"/areas-we-serve/\">All areas we serve</a></li></ul>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/selling",
+  "collection": "pages",
+  "data": {
+   "path": "/selling",
+   "type": "service-page",
+   "title": "Selling your home",
+   "seo": {
+    "title": "Selling Your Home | Sample Realty Group",
+    "description": "Selling your home with Sample Realty Group: a fair price, a plan, marketing and updates at every step."
+   },
+   "sections": {
+    "intro": {
+     "heading": "The selling plan, *step by step*",
+     "lead": "A plan that shows how the team sells your home for a fair price."
+    },
+    "body": {
+     "body": "<h2>How selling works</h2><p>Sample text. We start with what you want: the city, your budget, the bedrooms and when you want to move.</p><h2>What you get</h2><ul><li>A local agent in your city</li><li>Homes sent to you that match</li><li>What similar homes sold for, before you offer</li></ul><h2>Find your city</h2><ul><li><a href=\"/homes-for-sale-in-sample-city-1/\">Homes for sale in Sample City 1</a></li><li><a href=\"/homes-for-sale-in-sample-city-2/\">Homes for sale in Sample City 2</a></li><li><a href=\"/homes-for-sale-in-sample-city-3/\">Homes for sale in Sample City 3</a></li><li><a href=\"/areas-we-serve/\">All areas we serve</a></li></ul>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/financing",
+  "collection": "pages",
+  "data": {
+   "path": "/financing",
+   "type": "service-page",
+   "title": "Financing",
+   "seo": {
+    "title": "Financing | Sample Realty Group",
+    "description": "Talk to a licensed loan officer about financing a home. Sample Realty Group does not lend."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Financing, *explained*",
+     "lead": "Talk to a licensed loan officer before you start looking."
+    },
+    "body": {
+     "body": "<h2>How financing fits in</h2><p>Sample text. We start with what you want: the city, your budget, the bedrooms and when you want to move.</p><h2>What you get</h2><ul><li>A local agent in your city</li><li>Homes sent to you that match</li><li>What similar homes sold for, before you offer</li></ul><h2>Find your city</h2><ul><li><a href=\"/homes-for-sale-in-sample-city-1/\">Homes for sale in Sample City 1</a></li><li><a href=\"/homes-for-sale-in-sample-city-2/\">Homes for sale in Sample City 2</a></li><li><a href=\"/homes-for-sale-in-sample-city-3/\">Homes for sale in Sample City 3</a></li><li><a href=\"/areas-we-serve/\">All areas we serve</a></li></ul>"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/home_value",
+  "collection": "pages",
+  "data": {
+   "path": "/home_value",
+   "type": "home-value",
+   "title": "Home value",
+   "seo": {
+    "title": "What Is My Home Worth? | Sample",
+    "description": "What is my home worth? Get a free home value report for your address. No cost, no obligation."
+   },
+   "sections": {
+    "intro": {
+     "heading": "What is my home *worth?*",
+     "lead": "Get a free home value report for your address: an estimated value with the comparable homes behind it."
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/connect",
+  "collection": "pages",
+  "data": {
+   "path": "/connect",
+   "type": "contact",
+   "title": "Contact",
+   "seo": {
+    "title": "Talk to a Local Agent | Sample Realty Group",
+    "description": "Contact Sample Realty Group: call or text (555) 555-0100, or send a few details and a local agent gets back to you."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Talk to *a local agent*",
+     "lead": "Call or text (555) 555-0100, or share a few details below and a local agent gets back to you."
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/faq",
+  "collection": "pages",
+  "data": {
+   "path": "/faq",
+   "type": "faq",
+   "title": "Questions",
+   "seo": {
+    "title": "Questions and Answers | Sample Realty Group",
+    "description": "Answers to common questions about buying, selling and home values with Sample Realty Group."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Questions *and answers*"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/reviews",
+  "collection": "pages",
+  "data": {
+   "path": "/reviews",
+   "type": "reviews",
+   "title": "Reviews",
+   "seo": {
+    "title": "Client Reviews | Sample Realty Group",
+    "description": "What clients say about Sample Realty Group, with where and when each review was given."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Reviews from *our clients*"
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/team",
+  "collection": "pages",
+  "data": {
+   "path": "/team",
+   "type": "team",
+   "title": "Our team",
+   "seo": {
+    "title": "Our Team | Sample Realty Group",
+    "description": "Meet the Sample Realty Group team: partners, a team leader and realtors."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Who you will *work with*",
+     "lead": "A local team. Each profile shows the role, the licence and how to reach the person."
+    }
+   }
+  }
+ },
+ {
+  "id": "page:/privacy_policy",
+  "collection": "pages",
+  "data": {
+   "path": "/privacy_policy",
+   "type": "privacy",
+   "title": "Privacy policy",
+   "seo": {
+    "title": "Privacy Policy | Sample Realty Group",
+    "description": "How Sample Realty Group collects and uses the details you send through this website."
+   },
+   "sections": {}
+  }
+ },
+ {
+  "id": "page:/tos",
+  "collection": "pages",
+  "data": {
+   "path": "/tos",
+   "type": "terms",
+   "title": "Terms of use",
+   "seo": {
+    "title": "Terms of Use | Sample Realty Group",
+    "description": "The terms for using the Sample Realty Group website."
+   },
+   "sections": {}
+  }
+ },
+ {
+  "id": "page:/accessibility-statement/",
+  "collection": "pages",
+  "data": {
+   "path": "/accessibility-statement/",
+   "type": "accessibility",
+   "title": "Accessibility statement",
+   "seo": {
+    "title": "Accessibility Statement | Sample Realty Group",
+    "description": "How Sample Realty Group makes this website usable for everyone."
+   },
+   "sections": {}
+  }
+ },
+ {
+  "id": "page:/blog",
+  "collection": "pages",
+  "data": {
+   "path": "/blog",
+   "type": "blog-index",
+   "title": "Articles",
+   "seo": {
+    "title": "Articles | Sample Realty Group",
+    "description": "Articles from Sample Realty Group on buying and selling homes."
+   },
+   "sections": {
+    "intro": {
+     "heading": "Articles",
+     "lead": "Guides on buying and selling in the cities we serve."
+    }
+   }
+  }
+ },
+ {
+  "id": "redirect-001",
+  "collection": "redirects",
+  "data": {
+   "from": "/index",
+   "to": "/",
+   "code": "301"
+  }
+ },
+ {
+  "id": "redirect-002",
+  "collection": "redirects",
+  "data": {
+   "from": "/agents",
+   "to": "/team",
+   "code": "301"
+  }
+ }
+]

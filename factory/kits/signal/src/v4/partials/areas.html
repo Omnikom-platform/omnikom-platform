@@ -1,0 +1,22 @@
+<section id="areas" class="ar" aria-labelledby="ar-title">
+ <div class="wrap">
+  <div class="ar-head">
+   <h2 class="eyebrow" id="ar-title">{{ar.eyebrow}}</h2>
+   <p class="title">{{{ar.headingHtml}}}</p>
+   <p class="lead">{{ar.lead}}</p>
+  </div>
+
+  <div class="ar-stage">
+   <div class="ar-frame">@@file:areas-map.html@@
+  </div>
+
+  <div class="ar-panel">
+   <p class="ar-ph"><b>Pick your city</b><span>@@areas.roads@@</span></p>
+   <ol class="ar-list">{{#cities}}<li data-city="{{slug}}"><span class="ar-stop" aria-hidden="true"></span><span class="ar-name">{{name}}</span><span class="ar-links"><a href="{{homes}}" aria-label="Homes for sale in {{name}}">Homes</a><a href="{{realtor}}" aria-label="Realtor in {{name}}">Realtor</a>{{#sell}}<a href="{{sell}}" aria-label="Sell fast in {{name}}">Sell fast</a>{{/sell}}{{^sell}}<a href="/connect" aria-label="Talk to us about {{name}}">Talk to us</a>{{/sell}}</span></li>{{/cities}}</ol>
+  </div>
+
+  <ul class="ar-chips">{{#cities}}<li><button type="button" class="chip ar-chip" data-city="{{slug}}" aria-expanded="false" aria-controls="ar-x-{{slug}}">{{name}}<i class="i i-sm" style="--i:url(/assets/code/icon-chevron.svg)" aria-hidden="true"></i></button></li><li class="ar-x" id="ar-x-{{slug}}" hidden><a href="{{homes}}">Homes for sale in {{name}}<i class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></i></a><a href="{{realtor}}">Realtor in {{name}}<i class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></i></a>{{#sell}}<a href="{{sell}}">Sell fast in {{name}}<i class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></i></a>{{/sell}}{{^sell}}<a href="/connect">Talk to us about {{name}}<i class="i i-sm" style="--i:url(/assets/code/icon-arrow.svg)" aria-hidden="true"></i></a>{{/sell}}</li>{{/cities}}</ul>
+
+  <small class="ar-attr">Map: Esri, HERE, Garmin, © OpenStreetMap contributors</small>
+ </div>
+</section>

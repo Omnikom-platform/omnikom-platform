@@ -1,0 +1,14 @@
+/* Type · belleza-lato — Belleza for headings, Lato for text, as the second source's style sheet sets them (its --serif and --sans).
+   Headings: weight 400 (Belleza has only that weight), upper case, tracking .035em (its h2 and statement rule; its page titles run .045em
+   and its hero name .07em, the kit's h1 takes the h2 value). Eyebrows: Lato 600, upper case, tracking .14em (its .eyebrow).
+   The source has no mono face; the kit's mono role (used for its eyebrows and labels) takes Lato, so a label is a Lato label.
+   Bridged: --ff-display, --ff-text, --ff-mono, --fw-display, --ls-display; and the case and eyebrow roles of site-roles.css (bridge.css scoped rules). */
+[data-type="belleza-lato"] {
+  --ds-font-display: "Belleza", "Helvetica Neue", Arial, sans-serif;
+  --ds-font-sans: "Lato", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --ds-font-mono: "Lato", "Helvetica Neue", Arial, system-ui, sans-serif;
+  --ds-weight-display: 400;
+  --ds-tracking-display: .035em;
+  --ds-case-display: uppercase;
+  --ds-tracking-eyebrow: .14em;
+}
