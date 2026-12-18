@@ -112,6 +112,8 @@ export async function main({ label, scenarios, MUTANTS, scriptsDir, argv }) {
       // research-lib reads ../rules (the intent ruleset): a copy of scripts/ alone cannot run the board, so the sibling rules/ comes with it
       { const rsrc = path.join(scriptsDir, "..", "rules"); if (fs.existsSync(rsrc)) fs.cpSync(rsrc, path.join(mdir, "rules"), { recursive: true }); }
       { const psrc = path.join(scriptsDir, "..", "pipeline.json"); if (fs.existsSync(psrc)) fs.copyFileSync(psrc, path.join(mdir, "pipeline.json")); } // the manifest sits beside scripts/: a test that reads it needs it in the copy
+      // lib-position.mjs imports ../schemas/engine-parts.json (a JSON import, no disk read at run time): the copy carries the schemas/ folder beside it
+      { const ssrc = path.join(scriptsDir, "..", "schemas"); if (fs.existsSync(ssrc)) fs.cpSync(ssrc, path.join(mdir, "schemas"), { recursive: true }); }
       let applied = true;
       for (const p of mu.patches) {
         // a patch file is a path inside the mutant copy: scripts/ files, or ../pipeline.json, ../rules/..., ../schemas/... beside it; one that leaves the copy is refused

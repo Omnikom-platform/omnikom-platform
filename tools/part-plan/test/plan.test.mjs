@@ -53,6 +53,17 @@ test("applyListOf is the whole board: one entry per part, off with its rule id f
   return bad.length ? bad.join("; ") : null;
 });
 
+test("20 parts are planned with no engine-parts.json read from disk (no parts passed, no env file)", () => {
+  const was = process.env.PEWP_ENGINE_PARTS, real = fs.readFileSync, reads = [];
+  delete process.env.PEWP_ENGINE_PARTS;
+  fs.readFileSync = function (f, ...rest) { if (/engine-parts/.test(String(f))) { reads.push(String(f)); throw Object.assign(new Error("ENOENT " + f), { code: "ENOENT" }); } return real.call(this, f, ...rest); };
+  try {
+    const got = planOfAnswers([], []);
+    if (got.parts.length !== 20) return "parts planned: " + got.parts.length;
+    return reads.length ? "read from disk: " + reads.join(", ") : null;
+  } catch (e) { return "threw: " + (e && e.message || e); } finally { fs.readFileSync = real; if (was === undefined) delete process.env.PEWP_ENGINE_PARTS; else process.env.PEWP_ENGINE_PARTS = was; }
+});
+
 test("cases.json holds the 12 rows", () => (cases.length === 12 ? null : "rows: " + cases.length));
 
 let failed = 0;
