@@ -27,7 +27,6 @@ has to relearn it (README rule 5). Spec: `docs/blueprint/26-PLATFORM-CLI.md`.
 - `tools/hooks/` (Claude Code hooks this department builds; DECISIONS 41)
 - `tools/kit/` (work order 47: the one shared toolkit, browser, polite fetch, render, heavy lock, desktop capture; every department imports it)
 - `tools/site-sign/` (sign, seal and deploy a site build, make a Pages project; the `omnikom site` rows of `tools/omnikom-cli/registry.json`)
-
 ## Does not touch
 Every path not listed above. In particular `supabase/` (migrations, functions, the SQL wall tests) and `factory/`: a bug the CLI
 finds there is a finding sent to the head of operations with options and the evidence (the command, the real output, the
