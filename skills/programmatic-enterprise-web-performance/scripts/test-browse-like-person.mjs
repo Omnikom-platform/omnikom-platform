@@ -88,6 +88,12 @@ async function scenarios(dir) {
     writeFile(path.join(t, S1, "bad-nav2.mjs"), "await conn.send('Page.navigate', { url: 'https://chat.openai.com/?q=' + q });\nawait conn.send('Page.navigate', { url: 'https://copilot.microsoft.com/?q=' + q });\nawait conn.send('Page.navigate', { url: 'https://duckduckgo.com/?q=' + q });\n");
     const v2 = g.scan(t, { exempt: [] }).filter((x) => x.file.endsWith("bad-nav2.mjs"));
     check("R1: a navigate to chat.openai.com, copilot.microsoft.com and duckduckgo.com is flagged (3 lines, R1)", v2.length === 3 && v2.every((x) => x.kind === "R1"), JSON.stringify(v2));
+    writeFile(path.join(t, S1, "bad-url-open.mjs"), "const engine = engineOf(a.url);\nconst url = withLocale(a.url);\nlet p = await openPage(cdp, url);\n");
+    writeFile(path.join(t, S1, "ok-url-open.mjs"), "const host = new URL(a.url).host;\nlet p = await openPage(cdp, url);\n");
+    const v3 = g.scan(t, { exempt: [] });
+    check("R1: a file that tells engines apart by address and opens the address it was given (openPage(cdp, url)) is flagged", v3.filter((x) => x.file.endsWith("bad-url-open.mjs")).length === 1 && v3.filter((x) => x.file.endsWith("bad-url-open.mjs"))[0].kind === "R1" && v3.filter((x) => x.file.endsWith("ok-url-open.mjs")).length === 0, JSON.stringify(v3.filter((x) => /url-open/.test(x.file))));
+    writeFile(path.join(t, S1, "ok-guarded-open.mjs"), "const engine = engineOf(a.url);\nif (isEngineHost(url)) return refuse();\nlet p = await openPage(cdp, url);\n");
+    check("R1: a given address opened right after an isEngineHost(url) refusal is not flagged", g.scan(t, { exempt: [] }).filter((x) => x.file.endsWith("ok-guarded-open.mjs")).length === 0, JSON.stringify(g.scan(t, { exempt: [] }).filter((x) => /guarded/.test(x.file))));
     const ex = g.scan(t, { exempt: [{ file: S1 + "bad-nav.mjs", match: "Page.navigate", reason: "a reason of the owner" }] });
     check("an EXEMPT line is not flagged", ex.every((x) => !x.file.endsWith("bad-nav.mjs")), JSON.stringify(ex));
   } finally { rmTmp(t); }
@@ -102,6 +108,8 @@ const MUTANTS = [
   { name: "g1 the scan finds no engine URL", patches: [{ file: GB, from: "if (URL_LITERAL.test(text)) at(NAV_VERB.test(text) ? 'R1' : 'R2');", to: "if (false) at(NAV_VERB.test(text) ? 'R1' : 'R2');" }], expect: [/^R1: a Page\.navigate/, /^R2:/] },
   { name: "g2 the scan finds no operator", patches: [{ file: GB, from: "if (OPERATOR_IN_STRING.test(text) || URL_AS_QUERY.test(text)) at('R3');", to: "if (false) at('R3');" }], expect: [/^R3: an operator/, /^R3: a URL passed/] },
   { name: "f2 duckduckgo dropped from the guard hosts", patches: [{ file: GB, from: "|duckduckgo\\\\.com", to: "" }], expect: [/^R1: a navigate to chat\.openai\.com/] },
+  { name: "g4 the scan misses a given address opened as is", patches: [{ file: GB, from: "else if (ENGINE_AWARE && OPEN_GIVEN_URL.test(text) && !lines", to: "else if (false && !lines" }], expect: [/^R1: a file that tells engines apart/] },
+  { name: "g5 the isEngineHost refusal does not exempt the call", patches: [{ file: GB, from: "some((l) => ENGINE_REFUSAL.test(l))", to: "some((l) => false)" }], expect: [/^R1: a given address opened right after an isEngineHost/] },
   { name: "g3 an EXEMPT entry with no reason", patches: [{ file: GB, from: "reason: 'owner: the Google Maps tbm=map&pb= plain HTTP request is exempt (a plain request, no page, has not walled)'", to: "reason: ''" }], expect: [/^EXEMPT: every entry carries/] },
 ];
 
