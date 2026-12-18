@@ -33,7 +33,7 @@ export async function launchBrowser() {
   // spawnBrowser seeds the new profile's Local State first: a fresh profile otherwise makes the browser try the Windows account with an empty password (lib-browser-profile.mjs)
   const proc = spawnBrowser({ exe: CHROME, dir, args: ["--headless=new", "--remote-debugging-port=0", "--no-first-run",
     "--no-default-browser-check", "--disable-extensions", "--disable-background-networking", "--mute-audio", "about:blank"],
-    options: { stdio: "ignore", windowsHide: true, detached: process.platform !== "win32" } }); // POSIX: its own process group, as run-group.mjs does, so killTree can stop every helper
+    options: { stdio: "ignore", windowsHide: true, detached: process.platform !== "win32" }, job: true }); // Windows: inside a kill-on-close job object (lib-browser-job.mjs), so an orphan the tree kill cannot reach ends too. POSIX: its own process group, as run-group.mjs does, so killTree can stop every helper
   // Chrome may hold its profile files for a moment after it exits: retry the removal (EBUSY/EPERM) instead of leaving temp folders.
   const removeDir = () => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch {} };
   proc.on("error", () => {}); // a start failure shows as "no DevTools port" below, never as an unhandled error event
@@ -58,9 +58,14 @@ export async function launchBrowser() {
   const unguard = () => { process.off("exit", onExit); process.off("SIGINT", onSignal); process.off("SIGTERM", onSignal); };
   const giveUp = async (msg) => { killTree(); await sleep(300); removeDir(); unguard(); throw new Error(msg); };
   let port;
-  for (let i = 0; i < 100 && !port; i++) {
+  // 10 s for the browser to write its port; while the job holder is still starting (powershell, 2 to 10 s under load) the 10 s have not begun, at most 120 s in all.
+  const inJob = proc.job !== undefined, startedAt = Date.now();
+  let until = Date.now() + 10000;
+  while (!port && Date.now() < until) {
     await sleep(100);
     try { port = fs.readFileSync(path.join(dir, "DevToolsActivePort"), "utf8").split("\n")[0].trim(); } catch {}
+    if (!port && inJob && !proc.job && proc.exitCode === null) until = Math.min(Date.now() + 10000, startedAt + 120000);
+    if (!port && inJob && proc.exitCode !== null) await giveUp(`the job holder ended before the browser opened its DevTools port (exit ${proc.exitCode}${proc.holderErr ? ", " + proc.holderErr.trim().slice(0, 200) : ""})`);
   }
   if (!port) await giveUp("Chrome did not open its DevTools port");
   // The handshake is bounded too (every Chrome command has a time limit; so does opening the connection).
@@ -90,10 +95,11 @@ export async function launchBrowser() {
   };
   // Nothing may wait forever: every command has a time limit, and a dropped connection fails everything pending.
   let dead = null;
-  const failAll = (why) => { dead = why; for (const [, p] of pending) p.rej(new Error(why)); pending.clear(); };
+  const HOLDER_MSG = "Chrome exited or its job holder ended (the job closes with the holder, so the browser ends with it)";
+  const failAll = (why) => { if (dead !== HOLDER_MSG) dead = why; for (const [, p] of pending) p.rej(new Error(dead)); pending.clear(); };
   ws.onclose = () => failAll("Chrome connection closed");
   ws.onerror = () => failAll("Chrome connection error");
-  proc.on("exit", () => failAll("Chrome exited"));
+  proc.on("exit", () => failAll(inJob ? HOLDER_MSG : "Chrome exited"));
   const send = (method, params = {}, sessionId, timeoutMs = 45000) => new Promise((res, rej) => {
     if (dead) return rej(new Error(dead));
     const id = nextId++;
@@ -110,7 +116,7 @@ export async function launchBrowser() {
     removeDir();
     unguard();
   };
-  return { send, listeners, close, version: ver.Browser, userAgent: ver["User-Agent"] };
+  return { send, listeners, close, version: ver.Browser, userAgent: ver["User-Agent"], holderPid: inJob ? proc.pid : undefined }; // holderPid: the one pid to end (our own spawn)
 }
 
 // Installed before any page script runs; collects the paint and layout entries the page produces.
