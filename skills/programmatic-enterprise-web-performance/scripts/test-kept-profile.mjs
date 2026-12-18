@@ -155,7 +155,7 @@ async function scenarios(dir, mu) {
       const lastPrep = order.map((o, i) => (/^prepare:/.test(o) ? i : -1)).reduce((a, b) => Math.max(a, b), -1);
       check("S7: in a run over us, us2 and us3 stage 2 prepares each exit before the first browser job and makes no old omnikom-google-<exit> copy (none exists when job a runs)", out !== "HUNG" && !/^ERR/.test(String(out)) && firstJob === "job:a:false/false" && lastPrep >= 0 && lastPrep < order.indexOf(firstJob), JSON.stringify({ out: typeof out === "string" ? out : "ok", order }));
       const cs = fs.readFileSync(path.join(src, "collect.mjs"), "utf8");
-      check("S7c: collect passes a minGapMs seam to stage 2 and its default is the 120 s of stage 2 (production unchanged)", /minGapMs = MIN_GAP_MS \}/.test(cs) && /runStage2\(\{[^\n]*\bminGapMs,/.test(cs) && S2.MIN_GAP_MS === 120000, "collect.mjs options and runStage2 call");
+      check("S7c: collect passes a minGapMs seam to stage 2 and its default is the 120 s of stage 2 (production unchanged)", /minGapMs = MIN_GAP_MS[,} ]/.test(cs) && /runStage2\(\{[^\n]*\bminGapMs,/.test(cs) && S2.MIN_GAP_MS === 120000, "collect.mjs options and runStage2 call");
       check("S7b: collect hands stage 2 the prepare seam of the reader", /runStage2\(\{[^\n]*prepareExit: src\.prepareExit/.test(cs), "collect.mjs runStage2 call");
     }
 
@@ -210,7 +210,7 @@ const MUTANTS = [
   { name: "m7: a profile not marked warm still launches", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "if (!opts.allowCold && !isWarmProfile(given)) throw new ProfileNotWarm(", to: "if (false) throw new ProfileNotWarm(" }, expect: [/^K0:/] },
   { name: "m8: cleanup calls a name-match kill again", patches: [], srcPatch: { file: "us-browser-reader.mjs", from: "if (proc.pid) { try { killTree(proc.pid); } catch {} }", to: "if (proc.pid) { try { killTree(proc.pid); } catch {} } (deps.killByProfile || (() => {}))(runId + ' --proxy-server');" }, expect: [/^K10:/] },
   { name: "m9: the copies are taken on first use again (no prepare at the start of the run)", patches: [], srcPatch: { file: "stage2.mjs", from: "if (prepareExit) {", to: "if (false) {" }, expect: [/^S7:/] },
-  { name: "m10: collect's default gap becomes 0", patches: [], srcPatch: { file: "collect.mjs", from: "minGapMs = MIN_GAP_MS }", to: "minGapMs = 0 }" }, expect: [/^S7c:/] },
+  { name: "m10: collect's default gap becomes 0", patches: [], srcPatch: { file: "collect.mjs", from: "minGapMs = MIN_GAP_MS,", to: "minGapMs = 0," }, expect: [/^S7c:/] },
   { name: "m6: a worn exit is re-seeded (its rest is cleared)", patches: [], srcPatch: { file: "stage2.mjs", from: "if (walls.get(used) === 2) wornNote =", to: "if (walls.get(used) === 2) rest.clean(used);\n        if (walls.get(used) === 2) wornNote =" }, expect: [/^G3b:/] },
 ];
 
