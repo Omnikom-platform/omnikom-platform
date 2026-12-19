@@ -1399,6 +1399,37 @@
    "maxAgeDays": null
   },
   {
+   "id": "approve-targets",
+   "station": "search",
+   "module": "keywords",
+   "what": "the owner signs the targets (what the site must be found for); the run waits here for a person",
+   "script": null,
+   "args": [],
+   "inputs": [
+    "{pewp}/targets.json"
+   ],
+   "outputs": [
+    "{pewp}/approved/targets.json"
+   ],
+   "dependsOn": [
+    "targets-validate"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": true,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "none",
+   "pace": null,
+   "timeoutMinutes": 0,
+   "evidence": [
+    "{pewp}/approved/targets.json"
+   ],
+   "kind": "stable",
+   "maxAgeDays": null,
+   "brief": "A person signs: show the owner the targets ({pewp}/targets.json), then record the signature with `node scripts/approve.mjs {key} targets --by \"<owner>\" --cwd {data}`. The run waits at this step until it is signed."
+  },
+  {
    "id": "local-grid-plan",
    "station": "local",
    "skipWhen": [
@@ -2643,6 +2674,39 @@
    ],
    "kind": "derived",
    "maxAgeDays": null
+  },
+  {
+   "id": "approve-plan",
+   "station": "report",
+   "module": "report",
+   "what": "the owner signs the page plan (the pages to build); the run waits here for a person",
+   "script": null,
+   "args": [],
+   "inputs": [
+    "{pewp}/plan/digest.json",
+    "{pewp}/approved/targets.json"
+   ],
+   "outputs": [
+    "{pewp}/approved/plan/digest.json"
+   ],
+   "dependsOn": [
+    "page-plan",
+    "approve-targets"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": true,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "none",
+   "pace": null,
+   "timeoutMinutes": 0,
+   "evidence": [
+    "{pewp}/approved/plan/digest.json"
+   ],
+   "kind": "stable",
+   "maxAgeDays": null,
+   "brief": "A person signs: show the owner the page plan ({pewp}/plan/summary.md and {pewp}/plan/digest.json), then record the signature with `node scripts/approve.mjs {key} plan --by \"<owner>\" --cwd {data}`. The run waits at this step until it is signed."
   }
  ]
 }

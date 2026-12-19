@@ -397,6 +397,11 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     r = await run(s);
     check('seo run: a WAITING row says who is needed (AI agent and a person) and what to write', row(r, 'wt').detail === 'needs an AI agent and a person' && row(r, 'wt').waiting.outputs[0].endsWith('captures/wt.json') && row(r, 'wt').waiting.brief === `do it for ${HOST}`, JSON.stringify(row(r, 'wt')));
 
+    s = site(M(S('pp', { args: ['--id', 'pp', '--out', '{pewp}/plan/digest.json'], outputs: ['{pewp}/plan/digest.json'], evidence: ['{pewp}/plan/digest.json'] }), W('approve-plan', { needsBrowser: 'none', needsPerson: true, inputs: ['{pewp}/plan/digest.json'], outputs: ['{pewp}/approved/plan/digest.json'], evidence: ['{pewp}/approved/plan/digest.json'], dependsOn: ['pp'] })));
+    r = await run(s);
+    const ap = r.json && r.json.data ? row(r, 'approve-plan') : undefined;
+    check('seo run: an approve-plan step after the step that writes plan/digest.json is WAITING for a person, its inputs end with plan/digest.json, and nothing else stops', !!ap && row(r, 'pp').state === 'RUN' && ap.state === 'WAITING' && ap.detail === 'needs a person' && ap.waiting.inputs.some((i) => i.endsWith('plan/digest.json')) && r.json.data.counts.WAITING === 1 && r.json.data.failed === 0 && r.json.data.counts.BLOCKED === 0, JSON.stringify(ap || r.all.slice(0, 300)));
+
     // ================================================================ what "done" means
     s = site(M(S('ne', { script: 'scripts/noevidence.mjs' }), S('old', { script: 'scripts/stale.mjs', args: ['--id', 'old', '--out', '{pewp}/old.json'] })));
     r = await run(s);

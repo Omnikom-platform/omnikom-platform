@@ -114,10 +114,13 @@ export async function uReadRows(sdir, manifest, real = null) {
 // approval parity (case 2 of the PLAN-DOCS order): pipeline.json and start.mjs each list the approve-* stages and what each one signs (its inputs).
 // start.mjs does not export its stages (they are built inside a mode function and the file runs as a script), so they are read as text:
 // every approvalStage("<name>", "<what>", loc, "<kind>", { inputs: [...] }) call; no options = the default source of its kind (APPROVE_SOURCE).
-// KNOWN_GAP = approval stages that exist on one side only today. The list may only SHRINK: a stage on one side that is not here fails naming it,
-// and a stage here that is now on both sides fails ("remove it from KNOWN_GAP"). Job: APPROVAL-STEPS-IN-MANIFEST (AUDIT) puts them into the manifest.
-const KNOWN_GAP = ["approve-plan", "approve-targets", "approve-cost", "approve-proposals-targets", "approve-proposals-plan"];
-export function approvalParityRows(sdir, manifest, gap = KNOWN_GAP) {
+// Two named lists hold the approval stages that exist on one side only. Each list may only SHRINK: a stage on one side that is in neither list fails naming it,
+// and a stage in a list that is on both sides fails ("remove it from <list>").
+// MANIFEST_ONLY: the owner rule of 2026-11-21 signs cost in the manifest; start.mjs asks inside research (start.mjs:731).
+const MANIFEST_ONLY = ["approve-cost"];
+// ITERATE_ONLY: the proposals stages exist for the iterate run only (start.mjs:581-582).
+const ITERATE_ONLY = ["approve-proposals-targets", "approve-proposals-plan"];
+export function approvalParityRows(sdir, manifest, lists = { MANIFEST_ONLY, ITERATE_ONLY }) {
   const rows = [];
   const add = (name, ok, detail = "", note = "") => rows.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 900), note });
   const src = fs.readFileSync(path.join(sdir, "start.mjs"), "utf8");
@@ -136,14 +139,14 @@ export function approvalParityRows(sdir, manifest, gap = KNOWN_GAP) {
   const pipe = new Map(manifest.steps.filter((s) => /^approve-/.test(s.id)).map((s) => [s.id, (s.inputs || []).map((i) => String(i).replace(/^\{pewp\}\//, ""))]));
   const names = [...new Set([...start.keys(), ...pipe.keys()])].sort();
   for (const n of names) {
-    const inStart = start.has(n), inPipe = pipe.has(n), inGap = gap.includes(n);
+    const inStart = start.has(n), inPipe = pipe.has(n), listName = inPipe ? "MANIFEST_ONLY" : "ITERATE_ONLY", inGap = (lists[listName] || []).includes(n), both = ["MANIFEST_ONLY", "ITERATE_ONLY"].find((l) => (lists[l] || []).includes(n));
     if (inStart && inPipe) {
-      if (inGap) add(`P: KNOWN_GAP ${n} is still on one side only`, false, `${n} is now in pipeline.json and in start.mjs: remove it from KNOWN_GAP`);
+      if (both) add(`P: ${both} ${n} is still on one side only`, false, `${n} is now in pipeline.json and in start.mjs: remove it from ${both}`);
       const a = JSON.stringify(pipe.get(n));
       add(`P: ${n}: pipeline.json inputs equal start.mjs stage.inputs()`, start.get(n).every((x) => JSON.stringify(x) === a), `${n}: pipeline.json inputs ${a}; start.mjs inputs ${start.get(n).map((x) => JSON.stringify(x)).join(" and ")}`);
-    } else add(`P: ${n} is on one side only (${inStart ? "start.mjs" : "pipeline.json"}) and is in KNOWN_GAP`, inGap, `${n} is in ${inStart ? "start.mjs" : "pipeline.json"} only and is not in KNOWN_GAP`);
+    } else add(`P: ${n} is on one side only (${inStart ? "start.mjs" : "pipeline.json"}) and is in ${listName}`, inGap, `${n} is in ${inStart ? "start.mjs" : "pipeline.json"} only and is not in ${listName}`);
   }
-  for (const g of gap) if (!start.has(g) && !pipe.has(g)) add(`P: KNOWN_GAP ${g} is still on one side only`, false, `${g} is on neither side: remove it from KNOWN_GAP`);
+  for (const l of ["MANIFEST_ONLY", "ITERATE_ONLY"]) for (const g of lists[l] || []) if (!start.has(g) && !pipe.has(g)) add(`P: ${l} ${g} is still on one side only`, false, `${g} is on neither side: remove it from ${l}`);
   return rows;
 }
 
@@ -600,6 +603,8 @@ async function scenarios(sdir, pipeFile = PIPE) {
 
     // ---------------- M: what the work order 41 rulings put in the manifest (each fact is also shown RED on a manifest broken that way) ----------------
     const FACTS = [
+      ["approve-targets waits for a person right after targets-validate: no script, needsPerson, after targets-validate only, reads targets.json, writes and evidences approved/targets.json", (m) => { const s = step(m, "approve-targets"), i = m.steps.findIndex((x) => x.id === "approve-targets"); return m.steps[i - 1]?.id === "targets-validate" && s.script === null && J(s.args) === J([]) && s.needsPerson === true && s.needsBrowser === "none" && s.needsAi === false && J(s.dependsOn) === J(["targets-validate"]) && J(s.inputs) === J(["{pewp}/targets.json"]) && J(s.outputs) === J(["{pewp}/approved/targets.json"]) && J(s.evidence) === J(s.outputs) && s.timeoutMinutes === 0; }, (m) => { const x = m.steps.find((y) => y.id === "approve-targets"); if (x) x.needsPerson = false; }],
+      ["approve-plan waits for a person as the last step: no script, needsPerson, after page-plan and approve-targets, reads plan/digest.json and approved/targets.json, writes and evidences approved/plan/digest.json", (m) => { const s = step(m, "approve-plan"); return m.steps[m.steps.length - 1].id === "approve-plan" && s.script === null && J(s.args) === J([]) && s.needsPerson === true && s.needsBrowser === "none" && s.needsAi === false && J(s.dependsOn) === J(["page-plan", "approve-targets"]) && J(s.inputs) === J(["{pewp}/plan/digest.json", "{pewp}/approved/targets.json"]) && J(s.outputs) === J(["{pewp}/approved/plan/digest.json"]) && J(s.evidence) === J(s.outputs) && s.timeoutMinutes === 0; }, (m) => { const x = m.steps.find((y) => y.id === "approve-plan"); if (x) x.needsPerson = false; }],
       ["doctor needs no keys (it only reports which are missing); each key sits on the step that uses it: PSI_API_KEY on psi, BING_WEBMASTER_KEY on demand-bing (skipWithoutKey set: it skips without it), BING_WEBMASTER_KEY optional on research (never a research needsKey), CRUX_API_KEY on crux", (m) => step(m, "doctor").needsKeys.length === 0 && step(m, "psi").needsKeys.includes("PSI_API_KEY") && step(m, "demand-bing").needsKeys.includes("BING_WEBMASTER_KEY") && typeof step(m, "demand-bing").skipWithoutKey === "string" && step(m, "demand-bing").skipWithoutKey.trim() !== "" && (step(m, "research").optionalKeys || []).includes("BING_WEBMASTER_KEY") && !step(m, "research").needsKeys.includes("BING_WEBMASTER_KEY") && step(m, "crux").needsKeys.includes("CRUX_API_KEY"), (m) => { step(m, "doctor").needsKeys.push("PSI_API_KEY"); }],
       ["only capture-collect lists vantage in dependsOn (the one step that reads through the US exit; HEAD 06:06), and vantage depends on doctor only", (m) => m.steps.filter((s) => s.dependsOn.includes("vantage")).map((s) => s.id).join() === "capture-collect" && step(m, "vantage").dependsOn.join() === "doctor", (m) => { step(m, "snapshot").dependsOn.push("vantage"); }],
       ["the vantage step is as the head ruled (status no longer loads Google): script vantage.mjs status --json --pewp, needsBrowser headless, heavy, hits third-party:ip-geo, pace null, 2 minutes, evidence vantage.json", (m) => { const v = step(m, "vantage"); return v.script === "scripts/vantage.mjs" && v.args.join(" ") === "status --json --pewp {pewp}" && v.needsBrowser === "headless" && v.heavy === true && v.hits === "third-party:ip-geo" && v.pace === null && v.timeoutMinutes === 2 && v.evidence.join() === "{pewp}/vantage.json"; }, (m) => { step(m, "vantage").hits = "third-party:google.com"; }],
@@ -637,8 +642,9 @@ async function scenarios(sdir, pipeFile = PIPE) {
     }
 
     // ---------------- M (SKILL-APPROVE-1 A2): a step whose brief records an approval with approve.mjs reads the file that approval covers ----------------
+    let AF = {}; try { AF = (await import(pathToFileURL(path.join(sdir, "lib-approval-files.mjs")).href + "?" + Math.random())).APPROVAL_FILE || {}; } catch { AF = {}; }
     let FK = {}; try { FK = (await import(pathToFileURL(path.join(sdir, "approve.mjs")).href + "?" + Math.random())).FILE_KINDS || {}; } catch { FK = {}; }
-    const approvals = (m) => m.steps.flatMap((x) => { const k = /approve\.mjs \{key\} ([a-z-]+)/.exec(x.brief || "")?.[1]; return k ? [`${x.id}:${FK[k] && x.inputs.includes(`{pewp}/${FK[k].src}`) ? "ok" : "gap"}`] : []; });
+    const approvals = (m) => m.steps.flatMap((x) => { const k = /approve\.mjs \{key\} ([a-z-]+)/.exec(x.brief || "")?.[1]; return k ? [`${x.id}:${(FK[k]?.src ?? AF[k]) && x.inputs.includes(`{pewp}/${FK[k]?.src ?? AF[k]}`) ? "ok" : "gap"}`] : []; });
     const apNow = approvals(manifest), apBroken = (() => { const m = clone(); step(m, "approve-seeds").inputs = ["{pewp}/approved/seeds.json"]; return approvals(m); })();
     check("M: every step whose brief records an approval (approve.mjs {url} <kind>) has among its inputs the file approve.mjs approves for that kind, {pewp}/ and FILE_KINDS[kind].src (SKILL-APPROVE-1 A2)", apNow.length >= 3 && apNow.every((x) => x.endsWith(":ok")), apNow.join(" "));
     check("M: (watched red) the approval check fails on a manifest whose approve-seeds reads its own approved copy instead of research/seeds.json", apBroken.includes("approve-seeds:gap"), apBroken.join(" "));
@@ -847,7 +853,10 @@ const MUTANTS = [
   { name: "an adopted step is dated by the mtime again [adopt-dated]", patches: [{ file: LP, from: "at: iso(datedAt(step, state.files, { now, fs }).ms)", to: "at: iso(Math.max(...state.files.map((f) => f.mtimeMs)))" }], expect: [/^D4e:/] },
   // via "g3": the manifest is copied, edited and read by scenarios(); [approval-parity] rows are the P: rows of approvalParityRows
   { name: "[approval-parity] business-definition.md dropped from approve-business again", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "approve-business").inputs = ["{pewp}/business.json"]; }, patches: [], expect: [/^P: approve-business:/] },
-  { name: "[approval-parity] a KNOWN_GAP stage joins the manifest", via: "g3", manifest: (m) => { m.steps.push({ ...structuredClone(m.steps.find((x) => x.id === "approve-seeds")), id: "approve-targets", inputs: ["{pewp}/targets.json"] }); }, patches: [], expect: [/^P: KNOWN_GAP approve-targets/] },
+  { name: "[approval-parity] a listed ITERATE_ONLY stage joins the manifest", via: "g3", manifest: (m) => { m.steps.push({ ...structuredClone(m.steps.find((x) => x.id === "approve-seeds")), id: "approve-proposals-plan", inputs: ["{pewp}/plan/sitemap.json"] }); }, patches: [], expect: [/^P: ITERATE_ONLY approve-proposals-plan/] },
+  { name: "[approval-parity] approve-plan loses needsPerson (N3)", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "approve-plan").needsPerson = false; }, patches: [], expect: [/^M: approve-plan waits for a person/] },
+  { name: "[approval-parity] approve-plan drops approved/targets.json from its inputs (N4)", via: "g3", manifest: (m) => { const a = m.steps.find((x) => x.id === "approve-plan"); a.inputs = a.inputs.filter((i) => i !== "{pewp}/approved/targets.json"); }, patches: [], expect: [/^P: approve-plan: pipeline.json inputs equal/] },
+  { name: "[approval-parity] approve-targets loses needsPerson (N1)", via: "g3", manifest: (m) => { m.steps.find((x) => x.id === "approve-targets").needsPerson = false; }, patches: [], expect: [/^M: approve-targets waits for a person/] },
   { name: "[approval-parity] a new approve step is on one side only", via: "g3", manifest: (m) => { m.steps.push({ ...structuredClone(m.steps.find((x) => x.id === "approve-seeds")), id: "approve-zzz" }); }, patches: [], expect: [/^P: approve-zzz is on one side only/] },
 ];
 

@@ -14,6 +14,7 @@ Know every client and prospect better than any session's memory: who they are, w
 - `tools/team-kit/`
 - `tools/panel-mods/elev8-tracker/`
 - `tools/client-infra/` (work order 35)
+- `tools/clients/` (records-out, CLIENT-RECORDS-OUT slice 1: copies the client records out of the repo to the workspace)
 - `tools/pages-project.mjs` (this and the next two: moved from platform build, head of operations ruling 2026-11-10 15:19)
 - `tools/dns-upsert.mjs`
 - `tools/mint-site-key.mjs`
