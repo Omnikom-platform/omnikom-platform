@@ -89,7 +89,7 @@ onboarding (SOP step 5) before go-live.
 | `address_withheld_field` / `internet_display_field` | yes | yes | yes | all |
 | `no_mls_in_url` | true | true | true | 01 (4.7), 05 |
 | `brokerage_and_dre_on_every_page` | firm name + DRE licence numbers (B&P 10140.6, Reg 2773) | same | same | 05 |
-| `monthly_customer_list_to` | idx@bridgemls.com / idx@bayeast.org by the 5th | ask | ask | 01 |
+| `monthly_customer_list_to` | idx@mls-one.example / idx@mls-two.example by the 5th | ask | ask | 01 |
 | `pre_launch_notice` | MLS notified and given access before go-live | same | same | 05 checklist 24 |
 | `coming_soon_in_feed` | no (bridgeMLS, March 2026) | ask | ask | 02 (28) |
 
