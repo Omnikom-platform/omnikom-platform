@@ -17,7 +17,7 @@
 // ledger and proof-gates (not manifest steps) add no rule: paths become absolute against the caller's folder, a missing script is BLOCKED (3), a run past TOOL_MINUTES or with no exit code is exit 1 and one stderr line.
 // In text mode (no --json) omnikom.mjs prints seoText() instead of the JSON object; vantage, ledger and proof-gates always print the script's own output.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { homedir } from 'node:os';
+import { homedir, hostname } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Usage, Blocked } from '../lib/errors.mjs';
 import { SLUG } from '../lib/args.mjs';
@@ -27,7 +27,8 @@ import { result } from '../lib/ctx.mjs';
 import { loadManifest as readManifest, validateManifest, hostOf, profileSlug, norm, describe, PipelineError, RUN_OPTIONS, makeVars } from '../lib/seo-manifest.mjs';
 import { runSeo, statusSeo, writeSheet, STATES, NOT_RUN, HELD } from '../lib/seo-run.mjs';
 import { skillCheck } from './skill.mjs';
-import { takeVerb } from './take.mjs';
+import { takeVerb, openApprovals, approvalKind, approvalAnswersSql, approvedKinds } from './take.mjs';
+import { uuidLit } from '../lib/sql.mjs';
 import { defaultEnvIfThere } from '../lib/default-env.mjs';
 // JOB-13 A12b2: the staff tool reads and writes the ONE run home lib-home.mjs names (the client's folder when one holds the site, else the engine's); two homes of one key = BLOCKED (3), never picked
 const HOME = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-home.mjs');
@@ -144,26 +145,59 @@ const seoVerb = async ctx => {
   const manifest = loadManifest(ctx, skillDir);
   if (verb === 'status') return fromData(statusSeo({ manifest, skillDir, data: dataOf(url, ctx.env, skillDir), url, client: undefined }));
   if (verb === 'station' || verb === 'rule') return stations(ctx, verb, manifest, skillDir, url);
-  const writer = await runWriter(ctx, manifest, skillDir, url);
-  const data = await runSeo({
-    writer, manifest, skillDir, data: dataOf(url, ctx.env, skillDir), repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), again: list('again', f.again), from: f.from, module: f.module,
+  const held = await runWriter(ctx, manifest, skillDir, url, verb);
+  const work = runSeo({
+    writer: held && held.writer, manifest, skillDir, data: dataOf(url, ctx.env, skillDir), repoRoot: ctx.repo, url, client: f.client, resume: verb === 'resume', only: list('only', f.only), again: list('again', f.again), from: f.from, module: f.module,
     fresh: Boolean(f.fresh), envFile: f['env-file'] !== undefined ? resolve(f['env-file']) : defaultEnvIfThere(ctx), env: ctx.env,
     heavyScript: (ctx.seo && ctx.seo.heavyScript) || join(homedir(), '.claude', 'scripts', 'heavy.mjs'),
     kill: ctx.seo && ctx.seo.killTree, listProcs: ctx.seo && ctx.seo.listProcs, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
     lockWaitMin: ctx.seo && ctx.seo.lockWaitMin, lockSlackMs: ctx.seo && ctx.seo.lockSlackMs,   // tests only: a short wait for the machine lock
   });
-  return fromData(data);
+  return fromData(held ? await held.finish(work) : await work);
 };
 // job 5a-2: the ONE place the run writer is built: only when OMNIKOM_RUN_ID is set (the taker's child); a local seo run writes nothing, makes no sink and no outbox file.
 // The sink is the run sink (staging only); a test hands its own in ctx.seo.makeSink.
-async function runWriter(ctx, manifest, skillDir, url) {
+// RESUME-TAKE: a resume with a run id first claims that run for its own worker (service.run_claim, migration 71) and goes on only if the claim is granted: a refusal is one BLOCKED line (exit 3)
+// before any step starts. 'held' = the taker's child (the run is already running under this worker; the taker ends it). 'claimed' = this command took it, so it also beats and ends the run.
+// seo run with a run id is not claimed here: the taker's child is its only caller.
+async function runWriter(ctx, manifest, skillDir, url, verb) {
   const id = ctx.env.OMNIKOM_RUN_ID;
   if (!id) return undefined;
   const { createWriter } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs');
-  const worker = ctx.env.OMNIKOM_RUN_WORKER || null;
+  const worker = ctx.env.OMNIKOM_RUN_WORKER || (verb === 'resume' ? `resume-${hostname()}`.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80) : null);   // a resume by hand: its own worker name, never the taker's take-<host>, so a run the taker holds is refused, not 'held'
   const sink = ((ctx.seo && ctx.seo.makeSink) || makeRunSink)({ env: ctx.env, runId: id, worker });
   const pewp = dirname(statusSeo({ manifest, skillDir, data: dataOf(url, ctx.env, skillDir), url, client: undefined }).logFile);
-  return createWriter({ sink, pewp, run: id, worker, env: ctx.env, log: line => process.stderr.write(line + '\n') });
+  let claimed = false;
+  if (verb === 'resume') {
+    // an approval still open in the database stops the resume before the claim: nothing is claimed, no step runs (the rule is take.mjs's openApprovals)
+    let steps, answers;
+    try {
+      steps = await sink.rows(`select step, state, detail from public.audit_run_steps where run_id = ${uuidLit(id)}`);
+      answers = await sink.rows(approvalAnswersSql({ run: id }));
+    } catch (e) { throw new Blocked(redact(`could not read the approvals of run ${id}: ${String((e && e.message) || e).split(/\r?\n/)[0]}`, ctx.env).slice(0, 300), 'check STAGING_DB_URL, then resume again'); }
+    const { signed, changed } = approvedKinds(answers, pewp);   // the file check is take.mjs's: an approved answer whose file changed since is not signed
+    const open = openApprovals(steps, signed);
+    if (open.length) {
+      const k = approvalKind(open[0].step);
+      if (changed.has(k)) throw new Blocked(`approval ${k} is open on run ${id}: the file changed since it was approved; confirm it again, then resume`, 'confirm the approval again on the run page, then resume the run');
+      throw new Blocked(`approval ${k} is open on run ${id}: confirm it first, then resume`, 'confirm the approval on the run page, then resume the run');
+    }
+    try { claimed = (await sink.call('run_claim', { p_run: id, p_worker: worker })) === 'claimed'; }
+    catch (e) { throw new Blocked(redact(`the database refused the claim of run ${id} for worker ${worker}: ${String((e && e.message) || e).split(/\r?\n/)[0]}`, ctx.env).slice(0, 300), 'resume the run from its page (the taker claims it), or wait until its holder ends it'); }
+  }
+  const writer = createWriter({ sink, pewp, run: id, worker, env: ctx.env, log: line => process.stderr.write(line + '\n') });
+  const end = async (state, error) => { try { await sink.call('run_end', { p_run: id, p_worker: worker, p_state: state, ...(error ? { p_error: error } : {}) }); } catch (e) { process.stderr.write(`DB: run ${id} not ended: ${String((e && e.message) || e).split(/\r?\n/)[0]}\n`); } };
+  const finish = async work => {
+    if (!claimed) return work;
+    const timer = setInterval(() => { Promise.resolve(sink.call('run_beat', { p_run: id, p_worker: worker })).catch(() => {}); }, Number(ctx.env.OMNIKOM_TAKE_BEAT_MS) || 60000);
+    timer.unref();
+    let data;
+    try { data = await work; } catch (e) { clearInterval(timer); await end('failed', `seo resume: ${String((e && e.message) || e).split(/\r?\n/)[0]}`.slice(0, 300)); throw e; }
+    clearInterval(timer);
+    await end(data.failed === 0 ? 'done' : 'failed', data.failed === 0 ? null : `seo resume: ${data.failed} steps failed`);
+    return data;
+  };
+  return { writer, finish };
 }
 // station and rule: thin. The rows are statusSeo's; the sheet, its text and the rulings are lib-stations.mjs (the skill's, loaded here only when a station verb runs); this writes the files and picks the exit.
 async function stations(ctx, verb, manifest, skillDir, url) {

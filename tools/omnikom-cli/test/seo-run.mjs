@@ -5,9 +5,9 @@
 // serialisation seen here is the runner's own). Each check below has a mutant in test/mutate.mjs tagged [seo-run].
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync, mkdirSync, utimesSync, statSync, symlinkSync, unlinkSync, rmdirSync, readdirSync } from 'node:fs';
 import { spawn, spawnSync } from 'node:child_process';
-import { tmpdir, homedir } from 'node:os';
+import { tmpdir, homedir, hostname } from 'node:os';
 import { join, resolve } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import http from 'node:http';
 import { pidAlive } from './pid-alive.mjs';
@@ -1307,6 +1307,89 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       check('seo run: no OMNIKOM_RUN_ID = no writer, no sink, no outbox file [run-writer]', r.exit === 0 && f.made.length === 0 && f.calls.length === 0 && !existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, f.made.length, f.calls.length, existsSync(join(x.pewp, 'db-outbox.jsonl'))]));
       x = site(M(S('a'))); f = fake(true); r = await run(x, [], { OMNIKOM_RUN_ID: RID, OMNIKOM_RUN_WORKER: 'w1' }, { makeSink: f.make });
       check('seo run: a sink that throws leaves calls in the outbox: exit 1 and the DB OUTBOX line in the data [run-writer]', r.exit === 1 && /^DB OUTBOX: \d+ calls not sent/.test(String(r.json && r.json.data && r.json.data.dbOutbox)) && existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, r.json && r.json.data && r.json.data.dbOutbox]));
+    }
+    // ================================================================ RESUME-TAKE: seo resume by command claims its run for its own worker first; a refused claim stops it before any step [resume-claim]
+    {
+      const RID = '77777777-7777-4777-8777-777777777777';
+      const mk = (claimAnswer, refuse, db = {}) => { const f = { made: [], calls: [], reads: [] }; f.make = o => { f.made.push(o); return { rows: async q => { f.reads.push(q); return /audit_run_steps/.test(q) ? (db.steps || []) : (db.answers || []); }, call: async (fn, args) => { f.calls.push({ fn, args }); if (fn === 'run_claim' && refuse) throw new Error('S-RUN-STATE: this run cannot be claimed: it is done'); return fn === 'run_claim' ? claimAnswer : null; }, upload: async () => { throw new Error('no upload here'); } }; }; return f; };
+      const env = { OMNIKOM_RUN_ID: RID, OMNIKOM_RUN_WORKER: 'take-w1' };
+      let x = site(M(S('a'), S('b', { dependsOn: ['a'] }))), f = mk('claimed');
+      await run(x);
+      const before = rec(x).length;
+      let r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: the first sink call is run_claim for this run and the worker from the environment, then the steps write [resume-claim]', r.exit === 0 && f.calls.length > 1 && f.calls[0].fn === 'run_claim' && f.calls[0].args.p_run === RID && f.calls[0].args.p_worker === 'take-w1' && f.calls.slice(1).every(c => c.fn !== 'run_claim'), JSON.stringify([r.exit, f.calls.map(c => c.fn)]));
+      check('seo resume by command: a claim this command made ends the run by itself (run_end done, the same worker), after the steps [resume-claim]', f.calls.at(-1).fn === 'run_end' && f.calls.at(-1).args.p_state === 'done' && f.calls.at(-1).args.p_worker === 'take-w1' && f.calls.at(-1).args.p_run === RID, JSON.stringify(f.calls.map(c => c.fn)));
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('held');
+      await run(x);
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume under the taker (the claim answers held): no run_end from the command, the taker ends the run [resume-claim]', r.exit === 0 && f.calls[0].fn === 'run_claim' && !f.calls.some(c => c.fn === 'run_end'), JSON.stringify([r.exit, f.calls.map(c => c.fn)]));
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', true);
+      await run(x);
+      const n0 = rec(x).length;
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: a refused claim = exit 3, one BLOCKED line with the database words, no step started, no step row sent, no outbox file [resume-claim]', r.exit === 3 && r.json && r.json.code === 'BLOCKED' && !/\n/.test(String(r.json.error)) && /S-RUN-STATE/.test(String(r.json.error)) && f.calls.length === 1 && f.calls[0].fn === 'run_claim' && rec(x).length === n0 && !existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, r.json, f.calls.map(c => c.fn), rec(x).length, n0]));
+      x = site(M(S('a'))); f = mk('claimed');
+      await run(x);
+      r = await resume(x, [], {}, { makeSink: f.make });
+      check('seo resume with no OMNIKOM_RUN_ID: no sink and no claim [resume-claim]', r.exit === 0 && f.made.length === 0 && f.calls.length === 0, JSON.stringify([r.exit, f.calls.length]));
+      // an approval open in the database (an approve-* step pending with its detail, no confirmed approval answer): one line names it and says to confirm it first; nothing is claimed, no step runs
+      const open = { steps: [{ step: 'approve-cost', state: 'pending', detail: 'the cost of the research' }] };
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, open);
+      await run(x);
+      const n2 = rec(x).length;
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: an approval open in the database = exit 3, one BLOCKED line that names it and says to confirm it first, no claim, no step, no outbox file [resume-claim]', r.exit === 3 && r.json && r.json.code === 'BLOCKED' && !/\n/.test(String(r.json.error)) && /approval research-cost/.test(String(r.json.error)) && /confirm it first/.test(String(r.json.error)) && f.calls.length === 0 && rec(x).length === n2 && !existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, r.json, f.calls.map(c => c.fn), rec(x).length, n2]));
+      // the approved file: the answer's sha256 must be the sha256 of the file in the run folder (take.mjs's own check); equal = the replay's path, the check only reads
+      const AF = '{"cost":1}', shaAF = createHash('sha256').update(AF).digest('hex');
+      const putAF = (x, body) => { mkdirSync(join(x.pewp, 'research'), { recursive: true }); writeFileSync(join(x.pewp, 'research', 'research-cost.json'), body); };
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: true, sha256: shaAF } }] });
+      await run(x); putAF(x, AF);
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: the same approval confirmed in the database, its file with the approved sha256, does not stop the resume [resume-claim]', r.exit === 0 && f.calls[0].fn === 'run_claim', JSON.stringify([r.exit, f.calls.map(c => c.fn)]));
+      check('seo resume by command: the file check only reads (the approved file is as it was) [resume-claim]', readFileSync(join(x.pewp, 'research', 'research-cost.json'), 'utf8') === AF && readdirSync(join(x.pewp, 'research')).join() === 'research-cost.json', readdirSync(join(x.pewp, 'research')).join());
+      const aq = f.reads.find(q => /business_answers/.test(q)) || '';
+      check('seo resume by command: the answers query is the shared one (approval answers of this run, confirmed, no item) [resume-claim]', /from public\.business_answers a/.test(aq) && aq.includes(RID) && /a\.item = ''/.test(aq) && /a\.question like 'approval\.%'/.test(aq) && /a\.confirmed_at is not null/.test(aq) && /a\.value/.test(aq) && /a\.confirmed_by/.test(aq), aq);
+      // the file changed since it was approved (or is gone): one BLOCKED line names the approval, exit 3, nothing claimed, no step, no outbox file
+      for (const [why, body] of [['changed', '{"cost":2}'], ['gone', null]]) {
+        x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: true, sha256: shaAF } }] });
+        await run(x); if (body !== null) putAF(x, body);
+        const n3 = rec(x).length;
+        r = await resume(x, [], env, { makeSink: f.make });
+        check(`seo resume by command: an approved file ${why} since the approval = exit 3, one BLOCKED line naming the approval and the changed file, no claim, no step, no outbox file [resume-claim]`, r.exit === 3 && r.json && r.json.code === 'BLOCKED' && !/\n/.test(String(r.json.error)) && /approval research-cost/.test(String(r.json.error)) && /file changed since it was approved/.test(String(r.json.error)) && f.calls.length === 0 && rec(x).length === n3 && !existsSync(join(x.pewp, 'db-outbox.jsonl')), JSON.stringify([r.exit, r.json && r.json.error, f.calls.map(c => c.fn), rec(x).length, n3]));
+      }
+      // a run that waits for a person: run_wait (migration 58) leaves its approve-* step in state waiting_person until the claim; that approval is open too
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { steps: [{ step: 'approve-cost', state: 'waiting_person', detail: 'the cost of the research' }] });
+      await run(x);
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: an approval step waiting for a person (run_wait) is open: exit 3, the line names it, no claim [resume-claim]', r.exit === 3 && r.json && /approval research-cost/.test(String(r.json.error)) && /confirm it first/.test(String(r.json.error)) && f.calls.length === 0, JSON.stringify([r.exit, r.json && r.json.error, f.calls.map(c => c.fn)]));
+      // a confirmed answer that did not approve is no signature, even with its file at the read sha256: the approval stays open
+      x = site(M(S('a'), S('b', { dependsOn: ['a'] }))); f = mk('claimed', false, { ...open, answers: [{ question: 'approval.research-cost', value: { approved: false, sha256: shaAF } }] });
+      await run(x); putAF(x, AF);
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: a confirmed answer that did not approve (its file unchanged) leaves the approval open: exit 3, confirm it first, no claim [resume-claim]', r.exit === 3 && /approval research-cost/.test(String(r.json && r.json.error)) && /confirm it first/.test(String(r.json && r.json.error)) && f.calls.length === 0, JSON.stringify([r.exit, r.json && r.json.error, f.calls.map(c => c.fn)]));
+      // a claimed run is beaten while its steps run and ended on every path: a failed step = run_end failed with its line; a throw after the claim (here a bad --only) = run_end failed, then the error
+      x = site(M(S('a'), S('b', { script: 'scripts/fail.mjs', dependsOn: ['a'] }))); f = mk('claimed');
+      await run(x);
+      writeFileSync(join(x.skill, 'pipeline.json'), JSON.stringify(M(S('a'), S('b', { dependsOn: ['a'] })), null, 1));   // b failed in the first run and runs again on resume
+      r = await resume(x, [], { ...env, OMNIKOM_TAKE_BEAT_MS: '5' }, { makeSink: f.make });
+      const fns = f.calls.map(c => c.fn), lastBeat = fns.lastIndexOf('run_beat');
+      check('seo resume by command: a claimed run is beaten (run_beat, this run and worker) while its steps run, and no beat comes after its run_end [resume-claim]', r.exit === 0 && lastBeat > 0 && lastBeat < fns.indexOf('run_end') && f.calls.filter(c => c.fn === 'run_beat').every(c => c.args.p_run === RID && c.args.p_worker === 'take-w1'), JSON.stringify([r.exit, fns]));
+      x = site(M(S('a'), S('b', { script: 'scripts/fail.mjs', dependsOn: ['a'] }))); f = mk('claimed');
+      await run(x);
+      r = await resume(x, [], env, { makeSink: f.make });
+      check('seo resume by command: a step FAILED under a claimed run = run_end failed with its line, not done [resume-claim]', f.calls.at(-1).fn === 'run_end' && f.calls.at(-1).args.p_state === 'failed' && /seo resume: \d+ steps failed/.test(String(f.calls.at(-1).args.p_error)), JSON.stringify([r.exit, f.calls.at(-1)]));
+      x = site(M(S('a'))); f = mk('claimed');
+      await run(x);
+      r = await resume(x, ['--only', 'nosuch'], env, { makeSink: f.make });
+      check('seo resume by command: a throw after the claim (a bad --only) still ends the claimed run failed, then the command exits with the error [resume-claim]', r.exit === 2 && f.calls[0].fn === 'run_claim' && f.calls.at(-1).fn === 'run_end' && f.calls.at(-1).args.p_state === 'failed' && /--only/.test(String(f.calls.at(-1).args.p_error)), JSON.stringify([r.exit, f.calls.map(c => [c.fn, c.args.p_state, c.args.p_error])]));
+      // a resume by hand with no OMNIKOM_RUN_WORKER never claims in the taker's default name (take-<host>): a run this laptop's taker holds is refused, not 'held' and written beside the taker's child
+      const TAKER = `take-${hostname()}`.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80);
+      x = site(M(S('a'))); f = { made: [], calls: [] };
+      f.make = o => { f.made.push(o); return { rows: async () => [], call: async (fn, args) => { f.calls.push({ fn, args }); if (fn === 'run_claim' && args.p_worker !== TAKER) throw new Error('S-RUN-STATE: this run cannot be claimed: it is running'); return fn === 'run_claim' ? 'held' : null; }, upload: async () => { throw new Error('no upload here'); } }; };
+      await run(x);
+      const n1 = rec(x).length;
+      r = await resume(x, [], { OMNIKOM_RUN_ID: RID }, { makeSink: f.make });
+      check('seo resume by hand with no OMNIKOM_RUN_WORKER: the claim is not made in the taker\'s name, so a run the local taker holds is refused (exit 3, no step) [resume-claim]', r.exit === 3 && f.calls.length === 1 && f.calls[0].args.p_worker !== TAKER && /^[A-Za-z0-9][A-Za-z0-9._:@-]{0,79}$/.test(String(f.calls[0].args.p_worker)) && rec(x).length === n1, JSON.stringify([r.exit, f.calls.map(c => [c.fn, c.args.p_worker]), rec(x).length, n1]));
     }
     // ================================================================ HOLDCOPY: a step with a "hold" is never started: it ends HELD with the reason, a run ends finished, and once the hold is taken off only the held steps run on the gathered data [holdcopy]
     {
