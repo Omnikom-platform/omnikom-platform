@@ -181,5 +181,7 @@
   { "file": "test-phrases-from-prep.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 20 },
   { "file": "test-import-local-rank.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-warm-panel.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 3 },
-  { "file": "test-warm-panel-alert.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 2 }
+  { "file": "test-warm-panel-alert.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 2 },
+  { "file": "test-grid-solver.mjs", "plain": [], "mutants": [], "weight": 1 },
+  { "file": "test-grid-classify.mjs", "plain": [], "mutants": [], "weight": 1 }
 ]

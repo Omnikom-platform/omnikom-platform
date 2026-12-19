@@ -82,18 +82,18 @@ async function scenarios(dir) {
       mod.drv.connect = async () => ({ close() {}, send: async () => ({}), listeners: new Set() });
       mod.drv.openPlain = async () => { throw new Error("no page in P13"); };
       ace.io.sleep = async () => {};
-      const pool = { pick: async (e) => { picks.push(e); return { name: "omnikom-chrome-us-a", dir: warm, release: async () => {} }; }, onHeldWall: async () => {}, onClean() {} };
+      const pool = { pick: async (e) => { picks.push("pin:" + e); return { name: "omnikom-chrome-us-a", dir: warm, release: async () => {} }; }, pickAny: async (exits) => { picks.push("any"); return { name: "omnikom-chrome-us-a", dir: warm, release: async () => {} }; }, onHeldWall: async () => {}, onClean() {} };
       const edgeDeps = { portWaitMs: 50, spawn: (exe, args) => { spawns.push({ exe, args }); return { pid: undefined, kill() {} }; }, cdpConn: () => ({ ready: Promise.resolve(), send: async () => ({}), close() {} }), exitIsUS: async () => ({ ok: true }), taskkill() {} };
       let r = null, err = null;   // reader: a mutant copy of scripts/ has no collector/ beside it, so the test names the real us-browser-reader.mjs
       try { r = await mod.run([SITE, "--cwd", f.cwd, "--pages-file", pagesFile("p13")], { out: (l) => lines.push(l), poolDeps: { pool, sleep: async () => {} }, edgeDeps, reader: path.join(here, "..", "collector", "src", "us-browser-reader.mjs") }); } catch (e) { err = e; } finally { Object.assign(mod.drv, savedDrv); ace.io.sleep = savedSleep; }
       const bad = [];
       if (err) bad.push("threw " + err.message);
       if (lg.workPort !== 0) bad.push("workPort asked " + lg.workPort + " time(s)");
-      if (picks.join() !== "us") bad.push("pool picks " + JSON.stringify(picks));
+      if (picks.join() !== "any") bad.push("pool picks " + JSON.stringify(picks));
       if (!spawns.length || !spawns.every((s) => /^chrome(\.exe)?$/i.test(path.basename(String(s.exe))))) bad.push("spawns " + JSON.stringify(spawns.map((s) => s.exe)));
       if (!spawns.every((s) => s.args.some((a) => /^--proxy-server=socks5:\/\/127\.0\.0\.1:\d+$/.test(a)) && s.args.some((a) => a.startsWith("--user-data-dir=") && a.includes("omnikom-chrome-us-a")))) bad.push("args " + JSON.stringify(spawns.map((s) => s.args)));
       if (!r || r.code !== 3 || !/^BLOCKED/.test(lines[lines.length - 1] || "")) bad.push("end " + (r && r.code) + " " + lines.slice(-1));
-      check("P13: the Bing read never asks workPort (the signed-in work browser); it takes a warm profile of the pool for exit us and starts chrome.exe on it through the US exit's socks proxy", bad.length === 0, bad.join(" | "));
+      check("P13: the Bing read never asks workPort (the signed-in work browser); it takes a warm profile of the pool (the lease from any ready exit, ROTATE: pickAny, not pinned) and starts chrome.exe on it through the US exit's socks proxy", bad.length === 0, bad.join(" | "));
     }
     // ------------------------------------------------------------ P1 the pace block
     {

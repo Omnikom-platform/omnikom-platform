@@ -208,7 +208,7 @@ const MUTANTS = [
   { name: "an approval is told by needsPerson only, not by its id", patches: [{ file: LS, from: 'def?.needsPerson === true || /^(approve|confirm)-/.test(def?.id ?? "")', to: "def?.needsPerson === true" }], expect: [/^13a: /, /^13b: /] },
   { name: "a waits-for row can be ruled by ruleStep", patches: [{ file: LS, from: "if (waitsOnly(row, stateOf)) throw", to: "if (false) throw" }], expect: [/^13c: /, /^13f: /] },
   { name: "a hand-written ruling on a waits-for row counts", patches: [{ file: LS, from: "&& !waitsOnly(row, stateOf) &&", to: "&&" }], expect: [/^13d: /, /^13g: /] },
-  { name: "a missing-input row waits for any writer, RUN or not", patches: [{ file: LS, from: ".filter((id) => !stateOf || stateOf(id) !== \"RUN\")", to: "" }], expect: [/^13h: /] },
+  { name: "a missing-input row waits for any writer, RUN or not", patches: [{ file: LS, from: ".filter((id) => !stateOf || ![\"RUN\", \"SKIPPED\"].includes(stateOf(id)))", to: "" }], expect: [/^13h: /] },
   { name: "waitsOnly is always false", patches: [{ file: LS, from: "export const waitsOnly = (row, stateOf) =>", to: "export const waitsOnly = (row, stateOf) => false && " }], expect: [/^13c: /, /^13l: /] },
   { name: "a missing-input row never waits", patches: [{ file: LS, from: "if (!detail.startsWith(MISSING)) return [];", to: "return [];" }], expect: [/^13f: /, /^13g: /] },
   { name: "the blank-why refusal is removed", patches: [{ file: LS, from: 'if (!String(why ?? "").trim()) throw', to: "if (false) throw" }], expect: [/^7: an empty why is REFUSED/, /^7: a blank why/] },

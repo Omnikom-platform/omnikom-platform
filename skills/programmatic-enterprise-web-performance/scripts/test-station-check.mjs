@@ -24,7 +24,7 @@ function fakePage(m, spec) {
   return {
     st,
     async send(method, p = {}) {
-      if (method === "Page.navigate") { st.href = p.url; if (/^edge:\/\/newtab/.test(p.url)) { st.mode = "start"; st.host = "newtab"; } else { st.mode = "engine"; st.host = new URL(p.url).host; } return {}; }
+      if (method === "Page.navigate") { st.href = p.url; if (/^chrome:\/\/newtab/.test(p.url)) { st.mode = "start"; st.host = "newtab"; } else { st.mode = "engine"; st.host = new URL(p.url).host; } return {}; }
       if (method === "Input.dispatchKeyEvent") {
         if (p.type === "keyDown" && p.key === "a" && (p.modifiers & 2)) { st.sel = true; return {}; }
         if (p.type === "keyDown" && p.key === "Backspace") { st.typed = st.sel ? "" : st.typed.slice(0, -1); st.sel = false; return {}; }

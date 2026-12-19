@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
-const COUNT = 133;
+const COUNT = 137;
 const ALLOW = [
   ["ai-oneshot.mjs",83,"a2b3bb05"],
   ["ai-oneshot.mjs",92,"485baa1b"],
@@ -38,7 +38,6 @@ const ALLOW = [
   ["lib-board.mjs",158,"7246a369"],
   ["local-centres.mjs",6,"8508ae4a"],
   ["local-centres.mjs",58,"0fe77cbf"],
-  ["local-grid.mjs",52,"793ad8a5"],
   ["local-grid.mjs",228,"b747a6ec"],
   ["local-profile.mjs",4,"bcc6d25a"],
   ["local-profile.mjs",43,"17a60ada"],
@@ -51,7 +50,6 @@ const ALLOW = [
   ["profile-inputs.mjs",92,"28fa0461"],
   ["research-lib.mjs",147,"73c157a5"],
   ["research-lib.mjs",157,"465fe0c9"],
-  ["research-lib.mjs",158,"352357a4"],
   ["research-lib.mjs",175,"2f96e3d5"],
   ["research-seeds.mjs",11,"b4af1bbd"],
   ["rivals.mjs",39,"310dc618"],
@@ -152,6 +150,12 @@ const ALLOW = [
   ["test-phrase-sheet-shape.mjs",13,"ac281304"],
   ["test-phrase-sheet-shape.mjs",39,"a51ed7c8"],
   ["test-staff-chain.mjs",74,"3ec77743"],
+  ["research-lib.mjs",168,"98601d96"],
+  ["test-grid-url.mjs",19,"5d700cef"],
+  ["test-grid-url.mjs",21,"d030b301"],
+  ["test-research.mjs",104,"c8c7d559"],
+  ["test-research.mjs",105,"82d1e4eb"],
+  ["test-rivals-local-edge.mjs",13,"36fc10c7"],
 ];
 
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.name === "node_modules" ? [] : x.isDirectory() ? walk(path.join(d, x.name)) : x.name.endsWith(".mjs") ? [path.join(d, x.name)] : [])) : []);

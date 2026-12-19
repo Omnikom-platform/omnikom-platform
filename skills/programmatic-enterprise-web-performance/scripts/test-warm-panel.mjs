@@ -209,7 +209,7 @@ async function scenarios(dir) {
 }
 
 const MUTANTS = [
-  { name: "m1: open without the Local State seed", patches: [{ file: "lib-warm-panel.mjs", from: "seedLocalState(dir);", to: "" }], expect: [/^\(b\) Local State is seeded/] },
+  { name: "m1: open without the Local State seed", patches: [{ file: "lib-warm-panel.mjs", from: "child = spawnBrowser({ exe: chrome, dir, args }, { spawn: spawnChrome });", to: "child = spawnChrome(chrome, [`--user-data-dir=${dir}`, ...args]);" }], expect: [/^\(b\) Local State is seeded/] },
   { name: "m2: open while a run holds the lock", patches: [{ file: "lib-warm-panel.mjs", from: "if (held) return { ok: false, error:", to: "if (false) return { ok: false, error:" }, { file: "lib-warm-panel.mjs", from: "if (!takeLock(e, s)) {", to: "if (false) {" }], expect: [/^\(b\) open is REFUSED/] },
   { name: "m3: close kills a pid it did not start", patches: [{ file: "lib-warm-panel.mjs", from: "if (lock.by !== \"panel\")", to: "if (false)" }, { file: "lib-warm-panel.mjs", from: "if (!started.has(Number(lock.pid)))", to: "if (false)" }], expect: [/^\(e\) close never ends/] },
   { name: "m4: open starts chrome on an exit outside the US", patches: [{ file: "lib-warm-panel.mjs", from: "if (!t || t.loc !== \"US\")", to: "if (!t)" }], expect: [/^\(b\) an exit that answers outside the US/] },

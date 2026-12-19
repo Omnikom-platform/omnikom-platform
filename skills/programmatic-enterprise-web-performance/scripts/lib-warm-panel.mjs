@@ -8,6 +8,7 @@ import http from "node:http";
 import { profileName, SIDES } from "./lib-warm-pool.mjs";
 import { NAMES, portForExit } from "../collector/src/exits.mjs";
 import { typeQuery as realTypeQuery } from "./lib-reach-engine.mjs";
+import { spawnBrowser } from "./lib-browser-profile.mjs";
 
 export const CHROME_EXE = "C:/Program Files/Google/Chrome/Application/chrome.exe";
 export const READ_QUERY = "weather";
@@ -139,10 +140,9 @@ export function makeWarmPanel({ root, now = Date.now, pidAlive = alive, probe, t
         fs.writeFileSync(path.join(dir, "Default", "Preferences"), JSON.stringify({ profile: { default_content_setting_values: { geolocation: 2 } }, browser: { has_seen_welcome_page: true } }), "utf8");
         fs.writeFileSync(metaFile(e, s), JSON.stringify({ state: "cold", exit: e, side: s, browser: "chrome", made: new Date(now()).toISOString() }), "utf8");
       }
-      seedLocalState(dir);
       try { fs.rmSync(path.join(dir, "DevToolsActivePort"), { force: true }); } catch {}
-      const args = ["--user-data-dir=" + dir, "--proxy-server=socks5://127.0.0.1:" + port, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--remote-debugging-port=0", "--window-size=1300,900", "chrome://newtab/"];
-      child = spawnChrome(chrome, args);
+      const args = ["--proxy-server=socks5://127.0.0.1:" + port, "--no-first-run", "--no-default-browser-check", "--disable-sync", "--remote-debugging-port=0", "--window-size=1300,900", "chrome://newtab/"];
+      child = spawnBrowser({ exe: chrome, dir, args }, { spawn: spawnChrome }); // the one launcher: it seeds Local State, then runs spawnChrome(exe, args)
     } catch (err) { try { fs.rmSync(lockOf(e, s), { force: true }); } catch {} return bad("could not open: " + err.message); }
     started.add(Number(child.pid));
     fs.writeFileSync(lockOf(e, s), JSON.stringify({ pid: child.pid, time: now(), by: "panel" }), "utf8");
