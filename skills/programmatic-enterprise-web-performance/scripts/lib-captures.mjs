@@ -64,6 +64,11 @@ export function cli(metaUrl, def) {
   const usage = `node ${def.script} <url> [--dir DIR (default <pewp>/captures/${def.dir})] [--max-age-days 30] [--cwd DIR] [--now ISO-date: days since are counted from it, default the real clock]`;
   return runCli(metaUrl, usage, [], async (a) => {
     const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
+    // def.skipWhenEmpty(ctx): a reason when there is nothing to capture for this business (no profile listed); only checked when the folder holds no capture file. SKIPPED is exit 4 with its reason line.
+    const dd = a.get("dir") || path.join(ctx.pewp, "captures", def.dir);
+    const none = !fs.existsSync(dd) || !fs.readdirSync(dd).some((f) => /\.json$/i.test(f));
+    const why = none && def.skipWhenEmpty ? def.skipWhenEmpty(ctx) : null;
+    if (why) { console.log(`SKIPPED: ${why}`); process.exitCode = 4; return undefined; }
     const r = await runImporter(ctx, def, { dir: a.get("dir"), maxAgeDays: a.num("max-age-days", 30, { min: 0 }), now: a.get("now") ? Date.parse(a.get("now")) : null });
     return `OK ${def.module}: ${r.rows.length} rows from ${r.files} files, ${r.rejected.length} rejected, ${r.staleCount} stale${r.rejected.map((x) => `\n  rejected ${x.file}: ${x.reason}`).join("")}\n  -> ${path.join(ctx.rdir, `${def.out}.json`)}`;
   });

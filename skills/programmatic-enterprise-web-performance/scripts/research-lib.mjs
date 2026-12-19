@@ -165,7 +165,9 @@ export function isNationalPlace(name) {
 }
 export const isPlaceLabel = (name) => / and /i.test(String(name ?? "")) || /[&;]/.test(String(name ?? "")) || (String(name ?? "").match(/,/g) || []).length >= 2;
 // the places the writer saves: every business.locations[].serviceArea string, trimmed, once (the writer builds no top-level serviceArea)
-export const placesOf = (business) => [...new Set((business?.locations || []).flatMap((l) => l?.serviceArea || []).map((p) => String(p).trim()).filter(Boolean))];
+const areaPlaces = (business) => [...new Set((business?.locations || []).flatMap((l) => l?.serviceArea || []).map((p) => String(p).trim()).filter(Boolean))];
+// when no location lists a service area, the places are the locations' own names ("Tracy, CA"); a label or a national word is no place; a service area that exists wins
+export const placesOf = (business) => { const own = areaPlaces(business); return own.length ? own : [...new Set((business?.locations || []).map((l) => String(l?.name ?? "").trim()).filter((n) => n && !isPlaceLabel(n) && !isNationalPlace(n)))]; };
 export function knownPlaces(business) {
   const out = new Map();
   const add = (city, state) => {

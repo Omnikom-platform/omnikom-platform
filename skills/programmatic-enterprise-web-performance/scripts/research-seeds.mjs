@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Blocked, Usage, stripBom, context, needBusiness, runCli, writeStep, writeBlocked, knownPlaces, normQuery, expandTemplate } from "./research-lib.mjs";
 import { rulesDir } from "./lib-rules.mjs";
-import { sheetPhrases, buildSheet, intakeFromBusiness, loadTemplates, lineProblem, buildRunSheet, SHEET_WAIT } from "./lib-phrase-sheet.mjs";
+import { sheetPhrases, buildSheet, intakeFromBusiness, loadTemplates, lineProblem, buildRunSheet, SHEET_WAIT, NEED_WORDS } from "./lib-phrase-sheet.mjs";
 
 // The seed queries an industry pack ships (rules/industries/<slug>.json seeds.queries): recalled demand, no volume. A {city} template expands per service-area city.
 // The folder follows PEWP_RULES_DIR like every other ruleset (the mutants runner copies the scripts elsewhere and points it at the real rules).
@@ -30,6 +30,11 @@ export function packSeeds(slug, dir = path.join(rulesDir(), "industries")) {
 // PHRASES-FROM-PREP PB2C: with no service, query, file or industry named by the caller, the seeds ARE the lines of the phrase sheet (engines google and claude), read only after "sheet ok".
 // No sheet or no ok = BLOCKED, nothing is written. The generator below (services x places x patterns) stays only for a caller that names its own services, queries, file or pack.
 const FROM_SHEET = true;
+// PHRASES-GAP: a kind of search the seeds do not ask is stated here, with what was measured, so phrases-check (missingSearchKinds) passes on a stated gap. Only the need kind is judged here.
+export function kindGapsOf(queries) {
+  const n = (queries || []).length;
+  return n && !queries.some((q) => NEED_WORDS.test(String(q.query).toLowerCase())) ? { need: "none of the " + n + " seed phrases asks a need (need, how to, help, fix, repair, emergency, problem, where can i)" } : {};
+}
 export const SHEET_LIST = "phrases.tsv (sheet ok)";
 // PHRASESHEET: the seeds step is where the run waits for the sheet: it builds phrases.tsv when it is not there (never over a sheet that is), and a sheet with no "sheet ok" is a wait for a person (NeedsInput),
 // not a BLOCKED line with a shell command; take.mjs marks the ok when the person presses Resume.
@@ -49,7 +54,8 @@ async function sheetSeeds(ctx, wait) { // wait false (research.mjs, which has no
     const svc = l.vars?.service?.value;
     out.set(q, l.engine === "claude" ? { query: q, source: "claude", from: "phrases.tsv (claude phrases.md)", location: l.place || null } : { query: q, source: (l.audience === "brand" ? "brand: sheet " : "sheet: ") + l.template, from: SHEET_LIST, ...(svc ? { service: svc } : {}), location: l.place || null });
   }
-  return writeStep(ctx, "seeds", { serviceListFrom: SHEET_LIST, placesUsed: places, patterns: [], droppedTemplates: [], queries: [...out.values()] });
+  const queries = [...out.values()], kg = kindGapsOf(queries);
+  return writeStep(ctx, "seeds", { serviceListFrom: SHEET_LIST, placesUsed: places, patterns: [], droppedTemplates: [], queries, ...(Object.keys(kg).length ? { kindGaps: kg } : {}) });
 }
 
 export async function run(ctx, { services = [], patterns = [], raw = [], file = null, noPlaces = false, industry = null, sheetWait = true } = {}) {
