@@ -152,11 +152,3 @@ tools/test/probe-anon-exec.mjs	PLATFORM	a test no CI job runs yet; a land step f
 tools/test/probe-db.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/test/probe-function.mjs	PLATFORM	a test no CI job runs yet; a land step for its folder, LATER
 tools/tick-sequence.mjs	PLATFORM	operator script with no test yet, LATER
-skills/programmatic-enterprise-web-performance/collector/src/bing-local.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
-skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
-skills/programmatic-enterprise-web-performance/collector/src/mapsList.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
-skills/programmatic-enterprise-web-performance/collector/src/socks-http-bridge.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
-skills/programmatic-enterprise-web-performance/collector/test/collect-import-closure.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
-skills/programmatic-enterprise-web-performance/collector/test/transport.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
-skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.test.mjs	OMNIFRAME	collector file no CI job runs yet (AUDIT 19:37); a test step or dead, LATER
-tools/pages-project.mjs	PLATFORM	operator script with no test yet, LATER
