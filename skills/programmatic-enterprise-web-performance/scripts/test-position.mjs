@@ -94,7 +94,7 @@ async function scenarios(dir, fault) {
     check("parts: no file of apps/ or supabase/ holds the old shorter directories label (one text everywhere)", hits.length === 0, hits.join(", "));
   }
   eq("parts: directories serves capture-directories, collect-reviews, local-rank-import and local", stepsOf("directories"), ["capture-directories", "collect-reviews", "local-rank-import", "local"]);
-  eq("parts: site-checks serves snapshot, checker and local", stepsOf("site-checks"), ["snapshot", "checker", "local"]);
+  eq("parts: site-checks serves snapshot, checker, local and google-crawl", stepsOf("site-checks"), ["snapshot", "checker", "local", "google-crawl"]);
   eq("parts: site-phrases serves no step", stepsOf("site-phrases"), []);
   for (const [rule, ids] of Object.entries(OFF_WHEN)) eq("parts: rule " + rule + " turns off exactly " + ids.join(","), PARTS.filter((p) => p.offWhen.includes(rule)).map((p) => p.id).sort(), [...ids].sort());
   check("parts: every offWhen is a known rule", PARTS.every((p) => p.offWhen.every((r) => r in OFF_WHEN)), "unknown rule in offWhen");
@@ -211,19 +211,19 @@ async function scenarios(dir, fault) {
 
   // --- the real pipeline.json: plan() per fixture, and the skipWhen lists agree with the parts
   const real = (pos, switches = []) => L.plan(pos, switches, PIPELINE, PARTS);
-  const SITE_REAL = ["snapshot", "psi", "crux", "checker", "search-console", "collect-index", "index-import", "authority-anchors"];
+  const SITE_REAL = ["snapshot", "psi", "crux", "google-crawl", "checker", "search-console", "collect-index", "index-import", "authority-anchors"];
   const LOCAL_REAL = ["city-centres", "local-grid-plan", "capture-maps", "collect-maps", "local-grid-import", "capture-directories", "local-rank-import"];
   // its --maps-only run does only the grid; nothing gathers the listing of a not-local business: job row LISTING-NOT-LOCAL
   const SKIP_KEEPS = { "capture-maps": { "not-local": ["listing"] } };
   const sorted = (a) => [...a].sort();
   eq("real: full turns no step off", off(real(FIX.full).steps), []);
-  eq("real: noSite turns off the eight site steps", off(real(FIX.noSite).steps), sorted(SITE_REAL));
+  eq("real: noSite turns off the nine site steps", off(real(FIX.noSite).steps), sorted(SITE_REAL));
   eq("real: noProfile turns off no whole step", off(real(FIX.noProfile).steps), []);
   eq("real: notLocal turns off the seven local-area steps", off(real(FIX.notLocal).steps), sorted(LOCAL_REAL));
   eq("real: notLocalOffice (a branch) turns off none of the six by rule; only the maps half is off (beta); its own listing stays ON in local", [off(real(FIX.notLocalOffice).steps), row(real(FIX.notLocalOffice).steps, "capture-maps").halves.map((h) => h.part), row(real(FIX.notLocalOffice).steps, "local").mode], [[], ["maps"], "ON"]);
   eq("real: unknownProfile turns no step off", off(real(FIX.unknownProfile).steps), []);
   eq("real: online turns off the seven local-area steps", off(real(FIX.online).steps), sorted(LOCAL_REAL));
-  eq("real: siteOnly (an old run folder) turns off the eight site steps", off(real(FIX.siteOnly).steps), sorted(SITE_REAL));
+  eq("real: siteOnly (an old run folder) turns off the nine site steps", off(real(FIX.siteOnly).steps), sorted(SITE_REAL));
   eq("real: no position turns no step off", off(real(null).steps), []);
   eq("real: no site and not local together turn off both lists", off(real({ ...FIX.noSite, reach: "country", places: [place("p1", "Fakeville", "CA", URL1, "served")] }).steps), sorted([...SITE_REAL, ...LOCAL_REAL]));
   check("real: local, capture-collect and collect-reviews are ON in every fixture; capture-maps is OFF exactly in notLocal and online", Object.entries(FIX).every(([name, f]) => ["local", "capture-collect", "collect-reviews"].every((id) => row(real(f).steps, id).mode === "ON") && (row(real(f).steps, "capture-maps").mode === "OFF") === ["notLocal", "online"].includes(name)), Object.entries(FIX).map(([name, f]) => name + ":" + row(real(f).steps, "capture-maps").mode).join(" "));
