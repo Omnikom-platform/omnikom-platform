@@ -1,6 +1,7 @@
 import { chromium } from 'patchright';
 import { openProfile } from './profiles.mjs';
 import { usEgress } from './exits.mjs';
+import { pickChannel, NO_BROWSER_LINE } from './browser-channel.mjs';
 
 // Egress profiles. 'us' routes through the us-vantage SSH SOCKS tunnel and flips locale/timezone to match the IP.
 export const EGRESS = {
@@ -22,6 +23,8 @@ export async function launch({ profileId = 'default', egress = 'direct', headles
   const eg = EGRESS[egress] || resolveUs(egress) || EGRESS.direct;
   const args = [...(webrtcLeak ? [] : WEBRTC_FLAGS), '--disable-features=msImplicitSignin', '--no-first-run'];
   const mobile = device === 'mobile';
+  channel = channel || pickChannel();   // BROWSER-STAGE2: an installed Chrome, else Edge; never a download (COLLECT-FIT may name 'chrome')
+  if (!channel) throw new Error(NO_BROWSER_LINE);
   const { ctx, profile } = await openProfile(profileId, egress, (dir) => chromium.launchPersistentContext(dir, {
     headless,
     channel,   // 'chrome' for a reach read: the engine start page chrome://newtab/ is a Chrome page, the bundled Chromium aborts it (COLLECT-FIT)

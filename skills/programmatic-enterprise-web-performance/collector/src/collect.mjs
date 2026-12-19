@@ -6,6 +6,7 @@ import { pool } from './pool.mjs';
 import { laneCap } from './exits.mjs';
 import path from 'node:path';
 import { runStage2, runBeside, boundFromEnv, liveLogger, MIN_GAP_MS } from './stage2.mjs';
+import { boundedJob, BROWSER_JOB_MS } from './stage-guard.mjs';   // BROWSER-STAGE2: the cross-cutting jobs keep their deadline (stage 2 itself is bounded by stage2.mjs)
 import * as src from './sources.mjs';
 import { writeSnapshot } from './snapshot.mjs';
 import { mapsGrid, trends, social, reputation, ads, indexCoverage } from './sources-extra.mjs';
@@ -158,7 +159,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     plan3.filter(t => t.k === 'ads').forEach(t => cc.push({ k: 'ads', run: (e) => ads(t.subject, t.library, t.query, { egress: e }), ctx: t.ctx }));
     cc.forEach((t, i) => { t.egress = exits[i % exits.length]; });
     clog('cross-cutting start (' + cc.length + ' tasks)');
-    const ccOut = await pool(cc, (t) => swap(t.run, t.egress, t.ctx), exits.length);
+    const ccOut = await pool(cc, (t) => boundedJob(() => swap(t.run, t.egress, t.ctx), BROWSER_JOB_MS, t.k), exits.length);
     clog('cross-cutting done');
     const bucket = { trends: [], social: [], reputation: [], ads: [] };
     ccOut.forEach((v, i) => { if (v != null) bucket[cc[i].k].push(v); });

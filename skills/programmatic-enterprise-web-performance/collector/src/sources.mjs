@@ -7,6 +7,7 @@ import { usReaderToFb, readSerp } from './us-browser-fallback.mjs';
 import { wallKindOf } from './stage2.mjs';
 import { portForExit } from './exits.mjs';
 import { typedQueryOf, applyFit } from './pin.mjs';
+import { swapAttempts } from './stage-guard.mjs';
 
 // Google organic reads go through the US real, non-headless Edge FIRST (owner proof 2026-11-21); the headless datacenter read is only the fallback when the reader could not run (readSerp, us-browser-fallback.mjs).
 // The read leaves by the socks port of the exit collect gave this job (exits.mjs); geo is the Trends/Google region, never an exit name. `read` is the test seam.
@@ -18,16 +19,7 @@ export async function serpViaUsBrowser(job, read = usBrowserRead) {
 
 const jitter = () => new Promise(r => setTimeout(r, 6000 + Math.random() * 8000));
 // retire a burned profile and retry once with a fresh fingerprint (google-robot = fingerprint/behaviour wall). A 429/403/503 swaps the profile and continues to the next host; the US-Edge reader recovers the wall the sanctioned way (tick, hard-refresh, restart) -- never a 24 h stop or a whole-run hard stop; an exit rests only inside the run after a wall it could not clear (CLAUDE.md rule 4).
-async function withSwap(pidBase, headless, fn) {
-  let pid = pidBase, attempt = 0, r, swaps = 0;
-  while (attempt < 2) {
-    r = await fn(pid, headless); attempt++;
-    const swappable = r.result === 'BLOCK' || (r.result === 'ERROR' && r.status === 403);
-    if (!swappable) break;
-    if (attempt < 2) { retire(pid, 'caught:' + (r.status || r.diag?.reason || 'block')); pid = pidBase + '-s' + attempt; swaps++; }
-  }
-  return { r, swaps };
-}
+async function withSwap(pidBase, headless, fn) { return swapAttempts(pidBase, headless, fn, retire); }   // stage-guard.mjs: same swap rule, a log line per attempt
 
 export async function autocomplete(seed) {
   const r = await fetchDirect({ url: 'https://www.google.com/complete/search?client=chrome&hl=en&gl=us&q=' + encodeURIComponent(seed.query), egress: 'us' });

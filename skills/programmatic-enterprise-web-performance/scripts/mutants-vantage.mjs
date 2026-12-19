@@ -26,6 +26,7 @@ const MUTANTS = [
   { name: "gap shared by both engines", from: "Number((state.last || {})[engine])", to: "Number((state.last || {}).google)", red: "per engine" },
   { name: "locale params always overwritten", from: "if (!u.searchParams.has(k)) u.searchParams.set(k, v);", to: "u.searchParams.set(k, v);", red: "locale parameters" },
   { name: "capture records no gl", from: "u.searchParams.get(\"gl\") || u.searchParams.get(\"cc\") || null", to: "null", red: "capture shape records the vantage" },
+  { name: "capture records the start page's address", from: "url: f.url || url", to: "url", red: "results page's own address" },
   { name: "settle does not wait for quiet", from: "if (t - changedAt >= quietMs && ready(text)) return", to: "if (ready(text)) return", red: "settle: text that changes and then stops" },
   { name: "settle ignores the ready gate", from: "if (t - changedAt >= quietMs && ready(text)) return", to: "if (t - changedAt >= quietMs) return", red: "settle: an answer that has not started" },
   { name: "settle cap 100 times too long", from: "if (t - start >= capMs) return", to: "if (t - start >= capMs * 100) return", red: "settle: text that never stops changing" },
@@ -66,7 +67,7 @@ for (const m of MUTANTS.filter((x) => !only || x.name === only)) {
   // a temp folder holding a copy of every scripts/*.mjs (vantage.mjs imports research-lib and its neighbours) with the one mutated file;
   // the test runs from the copy, so what it imports from its own folder is the mutant too
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-  for (const f of fs.readdirSync(here).filter((x) => x.endsWith(".mjs"))) fs.copyFileSync(path.join(here, f), path.join(dir, f));
+  for (const f of fs.readdirSync(here).filter((x) => x.endsWith(".mjs") || x === "serp-capture.js")) fs.copyFileSync(path.join(here, f), path.join(dir, f));
   fs.writeFileSync(path.join(dir, file), src.replace(m.from, () => m.to));
   const env = { ...process.env, VANTAGE_UNDER_TEST: path.join(dir, V) };
   const r = spawnSync(process.execPath, [path.join(dir, testFile)], { encoding: "utf8", timeout: 120_000, env });

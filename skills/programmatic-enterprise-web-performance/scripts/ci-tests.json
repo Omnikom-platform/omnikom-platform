@@ -186,5 +186,6 @@
   { "file": "test-warm-panel.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-warm-panel-alert.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 2 },
   { "file": "test-grid-solver.mjs", "plain": [], "mutants": [], "weight": 1 },
-  { "file": "test-grid-classify.mjs", "plain": [], "mutants": [], "weight": 1 }
+  { "file": "test-grid-classify.mjs", "plain": [], "mutants": [], "weight": 1 },
+  { "file": "test-stage-guard-mutants.mjs", "plain": [], "mutants": [], "weight": 1 }
 ]
