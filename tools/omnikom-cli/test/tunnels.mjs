@@ -34,7 +34,7 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const exits = [];   // one promise per keeper the fake proc keep started, settled by its 'exit': an ended child stays a zombie of this process until the event loop sees it, and a sweep that never yields would count it
   const reap = async (ms = 10000) => { let t; await Promise.race([Promise.all(exits), new Promise(r => { t = setTimeout(r, ms); })]); clearTimeout(t); };   // bounded: a keeper that never exits is still there for the sweep to count
   const keeps = {};   // what the fake proc.exe holds: name -> pid of a real keeper process
-  const treeKill = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 }); else try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
+  const treeKill = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { timeout: 30000 }); else try { process.kill(-pid, 'SIGKILL'); } catch { try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } } };   // the whole keep, as proc stop ends it: taskkill /T on Windows; on Linux the keeper is its own process group (spawned detached) and its ssh is in it, so no ssh is orphaned, whenever it was started
   const fake = (cmd, args, opts) => {
     calls.push({ cmd, args, opts, shell: Boolean(opts && opts.shell) });
     if (/compute/.test(cmd + ' ' + args.join(' ')) && /gcloud|node/i.test(cmd)) return { status: 0, stdout: JSON.stringify([...LIST].reverse()) };
@@ -62,6 +62,8 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   // the fake ssh processes of this test: the descendants of the recorded keepers (the pid chain, no command line)
   // the live fake ssh processes of this test: the pids each one wrote when it started (a process the test's own keepers started), no process table read
   const sshPids = () => { let l = []; try { l = readFileSync(fakeSsh + '.pids', 'utf8').split('\n').filter(Boolean).map(Number); } catch { /* none yet */ } return l.filter(p => { try { process.kill(p, 0); return true; } catch { return false; } }); };
+  // waits for every fake ssh this test started to be gone (a killed process is a zombie until its parent or init has reaped it, and a count taken at once would see it): returns the live pids at the end, [] when drained
+  const drain = async (ms = 10000) => { await wait(() => sshPids().length === 0, ms); return sshPids(); };
   const sweep = () => { const pids = ownTree(started, readTable(undefined, started.map(s => s.pid)), { deadOk: true }); killPids(pids); return pids.length; };
   const killPid = pid => { if (isWin) spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 30000 }); else try { process.kill(pid, 'SIGKILL'); } catch { /* gone */ } };
   const t = async (name, fn) => { let ok = false, d = ''; try { const [g, i] = await fn(); ok = g === true; d = ok ? '' : JSON.stringify(i); } catch (e) { d = 'threw ' + (e && e.message); } check('tunnels: ' + name, ok, d); };
@@ -162,6 +164,8 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     await t('m a restart (new address) stops the old keep by name, not by pid, and starts a new one', async () => {
       await run(['tunnels', 'on']);
       const old = state()[1181].pid;
+      // both fake ssh are really up before the restart (the keeper needs a moment to start its ssh: a stop that came first would leave nothing to orphan, and the outcome would depend on that timing)
+      const before = await wait(() => { const p = sshPids(); return p.length === 2 && p; });
       calls.length = 0;
       ADDR['us-vantage-101'] = '10.0.0.9'; LIST[0].networkInterfaces[0].accessConfigs[0].natIP = '10.0.0.9';
       const r = await run(['tunnels', 'on']);
@@ -169,8 +173,10 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const stops = calls.filter(c => c.cmd === fakeProc && c.args[0] === 'stop').map(c => c.args.join(' '));
       const kills = calls.filter(c => c.cmd === 'taskkill').map(c => c.args[1]);
       const s = state(), gone = await wait(() => { try { process.kill(old, 0); return false; } catch { return true; } }, 8000);
+      // the stopped keeper takes its ssh with it (proc stop ends the whole keep): exactly one of the two ssh from before is gone, the other keeper's is untouched, and the new keeper has its own
+      const after = await wait(() => { const p = sshPids(); return p.length === 2 && before && before.filter(x => p.includes(x)).length === 1 && p; });
       await run(['tunnels', 'off']);
-      return [r.exit === 0 && JSON.stringify(stops) === JSON.stringify(['stop tunnel-1181']) && !kills.includes(String(old)) && gone && s[1181].addr === '10.0.0.9' && s[1181].pid !== old, { exit: r.exit, stops, kills, old, s }];
+      return [r.exit === 0 && JSON.stringify(stops) === JSON.stringify(['stop tunnel-1181']) && !kills.includes(String(old)) && gone && Boolean(before) && Boolean(after) && s[1181].addr === '10.0.0.9' && s[1181].pid !== old, { exit: r.exit, stops, kills, old, s, before, after: after || sshPids() }];
     });
     const stranger = () => { const c = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore', windowsHide: true }); c.unref(); return c.pid; };   // a live process of this test that is not a keeper and matches no keeper pattern
     const up = pid => { try { process.kill(pid, 0); return true; } catch { return false; } };
@@ -227,20 +233,22 @@ export async function tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     });
     await t('o no procExe in the machine file is Blocked, exit 3, naming the key and build.cmd; no keeper starts and nothing is spawned detached', async () => {
       await reap();
+      const left = await drain();   // what an earlier case ended is gone before this one counts
       calls.length = 0;
       const r = await run(['tunnels', 'on'], noProc);
       const started = calls.filter(c => (c.opts && c.opts.detached) || c.args.includes('keep')).length;
       await run(['tunnels', 'off']);
-      return [r.exit === 3 && r.json.code === 'BLOCKED' && /procExe/.test(r.json.error) && /build\.cmd/.test(r.json.unblock) && started === 0 && sshPids().length === 0 && Object.keys(state()).length === 0, { exit: r.exit, err: r.json && r.json.error, unblock: r.json && r.json.unblock, started }];
+      return [r.exit === 3 && r.json.code === 'BLOCKED' && /procExe/.test(r.json.error) && /build\.cmd/.test(r.json.unblock) && started === 0 && left.length === 0 && sshPids().length === 0 && Object.keys(state()).length === 0, { exit: r.exit, err: r.json && r.json.error, unblock: r.json && r.json.unblock, started, left, ssh: sshPids() }];
     });
     await t('p a proc keep that fails is Blocked, exit 3, with no pid recorded and no fallback keeper', async () => {
       await reap();
+      const left = await drain();
       keepFail = true;
       const r = await run(['tunnels', 'on']);
       keepFail = false;
       const ssh = sshPids().length, st = Object.keys(state()).length;
       await run(['tunnels', 'off']);
-      return [r.exit === 3 && r.json.code === 'BLOCKED' && /proc keep/.test(r.json.error) && /already kept/.test(r.json.error) && ssh === 0 && st === 0, { exit: r.exit, err: r.json && r.json.error, ssh, st }];
+      return [r.exit === 3 && r.json.code === 'BLOCKED' && /proc keep/.test(r.json.error) && /already kept/.test(r.json.error) && left.length === 0 && ssh === 0 && st === 0, { exit: r.exit, err: r.json && r.json.error, left, ssh, st }];
     });
     await t('h --at-logon registers one task Omnikom\\US tunnels, off --at-logon deletes it; an unknown verb is usage', async () => {
       calls.length = 0;
