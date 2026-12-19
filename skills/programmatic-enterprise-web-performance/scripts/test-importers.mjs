@@ -141,6 +141,16 @@ async function scenarios(dir) {
     w = socialWorld([], MODULES.social.files); r = await w.go();
     check("social: capture files in the folder are always imported, whatever the profile list says (exit 0, 4 rows)", r.code === 0 && w.doc().rows?.length === 4 && !/SKIPPED/.test(r.so), `exit ${r.code} ${r.out}`);
 
+    {
+    // TRENDS-FIX: the collector writes a walled read as { regions: [], client: {}, blocked } (collect-to-captures writeTrendsCaptures): a blocked row, never a rejection
+    const walled = { service: "agents", capturedAt: ago(1), browser: "omnikom antidetect collector (US exit)", period: "past 12 months", geo: "US", regions: [], client: {}, blocked: "no region rows read (walled)" };
+    w = world("trends", { ...MODULES.trends.files, "agents.json": walled }); await w.go(); rows = w.doc().rows || []; rj = w.doc().rejected || [];
+    check("trends: a walled capture (blocked, empty regions, no client state) is a blocked row with its reason, not a rejection; the summary counts only the read services", rj.length === 0 && rows.find((x) => x.file === "agents.json")?.status === "blocked" && /walled/.test(rows.find((x) => x.file === "agents.json")?.blocked || "") && w.doc().summary.services === 1 && w.doc().summary.blocked === 1 && w.doc().summary.bestRank?.stateRank === 2, JSON.stringify({ rj, rows, s: w.doc().summary }));
+    w = world("trends", { "a.json": walled, "b.json": { ...walled, service: "broker" } }); r = await w.go();
+    check("trends: every capture walled is exit 0 with blocked rows and no best or worst rank", r.code === 0 && w.doc().rows.length === 2 && w.doc().rows.every((x) => x.status === "blocked") && w.doc().summary.bestRank === null && w.doc().summary.blocked === 2, `exit ${r.code} ${r.out}`);
+    w = world("trends", { "ca.json": bad("trends", { client: { state: "CA", metro: "Sacramento CA" } }), "tx.json": bad("trends", { client: { state: "tx" } }) }); await w.go(); rows = w.doc().rows || []; rj = w.doc().rejected || [];
+    check("trends: client.state written as the state's two-letter code (CA, tx) matches the region table's full name (California rank 2, Texas rank 1)", rj.length === 0 && rows.find((x) => x.file === "ca.json")?.stateRank === 2 && rows.find((x) => x.file === "tx.json")?.stateRank === 1, JSON.stringify({ rj, rows }));
+    }
     // ---- ai ----
     w = world("ai", MODULES.ai.files); await w.go(); s = w.doc().summary; rows = w.doc().rows;
     const cg = s.engines.find((x) => x.engine === "chatgpt"), pp = s.engines.find((x) => x.engine === "perplexity");

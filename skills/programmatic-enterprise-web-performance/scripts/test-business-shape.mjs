@@ -163,11 +163,11 @@ const ALLOW = [
   ["tools/omnikom-cli/commands/take.mjs",179,"5e102360"],
   ["tools/omnikom-cli/commands/take.mjs",180,"dfa26c71"],
   ["tools/omnikom-cli/commands/take.mjs",181,"4b67465e"],
-  ["tools/omnikom-cli/test/mutate.mjs",1289,"886d00d9"],
-  ["tools/omnikom-cli/test/take.mjs",123,"19cca13d"],
-  ["tools/omnikom-cli/test/take.mjs",127,"a2ea04b7"],
-  ["tools/omnikom-cli/test/take.mjs",130,"b5ad3a3a"],
-  ["tools/omnikom-cli/test/take.mjs",131,"b9ef33f7"],
+  ["tools/omnikom-cli/test/mutate.mjs",1294,"886d00d9"],
+  ["tools/omnikom-cli/test/take.mjs",125,"19cca13d"],
+  ["tools/omnikom-cli/test/take.mjs",129,"a2ea04b7"],
+  ["tools/omnikom-cli/test/take.mjs",132,"b5ad3a3a"],
+  ["tools/omnikom-cli/test/take.mjs",133,"b9ef33f7"],
 ];
 
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.name === "node_modules" ? [] : x.isDirectory() ? walk(path.join(d, x.name)) : x.name.endsWith(".mjs") ? [path.join(d, x.name)] : [])) : []);

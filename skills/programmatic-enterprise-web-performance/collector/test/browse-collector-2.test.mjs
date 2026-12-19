@@ -99,5 +99,11 @@ test('C6 index capture: the label holds no operator', async () => {
   assert.equal(cap.query, 'kestrel indexed pages');
   assert.doesNotMatch(cap.query, /\./);
   assert.equal(cap.matchedHost, 'kestrel.example');
+  assert.doesNotMatch(cap.query, /\.[a-z]{2,}/i, 'no domain in the query: ' + cap.query);
+  const { def } = await import('../../scripts/import-index.mjs');
+  const c = def.check({ ...cap, listedUrls: cap.listedUrls });
+  assert.deepEqual(c.errors, [], 'the importer takes the capture: ' + c.errors);
+  const w = def.check({ ...cap, query: 'kestrel.example indexed pages' });
+  assert.ok(w.errors.some((m) => /not a query/.test(m)), 'a domain query is still refused');
 });
 

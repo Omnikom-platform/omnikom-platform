@@ -84,6 +84,34 @@ async function scenarios(dir) {
     check("E6: with no --port the engine resolves the open direct browser's port from directPort() (awaited) and passes the browser-open gate, not a false BLOCKED",
       status6 === 0 && !/BLOCKED the (audit|direct) browser is not open/.test(out6) && !/gemini: no config/.test(out6), `exit ${status6} | ${out6.slice(0, 400)}`);
 
+    {
+    // E9 + E10: a closed browser is opened by the step through its own open command (injected opener, no real browser), then asked; when open fails the step is BLOCKED (exit 3) with the reason and nothing is asked
+    const chome = path.join(tmp, "chome"); fs.mkdirSync(chome, { recursive: true });
+    const srv9 = http.createServer((req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end(/\/json\/list/.test(req.url || "") ? "[]" : "{}"); });
+    await new Promise((res) => srv9.listen(0, "127.0.0.1", res));
+    const calls = path.join(tmp, "opener-calls.txt");
+    const openOk = path.join(tmp, "opener-ok.mjs"), openBad = path.join(tmp, "opener-bad.mjs");
+    fs.writeFileSync(openOk, `import fs from "node:fs"; import path from "node:path";
+export async function openBrowser(kind) { fs.appendFileSync(${JSON.stringify(calls)}, kind + "\\n"); fs.writeFileSync(path.join(${JSON.stringify(chome)}, "state.json"), JSON.stringify({ port: ${srv9.address().port} })); return { code: 0, lines: ["open"] }; }\n`);
+    fs.writeFileSync(openBad, `export async function openBrowser(kind) { return { code: 3, lines: ["BLOCKED: Edge not found | unblocks: install Edge"] }; }\n`);
+    const spawnAsk = (cwdX, opener) => new Promise((resolve) => {
+      const ch = spawn(process.execPath, [path.join(dir, "ai-ask-engine.mjs"), SITE, "--cwd", cwdX, "--engines", "chatgpt"],
+        { windowsHide: true, env: { ...process.env, CLEAN_BROWSER_HOME: chome, PEWP_ASK_OPENER: opener } });
+      let o = ""; ch.stdout.on("data", (d) => o += d); ch.stderr.on("data", (d) => o += d);
+      const to = setTimeout(() => { try { ch.kill(); } catch { /* gone */ } resolve({ status: null, out: o }); }, 60000);
+      ch.on("close", (code) => { clearTimeout(to); resolve({ status: code, out: o }); });
+    });
+    const cwd10 = path.join(tmp, "run10"), cwd9 = path.join(tmp, "run9"); fs.mkdirSync(cwd10, { recursive: true }); fs.mkdirSync(cwd9, { recursive: true });
+    let r10, r9;
+    try { r10 = await spawnAsk(cwd10, openBad); fs.rmSync(path.join(chome, "state.json"), { force: true }); r9 = await spawnAsk(cwd9, openOk); } finally { srv9.close(); }
+    const calls9 = fs.existsSync(calls) ? fs.readFileSync(calls, "utf8").trim().split("\n") : [];
+    check("E9b: a closed browser is opened once by the step's own open command, then checked and used, not a BLOCKED not-open line",
+      calls9.length === 1 && calls9[0] === "clean" && !/is not open/.test(r9.out) && /chatgpt: fresh tab|could not open a fresh tab/.test(r9.out), `calls=${calls9.join(",")} | exit ${r9.status} | ${r9.out.slice(0, 300)}`);
+    const lines10 = r10.out.trim().split("\n");
+    check("E10b: when the browser will not open the step ends BLOCKED (exit 3, last line BLOCKED: with the browser's reason) and asks nothing",
+      r10.status === 3 && /^BLOCKED: Edge not found \| unblocks: install Edge$/.test(lines10[lines10.length - 1]) && !/fresh tab/.test(r10.out), `exit ${r10.status} | ${r10.out.slice(0, 300)}`);
+    }
+
     // E7 + E8 (AI-CITATIONS A2): a second sitting never overwrites the first; the flat first sitting reads as the date of its own lock
     const runAsk = (c) => spawnSync(process.execPath, [path.join(dir, "ai-ask-engine.mjs"), SITE, "--cwd", c, "--port", "59999", "--engines", "chatgpt"], { encoding: "utf8", windowsHide: true, timeout: 60000 });
     const aiDir = (c) => path.join(c, "site-checks", HOST, ".pewp", "captures", "ai-oneshot");
