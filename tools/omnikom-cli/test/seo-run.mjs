@@ -187,6 +187,11 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const tree = d => readdirSync(d, { recursive: true }).length;
       check('GRID-HOME G4b: omnikom seo on a key with two run homes is BLOCKED (the line names both paths), exit 3, no step started, nothing written', r.exit === 3 && txt.includes(norm(cdir).slice(-24).toLowerCase()) && txt.includes(norm(edir).slice(-24).toLowerCase()) && rec(x).length === 0 && tree(cdir) === 0 && tree(edir) === 0 && scList() === before, r.exit + ' ' + r.all.slice(0, 400));
     }
+    // JOB-13 A12b2d: with no workspace the data falls back to the engine folder; a test hands its own skill folder, so the run lands there and never in the repository's skill
+    {
+      const x = site(M(S('a'))), r = await run(x), lf = String((r.json && r.json.data && r.json.data.logFile) || '');
+      check('A12b2d: a seo run with a test skillDir and no workspace writes under that skillDir and nothing under the worktree skill', r.exit === 0 && norm(lf).startsWith(norm(x.skill) + '/') && existsSync(join(x.skill, 'site-checks', HOST, '.pewp', 'seo-run.json')) && scList() === scBefore, `exit ${r.exit} log ${lf} before [${scBefore}] after [${scList()}]`);
+    }
     // ================================================================ the validator (the skill's engine: seo-manifest.mjs only re-exports it)
     const vopts = { skillDir: join(FIX, 'skill'), repoRoot: REPO_ROOT };
     const vsentences = (m, o = vopts) => { try { return validateManifest(m, o).problems.map(describe); } catch (e) { return [`threw: ${e.message}`]; } };   // a throw is a red check, not a crash
