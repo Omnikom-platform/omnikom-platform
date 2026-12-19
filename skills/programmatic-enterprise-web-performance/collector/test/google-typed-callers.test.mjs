@@ -7,6 +7,7 @@ import { browserJob, serpViaUsBrowser } from '../src/sources.mjs';
 import { reputation } from '../src/sources-extra.mjs';
 import { typeIntoPage } from '../src/read.mjs';
 import { EXPR_BOX, EXPR_RESULTS, EXPR_NEXT, EXPR_HTML } from '../../scripts/lib-google-typed.mjs';
+const noJitter = async () => {};   // browserJob's real 6-14 s desync wait is injected away (seams.jitter)
 
 const noSearch = (url) => assert.ok(!/\/search/.test(url), 'a /search URL was handed to the reader: ' + url);
 const seamFor = (calls) => async (args) => { calls.push(args); return { result: 'PASS', status: 200, serp: { organic: [{ url: 'https://a.com', title: 'A' }], resultStats: 'About 1 result' }, names: ['A'], extracted: { rating: 4.5, reviewCount: 10 } }; };
@@ -14,7 +15,7 @@ const seamFor = (calls) => async (args) => { calls.push(args); return { result: 
 test('C1 browserJob index: the business name is typed through the warm US reader, no /search URL, no headless read', async () => {
   const seen = [], calls = [];
   const read = async (o) => { seen.push(o); return { robot: false, rows: [{ url: 'https://a.com', title: 'A' }], footer: 'About 1 result' }; };
-  const out = await browserJob({ type: 'index', domain: 'example.com', name: 'Example Plumbing', egress: 'us' }, true, { read, readPage: seamFor(calls) }).catch(() => null);
+  const out = await browserJob({ type: 'index', domain: 'example.com', name: 'Example Plumbing', egress: 'us' }, true, { read, readPage: seamFor(calls), jitter: noJitter }).catch(() => null);
   assert.equal(seen.length, 1);
   assert.equal(seen[0].query, 'Example Plumbing');   // the business name is typed, never site: (HEAD 13:56)
   assert.equal(out.note, 'indexed count not measured');
@@ -26,7 +27,7 @@ test('C1 browserJob index: the business name is typed through the warm US reader
 test('C2 browserJob serp: the headless fallback is gone; a read the US reader could not make is an ERROR row and the headless reader is never reached', async () => {
   const calls = [];
   const read = async () => ({ error: 'no reader result' });
-  const out = await browserJob({ type: 'serp', s: { query: 'emergency plumber', canonical: 'Austin,Texas,United States', city: 'Austin' }, city: 'Austin', egress: 'us' }, true, { read, readPage: seamFor(calls) }).catch(() => null);
+  const out = await browserJob({ type: 'serp', s: { query: 'emergency plumber', canonical: 'Austin,Texas,United States', city: 'Austin' }, city: 'Austin', egress: 'us' }, true, { read, readPage: seamFor(calls), jitter: noJitter }).catch(() => null);
   assert.equal(calls.length, 0, 'the headless reader was reached for a Google read');
   assert.ok(out && out.result !== 'PASS', 'result: ' + JSON.stringify(out && out.result));
 });

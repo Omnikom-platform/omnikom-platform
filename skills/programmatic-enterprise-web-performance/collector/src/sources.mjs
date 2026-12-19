@@ -52,12 +52,12 @@ export async function wikiEntity(city) {
   let extract = '', coords = null; try { const j = JSON.parse(r.body); extract = (j.extract || '').slice(0, 160); coords = j.coordinates || null; } catch {}
   return { city: city.city, status: r.status, extract, coords, source: 'wikimedia', at: Date.now() };
 }
-export async function browserJob(job, headless = process.env.HEADLESS !== '0', seams = {}) {   // seams.read = the test seam of the US reader; seams.readPage = the headless reader's
+export async function browserJob(job, headless = process.env.HEADLESS !== '0', seams = {}) {   // seams.read = the test seam of the US reader; seams.readPage = the headless reader's; seams.jitter = the wait before the read
   const readPage = seams.readPage || realReadPage;
   // COLLECT-FIT PIN: a local serp / bing-serp query is typed with its place ("<phrase> City, ST"); a city with no state is an ERROR row, never a bare query
   const pin = job.type === 'serp' || job.type === 'bing-serp' ? typedQueryOf(job.s) : null;
   if (pin && pin.error) return { type: job.type, query: job.s.query, city: job.s.city, state: job.s.state || '', status: 'ERROR', result: 'ERROR', error: pin.error, results: [], source: job.type, at: Date.now() };
-  await jitter();                                            // desync simultaneous hits from one IP
+  await (seams.jitter || jitter)();                          // desync simultaneous hits from one IP; seams.jitter = test seam (default: the real 6-14 s wait)
   const cityStr = typeof job.city === 'string' ? job.city : (job.city && job.city.city) || '';
   const dirStr = (job.dir && job.dir.name) || '';
   const pid = (job.type + '-' + cityStr + '-' + dirStr).replace(/\W/g, '').slice(0, 28);  // unique per type+city+dir (no collisions)

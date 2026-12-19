@@ -42,7 +42,8 @@ export async function typeIntoPage(page, typed, opts = {}) {
   const ad = await adoptSeams(page);
   try {
     let conn = { send: (m, p) => cdp.send(m, p), ...ad.seams };
-    if (reach) { const rr = await reachEngine(conn, 'google', {}); if (!rr.ok) return { html: '', boxValue: null, matched: false, pages: 0, noBox: true, blocked: rr.blocked }; conn = reachedConn(rr, conn); }   // the start page, the word typed, the result picked by its host (lib-reach-engine.mjs); a result opened in a new tab is the tab from here on
+    // the pace seams (rand, sleep, settleMs) reach the engine too; a caller that passes none gets the real pace
+    if (reach) { const rr = await reachEngine(conn, 'google', { ...(rest.rand ? { rand: rest.rand } : {}), ...(rest.sleep ? { sleep: rest.sleep } : {}), ...(rest.settleMs != null ? { settleMs: rest.settleMs } : {}) }); if (!rr.ok) return { html: '', boxValue: null, matched: false, pages: 0, noBox: true, blocked: rr.blocked }; conn = reachedConn(rr, conn); }   // the start page, the word typed, the result picked by its host (lib-reach-engine.mjs); a result opened in a new tab is the tab from here on
     return { ...(await googleTyped(conn, typed.query, { atHome: true, pages: typed.pages || 1, settleMs: 0, ...rest })), adoptedPage: ad.out.adopted }; }
   finally { await ad.done(); await cdp.detach().catch(() => {}); }
 }

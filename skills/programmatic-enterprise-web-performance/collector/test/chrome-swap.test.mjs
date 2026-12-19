@@ -18,7 +18,7 @@ const warmDir = (root, name = 'omnikom-chrome-us-a', extra = {}) => { const d = 
 // a launch that stops at the first CDP step: the fake spawn records the program and its arguments, and no DevToolsActivePort ever appears
 async function launch(profileDir) {
   const calls = [];
-  const deps = { portWaitMs: 50, spawn: (exe, args) => { calls.push({ exe, args }); return { pid: undefined, kill() {} }; }, cdpConn: () => ({ ready: Promise.resolve(), send: async () => ({}), close() {} }), exitIsUS: async () => ({ ok: true }), taskkill() {} };
+  const deps = { portWaitMs: 50, cleanupWaitMs: 0, retryWaitMs: 0, spawn: (exe, args) => { calls.push({ exe, args }); return { pid: undefined, kill() {} }; }, cdpConn: () => ({ ready: Promise.resolve(), send: async () => ({}), close() {} }), exitIsUS: async () => ({ ok: true }), taskkill() {} };
   const err = await withEdge({ profileDir, deps }, async () => 'ran').then(() => null, (e) => e);
   return { calls, err };
 }

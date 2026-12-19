@@ -9,6 +9,7 @@ import { browserJob } from '../src/sources.mjs';
 import { outcomeOf } from '../src/stage2.mjs';
 import { recordingJob, splitKept } from '../src/keep-pages.mjs';
 import { typedQueryOf, pageFitsQuery } from '../src/pin.mjs';
+const noJitter = async () => {};   // browserJob's real 6-14 s desync wait is injected away (seams.jitter)
 
 const seed = (query, city) => ({ query, city, state: 'CA', canonical: city + ',California,United States' });
 const row = (type, query, city, titles, boxHeld = true) => ({ type, query, city, state: 'CA', typed: query + ' ' + city + ', CA', result: 'PASS', status: 200, boxHeld, results: titles });
@@ -60,10 +61,10 @@ test('P4 browserJob types "<phrase> City, ST" into both engines (no url, no uule
   const seen = {};
   const read = async (o) => { seen.google = o.query; return { rows: [{ title: 'Hayward CA Real Estate & Homes For Sale', url: 'https://x.example/hayward-ca' }], footer: '', footerCity: '', boxHeld: true }; };
   const readPage = async (a) => { seen.bing = a; return { result: 'PASS', status: 200, names: ['Pittsburg, CA Homes for Sale'], serp: { organic: [] }, typed: { matched: true, boxValue: a.reach.query } }; };
-  const g = await browserJob({ type: 'serp', s: seed('buy a home', 'Hayward'), city: 'Hayward', egress: 'us' }, true, { read, readPage });
+  const g = await browserJob({ type: 'serp', s: seed('buy a home', 'Hayward'), city: 'Hayward', egress: 'us' }, true, { read, readPage, jitter: noJitter });
   assert.equal(seen.google, 'buy a home Hayward, CA');
   assert.equal(g.query, 'buy a home'); assert.equal(g.typed, 'buy a home Hayward, CA'); assert.equal(g.result, 'PASS');
-  const b = await browserJob({ type: 'bing-serp', s: seed('homes for sale', 'Hayward'), city: 'Hayward', egress: 'us' }, true, { read, readPage });
+  const b = await browserJob({ type: 'bing-serp', s: seed('homes for sale', 'Hayward'), city: 'Hayward', egress: 'us' }, true, { read, readPage, jitter: noJitter });
   assert.equal(seen.bing.reach.query, 'homes for sale Hayward, CA'); assert.equal(seen.bing.url, null);
   assert.doesNotMatch(JSON.stringify(seen), /uule|https?:/);
   assert.equal(b.query, 'homes for sale'); assert.equal(b.result, 'ERROR'); assert.equal(b.error, 'off-place'); assert.equal(outcomeOf(b), 'error');
@@ -73,7 +74,7 @@ test('P5 a city with no state is ERROR "no state to pin" and nothing is read', a
   let called = 0;
   const read = async () => { called++; return {}; }; const readPage = async () => { called++; return {}; };
   for (const type of ['serp', 'bing-serp']) {
-    const r = await browserJob({ type, s: { query: 'buy a home', city: 'Fremont' }, city: 'Fremont', egress: 'us' }, true, { read, readPage });
+    const r = await browserJob({ type, s: { query: 'buy a home', city: 'Fremont' }, city: 'Fremont', egress: 'us' }, true, { read, readPage, jitter: noJitter });
     assert.equal(r.result, 'ERROR'); assert.match(r.error, /no state to pin/); assert.equal(outcomeOf(r), 'error');
   }
   assert.equal(called, 0);
@@ -92,4 +93,12 @@ test('P6 a kept PASS record that fails the judge is read again; one that fits is
       assert.deepEqual([...kept.keys()].map((j) => j.s.city), ['Hayward']);
     });
   } finally { process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true })); }
+});
+
+test('PIN-J browserJob waits through its jitter seam once per job, and the real desync wait stays the default', async () => {
+  let n = 0;
+  const read = async () => ({ robot: false, rows: [], serp: { organic: [], footer: '' }, footerCity: '' });
+  await browserJob({ type: 'serp', s: seed('buy a home', 'Hayward'), city: 'Hayward', egress: 'us' }, true, { read, readPage: async () => ({ result: 'ERROR' }), jitter: async () => { n++; } });
+  assert.equal(n, 1);
+  assert.match(fs.readFileSync(new URL('../src/sources.mjs', import.meta.url), 'utf8'), /const jitter = \(\) => new Promise\(r => setTimeout\(r, 6000 \+ Math\.random\(\) \* 8000\)\);/);
 });
