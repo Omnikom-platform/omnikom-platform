@@ -142,10 +142,10 @@ function rowHolds(row) { // a row counts only when its file is in the run, its f
 const basis = { state: "no business read", siteType: null, audiences: [], questions: [] };
 if (readDoc) {
   if (readDoc.bad) blockPlan(`business-read.json cannot be read (${readDoc.bad})`, "run the business-read step again");
-  const held = (x) => (x && typeof x.value === "string" && x.value.trim() && Array.isArray(x.rows) ? { value: x.value.trim(), rows: x.rows.filter(rowHolds) } : null);
-  const st = held(readDoc.read?.siteType);
+  const withRows = (x) => (x && typeof x.value === "string" && x.value.trim() && Array.isArray(x.rows) ? { value: x.value.trim(), rows: x.rows.filter(rowHolds) } : null);
+  const st = withRows(readDoc.read?.siteType);
   if (!st || !st.rows.length) blockPlan("the site type rests on no data row", "the business-read step names the file and field the site type comes from");
-  const auds = (readDoc.read?.audiences || []).slice(0, 2).map(held);
+  const auds = (readDoc.read?.audiences || []).slice(0, 2).map(withRows);
   if (!auds.length || auds.some((x) => !x || !x.rows.length)) blockPlan("an audience rests on no data row", "the business-read step names the file and field each audience comes from");
   basis.state = "from business read"; basis.siteType = st; basis.audiences = auds;
   basis.questions = (readDoc.questions || []).filter((q) => q && q.form && q.data).map((q) => ({ field: q.field, form: q.form, data: q.data, rows: q.rows || [] }));
