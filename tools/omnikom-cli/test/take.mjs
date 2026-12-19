@@ -258,7 +258,7 @@ export async function takeTests({ check, cli }) {
     said('a pending approval step with no need written is not waited on (the child resumes)', rn.calls.length === 1 && !/service\.run_wait\(/.test(sqlAll(w))); }
   // THE SEAM: the real approve.mjs signs an invented fixture run folder, and the real sign-by-rule.mjs then passes that step
   { const skill = join(root, 's' + (n + 1)), here = join(process.env.OMNIKOM_REPO_ROOT || fileURLToPath(new URL('../../..', import.meta.url)), 'skills', 'programmatic-enterprise-web-performance', 'scripts');
-    mkdirSync(skill, { recursive: true }); cpSync(here, join(skill, 'scripts'), { recursive: true });
+    mkdirSync(skill, { recursive: true }); cpSync(here, join(skill, 'scripts'), { recursive: true }); mkdirSync(join(skill, 'schemas'), { recursive: true }); cpSync(join(here, '..', 'schemas', 'engine-parts.json'), join(skill, 'schemas', 'engine-parts.json'));   // lib-position.mjs imports ../schemas/engine-parts.json: the copy carries it
     const pewp = folder(); const w = rworld({ steps: SEEDS_STEPS, answers: [ans({ name: 'Test Staff Person' })], real: true }), rn = runner(0), r = await go(ARGS, w, rn);
     const lock = (() => { try { return JSON.parse(readFileSync(join(pewp, 'approved', 'lock.json'), 'utf8')); } catch { return {}; } })();
     const sb = spawnSync(process.execPath, [join(skill, 'scripts', 'sign-by-rule.mjs'), 'profile:test-take', 'seeds', '--cwd', skill], { encoding: 'utf8', timeout: 60000 });
@@ -334,7 +334,7 @@ export async function takeTests({ check, cli }) {
     said('a run blocked by UNKNOWN-KIND keeps exit 0 and ok, and run_end carries blocked with its reason', r.exit === 0 && r.json.ok === true && rn.calls.length === 0 && /service\.run_end\('11111111[^']*'::uuid, 'w1', 'blocked', 'UNKNOWN-KIND: (?:[^']|'')+'\)/.test(w.sql.join('\n')), r.all.slice(0, 300)); }
   // THE SEAM: the real confirm-profile.mjs writes approved/profile.json from a confirmed yes
   { const skill = join(root, 's' + (n + 1)), here = join(process.env.OMNIKOM_REPO_ROOT || fileURLToPath(new URL('../../..', import.meta.url)), 'skills', 'programmatic-enterprise-web-performance', 'scripts');
-    mkdirSync(skill, { recursive: true }); cpSync(here, join(skill, 'scripts'), { recursive: true });
+    mkdirSync(skill, { recursive: true }); cpSync(here, join(skill, 'scripts'), { recursive: true }); mkdirSync(join(skill, 'schemas'), { recursive: true }); cpSync(join(here, '..', 'schemas', 'engine-parts.json'), join(skill, 'schemas', 'engine-parts.json'));   // lib-position.mjs imports ../schemas/engine-parts.json: the copy carries it
     const pewp = folder(); mkdirSync(join(pewp, 'captures', 'local'), { recursive: true });
     writeFileSync(join(pewp, 'captures', 'local', 'profile.json'), JSON.stringify({ state: 'read', name: 'TEST Plumbing', address: '1 Test St', profileUrl: 'https://www.google.com/maps/place/test' }));
     const place = { question: 'position.place', item: 'p1', value: { kind: 'branch', city: 'Testville', state: 'TS', address: '1 Test St' }, source: 'told' };

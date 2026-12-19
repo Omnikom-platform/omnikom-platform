@@ -263,6 +263,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     const withLeadEndpoint = dir => { mkdirSync(join(dir, 'factory', 'worker'), { recursive: true }); cpSync(join(REPO_ROOT, 'factory', 'worker', 'lead-endpoint.mjs'), join(dir, 'factory', 'worker', 'lead-endpoint.mjs')); };   // lib/sign.mjs imports it from the repository at load
     withLeadEndpoint(fakeRepo);
     for (const f of RULE_ENGINE_FILES) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(fakeRepo, 'skills', SKILL[1], 'scripts', f));   // the CLI takes the rule engine from the repository at load
+    mkdirSync(join(fakeRepo, 'skills', SKILL[1], 'schemas'), { recursive: true }); cpSync(join(REPO_ROOT, ...SKILL, 'schemas', 'engine-parts.json'), join(fakeRepo, 'skills', SKILL[1], 'schemas', 'engine-parts.json'));   // lib-position.mjs imports ../schemas/engine-parts.json
     writeFileSync(join(fakeRepo, 'skills', SKILL[1], 'pipeline.json'), JSON.stringify(M(S('only-in-repo-copy'))));
     const sub = await new Promise(res => {
       const c = spawn(process.execPath, [join(CLI_ROOT, 'omnikom.mjs'), 'seo', 'status', URL_, '--json'], { env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, OMNIKOM_REPO_ROOT: fakeRepo }, windowsHide: true });

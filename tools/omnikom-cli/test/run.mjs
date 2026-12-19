@@ -273,6 +273,8 @@ async function units() {
       const fxScripts = join(fxRoot, 'skills', 'programmatic-enterprise-web-performance', 'scripts');   // lib/seo-manifest.mjs and lib/seo-run.mjs import the rule engine from the repo root when the CLI loads
       mkdirSync(fxScripts, { recursive: true });
       for (const f of RULE_ENGINE_FILES) cpSync(join(REPO_ROOT, 'skills', 'programmatic-enterprise-web-performance', 'scripts', f), join(fxScripts, f));
+      mkdirSync(join(fxRoot, 'skills', 'programmatic-enterprise-web-performance', 'schemas'), { recursive: true });   // lib-position.mjs imports ../schemas/engine-parts.json
+      cpSync(join(REPO_ROOT, 'skills', 'programmatic-enterprise-web-performance', 'schemas', 'engine-parts.json'), join(fxRoot, 'skills', 'programmatic-enterprise-web-performance', 'schemas', 'engine-parts.json'));
       writeFileSync(join(fxRoot, 'supabase', 'tests', 'tenancy.test.sql'), "select 'Staff@Omnikom', '00000000-0000-0000-0000-00000000000a', 'ALL TENANCY TESTS PASSED';\n");
       const child = spawnSync(process.execPath, [join(CLI_ROOT, 'omnikom.mjs'), 'test', 'walls', '--target', 'local'], {
         encoding: 'utf8', timeout: 120000, windowsHide: true,
