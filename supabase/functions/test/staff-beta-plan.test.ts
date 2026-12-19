@@ -142,11 +142,15 @@ t('lib-position.mjs and plan.mjs load in Deno with process.argv emptied', async 
 
 t('a position set_answer plans with no engine-parts.json on disk (the deployed bundle holds the imported modules only)', async () => {
   const had = Deno.env.get('PEWP_ENGINE_PARTS');
-  Deno.env.set('PEWP_ENGINE_PARTS', 'C:/no-such-folder/engine-parts.json');
+  Deno.env.delete('PEWP_ENGINE_PARTS');
+  const fs = (await import('node:fs')).default, real = fs.readFileSync, reads: string[] = [];
+  // deno-lint-ignore no-explicit-any
+  (fs as any).readFileSync = (f: unknown, ...rest: unknown[]) => { if (/engine-parts/.test(String(f))) { reads.push(String(f)); throw new Error('ENOENT ' + f); } return (real as any)(f, ...rest); };
   try {
     const { store, c } = fake({ answers: [SITE] });
     const r = await door(c, 'set_answer', { workspace: WS, question: 'position.reach', value: 'online', source: 'told' });
     eq(r.status, 200, 'status');
-    eq(modeOf(store.parts, 'maps').mode, 'off_criteria', 'planned with the parts the door carries');
-  } finally { if (had === undefined) Deno.env.delete('PEWP_ENGINE_PARTS'); else Deno.env.set('PEWP_ENGINE_PARTS', had); }
+    eq(modeOf(store.parts, 'maps').mode, 'off_criteria', 'planned with the parts the lib carries');
+    eq(reads.length, 0, 'no engine-parts.json read from disk');
+  } finally { fs.readFileSync = real; if (had === undefined) Deno.env.delete('PEWP_ENGINE_PARTS'); else Deno.env.set('PEWP_ENGINE_PARTS', had); }
 });

@@ -12,10 +12,10 @@
 // switches = the manager's rows only: [{ part, mode: "on"|"off", reason (3-200 characters), by_staff, at }]. A part with no row is auto: the rule decides.
 // position (position.json): { site: "<url>"|"none", reach: "local"|"one-state"|"several-states"|"country"|"online"|"<custom text>", places: [{ id, kind, city, state, address, profile: "<url or place id>"|"none"|"unknown" }], ... }
 // A part may also carry betaSteps { "<step>": "<line>" }: only those steps are OFF by beta (SKIPPED with the line); the part stays ON, its other steps run, and a manager's word over the part wins.
-// The file engine-parts.json is read only when a caller passes no parts (env PEWP_ENGINE_PARTS names another file: a mutant copy of scripts/ has no schemas/ beside it).
+// With no parts passed, loadParts() returns the list imported from engine-parts.json (a JSON import: a deployed bundle carries it, no disk read). Only a file argument or env PEWP_ENGINE_PARTS (a test's own list) reads a file from disk.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import engineParts from "../schemas/engine-parts.json" with { type: "json" };
 
 export const RULE_IDS = ["site-none", "profile-none", "not-local"];
 export const RULE_TEXT = {
@@ -38,7 +38,8 @@ export class PositionError extends Error {}
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
 export function loadParts(file) {
-  const f = file || process.env.PEWP_ENGINE_PARTS || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "schemas", "engine-parts.json");
+  const f = file || process.env.PEWP_ENGINE_PARTS;
+  if (!f) { const own = structuredClone(engineParts); validateParts(own); return own; }
   let parts;
   try { parts = JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch (e) { throw new PositionError("cannot read the engine parts " + f + ": " + (e.code || e.message)); }
   validateParts(parts);
