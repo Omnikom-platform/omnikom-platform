@@ -35,6 +35,7 @@
   { "file": "test-step-contracts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 307 },
   { "file": "test-plan-menu.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-plan-basis.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
+  { "file": "test-page-fill.mjs", "plain": [], "mutants": [], "weight": 2 },
   { "file": "test-grid-text.mjs", "plain": [], "mutants": ["--mutants"], "weight": 4 },
   { "file": "test-profile-notread.mjs", "plain": [], "mutants": ["--mutants"], "weight": 8 },
   { "file": "test-ads-untied.mjs", "plain": [], "mutants": ["--mutants"], "weight": 9 },
