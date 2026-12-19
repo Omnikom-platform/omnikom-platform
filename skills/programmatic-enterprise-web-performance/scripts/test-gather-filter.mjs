@@ -170,6 +170,10 @@ const MUTANTS = [
   [22,"a blocked index half never ends the run", "scripts/capture-collect.mjs", "if (hi.halves.index.blocked || hi.halves.listing.blocked) halfBlocked", "if (hi.halves.listing.blocked) halfBlocked"],
   [22,"the skip is handed when the index is on", "scripts/capture-collect.mjs", "else if (!hi.halves.index.on) skipLane = 'index';", "else skipLane = 'index';"],
   [22,"an unknown lane in the skip env does not throw", "collector/src/collect.mjs", "throw new Error('not a collector lane: ' + k)", "void k"],
+  [23, 'the collector gets no data pool of the run', 'scripts/capture-collect.mjs', "DATA_POOL: path.join(path.dirname(path.resolve(pewp)), 'datapool'), ", ''],
+  [23, 'the family child gets no pool', 'scripts/capture-collect.mjs', 'collectorEnv({ OMNIFRAME_COLLECT_ONLY: fam.row })', '{ ...process.env, OMNIFRAME_COLLECT_ONLY: fam.row }'],
+  [24, 'profiles stay in the collector folder', 'collector/src/profiles.mjs', 'const ROOT = process.env.OMNIKOM_COLLECTOR_PROFILES || ', "const ROOT = path.join(process.env.READER_HOME || process.cwd(), '.profiles') || "],
+  [24, 'profiles are not seeded', 'collector/src/profiles.mjs', '  seedProfile(dir);', '  void dir;'],
 ];
 function runMutants() {
   let caught = 0;
@@ -631,6 +635,40 @@ test('22 full-run-index-lane: a full run with the index part off or blocked skip
   assert.ok(all.includes('index'), 'the full batch starts the index lane: ' + all);
   assert.deepEqual(skipped, all.filter((k) => k !== 'index'));
   await withSkip('nope', async () => assert.rejects(collected({ seedsOverride }, null, nat), /not a collector lane: nope/));
+});
+test('23 the-collector-pool-is-the-runs: every collector child is handed DATA_POOL = <the folder that holds the run>/datapool, whatever the caller had set', () => {
+  const POOL = ENTRY.replace('only: process.env.OMNIFRAME_COLLECT_ONLY || null', 'only: process.env.OMNIFRAME_COLLECT_ONLY || null, pool: process.env.DATA_POOL || null');
+  assert.notEqual(POOL, ENTRY);
+  const go = (args) => {
+    const w = tree();
+    for (const e of ['collect-amrit.mjs', 'collect-maps.mjs', 'collect-directories.mjs']) put(path.join(w.t, 'collector', 'src', e), POOL);
+    const r = spawnSync(process.execPath, [path.join(w.t, 'scripts', 'capture-collect.mjs'), w.pewp, ...args], { encoding: 'utf8', timeout: 30000, env: { ...process.env, OMNIFRAME_COLLECTOR_HOME: path.join(w.t, 'collector'), DATA_POOL: path.join(w.t, 'stray'), STUB_LOG: w.log, STUB_ROWS: '[]', STUB_EXIT: '0' } });
+    const calls = fs.existsSync(w.log) ? fs.readFileSync(w.log, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+    return { w, calls, out: (r.stdout || '') + (r.stderr || '') };
+  };
+  for (const args of [[], ['--only', 'maps']]) {
+    const c = go(args);
+    assert.ok(c.calls.length >= 1, 'the collector ran: ' + c.out);
+    for (const call of c.calls) assert.equal(path.resolve(call.pool), path.resolve(path.join(c.w.t, 'datapool')), args.join(' ') + ': ' + c.out);
+  }
+});
+
+test('24 the-collector-profiles-live-outside-the-checkout: OMNIKOM_COLLECTOR_PROFILES, else LOCALAPPDATA/omnikom-collector-profiles; seeded before any launch; an old .profiles folder is left alone', () => {
+  const base = fs.mkdtempSync(path.join(TMP, 'prof-')), cwd = path.join(base, 'cwd'), profiles = path.join(base, 'profiles'), local = path.join(base, 'local-app-data');
+  put(path.join(cwd, '.profiles', 'keep.txt'), 'x');
+  const get = (id, env) => {
+    const e = { ...process.env, READER_HOME: cwd }; delete e.OMNIKOM_COLLECTOR_PROFILES; delete e.NODE_TEST_CONTEXT; Object.assign(e, env);
+    const code = 'import(' + JSON.stringify(pathToFileURL(path.join(SRC, 'profiles.mjs')).href) + ').then((P) => console.log("PROFILE " + JSON.stringify(P.getProfile(' + JSON.stringify(id) + ', "us"))))';
+    const r = spawnSync(process.execPath, ['-e', code], { cwd, env: e, encoding: 'utf8', timeout: 30000 });
+    const line = (r.stdout || '').split('\n').find((l) => l.startsWith('PROFILE '));
+    return { out: (r.stdout || '') + (r.stderr || ''), p: line ? JSON.parse(line.slice(8)) : {} };
+  };
+  const a = get('p1', { OMNIKOM_COLLECTOR_PROFILES: profiles });
+  assert.equal(path.resolve(a.p.dir || ''), path.resolve(path.join(profiles, 'p1')), a.out);
+  assert.equal(json(path.join(profiles, 'p1', 'Local State')).password_manager.os_password_blank, false, 'seeded before any launch');
+  const b = get('p2', { LOCALAPPDATA: local });
+  assert.equal(path.resolve(b.p.dir || ''), path.resolve(path.join(local, 'omnikom-collector-profiles', 'p2')), b.out);
+  assert.deepEqual(fs.readdirSync(path.join(cwd, '.profiles')), ['keep.txt']);
 });
 }
 

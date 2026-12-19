@@ -93,12 +93,14 @@ if (dirOnly) {
 } else {
   childArgs = mapsOnly ? [entry, path.resolve(pewp), a[2] || '200', a[3] || ALL_EXITS] : [entry, path.resolve(pewp), tiers, seedLimit, mapsMax, exits];
 }
-const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs, env: skipLane ? { ...process.env, OMNIFRAME_COLLECT_SKIP: skipLane } : process.env });
+const r = spawnSync(process.execPath, childArgs, { cwd: HOME, stdio: 'inherit', timeout: timeoutMs, env: collectorEnv(skipLane ? { OMNIFRAME_COLLECT_SKIP: skipLane } : {}) });
 const rp = profileHere && r.status === 0 ? spawnSync(process.execPath, [path.join(HOME, 'src', 'collect-profile.mjs'), path.resolve(pewp)], { cwd: HOME, stdio: 'inherit', timeout: timeoutMs }) : null;
 if (rp && rp.status !== 0) process.exit(typeof rp.status === 'number' ? rp.status : 1);
 if (halfBlocked && r.status === 0) { console.log('BLOCKED: ' + halfBlocked + ' | unblocks: the manager gives that fact'); process.exit(3); }
 process.exit(typeof r.status === 'number' ? r.status : 1);
 
+// the collector's data pool (its raw snapshots) belongs to the run it reads for (the folder that holds {pewp}), not to the collector's own folder (CLIENT-DATA-STORE 3fcb80d5, collector/src/snapshot.mjs poolDir)
+function collectorEnv(more) { return { ...process.env, DATA_POOL: path.join(path.dirname(path.resolve(pewp)), 'datapool'), ...more }; }
 function directoryArgs(entry, biz) {
   // resolve the directory list from the repo ruleset + the client's industry (single source of truth)
   if (!biz) { process.exit(blockedLine('business.json not found under ' + pewp + ' (approved/ or root)', 'run approve-business')); }
@@ -203,7 +205,7 @@ function runFamilyRun(fam, wanted) {
     const args = name === 'collect-directories.mjs' ? directoryArgs(entry, business)
       : name === 'collect-maps.mjs' ? [entry, root, String(cap.mapsMax), ALL_EXITS]
       : [entry, root, 'A,B', String(cap.seedLimit), String(cap.mapsMax), ALL_EXITS];
-    const c = spawnSync(process.execPath, args, { cwd: home, stdio: 'inherit', timeout: timeoutMs, env: { ...process.env, OMNIFRAME_COLLECT_ONLY: fam.row } });
+    const c = spawnSync(process.execPath, args, { cwd: home, stdio: 'inherit', timeout: timeoutMs, env: collectorEnv({ OMNIFRAME_COLLECT_ONLY: fam.row }) });
     if (c.status === 3) blockedChild = name;
     else if (c.status !== 0) failed = typeof c.status === 'number' ? c.status : 1;
   }
