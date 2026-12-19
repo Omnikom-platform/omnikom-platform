@@ -151,6 +151,7 @@ jobs:
             command: |
               node tools/departments/check.mjs
               node tools/departments/test/run.mjs
+              node tools/departments/test/mutate.mjs
               node tools/crm-map/test/mutate.mjs
               node clients/test/run.mjs
               node tools/icm/test/run.mjs
