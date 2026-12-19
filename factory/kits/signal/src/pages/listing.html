@@ -1,0 +1,12 @@
+<section class="pg-body" aria-label="Listing details">
+  <div class="wrap pg-grid">
+    <div class="pg-prose">
+      <figure class="pg-photo"><img src="{{listing.photo.src}}" width="{{listing.photo.width}}" height="{{listing.photo.height}}" alt="{{listing.photo.alt}}" loading="lazy"><figcaption class="note">{{{listing.photo.creditHtml}}}</figcaption></figure>
+      <dl class="pg-facts">{{#listing.facts}}<div><dt>{{k}}</dt><dd>{{{v}}}</dd></div>{{/listing.facts}}</dl>
+      <h2>About this home</h2>{{{listing.descriptionHtml}}}
+    </div>
+    <aside class="pg-side" aria-label="Listing agent">
+      <div class="pg-card pg-call"><p class="eyebrow">Listing agent</p><a class="pg-agent" href="{{listing.agent.href}}">{{listing.agent.name}}</a><a class="pg-tel" href="{{site.tel}}">{{site.phone}}</a><a class="btn btn-pri" href="#cc-form">Ask about this home</a><a class="btn btn-sec" href="{{listing.cityHref}}">More in {{listing.city}}</a></div>
+    </aside>
+  </div>
+</section>

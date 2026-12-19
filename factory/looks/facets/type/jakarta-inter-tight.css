@@ -1,0 +1,14 @@
+/* Type · jakarta-inter-tight — the type of the Signal kit's look: Plus Jakarta Sans 800 for display, Inter Tight for text,
+   JetBrains Mono for the mono role. The kit ships these three families. Also sets the three type-tuning site roles
+   (factory/looks/site-roles.css): word spacing of display headings and the optical kerning of end punctuation and apostrophes.
+   Bridged: --ff-display, --ff-text, --ff-mono, --fw-display, --ls-display, --ws-display, --kern-punct, --kern-apos. */
+[data-type="jakarta-inter-tight"] {
+  --ds-font-sans: 'Inter Tight', system-ui, sans-serif;
+  --ds-font-display: 'Plus Jakarta Sans', system-ui, sans-serif;
+  --ds-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --ds-weight-display: 800;
+  --ds-tracking-display: -0.03em;
+  --ds-word-spacing-display: 0.04em;
+  --ds-kern-punct: -0.08em;
+  --ds-kern-apos: -0.08em;
+}

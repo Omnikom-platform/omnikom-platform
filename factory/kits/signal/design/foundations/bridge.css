@@ -1,0 +1,65 @@
+/* The bridge: the one block that sets every kit token from a design-farm role (--ds-*). A look (a farm recipe, factory/looks/) fills the
+   roles; this file is the whole contract between the look and this kit. The scale tokens (--fs-*, --sp-*) stay the kit's own.
+   Used only when a build asks for a recipe (pack.json "look": {"recipe": "<name>"} or --recipe <name>); the default path reads base.css as before. */
+:root {
+  --surface: var(--ds-bg-surface);
+  --surface-2: var(--ds-bg-sunken);
+  --ink: var(--ds-text-primary);
+  --ink-2: var(--ds-text-body);
+  --muted: var(--ds-text-secondary);
+  --line: var(--ds-border-default);
+  --line-strong: var(--ds-border-strong);
+  --deep: var(--ds-bg-inverse);
+  --on-deep: var(--ds-text-inverse);
+  --on-deep-2: var(--ds-text-inverse-soft);
+  --acc: var(--ds-bg-accent);
+  --acc-ink: var(--ds-text-on-accent);
+  --acc-text: var(--ds-text-accent);
+  --acc-on-deep: var(--ds-text-accent-on-band);
+  --acc-hover: var(--ds-bg-accent-hover);
+  --acc-press: var(--ds-bg-accent-press);
+  --err: var(--ds-text-danger);
+  --focus: var(--ds-border-focus);
+  --focus-on-deep: var(--ds-border-focus-on-inverse);
+  --focus-on-photo: var(--ds-border-focus-on-photo);
+  --ff-display: var(--ds-font-display);
+  --ff-text: var(--ds-font-sans);
+  --ff-mono: var(--ds-font-mono);
+  --fw-display: var(--ds-weight-display);
+  --ls-display: var(--ds-tracking-display);
+  --ws-display: var(--ds-word-spacing-display);
+  --kern-punct: var(--ds-kern-punct);
+  --kern-apos: var(--ds-kern-apos);
+  --r-1: var(--ds-radius-md);
+  --r-2: var(--ds-radius-lg);
+  --r-3: var(--ds-radius-xl);
+  --r-btn: var(--ds-radius-control);
+  --sh-1: var(--ds-shadow-1);
+  --sh-2: var(--ds-shadow-2);
+  --sh-3: var(--ds-shadow-3);
+}
+
+/* Places the page paints text straight over a photo (the header over the hero, hero and page hero, three-ways, the closing-cta photo,
+   the partner strip) read their own roles, not the band's: a dark palette turns the band light, and the photo's scrim stays dark.
+   Scoped under :root[data-look], so the plain path (base.css) never sees them. The kit's sheets read --deep, --on-deep, ... there. */
+:root[data-look] .hd, :root[data-look] #hero.hb, :root[data-look] #three-ways, :root[data-look] .cc-ph, :root[data-look] .pt {
+  --deep: var(--ds-bg-photo);
+  --on-deep: var(--ds-text-on-photo);
+  --on-deep-2: var(--ds-text-on-photo-soft);
+  --acc-on-deep: var(--ds-text-accent-on-photo);
+  --focus-on-deep: var(--ds-border-focus-on-photo-band);
+}
+/* the map of the areas section is an image on a light ground in every palette; its pin labels take a dark ink */
+:root[data-look] #areas.ar .ar-stage { --ink: var(--ds-text-on-map); }
+/* the logo tile hangs from the header and carries the white wordmark */
+:root[data-look] .hd .hd-mark { --deep: var(--ds-bg-logo); }
+
+/* Case of the display headings and tracking of the eyebrows (roles --ds-case-display and --ds-tracking-eyebrow, site-roles.css). Their defaults
+   are the browser's and the kit's own values, so a look that sets neither is not moved. Only the elements named here take them: the h2 of the
+   footer (.ft-h) and the other labels keep their own uppercase, and a heading that is not a display heading keeps its case. */
+:root[data-look] h1, :root[data-look] .title, :root[data-look] .pg-prose h2 { text-transform: var(--ds-case-display); }
+:root[data-look] .tr-pre, :root[data-look] .hv-pc-eb, :root[data-look] .ft-h, :root[data-look] .hv-b h3 { letter-spacing: var(--ds-tracking-eyebrow); }
+
+/* The home-value card is an image drawn in the signal colours (.hv-card .c4). Any other look shows the card the sheet draws from tokens (.hv-pc). */
+:root[data-look]:not([data-look="signal"]) .hv-card { display: none; }
+:root[data-look]:not([data-look="signal"]) .hv-pc { display: grid; }

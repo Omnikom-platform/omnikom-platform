@@ -1,0 +1,65 @@
+// Fetches the open-licence fonts the looks need beyond the kit's own three (Plus Jakarta Sans, Inter Tight, JetBrains Mono) into factory/looks/fonts/<family>/:
+// the latin woff2 files, a fonts.css of @font-face rules for them, the licence text (OFL.txt), and one SOURCE.md with every URL and sha256.
+// Sources: Google Fonts (the css2 API names each woff2 file; the files are the foundry's own releases) and the google/fonts repository for the licence text.
+//   node factory/looks/fetch-fonts.mjs                 (all families; writes; run from anywhere)
+//   node factory/looks/fetch-fonts.mjs belleza lato    (only the named families; the files and SOURCE.md sections of the others are left as they are)
+// No package is installed; no key is read.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+
+const OUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fonts');
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';   // the API serves woff2 to a current browser
+const LATIN = 'U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD';
+// slug, family, css2 query, repo folder of the licence, file name by (style, weight)
+const FAMILIES = [
+  { slug: 'hanken-grotesk', family: 'Hanken Grotesk', query: 'Hanken+Grotesk:ital,wght@0,100..900;1,100..900', repo: 'hankengrotesk', name: (s) => 'hanken-grotesk-' + s.style + '.woff2' },
+  { slug: 'manrope', family: 'Manrope', query: 'Manrope:wght@200..800', repo: 'manrope', name: (s) => 'manrope-' + s.style + '.woff2' },
+  { slug: 'ibm-plex-mono', family: 'IBM Plex Mono', query: 'IBM+Plex+Mono:wght@400;500;600;700', repo: 'ibmplexmono', name: (s) => 'ibm-plex-mono-' + s.weight + '.woff2' },
+  { slug: 'belleza', family: 'Belleza', query: 'Belleza', repo: 'belleza', name: (s) => 'belleza-' + s.style + '.woff2' },
+  { slug: 'lato', family: 'Lato', query: 'Lato:wght@400;700', repo: 'lato', name: (s) => 'lato-' + s.weight + '.woff2' },
+];
+const only = process.argv.slice(2);   // family slugs; none = every family
+for (const s of only) if (!FAMILIES.some((F) => F.slug === s)) throw new Error('unknown family "' + s + '"; known: ' + FAMILIES.map((F) => F.slug).join(', '));
+const get = async (url, as) => { const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(60000) }); if (!r.ok) throw new Error(url + ' -> ' + r.status); return as === 'text' ? r.text() : Buffer.from(await r.arrayBuffer()); };
+const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
+const today = new Date().toISOString().slice(0, 10);
+const source = ['# Source of factory/looks/fonts/', '', 'Written by `node factory/looks/fetch-fonts.mjs` on ' + today + '. Every file is a SIL Open Font License 1.1 font (the licence text of each family is its OFL.txt, from the google/fonts repository); latin subset (the same unicode-range as the kit\'s own fonts).', 'The kit ships Plus Jakarta Sans, Inter Tight and JetBrains Mono itself (design/assets/fonts); they are not repeated here.', ''];
+const sections = new Map();   // family -> the lines of its SOURCE.md section
+for (const F of FAMILIES.filter((F) => !only.length || only.includes(F.slug))) {
+  const dir = path.join(OUT, F.slug);
+  fs.mkdirSync(dir, { recursive: true });   // files are overwritten; nothing is deleted
+  const api = 'https://fonts.googleapis.com/css2?family=' + F.query + '&display=swap';
+  const css = await get(api, 'text');
+  const blocks = css.split('@font-face').slice(1).map((b) => ({ style: /font-style:\s*(\w+)/.exec(b)[1], weight: /font-weight:\s*([\d ]+);/.exec(b)[1].trim(), url: /url\((https:[^)]+\.woff2)\)/.exec(b)[1], range: /unicode-range:\s*([^;]+);/.exec(b)[1].trim() })).filter((b) => b.range === LATIN);
+  if (!blocks.length) throw new Error(F.family + ': no latin block in the css2 answer');
+  const faces = [], lines = ['## ' + F.family, '', '- fetched: ' + today, '- css2 API: ' + api, '- licence: https://raw.githubusercontent.com/google/fonts/main/ofl/' + F.repo + '/OFL.txt'];
+  for (const b of blocks) {
+    const name = F.name(b), buf = await get(b.url, 'buf');
+    if (buf.subarray(0, 4).toString('latin1') !== 'wOF2') throw new Error(b.url + ' is not a woff2 file');
+    fs.writeFileSync(path.join(dir, name), buf);
+    faces.push("@font-face {\n  font-family: '" + F.family + "';\n  font-style: " + b.style + ';\n  font-weight: ' + b.weight + ';\n  font-display: swap;\n  src: url(' + name + ") format('woff2');\n  unicode-range: " + LATIN + ';\n}');
+    lines.push('- ' + name + ' (' + b.style + ', weight ' + b.weight + ', ' + buf.length + ' bytes) sha256 ' + sha(buf) + ' from ' + b.url);
+  }
+  fs.writeFileSync(path.join(dir, 'fonts.css'), '/* ' + F.family + ' (SIL Open Font License 1.1, see OFL.txt), latin subset. Generated by factory/looks/fetch-fonts.mjs */\n' + faces.join('\n') + '\n');
+  const lic = await get('https://raw.githubusercontent.com/google/fonts/main/ofl/' + F.repo + '/OFL.txt', 'text');
+  if (!/SIL OPEN FONT LICENSE Version 1\.1/i.test(lic)) throw new Error(F.family + ': the licence text is not the OFL 1.1');
+  fs.writeFileSync(path.join(dir, 'OFL.txt'), lic.replace(/\r\n/g, '\n'));
+  sections.set(F.family, lines);
+  console.log(F.family + ': ' + blocks.length + ' file(s)');
+}
+const srcFile = path.join(OUT, 'SOURCE.md');
+if (!only.length || !fs.existsSync(srcFile)) {
+  for (const lines of sections.values()) source.push(...lines, '');
+  fs.writeFileSync(srcFile, source.join('\n'));
+} else {
+  // named families only: replace their sections in the existing file, append new ones, keep the header and every other section as it is
+  const parts = fs.readFileSync(srcFile, 'utf8').split(/\n(?=## )/);
+  for (const [family, lines] of sections) {
+    const text = lines.join('\n') + '\n';
+    const at = parts.findIndex((p, i) => i > 0 && p.startsWith('## ' + family + '\n'));
+    if (at > 0) parts[at] = text; else parts.push(text);
+  }
+  fs.writeFileSync(srcFile, parts.map((p, i) => (i < parts.length - 1 ? p.replace(/\n*$/, '\n') : p.replace(/\n*$/, '\n'))).join('\n'));
+}

@@ -1,0 +1,192 @@
+{
+ "version": 1,
+ "business": "Sample Realty Group",
+ "generatedAt": "2026-12-13",
+ "source": "plain pack",
+ "summary": {
+  "pages": 22,
+  "links": 15
+ },
+ "pages": [
+  {
+   "path": "/",
+   "type": "home"
+  },
+  {
+   "path": "/realtor-in-sample-city-1/",
+   "type": "agent-in-area"
+  },
+  {
+   "path": "/realtor-in-sample-city-2/",
+   "type": "agent-in-area"
+  },
+  {
+   "path": "/realtor-in-sample-city-3/",
+   "type": "agent-in-area"
+  },
+  {
+   "path": "/homes-for-sale-in-sample-city-1/",
+   "type": "buyer-guide"
+  },
+  {
+   "path": "/homes-for-sale-in-sample-city-2/",
+   "type": "buyer-guide"
+  },
+  {
+   "path": "/homes-for-sale-in-sample-city-3/",
+   "type": "buyer-guide"
+  },
+  {
+   "path": "/sell-my-house-fast-in-sample-city-1/",
+   "type": "sell-in-area"
+  },
+  {
+   "path": "/sell-my-house-fast-in-sample-city-2/",
+   "type": "sell-in-area"
+  },
+  {
+   "path": "/areas-we-serve/",
+   "type": "areas-hub"
+  },
+  {
+   "path": "/buying",
+   "type": "service-page"
+  },
+  {
+   "path": "/selling",
+   "type": "service-page"
+  },
+  {
+   "path": "/home_value",
+   "type": "home-value"
+  },
+  {
+   "path": "/financing",
+   "type": "service-page"
+  },
+  {
+   "path": "/connect",
+   "type": "contact"
+  },
+  {
+   "path": "/faq",
+   "type": "faq"
+  },
+  {
+   "path": "/reviews",
+   "type": "reviews"
+  },
+  {
+   "path": "/team",
+   "type": "team"
+  },
+  {
+   "path": "/privacy_policy",
+   "type": "privacy"
+  },
+  {
+   "path": "/tos",
+   "type": "terms"
+  },
+  {
+   "path": "/accessibility-statement/",
+   "type": "accessibility"
+  },
+  {
+   "path": "/blog",
+   "type": "blog-index"
+  }
+ ],
+ "links": [
+  {
+   "from": "/",
+   "to": "/realtor-in-sample-city-1/",
+   "anchor": "realtor in sample city 1",
+   "type": "home"
+  },
+  {
+   "from": "/realtor-in-sample-city-1/",
+   "to": "/homes-for-sale-in-sample-city-1/",
+   "anchor": "homes for sale in sample city 1",
+   "type": "agent-in-area"
+  },
+  {
+   "from": "/homes-for-sale-in-sample-city-1/",
+   "to": "/realtor-in-sample-city-1/",
+   "anchor": "realtor in sample city 1",
+   "type": "buyer-guide"
+  },
+  {
+   "from": "/sell-my-house-fast-in-sample-city-1/",
+   "to": "/homes-for-sale-in-sample-city-1/",
+   "anchor": "homes for sale in sample city 1",
+   "type": "sell-in-area"
+  },
+  {
+   "from": "/",
+   "to": "/realtor-in-sample-city-2/",
+   "anchor": "realtor in sample city 2",
+   "type": "home"
+  },
+  {
+   "from": "/realtor-in-sample-city-2/",
+   "to": "/homes-for-sale-in-sample-city-2/",
+   "anchor": "homes for sale in sample city 2",
+   "type": "agent-in-area"
+  },
+  {
+   "from": "/homes-for-sale-in-sample-city-2/",
+   "to": "/realtor-in-sample-city-2/",
+   "anchor": "realtor in sample city 2",
+   "type": "buyer-guide"
+  },
+  {
+   "from": "/sell-my-house-fast-in-sample-city-2/",
+   "to": "/homes-for-sale-in-sample-city-2/",
+   "anchor": "homes for sale in sample city 2",
+   "type": "sell-in-area"
+  },
+  {
+   "from": "/",
+   "to": "/realtor-in-sample-city-3/",
+   "anchor": "realtor in sample city 3",
+   "type": "home"
+  },
+  {
+   "from": "/realtor-in-sample-city-3/",
+   "to": "/homes-for-sale-in-sample-city-3/",
+   "anchor": "homes for sale in sample city 3",
+   "type": "agent-in-area"
+  },
+  {
+   "from": "/homes-for-sale-in-sample-city-3/",
+   "to": "/realtor-in-sample-city-3/",
+   "anchor": "realtor in sample city 3",
+   "type": "buyer-guide"
+  },
+  {
+   "from": "/",
+   "to": "/buying",
+   "anchor": "buying a home",
+   "type": "home"
+  },
+  {
+   "from": "/",
+   "to": "/selling",
+   "anchor": "selling your home",
+   "type": "home"
+  },
+  {
+   "from": "/buying",
+   "to": "/financing",
+   "anchor": "financing",
+   "type": "service-page"
+  },
+  {
+   "from": "/selling",
+   "to": "/home_value",
+   "anchor": "home value",
+   "type": "service-page"
+  }
+ ]
+}

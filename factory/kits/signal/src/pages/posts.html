@@ -1,0 +1,7 @@
+<section class="pg-posts" aria-labelledby="po-h">
+  <div class="wrap">
+    <h2 class="vh" id="po-h">All articles</h2>
+    {{?postsSec.items}}<ul class="pg-links">{{#postsSec.items}}<li><a href="{{href}}">{{title}}</a></li>{{/postsSec.items}}</ul>{{/postsSec.items}}
+    {{^postsSec.items}}<div class="pg-card pg-empty-card"><p class="sub">No articles yet</p><p>{{{postsSec.emptyHtml}}}</p><a class="btn btn-sec" href="/areas-we-serve/">See the areas we serve</a></div>{{/postsSec.items}}
+  </div>
+</section>

@@ -1,0 +1,52 @@
+/* Palette · ember-noir — from refs/003-product-poster (dark).
+   Measured with tools/palette.py: near-black base #080405 (19%), cool slate mids #292f3d / #3c485a,
+   ember highlight on the lit object #db7a5c / #f6a287, deep ember shadow #40100c, warm grey text #8f8789.
+   Type is white on the dark field; rules are thin warm-grey hairlines. */
+[data-palette="ember-noir"] {
+  color-scheme: dark;
+
+  --ds-bg-canvas: #080405;
+  --ds-bg-app: #0e0709;
+  --ds-bg-surface: #201d25;
+  --ds-bg-sunken: #080405;
+  --ds-bg-hover: #292f3d;
+  --ds-bg-inverse: #f5f3f4;
+  --ds-bg-accent: #db7a5c;
+  --ds-bg-accent-hover: #f6a287;
+  --ds-bg-accent-soft: #40100c;
+  --ds-bg-accent-subtle: #28080c;
+  --ds-bg-success: #5fae8f;
+  --ds-bg-success-soft: #16302a;
+  --ds-bg-danger-soft: #3a1416;
+
+  --ds-text-primary: #f5f3f4;
+  --ds-text-secondary: #b9b3b5;
+  --ds-text-muted: #8f8789;
+  --ds-text-inverse: #080405;
+  --ds-text-on-accent: #080405;
+  --ds-text-accent: #f6a287;
+  --ds-text-success: #7fcfae;
+  --ds-text-danger: #f08a8a;
+
+  --ds-border-subtle: #32262a;
+  --ds-border-default: #797d86;
+  --ds-border-dashed: #755b59;
+  --ds-border-focus: #f6a287;
+
+  --ds-status-online: #7fcfae;
+  --ds-status-new: #f6a287;
+  --ds-status-attention: #f4b7a7;
+  --ds-chart-track: #292f3d;
+
+  --ds-bg-selected: var(--ds-bg-accent);
+  --ds-text-on-selected: var(--ds-text-on-accent);
+  --ds-bg-highlight: #3c485a;
+  --ds-text-on-highlight: #f5f3f4;
+  --ds-ink: #080405;
+  --ds-promo-cta-bg: #f5f3f4;
+  --ds-promo-cta-fg: #080405;
+
+  /* Light physics: a warm key light in a cold room */
+  --ds-light: rgba(246, 162, 135, 0.55);
+  --ds-shade: rgba(0, 0, 0, 0.75);
+}

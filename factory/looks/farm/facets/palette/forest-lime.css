@@ -1,0 +1,58 @@
+/* Palette · forest-lime — refs/005-assistantly (light, with deep forest-green bands).
+   Measured (tools/palette.py on reference.png + stylesheet custom properties, see refs/005-assistantly/notes.md):
+   forest ink #183A33 (stat figures, exact), body #333333, paper #F9F9F9 (alt sections), lime accent #C6E79E / #C8E8A0 fill,
+   band gradient #20463E to #0E2A25. The page ground is neutral white, not warm: the reference has no warm off-white.
+   Lime fails contrast as text on light surfaces, so --ds-text-accent is the forest ink; lime appears as fills,
+   and as text only on --ds-bg-inverse (9.06:1). */
+[data-palette="forest-lime"] {
+  color-scheme: light;
+
+  --ds-bg-canvas: #ffffff;
+  --ds-bg-app: #ffffff;
+  --ds-bg-surface: #ffffff;
+  --ds-bg-sunken: #f9f9f9;
+  --ds-bg-hover: #f1f3f2;
+  --ds-bg-inverse: #183a33;
+  --ds-bg-accent: #c6e79e;
+  --ds-bg-accent-hover: #aeda7e;
+  --ds-bg-accent-soft: #e6f3d4;
+  --ds-bg-accent-subtle: #f1f7e8;
+  --ds-bg-success: #aeda7e;
+  --ds-bg-success-soft: #e6f3d4;
+  --ds-bg-danger-soft: #f8dfd9;
+
+  --ds-text-primary: #183a33;
+  --ds-text-secondary: #333333;
+  --ds-text-muted: #66736e;
+  --ds-text-inverse: #ffffff;
+  --ds-text-on-accent: #183a33;
+  --ds-text-accent: #183a33;
+  --ds-text-success: #3f7a22;
+  --ds-text-danger: #b23a26;
+
+  --ds-border-subtle: #e7eae8;
+  --ds-border-default: #c9d2ce;
+  --ds-border-dashed: #c9d2ce;
+  --ds-border-focus: #183a33;
+
+  --ds-status-online: #6aa43c;
+  --ds-status-new: #aeda7e;
+  --ds-status-attention: #f4b73e;
+  --ds-chart-track: #e7eae8;
+
+  --ds-bg-selected: var(--ds-bg-inverse);
+  --ds-text-on-selected: var(--ds-text-inverse);
+  --ds-bg-highlight: #c6e79e;
+  --ds-text-on-highlight: #183a33;
+  --ds-ink: #10201c;
+  --ds-promo-cta-bg: #183a33;
+  --ds-promo-cta-fg: #ffffff;
+
+  /* the reference's dark bands: linear-gradient(155deg, #20463E 0%, #0E2A25 100%) */
+  --ds-bg-band: linear-gradient(155deg, #20463e 0%, #0e2a25 100%);
+  --ds-focus-ring: 0 0 0 2px #ffffff, 0 0 0 4px #183a33;
+  --ds-text-accent-on-band: #c6e79e;
+
+  --ds-light: rgba(255, 255, 255, 0.95);
+  --ds-shade: rgba(16, 32, 28, 0.55);
+}

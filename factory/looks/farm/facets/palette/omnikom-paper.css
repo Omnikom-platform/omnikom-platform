@@ -1,0 +1,50 @@
+/* Palette · omnikom-paper — derived: sheet-signal's structure in the Omnikom brand.
+   The reference's red-orange block becomes ink (#15161B panels); lime #A8D41A stays a small mark only.
+   Lime text fails contrast on paper, so --ds-text-accent is ink and lime appears only as fills (marks, rules). */
+[data-palette="omnikom-paper"] {
+  color-scheme: light;
+
+  --ds-bg-canvas: #ebe8e0;
+  --ds-bg-app: #f4f2ec;
+  --ds-bg-surface: #faf9f5;
+  --ds-bg-sunken: #e8e5dc;
+  --ds-bg-hover: #ece9e1;
+  --ds-bg-inverse: #15161b;
+  --ds-bg-accent: #a8d41a;
+  --ds-bg-accent-hover: #b9e22e;
+  --ds-bg-accent-soft: #e6f0c4;
+  --ds-bg-accent-subtle: #f0f4dc;
+  --ds-bg-success: #a8d41a;
+  --ds-bg-success-soft: #e6f0c4;
+  --ds-bg-danger-soft: #f6d3cb;
+
+  --ds-text-primary: #15161b;
+  --ds-text-secondary: #46474d;
+  --ds-text-muted: #77787d;
+  --ds-text-inverse: #f4f2ec;
+  --ds-text-on-accent: #15161b;
+  --ds-text-accent: #15161b;
+  --ds-text-success: #4d6a00;
+  --ds-text-danger: #b23a26;
+
+  --ds-border-subtle: #d6d3ca;
+  --ds-border-default: #a9a7a0;
+  --ds-border-dashed: #a9a7a0;
+  --ds-border-focus: #15161b;
+
+  --ds-status-online: #6f8f00;
+  --ds-status-new: #a8d41a;
+  --ds-status-attention: #c99a1a;
+  --ds-chart-track: #e8e5dc;
+
+  --ds-bg-selected: var(--ds-bg-inverse);
+  --ds-text-on-selected: var(--ds-text-inverse);
+  --ds-bg-highlight: #15161b;
+  --ds-text-on-highlight: #f4f2ec;
+  --ds-ink: #15161b;
+  --ds-promo-cta-bg: #15161b;
+  --ds-promo-cta-fg: #f4f2ec;
+
+  --ds-light: rgba(255, 255, 255, 0.9);
+  --ds-shade: rgba(21, 22, 27, 0.3);
+}

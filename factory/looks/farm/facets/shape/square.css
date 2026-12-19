@@ -1,0 +1,10 @@
+/* Shape · square — refs/003 and refs/004. Print-like: every corner square. The one exception the data sheet
+   makes (a single rounded outer corner on its stacked feature panel, about 16px at 736px wide) is --ds-radius-2xl. */
+[data-shape="square"] {
+  --ds-radius-xs: 0;
+  --ds-radius-sm: 0;
+  --ds-radius-md: 0;
+  --ds-radius-lg: 0;
+  --ds-radius-xl: 0;
+  --ds-radius-2xl: 16px;
+}

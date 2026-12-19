@@ -1,0 +1,147 @@
+{
+  "farmCommit": "96113ce",
+  "recipes": {
+    "signal": {
+      "palette": "signal-navy",
+      "depth": "signal-drop",
+      "shape": "signal-round",
+      "type": "jakarta-inter-tight",
+      "density": "comfortable"
+    },
+    "planify-light": {
+      "palette": "violet",
+      "depth": "lifted",
+      "shape": "rounded",
+      "type": "urbanist",
+      "density": "comfortable"
+    },
+    "planify-dark": {
+      "palette": "violet-night",
+      "depth": "lifted",
+      "shape": "rounded",
+      "type": "urbanist",
+      "density": "comfortable"
+    },
+    "soft-cobalt": {
+      "palette": "cobalt-signal",
+      "depth": "neumorphic",
+      "shape": "soft",
+      "type": "manrope",
+      "density": "comfortable"
+    },
+    "ember-poster": {
+      "palette": "ember-noir",
+      "depth": "flat",
+      "shape": "square",
+      "type": "inter-tight",
+      "density": "roomy"
+    },
+    "signal-sheet": {
+      "palette": "sheet-signal",
+      "depth": "flat",
+      "shape": "square",
+      "type": "poppins",
+      "density": "comfortable"
+    },
+    "omnikom-night": {
+      "palette": "omnikom-night",
+      "depth": "flat",
+      "shape": "square",
+      "type": "inter-tight",
+      "density": "roomy"
+    },
+    "omnikom-paper": {
+      "palette": "omnikom-paper",
+      "depth": "flat",
+      "shape": "square",
+      "type": "inter-tight",
+      "density": "comfortable"
+    },
+    "forest-lime": {
+      "palette": "forest-lime",
+      "depth": "hairline-drop",
+      "shape": "pebble",
+      "type": "hanken-grotesk",
+      "density": "comfortable"
+    },
+    "omnikom-io-draft": {
+      "palette": "omnikom-paper",
+      "depth": "hairline-drop",
+      "shape": "pebble",
+      "type": "hanken-grotesk",
+      "density": "comfortable"
+    },
+    "brass-paper": {
+      "palette": "brass-paper",
+      "depth": "long-shade",
+      "shape": "straight-edge",
+      "type": "belleza-lato",
+      "density": "comfortable"
+    },
+    "brass-night": {
+      "palette": "brass-night",
+      "depth": "long-shade",
+      "shape": "straight-edge",
+      "type": "belleza-lato",
+      "density": "comfortable"
+    }
+  },
+  "refused": {
+    "planify-light": {
+      "failures": [
+        {
+          "pair": "--acc-ink on --acc",
+          "ratio": 4.31,
+          "min": 4.5
+        },
+        {
+          "pair": "--acc-text on --surface",
+          "ratio": 4.31,
+          "min": 4.5
+        },
+        {
+          "pair": "--acc-on-deep on the photo scrim",
+          "ratio": 4.49,
+          "min": 4.5
+        },
+        {
+          "pair": "--acc-on-deep on --deep of a place over a photo",
+          "ratio": 4.06,
+          "min": 4.5
+        }
+      ]
+    },
+    "planify-dark": {
+      "failures": [
+        {
+          "pair": "--acc-ink on --acc",
+          "ratio": 3.71,
+          "min": 4.5
+        }
+      ]
+    },
+    "soft-cobalt": {
+      "failures": [
+        {
+          "pair": "--acc-on-deep on the photo scrim",
+          "ratio": 1.67,
+          "min": 4.5
+        },
+        {
+          "pair": "--acc-on-deep on --deep of a place over a photo",
+          "ratio": 1.55,
+          "min": 4.5
+        }
+      ]
+    },
+    "signal-sheet": {
+      "failures": [
+        {
+          "pair": "--acc-ink on --acc",
+          "ratio": 3.69,
+          "min": 4.5
+        }
+      ]
+    }
+  }
+}

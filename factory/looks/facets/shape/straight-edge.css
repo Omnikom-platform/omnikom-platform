@@ -1,0 +1,13 @@
+/* Shape · straight-edge — every corner square. The source's style sheet gives border-radius 0 to its buttons, cards, fields, panels and
+   map tips, and rounds only circles (icon buttons, avatars, dots: 50%) and one call-out pill. The kit draws those circles and pills itself
+   (its own 50% and 999px), so every radius role is 0 here, and the control radius too. */
+[data-shape="straight-edge"] {
+  --ds-radius-xs: 0;
+  --ds-radius-sm: 0;
+  --ds-radius-md: 0;
+  --ds-radius-lg: 0;
+  --ds-radius-xl: 0;
+  --ds-radius-2xl: 0;
+  --ds-radius-control: 0;
+  --ds-radius-control-sm: 0;
+}

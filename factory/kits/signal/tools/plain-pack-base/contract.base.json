@@ -1,0 +1,2171 @@
+{
+ "contractVersion": 1,
+ "core": 1,
+ "site": {
+  "workspace": "sample",
+  "industry": "real-estate-agent",
+  "generatedFrom": {
+   "plan": "plan/sitemap.json",
+   "planGeneratedAt": "2026-12-13",
+   "entities": "structure only, no client copy: the plain pack of the signal kit"
+  }
+ },
+ "collections": {
+  "areas": {
+   "label": "Cities",
+   "kind": "collection",
+   "type": "Place",
+   "schemaType": "Place",
+   "titleField": "name",
+   "slugFrom": "name",
+   "access": {
+    "member": "none"
+   },
+   "fields": {
+    "name": {
+     "type": "text",
+     "required": true,
+     "max": 80
+    },
+    "slug": {
+     "type": "slug",
+     "required": true
+    },
+    "region": {
+     "type": "text",
+     "max": 40
+    },
+    "geo": {
+     "type": "geo"
+    },
+    "intro": {
+     "type": "richtext"
+    },
+    "heroImage": {
+     "type": "image",
+     "media": {
+      "minWidth": 1200,
+      "rightsConfirm": true
+     }
+    },
+    "localFacts": {
+     "type": "list",
+     "of": {
+      "label": {
+       "type": "text",
+       "required": true,
+       "max": 80
+      },
+      "value": {
+       "type": "text",
+       "required": true,
+       "max": 120,
+       "sourced": true
+      }
+     }
+    }
+   }
+  },
+  "listings": {
+   "label": "Our listings",
+   "kind": "collection",
+   "type": "RealEstateListing",
+   "schemaType": "RealEstateListing",
+   "titleField": "street",
+   "slugFrom": "street",
+   "statusField": "status",
+   "sampleField": "sample",
+   "access": {
+    "member": "own"
+   },
+   "ownerField": "agent",
+   "fields": {
+    "sample": {
+     "type": "boolean",
+     "internal": true,
+     "help": "Sample/placeholder listing for previews: smaller photos allowed, never published to a live site."
+    },
+    "street": {
+     "type": "text",
+     "required": true,
+     "max": 120
+    },
+    "slug": {
+     "type": "slug",
+     "required": true
+    },
+    "address": {
+     "type": "address",
+     "required": true
+    },
+    "geo": {
+     "type": "geo"
+    },
+    "status": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "coming-soon",
+      "active",
+      "pending",
+      "sold"
+     ]
+    },
+    "price": {
+     "type": "money",
+     "required": true
+    },
+    "soldPrice": {
+     "type": "money",
+     "visibleWhen": {
+      "showSoldPrice": [
+       true
+      ]
+     }
+    },
+    "showSoldPrice": {
+     "type": "boolean"
+    },
+    "beds": {
+     "type": "number",
+     "min": 0,
+     "max": 50
+    },
+    "baths": {
+     "type": "number",
+     "min": 0,
+     "max": 50
+    },
+    "livingSqft": {
+     "type": "number",
+     "integer": true,
+     "min": 0
+    },
+    "lotSqft": {
+     "type": "number",
+     "integer": true,
+     "min": 0
+    },
+    "yearBuilt": {
+     "type": "number",
+     "integer": true,
+     "min": 1700,
+     "max": 2100
+    },
+    "propertyType": {
+     "type": "enum",
+     "options": [
+      "single-family",
+      "condo",
+      "townhouse",
+      "multi-family",
+      "land",
+      "manufactured",
+      "other"
+     ]
+    },
+    "description": {
+     "type": "richtext",
+     "required": true
+    },
+    "features": {
+     "type": "list",
+     "max": 40,
+     "of": {
+      "name": {
+       "type": "text",
+       "required": true,
+       "max": 80
+      }
+     }
+    },
+    "mlsNumber": {
+     "type": "text",
+     "max": 30
+    },
+    "tourUrl": {
+     "type": "url"
+    },
+    "photos": {
+     "type": "gallery",
+     "required": true,
+     "min": 1,
+     "max": 60,
+     "media": {
+      "minWidth": 1200,
+      "rightsConfirm": true
+     }
+    },
+    "openHouses": {
+     "type": "list",
+     "of": {
+      "starts": {
+       "type": "datetime",
+       "required": true
+      },
+      "ends": {
+       "type": "datetime",
+       "required": true
+      }
+     }
+    },
+    "listedOn": {
+     "type": "date"
+    },
+    "soldOn": {
+     "type": "date"
+    },
+    "seo": {
+     "type": "seo"
+    },
+    "area": {
+     "type": "reference",
+     "to": "areas",
+     "required": true
+    },
+    "agent": {
+     "type": "reference",
+     "to": "team",
+     "required": true
+    }
+   },
+   "route": "/listings/{slug}/",
+   "onDelete": {
+    "redirectToPageOf": "area",
+    "pageType": "buyer-guide"
+   }
+  },
+  "team": {
+   "extend": true,
+   "fields": {
+    "areas": {
+     "type": "reference",
+     "to": "areas",
+     "multiple": true
+    },
+    "group": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "leadership",
+      "financing",
+      "agents"
+     ],
+     "help": "Where this person sits on the team page (lead session, 2026-10-28)"
+    },
+    "specialties": {
+     "type": "list",
+     "max": 4,
+     "of": {
+      "name": {
+       "type": "enum",
+       "required": true,
+       "sourced": true,
+       "options": [
+        "buyers",
+        "sellers",
+        "cash-offers",
+        "investors"
+       ]
+      }
+     },
+     "help": "Only what a source says (their own profile, the brokerage page), with the source link and date"
+    },
+    "photoCredit": {
+     "type": "text",
+     "max": 120
+    },
+    "licences": {
+     "type": "list",
+     "max": 4,
+     "locked": {
+      "reason": "licence numbers and status are facts with a source; staff change them after sign-off"
+     },
+     "of": {
+      "type": {
+       "type": "enum",
+       "required": true,
+       "options": [
+        "DRE",
+        "NMLS"
+       ]
+      },
+      "number": {
+       "type": "text",
+       "required": true,
+       "max": 20
+      },
+      "status": {
+       "type": "enum",
+       "required": true,
+       "options": [
+        "active",
+        "expired",
+        "inactive"
+       ]
+      },
+      "source": {
+       "type": "url",
+       "required": true
+      },
+      "readOn": {
+       "type": "date",
+       "required": true
+      }
+     }
+    }
+   },
+   "route": "/agent-profile/{slug}"
+  },
+  "settings": {
+   "extend": true,
+   "fields": {
+    "homeSearchUrl": {
+     "type": "url",
+     "locked": {
+      "reason": "home-search (Brivity IDX) address, set by Omnikom with the client"
+     }
+    }
+   }
+  }
+ },
+ "pageTypes": {
+  "home": {
+   "label": "Home page",
+   "schema": [
+    "RealEstateAgent",
+    "WebSite"
+   ],
+   "sections": [
+    {
+     "id": "hero",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 70
+      },
+      "lead": {
+       "type": "text",
+       "max": 200
+      },
+      "image": {
+       "type": "image",
+       "required": true,
+       "media": {
+        "minWidth": 1600,
+        "rightsConfirm": true
+       }
+      },
+      "searchTabs": {
+       "type": "list",
+       "min": 1,
+       "max": 4,
+       "of": {
+        "label": {
+         "type": "text",
+         "required": true,
+         "max": 20
+        },
+        "mode": {
+         "type": "enum",
+         "required": true,
+         "options": [
+          "buy",
+          "sell",
+          "value",
+          "cash-offer",
+          "finder"
+         ]
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "trust",
+     "kind": "fields",
+     "fields": {
+      "items": {
+       "type": "list",
+       "max": 4,
+       "of": {
+        "value": {
+         "type": "text",
+         "required": true,
+         "max": 30,
+         "sourced": true
+        },
+        "label": {
+         "type": "text",
+         "required": true,
+         "max": 60
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "three-ways",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 70
+      },
+      "cards": {
+       "type": "list",
+       "min": 3,
+       "max": 3,
+       "of": {
+        "title": {
+         "type": "text",
+         "required": true,
+         "max": 50
+        },
+        "text": {
+         "type": "text",
+         "required": true,
+         "max": 240
+        },
+        "linkLabel": {
+         "type": "text",
+         "max": 30
+        },
+        "linkTo": {
+         "type": "text",
+         "max": 200
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "home-value",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 70
+      },
+      "lead": {
+       "type": "text",
+       "max": 240
+      },
+      "points": {
+       "type": "list",
+       "max": 4,
+       "of": {
+        "text": {
+         "type": "text",
+         "required": true,
+         "max": 120
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "home-value-form",
+     "kind": "form",
+     "form": "home-value"
+    },
+    {
+     "id": "how-we-sell",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 70
+      },
+      "steps": {
+       "type": "list",
+       "min": 3,
+       "max": 8,
+       "of": {
+        "title": {
+         "type": "text",
+         "required": true,
+         "max": 40
+        },
+        "text": {
+         "type": "text",
+         "required": true,
+         "max": 240
+        }
+       }
+      }
+     }
+    },
+    {
+     "id": "areas",
+     "kind": "feed",
+     "accepts": "areas"
+    },
+    {
+     "id": "our-listings",
+     "kind": "feed",
+     "accepts": "listings"
+    },
+    {
+     "id": "recently-sold",
+     "kind": "feed",
+     "accepts": "listings"
+    },
+    {
+     "id": "home-finder",
+     "kind": "form",
+     "form": "home-finder"
+    },
+    {
+     "id": "about-team",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 70
+      },
+      "body": {
+       "type": "richtext"
+      }
+     }
+    },
+    {
+     "id": "team-grid",
+     "kind": "feed",
+     "accepts": "team"
+    },
+    {
+     "id": "closing-cta",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 70
+      },
+      "lead": {
+       "type": "text",
+       "max": 200
+      }
+     }
+    },
+    {
+     "id": "closing-form",
+     "kind": "form",
+     "form": "contact"
+    }
+   ],
+   "sectionsFrom": "draft-site/design/variants/v4.html (approved 2026-10-28); header and footer come from settings"
+  },
+  "agent-in-area": {
+   "label": "Realtor in <city>",
+   "bind": "areas",
+   "schema": [
+    "Service",
+    "FAQPage",
+    "WebPage"
+   ],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      },
+      "lead": {
+       "type": "text",
+       "max": 300
+      }
+     }
+    },
+    {
+     "id": "body",
+     "kind": "fields",
+     "fields": {
+      "body": {
+       "type": "richtext",
+       "required": true
+      }
+     }
+    },
+    {
+     "id": "area-agents",
+     "kind": "feed",
+     "accepts": "team"
+    },
+    {
+     "id": "area-listings",
+     "kind": "feed",
+     "accepts": "listings"
+    },
+    {
+     "id": "questions",
+     "kind": "feed",
+     "accepts": "faqs"
+    },
+    {
+     "id": "contact",
+     "kind": "form",
+     "form": "contact"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "buyer-guide": {
+   "label": "City buyer guide (/homes-for-sale-in-<city>-ca/)",
+   "bind": "areas",
+   "schema": [
+    "Service",
+    "WebPage"
+   ],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      },
+      "lead": {
+       "type": "text",
+       "max": 300
+      }
+     }
+    },
+    {
+     "id": "guide",
+     "kind": "fields",
+     "fields": {
+      "body": {
+       "type": "richtext",
+       "required": true
+      }
+     }
+    },
+    {
+     "id": "area-listings",
+     "kind": "feed",
+     "accepts": "listings"
+    },
+    {
+     "id": "area-sold",
+     "kind": "feed",
+     "accepts": "listings"
+    },
+    {
+     "id": "home-finder",
+     "kind": "form",
+     "form": "home-finder"
+    },
+    {
+     "id": "questions",
+     "kind": "feed",
+     "accepts": "faqs"
+    }
+   ],
+   "sectionsFrom": "LISTINGS-DECISION.md: local facts, the city's own listings, the home finder preset to the city, a button to the home search"
+  },
+  "sell-in-area": {
+   "label": "Sell your house in <city>",
+   "bind": "areas",
+   "schema": [
+    "Service",
+    "WebPage"
+   ],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      },
+      "lead": {
+       "type": "text",
+       "max": 300
+      }
+     }
+    },
+    {
+     "id": "body",
+     "kind": "fields",
+     "fields": {
+      "body": {
+       "type": "richtext",
+       "required": true
+      }
+     }
+    },
+    {
+     "id": "home-value-form",
+     "kind": "form",
+     "form": "home-value"
+    },
+    {
+     "id": "area-sold",
+     "kind": "feed",
+     "accepts": "listings"
+    },
+    {
+     "id": "questions",
+     "kind": "feed",
+     "accepts": "faqs"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "areas-hub": {
+   "label": "Areas we serve",
+   "schema": [
+    "WebPage"
+   ],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      },
+      "lead": {
+       "type": "text",
+       "max": 300
+      },
+      "body": {
+       "type": "richtext"
+      }
+     }
+    },
+    {
+     "id": "areas-list",
+     "kind": "feed",
+     "accepts": "areas"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "service-page": {
+   "label": "service-page",
+   "schema": [],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      },
+      "lead": {
+       "type": "text",
+       "max": 300
+      }
+     }
+    },
+    {
+     "id": "body",
+     "kind": "fields",
+     "fields": {
+      "body": {
+       "type": "richtext",
+       "required": true
+      }
+     }
+    },
+    {
+     "id": "questions",
+     "kind": "feed",
+     "accepts": "faqs"
+    },
+    {
+     "id": "contact",
+     "kind": "form",
+     "form": "contact"
+    }
+   ],
+   "sectionsFrom": "default (no approved design for this page type yet)"
+  },
+  "home-value": {
+   "label": "Home value page",
+   "schema": [],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      },
+      "lead": {
+       "type": "text",
+       "max": 300
+      }
+     }
+    },
+    {
+     "id": "form",
+     "kind": "form",
+     "form": "home-value"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "contact": {
+   "label": "Contact page",
+   "schema": [],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      },
+      "lead": {
+       "type": "text",
+       "max": 300
+      }
+     }
+    },
+    {
+     "id": "form",
+     "kind": "form",
+     "form": "contact"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "faq": {
+   "label": "Questions page",
+   "schema": [],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      }
+     }
+    },
+    {
+     "id": "questions",
+     "kind": "feed",
+     "accepts": "faqs"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "reviews": {
+   "label": "Reviews page",
+   "schema": [],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      }
+     }
+    },
+    {
+     "id": "reviews",
+     "kind": "feed",
+     "accepts": "testimonials"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "team": {
+   "label": "Team page",
+   "schema": [],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      },
+      "lead": {
+       "type": "text",
+       "max": 300
+      }
+     }
+    },
+    {
+     "id": "team-grid",
+     "kind": "feed",
+     "accepts": "team"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "privacy": {
+   "label": "Privacy policy",
+   "schema": [],
+   "sections": [
+    {
+     "id": "text",
+     "kind": "notice",
+     "notice": "privacy-policy"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "terms": {
+   "label": "Terms of use",
+   "schema": [],
+   "sections": [
+    {
+     "id": "text",
+     "kind": "notice",
+     "notice": "terms-of-use"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "accessibility": {
+   "label": "Accessibility statement",
+   "schema": [],
+   "sections": [
+    {
+     "id": "text",
+     "kind": "notice",
+     "notice": "accessibility-statement"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  },
+  "blog-index": {
+   "label": "Articles",
+   "schema": [],
+   "sections": [
+    {
+     "id": "intro",
+     "kind": "fields",
+     "fields": {
+      "heading": {
+       "type": "text",
+       "required": true,
+       "max": 90
+      },
+      "lead": {
+       "type": "text",
+       "max": 300
+      }
+     }
+    },
+    {
+     "id": "posts",
+     "kind": "feed",
+     "accepts": "posts"
+    }
+   ],
+   "sectionsFrom": "entities.json"
+  }
+ },
+ "pages": [
+  {
+   "path": "/",
+   "type": "home"
+  },
+  {
+   "path": "/realtor-in-sample-city-1/",
+   "type": "agent-in-area",
+   "bind": "sample-city-1"
+  },
+  {
+   "path": "/realtor-in-sample-city-2/",
+   "type": "agent-in-area",
+   "bind": "sample-city-2"
+  },
+  {
+   "path": "/realtor-in-sample-city-3/",
+   "type": "agent-in-area",
+   "bind": "sample-city-3"
+  },
+  {
+   "path": "/homes-for-sale-in-sample-city-1/",
+   "type": "buyer-guide",
+   "bind": "sample-city-1"
+  },
+  {
+   "path": "/homes-for-sale-in-sample-city-2/",
+   "type": "buyer-guide",
+   "bind": "sample-city-2"
+  },
+  {
+   "path": "/homes-for-sale-in-sample-city-3/",
+   "type": "buyer-guide",
+   "bind": "sample-city-3"
+  },
+  {
+   "path": "/sell-my-house-fast-in-sample-city-1/",
+   "type": "sell-in-area",
+   "bind": "sample-city-1"
+  },
+  {
+   "path": "/sell-my-house-fast-in-sample-city-2/",
+   "type": "sell-in-area",
+   "bind": "sample-city-2"
+  },
+  {
+   "path": "/areas-we-serve/",
+   "type": "areas-hub"
+  },
+  {
+   "path": "/buying",
+   "type": "service-page"
+  },
+  {
+   "path": "/selling",
+   "type": "service-page"
+  },
+  {
+   "path": "/home_value",
+   "type": "home-value"
+  },
+  {
+   "path": "/financing",
+   "type": "service-page"
+  },
+  {
+   "path": "/connect",
+   "type": "contact"
+  },
+  {
+   "path": "/faq",
+   "type": "faq"
+  },
+  {
+   "path": "/reviews",
+   "type": "reviews"
+  },
+  {
+   "path": "/team",
+   "type": "team"
+  },
+  {
+   "path": "/privacy_policy",
+   "type": "privacy"
+  },
+  {
+   "path": "/tos",
+   "type": "terms"
+  },
+  {
+   "path": "/accessibility-statement/",
+   "type": "accessibility"
+  },
+  {
+   "path": "/blog",
+   "type": "blog-index"
+  }
+ ],
+ "forms": {
+  "contact": {
+   "label": "Contact",
+   "fields": {
+    "topic": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "buy",
+      "sell",
+      "home-value",
+      "financing",
+      "cash-offer",
+      "other"
+     ]
+    },
+    "message": {
+     "type": "text",
+     "max": 1000
+    },
+    "name": {
+     "type": "text",
+     "required": true,
+     "max": 120
+    },
+    "email": {
+     "type": "email",
+     "required": true
+    },
+    "phone": {
+     "type": "phone"
+    },
+    "intent": {
+     "type": "enum",
+     "options": [
+      "home-value",
+      "buy",
+      "sell",
+      "cash-offer",
+      "contact"
+     ],
+     "help": "which form or tab the lead came from"
+    },
+    "leadType": {
+     "type": "enum",
+     "options": [
+      "buyer",
+      "seller",
+      "both",
+      "other",
+      "listing-question"
+     ]
+    }
+   },
+   "consent": {
+    "notice": "form-consent"
+   },
+   "leadTypeFrom": {
+    "field": "leadType",
+    "map": {
+     "buyer": "buy",
+     "seller": "sell",
+     "listing-question": "listing-question",
+     "other": "enquiry"
+    }
+   },
+   "crm": {
+    "leadType": "Buyer or Seller",
+    "intent": "Last Intent Signal"
+   }
+  },
+  "home-value": {
+   "label": "Home value request",
+   "fields": {
+    "address": {
+     "type": "text",
+     "required": true,
+     "max": 200
+    },
+    "propertyType": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "house",
+      "condo-townhome",
+      "multi-unit",
+      "land"
+     ]
+    },
+    "beds": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "1",
+      "2",
+      "3",
+      "4",
+      "5+"
+     ]
+    },
+    "baths": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "1",
+      "1.5",
+      "2",
+      "2.5",
+      "3+"
+     ]
+    },
+    "condition": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "move-in-ready",
+      "needs-some-work",
+      "needs-a-lot"
+     ]
+    },
+    "sellTimeframe": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "0-3-months",
+      "3-6-months",
+      "6-12-months",
+      "just-curious"
+     ]
+    },
+    "name": {
+     "type": "text",
+     "required": true,
+     "max": 120
+    },
+    "email": {
+     "type": "email",
+     "required": true
+    },
+    "phone": {
+     "type": "phone"
+    },
+    "intent": {
+     "type": "enum",
+     "options": [
+      "home-value",
+      "buy",
+      "sell",
+      "cash-offer",
+      "contact"
+     ],
+     "help": "which form or tab the lead came from"
+    },
+    "leadType": {
+     "type": "enum",
+     "options": [
+      "buyer",
+      "seller",
+      "both",
+      "other"
+     ]
+    }
+   },
+   "consent": {
+    "notice": "form-consent"
+   },
+   "leadType": "home-value",
+   "crm": {
+    "sellTimeframe": "Move Timeframe",
+    "leadType": "Buyer or Seller",
+    "intent": "Last Intent Signal"
+   }
+  },
+  "home-finder": {
+   "label": "Home finder",
+   "fields": {
+    "area": {
+     "type": "text",
+     "required": true,
+     "max": 120,
+     "help": "one of the ten cities, or what the visitor typed"
+    },
+    "budget": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "under-500k",
+      "500k-750k",
+      "750k-1m",
+      "over-1m"
+     ]
+    },
+    "beds": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "1+",
+      "2+",
+      "3+",
+      "4+"
+     ]
+    },
+    "timing": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "now",
+      "3-months",
+      "6-months-plus",
+      "just-looking"
+     ]
+    },
+    "preApproved": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "yes",
+      "no",
+      "not-yet"
+     ]
+    },
+    "financingHelp": {
+     "type": "boolean",
+     "help": "asked to talk to the loan officer about financing"
+    },
+    "name": {
+     "type": "text",
+     "required": true,
+     "max": 120
+    },
+    "email": {
+     "type": "email",
+     "required": true
+    },
+    "phone": {
+     "type": "phone"
+    },
+    "intent": {
+     "type": "enum",
+     "options": [
+      "home-value",
+      "buy",
+      "sell",
+      "cash-offer",
+      "contact"
+     ],
+     "help": "which form or tab the lead came from"
+    },
+    "leadType": {
+     "type": "enum",
+     "options": [
+      "buyer",
+      "seller",
+      "both",
+      "other"
+     ]
+    }
+   },
+   "consent": {
+    "notice": "form-consent"
+   },
+   "leadType": "buy",
+   "crm": {
+    "area": "Target Area",
+    "budget": "Price Range",
+    "timing": "Move Timeframe",
+    "preApproved": "Financing Status",
+    "leadType": "Buyer or Seller",
+    "intent": "Last Intent Signal"
+   }
+  },
+  "sell": {
+   "label": "Sell / cash offer request",
+   "fields": {
+    "address": {
+     "type": "text",
+     "required": true,
+     "max": 200
+    },
+    "reason": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "moving-for-work",
+      "upsizing",
+      "downsizing",
+      "inherited",
+      "money",
+      "other"
+     ]
+    },
+    "sellTimeframe": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "0-3-months",
+      "3-6-months",
+      "6-12-months",
+      "just-curious"
+     ]
+    },
+    "offerType": {
+     "type": "enum",
+     "required": true,
+     "options": [
+      "list",
+      "cash-offer"
+     ]
+    },
+    "name": {
+     "type": "text",
+     "required": true,
+     "max": 120
+    },
+    "email": {
+     "type": "email",
+     "required": true
+    },
+    "phone": {
+     "type": "phone"
+    },
+    "intent": {
+     "type": "enum",
+     "options": [
+      "home-value",
+      "buy",
+      "sell",
+      "cash-offer",
+      "contact"
+     ],
+     "help": "which form or tab the lead came from"
+    },
+    "leadType": {
+     "type": "enum",
+     "options": [
+      "buyer",
+      "seller",
+      "both",
+      "other"
+     ]
+    }
+   },
+   "consent": {
+    "notice": "form-consent"
+   },
+   "leadTypeFrom": {
+    "field": "offerType",
+    "map": {
+     "list": "sell",
+     "cash-offer": "cash-offer"
+    }
+   },
+   "crm": {
+    "sellTimeframe": "Move Timeframe",
+    "leadType": "Buyer or Seller",
+    "intent": "Last Intent Signal"
+   }
+  }
+ },
+ "placements": [
+  {
+   "id": "listings>home-our-listings",
+   "collection": "listings",
+   "when": {
+    "status": [
+     "coming-soon",
+     "active",
+     "pending"
+    ]
+   },
+   "to": {
+    "page": "/",
+    "section": "our-listings"
+   },
+   "sort": "-listedOn",
+   "limit": 6
+  },
+  {
+   "id": "listings>home-recently-sold",
+   "collection": "listings",
+   "when": {
+    "status": [
+     "sold"
+    ]
+   },
+   "to": {
+    "page": "/",
+    "section": "recently-sold"
+   },
+   "sort": "-soldOn",
+   "limit": 4
+  },
+  {
+   "id": "listings>city-guide",
+   "collection": "listings",
+   "when": {
+    "status": [
+     "coming-soon",
+     "active",
+     "pending"
+    ]
+   },
+   "to": {
+    "pageType": "buyer-guide",
+    "section": "area-listings",
+    "match": "area"
+   },
+   "sort": "-listedOn"
+  },
+  {
+   "id": "listings>city-guide-sold",
+   "collection": "listings",
+   "when": {
+    "status": [
+     "sold"
+    ]
+   },
+   "to": {
+    "pageType": "buyer-guide",
+    "section": "area-sold",
+    "match": "area"
+   },
+   "sort": "-soldOn",
+   "limit": 4
+  },
+  {
+   "id": "listings>realtor-in-city",
+   "collection": "listings",
+   "when": {
+    "status": [
+     "coming-soon",
+     "active",
+     "pending"
+    ]
+   },
+   "to": {
+    "pageType": "agent-in-area",
+    "section": "area-listings",
+    "match": "area"
+   },
+   "limit": 6
+  },
+  {
+   "id": "listings>sell-in-city-sold",
+   "collection": "listings",
+   "when": {
+    "status": [
+     "sold"
+    ]
+   },
+   "to": {
+    "pageType": "sell-in-area",
+    "section": "area-sold",
+    "match": "area"
+   },
+   "sort": "-soldOn",
+   "limit": 4
+  },
+  {
+   "id": "areas>home",
+   "collection": "areas",
+   "to": {
+    "page": "/",
+    "section": "areas"
+   }
+  },
+  {
+   "id": "areas>hub",
+   "collection": "areas",
+   "to": {
+    "pageType": "areas-hub",
+    "section": "areas-list"
+   }
+  },
+  {
+   "id": "team>home",
+   "collection": "team",
+   "to": {
+    "page": "/",
+    "section": "team-grid"
+   },
+   "sort": "order"
+  },
+  {
+   "id": "team>team-page",
+   "collection": "team",
+   "to": {
+    "pageType": "team",
+    "section": "team-grid"
+   },
+   "sort": "order"
+  },
+  {
+   "id": "posts>blog-index",
+   "collection": "posts",
+   "to": {
+    "pageType": "blog-index",
+    "section": "posts"
+   },
+   "sort": "-publishedOn"
+  },
+  {
+   "id": "reviews>reviews-page",
+   "collection": "testimonials",
+   "to": {
+    "pageType": "reviews",
+    "section": "reviews"
+   },
+   "sort": "-givenOn"
+  },
+  {
+   "id": "derived:team>agent-in-area",
+   "collection": "team",
+   "to": {
+    "pageType": "agent-in-area",
+    "section": "area-agents",
+    "match": "areas"
+   }
+  },
+  {
+   "id": "derived:faqs>agent-in-area",
+   "collection": "faqs",
+   "when": {
+    "topic": [
+     "agent-in-area",
+     "all"
+    ]
+   },
+   "to": {
+    "pageType": "agent-in-area",
+    "section": "questions"
+   }
+  },
+  {
+   "id": "derived:faqs>buyer-guide",
+   "collection": "faqs",
+   "when": {
+    "topic": [
+     "buyer-guide",
+     "all"
+    ]
+   },
+   "to": {
+    "pageType": "buyer-guide",
+    "section": "questions"
+   }
+  },
+  {
+   "id": "derived:faqs>sell-in-area",
+   "collection": "faqs",
+   "when": {
+    "topic": [
+     "sell-in-area",
+     "all"
+    ]
+   },
+   "to": {
+    "pageType": "sell-in-area",
+    "section": "questions"
+   }
+  },
+  {
+   "id": "derived:faqs>service-page",
+   "collection": "faqs",
+   "when": {
+    "topic": [
+     "service-page",
+     "all"
+    ]
+   },
+   "to": {
+    "pageType": "service-page",
+    "section": "questions"
+   }
+  },
+  {
+   "id": "derived:faqs>faq",
+   "collection": "faqs",
+   "when": {
+    "topic": [
+     "faq",
+     "all"
+    ]
+   },
+   "to": {
+    "pageType": "faq",
+    "section": "questions"
+   }
+  },
+  {
+   "id": "derived:posts>sitemap",
+   "collection": "posts",
+   "to": {
+    "sitemap": true
+   }
+  },
+  {
+   "id": "derived:posts>schema",
+   "collection": "posts",
+   "to": {
+    "schema": "BlogPosting"
+   }
+  },
+  {
+   "id": "derived:team>sitemap",
+   "collection": "team",
+   "to": {
+    "sitemap": true
+   }
+  },
+  {
+   "id": "derived:team>schema",
+   "collection": "team",
+   "to": {
+    "schema": "Person"
+   }
+  },
+  {
+   "id": "derived:listings>sitemap",
+   "collection": "listings",
+   "to": {
+    "sitemap": true
+   }
+  },
+  {
+   "id": "derived:listings>schema",
+   "collection": "listings",
+   "to": {
+    "schema": "RealEstateListing"
+   }
+  }
+ ],
+ "crm": {
+  "lead_types": [
+   {
+    "key": "buy",
+    "label": "Buy a home"
+   },
+   {
+    "key": "sell",
+    "label": "Sell a home"
+   },
+   {
+    "key": "home-value",
+    "label": "Home value"
+   },
+   {
+    "key": "cash-offer",
+    "label": "Cash offer"
+   },
+   {
+    "key": "showing-request",
+    "label": "Showing request"
+   },
+   {
+    "key": "listing-question",
+    "label": "Question about a listing"
+   },
+   {
+    "key": "rent",
+    "label": "Rent a home"
+   },
+   {
+    "key": "rent-out",
+    "label": "Rent out a property"
+   },
+   {
+    "key": "financing",
+    "label": "Financing or pre-approval"
+   },
+   {
+    "key": "relocation",
+    "label": "Relocation"
+   },
+   {
+    "key": "open-house",
+    "label": "Open house"
+   },
+   {
+    "key": "new-construction",
+    "label": "New construction"
+   },
+   {
+    "key": "investor",
+    "label": "Investing"
+   },
+   {
+    "key": "agent-recruiting",
+    "label": "Join the team"
+   },
+   {
+    "key": "enquiry",
+    "label": "Enquiry"
+   }
+  ],
+  "statuses": [
+   {
+    "key": "not-contacted",
+    "label": "Not contacted yet",
+    "stage": "new",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "contacted",
+    "label": "Contacted",
+    "stage": "working",
+    "needsDate": false,
+    "needsWho": true,
+    "needsText": false
+   },
+   {
+    "key": "answering-machine",
+    "label": "Answering machine",
+    "stage": "working",
+    "needsDate": false,
+    "needsWho": true,
+    "needsText": false
+   },
+   {
+    "key": "voicemail-left",
+    "label": "Voicemail left",
+    "stage": "working",
+    "needsDate": false,
+    "needsWho": true,
+    "needsText": false
+   },
+   {
+    "key": "no-answer",
+    "label": "No answer",
+    "stage": "working",
+    "needsDate": false,
+    "needsWho": true,
+    "needsText": false
+   },
+   {
+    "key": "call-back",
+    "label": "Call back",
+    "stage": "working",
+    "needsDate": true,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "follow-up",
+    "label": "Follow-up",
+    "stage": "working",
+    "needsDate": true,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "appointment-set",
+    "label": "Appointment set",
+    "stage": "working",
+    "needsDate": true,
+    "needsWho": true,
+    "needsText": false
+   },
+   {
+    "key": "interested",
+    "label": "Interested in something specific",
+    "stage": "working",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": true
+   },
+   {
+    "key": "qualified",
+    "label": "Qualified",
+    "stage": "working",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "showing-or-listing",
+    "label": "Showing or listing",
+    "stage": "working",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "under-contract",
+    "label": "Under contract",
+    "stage": "working",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "not-qualified",
+    "label": "Not qualified",
+    "stage": "outcome",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "not-interested",
+    "label": "Not interested",
+    "stage": "outcome",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "wrong-number",
+    "label": "Wrong number",
+    "stage": "outcome",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "do-not-contact",
+    "label": "Do not contact",
+    "stage": "outcome",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "spam",
+    "label": "Spam",
+    "stage": "outcome",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "lost",
+    "label": "Lost",
+    "stage": "outcome",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   },
+   {
+    "key": "closed",
+    "label": "Closed",
+    "stage": "outcome",
+    "needsDate": false,
+    "needsWho": false,
+    "needsText": false
+   }
+  ]
+ },
+ "clientWording": [
+  {
+   "where": "forms.home-finder.fields.budget.options",
+   "status": "[client to confirm]",
+   "note": "budget ranges are draft values"
+  },
+  {
+   "where": "forms.contact.fields.topic.options",
+   "status": "[client to confirm]",
+   "note": "closing-form topics are draft values"
+  },
+  {
+   "where": "notices:form-consent",
+   "status": "[client to confirm]",
+   "note": "consent wording under every form (LISTINGS-DECISION)"
+  },
+  {
+   "where": "pageSeeds./team",
+   "status": "[client to confirm]",
+   "note": "drafted page title and search text (no live page)"
+  },
+  {
+   "where": "pageSeeds./privacy_policy",
+   "status": "[client to confirm]",
+   "note": "drafted search text (live description was cut off)"
+  },
+  {
+   "where": "pageSeeds./blog",
+   "status": "[client to confirm]",
+   "note": "drafted page title and search text (new page)"
+  },
+  {
+   "where": "pageSeeds./accessibility-statement/",
+   "status": "[client to confirm]",
+   "note": "drafted page title and search text (new page)"
+  },
+  {
+   "where": "collections.settings.fields.homeSearchUrl",
+   "status": "[client to confirm]",
+   "note": "home-search address; Brivity on a subdomain is not verified"
+  }
+ ],
+ "gateWaivers": [],
+ "pageSeeds": {
+  "/": {
+   "title": "Sample Realty Group",
+   "seo": {
+    "title": "Sample Realty Group",
+    "description": "Sample Realty Group: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/realtor-in-sample-city-1/": {
+   "title": "Realtor in Sample City 1",
+   "seo": {
+    "title": "Realtor in Sample City 1 | Sample Realty Group",
+    "description": "Realtor in Sample City 1: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/realtor-in-sample-city-2/": {
+   "title": "Realtor in Sample City 2",
+   "seo": {
+    "title": "Realtor in Sample City 2 | Sample Realty Group",
+    "description": "Realtor in Sample City 2: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/realtor-in-sample-city-3/": {
+   "title": "Realtor in Sample City 3",
+   "seo": {
+    "title": "Realtor in Sample City 3 | Sample Realty Group",
+    "description": "Realtor in Sample City 3: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/homes-for-sale-in-sample-city-1/": {
+   "title": "Homes for sale in Sample City 1",
+   "seo": {
+    "title": "Homes for sale in Sample City 1 | Sample Realty Group",
+    "description": "Homes for sale in Sample City 1: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/homes-for-sale-in-sample-city-2/": {
+   "title": "Homes for sale in Sample City 2",
+   "seo": {
+    "title": "Homes for sale in Sample City 2 | Sample Realty Group",
+    "description": "Homes for sale in Sample City 2: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/homes-for-sale-in-sample-city-3/": {
+   "title": "Homes for sale in Sample City 3",
+   "seo": {
+    "title": "Homes for sale in Sample City 3 | Sample Realty Group",
+    "description": "Homes for sale in Sample City 3: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/sell-my-house-fast-in-sample-city-1/": {
+   "title": "Sell fast in Sample City 1",
+   "seo": {
+    "title": "Sell fast in Sample City 1 | Sample Realty Group",
+    "description": "Sell fast in Sample City 1: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/sell-my-house-fast-in-sample-city-2/": {
+   "title": "Sell fast in Sample City 2",
+   "seo": {
+    "title": "Sell fast in Sample City 2 | Sample Realty Group",
+    "description": "Sell fast in Sample City 2: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/areas-we-serve/": {
+   "title": "Areas we serve",
+   "seo": {
+    "title": "Areas we serve | Sample Realty Group",
+    "description": "Areas we serve: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/buying": {
+   "title": "Buying a home",
+   "seo": {
+    "title": "Buying a home | Sample Realty Group",
+    "description": "Buying a home: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/selling": {
+   "title": "Selling your home",
+   "seo": {
+    "title": "Selling your home | Sample Realty Group",
+    "description": "Selling your home: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/home_value": {
+   "title": "Home value",
+   "seo": {
+    "title": "Home value | Sample Realty Group",
+    "description": "Home value: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/financing": {
+   "title": "Financing",
+   "seo": {
+    "title": "Financing | Sample Realty Group",
+    "description": "Financing: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/connect": {
+   "title": "Contact",
+   "seo": {
+    "title": "Contact | Sample Realty Group",
+    "description": "Contact: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/faq": {
+   "title": "Questions",
+   "seo": {
+    "title": "Questions | Sample Realty Group",
+    "description": "Questions: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/reviews": {
+   "title": "Reviews",
+   "seo": {
+    "title": "Reviews | Sample Realty Group",
+    "description": "Reviews: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/team": {
+   "title": "Our team",
+   "seo": {
+    "title": "Our team | Sample Realty Group",
+    "description": "Our team: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/privacy_policy": {
+   "title": "Privacy policy",
+   "seo": {
+    "title": "Privacy policy | Sample Realty Group",
+    "description": "Privacy policy: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/tos": {
+   "title": "Terms of use",
+   "seo": {
+    "title": "Terms of use | Sample Realty Group",
+    "description": "Terms of use: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/accessibility-statement/": {
+   "title": "Accessibility statement",
+   "seo": {
+    "title": "Accessibility statement | Sample Realty Group",
+    "description": "Accessibility statement: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  },
+  "/blog": {
+   "title": "Articles",
+   "seo": {
+    "title": "Articles | Sample Realty Group",
+    "description": "Articles: sample text for the plain pack of the signal kit."
+   },
+   "source": "plain pack"
+  }
+ },
+ "seeds": {
+  "areas": [
+   "sample-city-1",
+   "sample-city-2",
+   "sample-city-3"
+  ]
+ }
+}
