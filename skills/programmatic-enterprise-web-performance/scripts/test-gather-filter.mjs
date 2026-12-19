@@ -174,6 +174,8 @@ const MUTANTS = [
   [23, 'the family child gets no pool', 'scripts/capture-collect.mjs', 'collectorEnv({ OMNIFRAME_COLLECT_ONLY: fam.row })', '{ ...process.env, OMNIFRAME_COLLECT_ONLY: fam.row }'],
   [24, 'profiles stay in the collector folder', 'collector/src/profiles.mjs', 'const ROOT = process.env.OMNIKOM_COLLECTOR_PROFILES || ', "const ROOT = path.join(process.env.READER_HOME || process.cwd(), '.profiles') || "],
   [24, 'profiles are not seeded', 'collector/src/profiles.mjs', '  seedProfile(dir);', '  void dir;'],
+  [25, 'READER_HOME is not read for the profile root', 'collector/src/profiles.mjs', "(process.env.READER_HOME ? path.join(process.env.READER_HOME, '.profiles') : ", '(false ? 0 : '],
+  [25, 'the profile root falls back to the working folder', 'collector/src/profiles.mjs', "path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'omnikom-collector-profiles'));", "path.join(process.cwd(), '.profiles'));"],
 ];
 function runMutants() {
   let caught = 0;
@@ -657,7 +659,7 @@ test('24 the-collector-profiles-live-outside-the-checkout: OMNIKOM_COLLECTOR_PRO
   const base = fs.mkdtempSync(path.join(TMP, 'prof-')), cwd = path.join(base, 'cwd'), profiles = path.join(base, 'profiles'), local = path.join(base, 'local-app-data');
   put(path.join(cwd, '.profiles', 'keep.txt'), 'x');
   const get = (id, env) => {
-    const e = { ...process.env, READER_HOME: cwd }; delete e.OMNIKOM_COLLECTOR_PROFILES; delete e.NODE_TEST_CONTEXT; Object.assign(e, env);
+    const e = { ...process.env, READER_HOME: cwd }; delete e.OMNIKOM_COLLECTOR_PROFILES; delete e.NODE_TEST_CONTEXT; Object.assign(e, env); for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
     const code = 'import(' + JSON.stringify(pathToFileURL(path.join(SRC, 'profiles.mjs')).href) + ').then((P) => console.log("PROFILE " + JSON.stringify(P.getProfile(' + JSON.stringify(id) + ', "us"))))';
     const r = spawnSync(process.execPath, ['-e', code], { cwd, env: e, encoding: 'utf8', timeout: 30000 });
     const line = (r.stdout || '').split('\n').find((l) => l.startsWith('PROFILE '));
@@ -666,9 +668,30 @@ test('24 the-collector-profiles-live-outside-the-checkout: OMNIKOM_COLLECTOR_PRO
   const a = get('p1', { OMNIKOM_COLLECTOR_PROFILES: profiles });
   assert.equal(path.resolve(a.p.dir || ''), path.resolve(path.join(profiles, 'p1')), a.out);
   assert.equal(json(path.join(profiles, 'p1', 'Local State')).password_manager.os_password_blank, false, 'seeded before any launch');
-  const b = get('p2', { LOCALAPPDATA: local });
+  const b = get('p2', { LOCALAPPDATA: local, READER_HOME: undefined });
   assert.equal(path.resolve(b.p.dir || ''), path.resolve(path.join(local, 'omnikom-collector-profiles', 'p2')), b.out);
   assert.deepEqual(fs.readdirSync(path.join(cwd, '.profiles')), ['keep.txt']);
+});
+
+test('25 the-profile-root-precedence: OMNIKOM_COLLECTOR_PROFILES, then READER_HOME/.profiles, then LOCALAPPDATA/omnikom-collector-profiles; never the working folder', () => {
+  const base = fs.mkdtempSync(path.join(TMP, 'prec-')), cwd = path.join(base, 'cwd'), over = path.join(base, 'over'), reader = path.join(base, 'reader'), local = path.join(base, 'local-app-data');
+  fs.mkdirSync(cwd, { recursive: true });
+  const get = (id, env) => {
+    const e = { ...process.env, LOCALAPPDATA: local, OMNIKOM_COLLECTOR_PROFILES: undefined, READER_HOME: undefined, ...env }; delete e.NODE_TEST_CONTEXT;
+    for (const k of Object.keys(e)) if (e[k] === undefined) delete e[k];
+    const code = 'import(' + JSON.stringify(pathToFileURL(path.join(SRC, 'profiles.mjs')).href) + ').then((P) => console.log("PROFILE " + JSON.stringify(P.getProfile(' + JSON.stringify(id) + ', "us"))))';
+    const r = spawnSync(process.execPath, ['-e', code], { cwd, env: e, encoding: 'utf8', timeout: 30000 });
+    const line = (r.stdout || '').split('\n').find((l) => l.startsWith('PROFILE '));
+    return { out: (r.stdout || '') + (r.stderr || ''), dir: path.resolve(line ? JSON.parse(line.slice(8)).dir : '') };
+  };
+  const a = get('a1', { OMNIKOM_COLLECTOR_PROFILES: over, READER_HOME: reader });
+  assert.equal(a.dir, path.resolve(path.join(over, 'a1')), 'the override wins over READER_HOME: ' + a.out);
+  const b = get('b1', { READER_HOME: reader });
+  assert.equal(b.dir, path.resolve(path.join(reader, '.profiles', 'b1')), 'READER_HOME alone gives READER_HOME/.profiles: ' + b.out);
+  const c = get('c1', {});
+  assert.equal(c.dir, path.resolve(path.join(local, 'omnikom-collector-profiles', 'c1')), 'neither set gives LOCALAPPDATA: ' + c.out);
+  assert.deepEqual(fs.readdirSync(cwd), [], 'nothing is written in the working folder');
+  assert.deepEqual(fs.readdirSync(local), ['omnikom-collector-profiles'], 'only the third case wrote under LOCALAPPDATA');
 });
 }
 
