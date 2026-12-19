@@ -5,21 +5,23 @@ import { mkdtempSync, writeFileSync, readFileSync, mkdirSync, rmSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { takeVerb } from '../commands/take.mjs';
+import { collectorFixture } from './collector-fixture.mjs';
 
 // the fake psi step: the file named by --env-file holds the name PSI_API_KEY with a value, or not
 const psiSays = argv => { const i = argv.indexOf('--env-file'); if (i < 0) return 'PSI_API_KEY set: no'; try { return /^PSI_API_KEY=.+$/m.test(readFileSync(argv[i + 1], 'utf8')) ? 'PSI_API_KEY set: yes' : 'PSI_API_KEY set: no'; } catch { return 'PSI_API_KEY set: no'; } };
 
 async function takeWith(repo, defaultEnvFile, flags = {}) {
   const run = { id: '00000000-0000-4000-8000-000000000001', workspace_id: '22222222-2222-4222-8222-222222222222', slug: 'test-keys-a', kind: 'full', position: { answers: [], parts: [] } };
-  const spawn = (cmd, args, o) => {
+  const cf = collectorFixture(join(repo, 'collector'));
+  const spawn = cf.wrap((cmd, args, o) => {
     const input = String((o && o.input) || '');
     if (/service\.run_take\(/.test(input)) return { status: 0, stdout: JSON.stringify([{ v: run }]) + '\n', stderr: '' };
     if (/from public\.audit_run_steps/.test(input)) return { status: 0, stdout: '[]\n', stderr: '' };
     return { status: 0, stdout: '', stderr: '' };
-  };
+  });
   let said = 'the runner was not called';
   const runner = async (cmd, argv) => { said = psiSays(argv); return { status: 0, stdout: said, stderr: '' }; };
-  const ctx = { flags: { once: true, target: 'staging', worker: 'w1', ...flags }, positionals: ['seo', 'take'], env: { STAGING_DB_URL: 'postgres://u@127.0.0.1:1/postgres', OMNIKOM_TAKE_BEAT_MS: '5000' }, spawn, repo, run: runner, sleep: async () => {}, seo: { defaultEnvFile } };
+  const ctx = { flags: { once: true, target: 'staging', worker: 'w1', ...flags }, positionals: ['seo', 'take'], env: { STAGING_DB_URL: 'postgres://u@127.0.0.1:1/postgres', OMNIKOM_TAKE_BEAT_MS: '5000', OMNIFRAME_COLLECTOR_HOME: cf.home }, spawn, repo, run: runner, sleep: async () => {}, seo: { defaultEnvFile } };
   await takeVerb(ctx, (slug, key) => join(repo, 'pewp', slug));
   return said;
 }
