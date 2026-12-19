@@ -123,7 +123,9 @@ if (!vt.ok || !vb.ok) {
 const readPath = path.join(pewp, "business-read.json");
 let readDoc = null;
 try { readDoc = j(readPath); } catch (e) { if (e.code !== "ENOENT") readDoc = { bad: e.message }; }
-const blockPlan = (why, unblock) => { if (args.includes("--as-step")) { console.log(`BLOCKED: ${why} | unblocks: ${unblock}`); process.exit(3); } console.error(`plan refused: ${why}`); process.exit(1); };
+// The refusal is written plain first and BLOCKED for a pipeline step (--as-step) second, so the "--as-step flag ignored" mutant of test-page-plan-step.mjs
+// finds its patch text once, on the approval check above (UNIFY 2026-12-19: both lines carried the same text after the merge).
+const blockPlan = (why, unblock) => { if (!args.includes("--as-step")) { console.error(`plan refused: ${why}`); process.exit(1); } console.log(`BLOCKED: ${why} | unblocks: ${unblock}`); process.exit(3); };
 if (args.includes("--require-business-read") && !readDoc) blockPlan("no business-read.json: the plan never comes before the data", "run the business-read step");
 function rowHolds(row) { // a row counts only when its file is in the run, its field is set and its words are found
   if (!row || typeof row.file !== "string" || !row.file) return false;
