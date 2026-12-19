@@ -93,13 +93,13 @@ async function scenarios(dir, mu) {
       const realPool = wp.makeWarmPool({ root, pidAlive: () => true, copySeasoned: async () => {}, warm: async () => ({ state: "cold" }) });   // built with NO rest, like the production pool
       const runRest = pace.makeExitRest(); runRest.hold("us");   // us met a wall it could not clear earlier in this run: it rests
       const ids = (port) => ({ ok: true, loc: "US", ip: "0.0.0.0", exit: ["us", "us2", "us3", "us4", "us5"][port - 1081] });
-      const viaChain = (job) => so.browserJob(job, true, { read: (o) => r.read({ ...o, withEdge: (eo, work) => r.withWarmEdge({ ...eo, deps: stubDeps({ exitIsUS: async (p) => ids(p) }) }, work, { pool: realPool, sleep: async () => {}, waitMaxMs: 0 }) }), readPage: async () => { throw new Error("headless reached"); } });
+      const viaChain = (job) => so.browserJob(job, true, { jitter: async () => {}, read: (o) => r.read({ ...o, withEdge: (eo, work) => r.withWarmEdge({ ...eo, deps: stubDeps({ exitIsUS: async (p) => ids(p) }) }, work, { pool: realPool, sleep: async () => {}, waitMaxMs: 0 }) }), readPage: async () => { throw new Error("headless reached"); } });
       await st2.runStage2({ jobs: [{ type: "index", domain: "plain.example", name: "Plain Co", egress: "us" }], concurrency: 1, minGapMs: 0, exits: ["us", "us2"], rest: runRest, sleep: async () => {}, swap: (fn, e) => fn(e), log: () => {}, browserJob: viaChain });
       const used = (e) => (readJ(path.join(root, "omnikom-chrome-" + e + "-a", "profile.json")) || {}).lastUsedAt;
       check("(a-rest) the real chain hands the run's rest to the pool: the resting exit us is never leased, us2 carries the read", Date.parse(used("us")) < Date.now() - 50 * 60000 && Date.parse(used("us2")) > Date.now() - 60000, JSON.stringify({ us: used("us"), us2: used("us2") }));
       // the way back: the exit the profile was leased from reaches stage2, so a held wall rests THAT exit and the run end report counts it
       const lines = [], rest2 = pace.makeExitRest();
-      const wallChain = (job) => so.browserJob(job, true, { read: async () => ({ blocked: true, recovered: { wall: "sorry" }, edgePid: 7, leasedExit: "us3" }), readPage: async () => { throw new Error("headless reached"); } });
+      const wallChain = (job) => so.browserJob(job, true, { jitter: async () => {}, read: async () => ({ blocked: true, recovered: { wall: "sorry" }, edgePid: 7, leasedExit: "us3" }), readPage: async () => { throw new Error("headless reached"); } });
       await st2.runStage2({ jobs: [{ type: "serp", s: { query: "plain query", city: "Austin", state: "TX", canonical: "Austin, TX" }, city: "Austin", egress: "us" }], concurrency: 1, minGapMs: 0, exits: ["us", "us2", "us3"], rest: rest2, sleep: async () => {}, swap: (fn, e) => fn(e), log: (l) => lines.push(l), browserJob: wallChain });
       check("(a-rest) a held wall on the leased exit rests THAT exit (us3), not the exit stage2 asked for (us)", rest2.resting("us3") && !rest2.resting("us"), JSON.stringify({ us3: rest2.resting("us3"), us: rest2.resting("us") }));
       check("(a-rest) the job line and the run end report name the leased exit", lines.some((l) => /^job serp .* exit=us3 /.test(l)) && lines.includes("reads per exit: us=0 us2=0 us3=1"), lines.filter((l) => /^job |^reads per exit/.test(l)).join(" | ")); }
@@ -124,16 +124,23 @@ async function scenarios(dir, mu) {
     ["site:", { type: "index", domain: "example.com", egress: "us" }],
   ]) {
     calls.length = 0;
-    const e = await fail(s.browserJob(job, true, { read: warmRead, readPage: headless }));
+    const e = await fail(s.browserJob(job, true, { jitter: async () => {}, read: warmRead, readPage: headless }));
     check("sources.browserJob " + label + " reads Google through the warm Edge launcher; the headless reader is never called", calls.length === 1 && !e, "launcher calls " + calls.length + (e ? "; " + String(e.message).slice(0, 80) : ""));
   }
   calls.length = 0;
   const wallRead = async (o) => { calls.push(o); return { blocked: true, wall: "sorry" }; };
-  const e3 = await fail(s.browserJob({ type: "serp", s: { query: "plain query", city: "x", canonical: "x" }, egress: "us" }, true, { read: wallRead, readPage: headless }));
+  const e3 = await fail(s.browserJob({ type: "serp", s: { query: "plain query", city: "x", canonical: "x" }, egress: "us" }, true, { jitter: async () => {}, read: wallRead, readPage: headless }));
   check("a walled warm read does not fall back to the headless reader for Google", !e3, e3 && String(e3.message).slice(0, 80));
   calls.length = 0;
-  const e4 = await fail(x.reputation("Plain Co", "google", "plain co", { read: headless, warmRead }));
+  const e4 = await fail(x.reputation("Plain Co", "google", "plain co", { read: headless, warmRead, pace: async () => {} }));
   check("sources-extra.reputation (google) reads through the warm launcher; the headless reader is never called", calls.length === 1 && !e4, "launcher calls " + calls.length + (e4 ? "; " + String(e4.message).slice(0, 80) : ""));
+  // PIN (UNIFY slow tests): the tests above skip the real waits by seam (jitter, pace); the LIVE defaults stay 6-14 s (browserJob) and 9-15 s (reputation). Math.random is fixed to its two ends, so the pin is exact.
+  const timersOf = async (rnd, fn) => { const rec = [], st = globalThis.setTimeout, rd = Math.random; Math.random = () => rnd; globalThis.setTimeout = (f, ms, ...a) => (ms >= 100 && ms < 20000 ? (rec.push(ms), st(f, 0, ...a)) : st(f, ms, ...a)); try { await fn(); } catch { /* only the timers matter */ } finally { globalThis.setTimeout = st; Math.random = rd; } return rec; };
+  const jobPin = { type: "index", domain: "example.com", egress: "us" };
+  const jLo = await timersOf(0, () => s.browserJob(jobPin, true, { read: warmRead, readPage: headless })), jHi = await timersOf(0.999999999, () => s.browserJob(jobPin, true, { read: warmRead, readPage: headless }));
+  check("PIN: browserJob's live desync wait is still 6 s to 14 s (no jitter seam passed)", jLo[0] === 6000 && Math.round(jHi[0]) === 14000, JSON.stringify({ lo: jLo, hi: jHi }));
+  const pLo = await timersOf(0, () => x.reputation("Plain Co", "google", "plain co", { read: headless, warmRead })), pHi = await timersOf(0.999999999, () => x.reputation("Plain Co", "google", "plain co", { read: headless, warmRead }));
+  check("PIN: reputation's live pace is still 9 s to 15 s (no pace seam passed)", pLo[0] === 9000 && Math.round(pHi[0]) === 15000, JSON.stringify({ lo: pLo, hi: pHi }));
   return results;
 }
 

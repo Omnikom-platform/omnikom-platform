@@ -62,7 +62,7 @@ async function scenarios(dir, mu) {
         return { pid: 777, kill() {} };
       };
       const cdpConn = (url) => ({ url, ready: Promise.resolve(), send: async (m) => (m === "Target.createTarget" ? { targetId: "T1" } : {}), on() { return () => {}; }, close() {} });
-      const deps = { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), killByProfile() { events.push("namekill"); }, taskkill(pid) { events.push("kill"); kills.push(pid); }, sleep: async () => { await new Promise((r) => setImmediate(r)); }, alive: () => true };
+      const deps = { cleanupWaitMs: 0, pollMs: 20, spawn, cdpConn, exitIsUS: async () => ({ ok: true }), killByProfile() { events.push("namekill"); }, taskkill(pid) { events.push("kill"); kills.push(pid); }, sleep: async () => { await new Promise((r) => setImmediate(r)); }, alive: () => true };
       const read = (exit, work, extra = {}) => R.withEdge({ socksPort: PORT[exit], profileDir: warmDir(exit), deps: { ...deps, ...extra.deps }, ...extra.opts }, work || (async (_c, info) => info));
       return { launches, events, kills, deps, read, kept: warmDir, local };
     }
@@ -73,6 +73,13 @@ async function scenarios(dir, mu) {
       const o1 = await lim(r.read("us").then(() => "READ", (e) => String(e.message)));
       const o2 = await lim(r.read("us2").then(() => "READ", (e) => String(e.message)));
       check("K0: with no warm profile, a read on us or us2 throws before any spawn, makes no profile folder and frees the lock", /not marked warm/.test(o1) && /not marked warm/.test(o2) && r.launches.length === 0 && !fs.existsSync(r.kept("us")) && !fs.existsSync(r.kept("us2")) && !fs.existsSync(r.kept("us") + ".lock") && !fs.existsSync(r.kept("us2") + ".lock"), JSON.stringify({ o1, o2, spawns: r.launches.length, us: fs.existsSync(r.kept("us")), us2: fs.existsSync(r.kept("us2")) }));
+    }
+    // PIN (UNIFY slow tests): the tests skip the launcher's real waits by seam (cleanupWaitMs, pollMs); the LIVE defaults stay a 400 ms poll of the DevTools port and a 1200 ms wait after the cleanup. The seams are set back to undefined here.
+    {
+      const r = rig(), rec = [], st = globalThis.setTimeout;
+      globalThis.setTimeout = (f, ms, ...a) => (ms >= 100 && ms < 5000 ? (rec.push(ms), st(f, 0, ...a)) : st(f, ms, ...a));
+      try { await r.read("us", undefined, { deps: { cleanupWaitMs: undefined, pollMs: undefined } }); } catch { /* only the timers matter */ } finally { globalThis.setTimeout = st; }
+      check("PIN: withEdge's live waits are still a 400 ms port poll and a 1200 ms cleanup wait (no seam passed)", rec.includes(400) && rec.includes(1200), JSON.stringify(rec));
     }
     // K1 / K2: the same dir for two reads on one exit, a different dir per exit, and nothing removes it
     {

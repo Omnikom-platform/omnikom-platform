@@ -36,10 +36,10 @@ const page = (n) => ({ href: "https://x.test/", title: "x", status: 200, bodyTex
 async function scenarios(dir) {
   const results = [], check = checker(results);
   const tmp = mkTmp("browse-readers");
-  const mod = await imp(dir, "read-bing.mjs"), ace = await imp(dir, "lib-ask-pace.mjs"), reach = await imp(dir, "lib-reach-engine.mjs");
+  const mod = await imp(dir, "read-bing.mjs"), ace = await import(pathToFileURL(path.join(dir, "lib-ask-pace.mjs")).href), reach = await imp(dir, "lib-reach-engine.mjs");
   const pf = path.join(tmp, "pages.json"); W(pf, { pace: PACE, bing: { selectors: DESC } });
   async function drive(f) {
-    const log = { opened: [], reached: [], typed: [], connects: 0 }, lines = [];
+    const log = { opened: [], reached: [], typed: [], connects: 0, slept: [] }, lines = [];
     const saved = { ...mod.drv }, savedSleep = ace.io.sleep;
     mod.drv.workPort = async () => 9222;
     mod.drv.launch = async (o, work) => work(null, { port: 9222 });   // CHROME-SWAP: read-bing launches a warm Chrome of the pool (withWarmEdge); faked, so a test never leases a real profile or starts a browser
@@ -50,7 +50,7 @@ async function scenarios(dir) {
     mod.drv.evalIn = async () => page(log.typed.length);
     mod.drv.closePage = async () => {};
     mod.drv.recover = async (c, tab) => ({ outcome: { cleared: false }, tab });
-    ace.io.sleep = async () => {};
+    ace.io.sleep = async (ms) => { log.slept.push(ms); };   // records each wait read-bing ASKS for (R4), returns at once
     try { const r = await mod.run([HOST === "" ? "" : "https://" + HOST + "/", "--cwd", f.cwd, "--pages-file", pf], { out: (l) => lines.push(l) }); return { ...r, lines, last: lines[lines.length - 1] || "", log }; }
     finally { Object.assign(mod.drv, saved); ace.io.sleep = savedSleep; }
   }
@@ -77,6 +77,15 @@ async function scenarios(dir) {
       if (x.log.opened.concat(x.log.typed).some((u) => /https?:\/\//.test(u))) bad.push("a link was used");
       return [bad.length === 0, bad.join(" | ")];
     }); check("R2: with 'sheet ok' read-bing opens the start page only, reaches bing by name once, and types exactly the bing phrases of the sheet", ok, detail); }
+
+    { const [ok, detail] = await T(async () => {
+      const f = fixture(tmp, "b-pace");
+      await sheet(dir, f.pewp, [{ engine: "bing", phrase: "homes for sale tracy", place: "Tracy" }, { engine: "bing", phrase: "realtor near tracy", place: "Tracy" }], true);
+      const x = await drive(f);
+      // the order of read-bing.mjs: phrase 1 = after-load wait; phrase 2 = gap before the next load, then after-load wait (a stubbed io.sleep must still be ASKED for these)
+      const want = [PACE.afterLoadSeconds * 1000, PACE.gapSeconds * 1000, PACE.afterLoadSeconds * 1000];
+      return [x.code === 0 && JSON.stringify(x.log.slept) === JSON.stringify(want), "exit " + x.code + " asked for waits (ms) " + JSON.stringify(x.log.slept) + " vs wanted " + JSON.stringify(want)];
+    }); check("R4: read-bing ASKS for its waits with the live values: afterLoad 3000 ms, then the 45000 ms gap and afterLoad 3000 ms again (the sleep stub records, never skips the ask)", ok, detail); }
 
     { const [ok, detail] = await T(async () => {
       const f = fixture(tmp, "b-nolink"), bad = [];
@@ -117,6 +126,8 @@ const MUTANTS = [
   { name: "m3 the grid plan does not wait for sheet ok", patches: [{ file: "local-grid.mjs", from: "try { phrases = sheetPhrases(loc.pewp, \"maps\")", to: "try { phrases = [].concat([])" }], expect: [/^L1:|^L2:/] },
   { name: "m4 the grid request's map address loses its point (lat,lng dropped)", patches: [{ file: "local-grid.mjs", from: "mapsUrl: searchUrl(query, p.lat, p.lng, 14)", to: "mapsUrl: searchUrl(query)" }], expect: [/^L2:/] },
   { name: "m5 a second link rides on a grid request (the query field)", patches: [{ file: "local-grid.mjs", from: "language, location: fmtLoc(p.lat, p.lng, pc.city), mapsUrl:", to: "language, searchLink: \"https://www.google.com/search?q=x\", location: fmtLoc(p.lat, p.lng, pc.city), mapsUrl:" }], expect: [/^L2:/] },
+  { name: "m6 read-bing stops asking for the gap wait before the next load", patches: [{ file: "read-bing.mjs", from: "if (i > 0) await pause(pace.gapSeconds, \"gap before the next load\");", to: "if (i > 0) { /* no gap */ }" }], expect: [/^R4:/] },
+  { name: "m7 read-bing stops asking for the after-load wait", patches: [{ file: "read-bing.mjs", from: "await pause(pace.afterLoadSeconds, \"after load\");", to: "/* no after-load wait */" }], expect: [/^R4:/] },
 ];
 
 if (isMain(import.meta.url)) {

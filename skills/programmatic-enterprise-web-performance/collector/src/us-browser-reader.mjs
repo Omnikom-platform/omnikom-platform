@@ -135,8 +135,8 @@ export async function withEdge(opts, work) {
     };
     try {
       // The port is read ONLY from this launch's own profile dir (DevToolsActivePort), never from a shared fixed port.
-      port = await waitFor(async () => { try { const m = fs.readFileSync(dtapFile, 'utf8').match(/^(\d+)/); return (m && +m[1] > 0) ? m[1] : null; } catch { return null; } }, deps.portWaitMs ?? 15000);
-      const ver = port && await waitFor(async () => { try { return await httpJson('http://127.0.0.1:' + port + '/json/version'); } catch { return null; } }, 8000);
+      port = await waitFor(async () => { try { const m = fs.readFileSync(dtapFile, 'utf8').match(/^(\d+)/); return (m && +m[1] > 0) ? m[1] : null; } catch { return null; } }, deps.portWaitMs ?? 15000, deps.pollMs ?? 400);
+      const ver = port && await waitFor(async () => { try { return await httpJson('http://127.0.0.1:' + port + '/json/version'); } catch { return null; } }, 8000, deps.pollMs ?? 400);
       if (!ver || !ver.webSocketDebuggerUrl) throw new Error('DevTools endpoint never came up (own DevToolsActivePort, attempt ' + attempt + ')');
       bconn = openCdp(ver.webSocketDebuggerUrl); await bconn.ready;
       const created = await bconn.send('Target.createTarget', { url: 'about:blank' }); targetId = created.targetId;
