@@ -67,10 +67,26 @@ function ownsFolder(pewp, id) {
   return readFileSync(file, 'utf8').split(/\r?\n/).some(l => { try { return JSON.parse(l).run === id; } catch { return false; } });
 }
 
+// the ONE query of the confirmed approval answers (take signs them, seo resume by command reads them): by the run's workspace id, or by the run id (joined to the run's workspace)
+export const approvalAnswersSql = ({ workspace, run }) => `select a.question, a.value, a.confirmed_by, to_jsonb(s)->>'name' as name from public.business_answers a left join public.staff s on s.user_id = a.confirmed_by ${run ? `join public.audit_runs r on r.workspace_id = a.workspace_id where r.id = ${uuidLit(run)}` : `where a.workspace_id = ${uuidLit(workspace)}`} and a.item = '' and a.question like 'approval.%' and a.confirmed_at is not null order by a.question`;
+// the ONE file check: the approved file exists and its raw bytes have the sha256 the person read
+export const approvalFileOk = (file, want) => !!want && existsSync(file) && createHash('sha256').update(readFileSync(file)).digest('hex') === want;
+// the kinds a resume by command may count as signed: approved in the database AND the file in the run folder is the one approved (read only, nothing is written); changed = approved but the file differs or is gone
+export function approvedKinds(answers, pewp) {
+  const signed = new Set(), changed = new Set();
+  for (const a of answers) {
+    if (!a.value || typeof a.value !== 'object' || a.value.approved !== true) continue;
+    const kind = String(a.question).slice('approval.'.length);
+    if (APPROVAL_FILE[kind] && !approvalFileOk(join(pewp, ...APPROVAL_FILE[kind].split('/')), a.value.sha256)) { changed.add(kind); continue; }
+    signed.add(kind);
+  }
+  return { signed, changed };
+}
+
 // sign every confirmed approval of this run's workspace; answers { notes, signed: Set of kinds, reasons: { kind: why } } or throws Blocked
 function signApprovals(ctx, sql, run, pewp, key) {
   const skill = ctx.seo && ctx.seo.skillDir ? resolve(ctx.seo.skillDir) : join(ctx.repo, 'skills', 'programmatic-enterprise-web-performance');
-  const q = sql.rows(`select a.question, a.value, a.confirmed_by, to_jsonb(s)->>'name' as name from public.business_answers a left join public.staff s on s.user_id = a.confirmed_by where a.workspace_id = ${uuidLit(run.workspace_id)} and a.item = '' and a.question like 'approval.%' and a.confirmed_at is not null order by a.question`);
+  const q = sql.rows(approvalAnswersSql({ workspace: run.workspace_id }));
   if (!q.ok) throw new Blocked(`could not read the approvals of run ${run.id}: ${q.message}`, 'check STAGING_DB_URL and that migrations 56 and 57 are applied on staging');
   const out = { notes: [], signed: new Set(), reasons: {} };
   for (const a of q.rows) {
@@ -83,7 +99,7 @@ function signApprovals(ctx, sql, run, pewp, key) {
       out.notes.push(`NOT SIGNED: ${kind}: the person did not approve it`);
       continue;
     }
-    if (!existsSync(file) || !want || createHash('sha256').update(readFileSync(file)).digest('hex') !== want) {
+    if (!approvalFileOk(file, want)) {
       out.reasons[kind] = 'the file changed since it was read';
       out.notes.push(`NOT SIGNED: ${kind}: the file changed since it was read`);
       continue;
@@ -117,6 +133,10 @@ function signProfiles(ctx, answers, pewp) {
   return null;
 }
 
+// the ONE rule of an open approval (take and seo resume by command): an approve-* step still pending, or waiting for a person (run_wait, migration 58, until a claim or a resume), with its detail whose kind is not in `signed`
+export const approvalKind = step => APPROVAL_STEP[step];
+export const openApprovals = (steps, signed) => steps.filter(x => (x.state === 'pending' || x.state === 'waiting_person') && APPROVAL_STEP[x.step] && String(x.detail || '').trim() && !signed.has(APPROVAL_STEP[x.step]));
+
 // a taken run that already has step rows is a resume: the folder gate, the signatures, the wait. Answers null (go on and resume) or the result of the run.
 async function resumeGate(ctx, sql, worker, run, pewp, steps, key) {
   if (!ownsFolder(pewp, run.id)) {
@@ -131,7 +151,7 @@ async function resumeGate(ctx, sql, worker, run, pewp, steps, key) {
     catch (e) { return endBlocked(ctx, sql, worker, run, undefined, `PHRASE-SHEET-NOT-OK: the phrase sheet could not be marked ok: ${noPaths(String((e && e.message) || e), pewp)}`); }
   }
   const s = signApprovals(ctx, sql, run, pewp, key);
-  const open = steps.filter(x => x.state === 'pending' && APPROVAL_STEP[x.step] && String(x.detail || '').trim() && !s.signed.has(APPROVAL_STEP[x.step]));
+  const open = openApprovals(steps, s.signed);
   if (open.length) {
     const kind = APPROVAL_STEP[open[0].step];
     const need = `approval of ${kind}: ${s.reasons[kind] || 'no confirmed approval yet'}`.substring(0, 300);

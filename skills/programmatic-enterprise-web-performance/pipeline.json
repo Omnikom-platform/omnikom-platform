@@ -254,6 +254,42 @@
    "maxAgeDays": 28
   },
   {
+   "id": "google-crawl",
+   "station": "site",
+   "skipWhen": [
+    "site-none"
+   ],
+   "lane": [
+    "work"
+   ],
+   "module": "technical",
+   "what": "does Googlebot get the real page: Google's Rich Results Test (the real Googlebot smartphone, from Google's own addresses) is run on the home page and up to 4 key pages, one test at a time in one tab of the work browser; saves the crawl line and time, the rendered HTML, a screenshot and the rich-result items; a crawl whose saved HTML is a bot-check page (\"Just a moment\") is BLOCKED-BY-CHALLENGE, never the real page",
+   "script": "scripts/google-crawl.mjs",
+   "args": [
+    "{pewp}"
+   ],
+   "inputs": [],
+   "outputs": [
+    "{pewp}/google-crawl/"
+   ],
+   "dependsOn": [
+    "snapshot"
+   ],
+   "needsBrowser": "work",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:search.google.com",
+   "pace": "one test at a time in one tab, 30 s between tests; a wall or quota page rests the exit 2, 4, 8 minutes (at most 15) inside the run only, never a 24 h stop",
+   "timeoutMinutes": 60,
+   "evidence": [
+    "{pewp}/google-crawl/*.json"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 28
+  },
+  {
    "id": "checker",
    "station": "site",
    "skipWhen": [
@@ -2250,6 +2286,7 @@
     "snapshot",
     "psi",
     "crux",
+    "google-crawl",
     "checker",
     "intake",
     "classify",

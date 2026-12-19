@@ -51,7 +51,7 @@ import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
 const COMMANDS = { __proto__: null, status, apply, probe, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, push, setup: setupGroup, helper: helperGroup, truth, import: importGroup, entities };
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 // the commands that print text lines by default (with --json: the result object), and the ones that talk to no target
-const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print their script's output
+const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates', 'google-crawl', 'gsc-inspect']);   // these print their script's output
 const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText, probe: probeText, push: pushText, import: importText };
 const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'probe', 'push', 'setup', 'entities']);
 export const USAGE = [
@@ -81,6 +81,8 @@ export const USAGE = [
   'seo ledger <repo root> [--with <root-b>] [--proof] [--checklist <dir>]   (SEO\'s scripts/merge.mjs: its output and its exit code unchanged, 0, 2 or 3; past 120 minutes exit 1; a missing script is BLOCKED, exit 3; 2 usage; no target)',
   'seo proof-gates <cycle dir> [--verify] [--gates G1,G7] [--checklist <dir>] [--shipgate <dir>]   (SEO\'s scripts/proof-gates.mjs: its output and its exit code unchanged, 0, 1 or 2; past 360 minutes exit 1; a missing script is BLOCKED, exit 3; 2 usage; no target)',
   'setup collector   (the collector dependencies: each locked package is checked at its locked version; a missing one runs npm ci --ignore-scripts --no-audit --no-fund once from the committed lock, an edited lock is refused; no target; exit 0 ok, 3 BLOCKED)',
+  'seo google-crawl <pewp> [--urls a,b] [--port N]   (SEO\'s scripts/google-crawl.mjs: its output and its exit code unchanged, 0, 2, 3 or 4; past 60 minutes exit 1; a missing script is BLOCKED, exit 3; 2 usage; no target)',
+  'seo gsc-inspect <pewp> [--urls a,b]   (SEO\'s scripts/gsc-inspect.mjs, the URL Inspection API for domains held in our Search Console: its output and its exit code unchanged, 0, 2, 3 or 4; past 10 minutes exit 1; a missing script is BLOCKED, exit 3; 2 usage; no target)',
   'seo take [--once] --target staging [--worker <name>]   (the laptop takes queued audit runs: service.run_take on the staging owner URL, beta only, any other target is BLOCKED (exit 3); each run: its position to {pewp}/position.json, seo run profile:<slug> --client <slug>, a heartbeat every minute, then done or failed; --once takes at most one; exit 0 no run failed, 1 a run failed, 2 usage, 3 BLOCKED)',
   'usage rate | usage fit --windows <file>   (the weekly meter: exit 0 inside the pace, 1 over it, 3 BLOCKED on a stale reading or no rate yet; the fit: points per list dollar per model from 3 or more windows; no target)',
   'skill check pewp   (is the machine\'s skill a junction to this repository\'s copy, with no change in it, at backup-gh/master? exit 0 yes, 1 no; no target)',

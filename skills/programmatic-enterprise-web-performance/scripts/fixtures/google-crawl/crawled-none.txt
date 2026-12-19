@@ -1,0 +1,28 @@
+HELD: https://www.example.com/
+URL: https://search.google.com/test/rich-results/result?id=FIXTUREID
+
+Rich Results Test
+
+Sign in
+
+
+
+Test results
+
+SHARE
+info
+No items detected
+No rich results detected in this URL. Learn more
+VIEW TESTED PAGE
+PREVIEW RESULTS
+Details
+Crawl
+check_circle
+Crawled successfully on Dec 14, 2026, 1:36:22 AM
+
+Additional resources
+
+Monitor Rich Results for your entire site
+GO TO SEARCH CONSOLE
+PrivacyTerms
+Rich Results Test - Google Search Console

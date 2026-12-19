@@ -16,7 +16,7 @@ const PIPE = path.join(path.resolve(here, ".."), "pipeline.json");
 
 // the nine stations, in order, with the steps of each in file order (the brief of AB-1, spelled out)
 const MAP = [
-  ["site", "the site itself: reach, snapshot, speed, the checks", "doctor vantage snapshot psi crux checker"],
+  ["site", "the site itself: reach, snapshot, speed, the checks", "doctor vantage snapshot psi crux google-crawl checker"],
   ["business", "who the business is, what it sells, the seeds", "intake classify approve-business city-centres seeds phrases approve-seeds"],
   ["demand", "what people search for", "demand-bing search-console research-plan approve-cost capture-collect collect-demand collect-serp collect-trends collect-social collect-ads collect-index autocomplete-import phrases-check trends-import forums"],
   ["search", "where the site stands in Google and Bing", "index-import research targets-validate"],
@@ -125,7 +125,7 @@ async function scenarios(dir) {
     const stepsOf = (id) => (m ? m.steps.filter((s) => s.station === id).map((s) => s.id).join(" ") : "");
     const bad = MAP.filter(([id, what, steps]) => stepsOf(id) !== steps || !(m && m.stations && m.stations.some((s) => s.id === id && s.what === what)));
     check("11: the real pipeline.json declares the 9 stations in the order of the brief", got === want, got);
-    check("11: the 65 steps are mapped exactly (each station holds its steps, in file order, and every step names a station)", m && m.steps.length === 65 && bad.length === 0 && m.steps.every((s) => typeof s.station === "string") && MAP.flatMap((x) => x[2].split(" ")).length === 65, "wrong: " + bad.map((x) => x[0]).join(", ")); }
+    check("11: the 66 steps are mapped exactly (each station holds its steps, in file order, and every step names a station)", m && m.steps.length === 66 && bad.length === 0 && m.steps.every((s) => typeof s.station === "string") && MAP.flatMap((x) => x[2].split(" ")).length === 66, "wrong: " + bad.map((x) => x[0]).join(", ")); }
 
   // 12. AB-11: the one test of "this ruling counts", exported and used by the sheet and by the runner (tools/omnikom-cli/lib/seo-run.mjs)
   { const rc = (ruling, row, def) => (typeof lib.rulingCounts === "function" ? lib.rulingCounts(ruling, row, def) : "rulingCounts is not exported");
@@ -209,7 +209,7 @@ const MUTANTS = [
   { name: "a waits-for row can be ruled by ruleStep", patches: [{ file: LS, from: "if (waitsOnly(row, stateOf)) throw", to: "if (false) throw" }], expect: [/^13c: /, /^13f: /] },
   { name: "a hand-written ruling on a waits-for row counts", patches: [{ file: LS, from: "&& !waitsOnly(row, stateOf) &&", to: "&&" }], expect: [/^13d: /, /^13g: /] },
   { name: "a missing-input row waits for any writer, RUN or not", patches: [{ file: LS, from: ".filter((id) => !stateOf || ![\"RUN\", \"SKIPPED\"].includes(stateOf(id)))", to: "" }], expect: [/^13h: /] },
-  { name: "waitsOnly is always false", patches: [{ file: LS, from: "export const waitsOnly = (row, stateOf) =>", to: "export const waitsOnly = (row, stateOf) => false && " }], expect: [/^13c: /, /^13l: /] },
+  { name: "waitsOnly is always false", patches: [{ file: LS, from: "export const waitsOnly = (row, stateOf) =>", to: "export const waitsOnly = (row, stateOf) => false; const waitsOnlyWas = (row, stateOf) =>" }], expect: [/^13c: /, /^13l: /] },
   { name: "a missing-input row never waits", patches: [{ file: LS, from: "if (!detail.startsWith(MISSING)) return [];", to: "return [];" }], expect: [/^13f: /, /^13g: /] },
   { name: "the blank-why refusal is removed", patches: [{ file: LS, from: 'if (!String(why ?? "").trim()) throw', to: "if (false) throw" }], expect: [/^7: an empty why is REFUSED/, /^7: a blank why/] },
 ];
