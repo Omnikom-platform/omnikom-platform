@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1791,
+    "sources": 1793,
     "unowned": 0
   },
   "files": [
@@ -706,7 +706,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/guard-readonly.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-ads.mjs","owner":"seo-and-audits","exports":["def"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-ai.mjs","owner":"seo-and-audits","exports":["keepPoint","pointOf"],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/import-index.mjs","owner":"seo-and-audits","exports":["NOT_MEASURED","countFromText","def"],"tests":["skills/programmatic-enterprise-web-performance/collector/test/net-restore-r2.test.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/import-index.mjs","owner":"seo-and-audits","exports":["NOT_MEASURED","countFromText","def"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs","skills/programmatic-enterprise-web-performance/collector/test/net-restore-r2.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-local-rank.mjs","owner":"seo-and-audits","exports":["def"],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-reputation.mjs","owner":"seo-and-audits","exports":["def"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/import-social.mjs","owner":"seo-and-audits","exports":["def"],"tests":["skills/programmatic-enterprise-web-performance/collector/src/collect-to-captures.test.mjs"],"feature":""},
@@ -866,6 +866,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ads-untied.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ai-ask-engine.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ai-capture-form.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ai-intents-prompts.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ai-notread.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ai-oneshot-intents.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ai-oneshot.mjs","owner":"seo-and-audits","exports":[],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
@@ -975,6 +976,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-no-capture.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-oneshot-country.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-open-plain.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-orphan-1748.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-page-plan-step.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-pages-affected.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-pdf-runs-alone.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
