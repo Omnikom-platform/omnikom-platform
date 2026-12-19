@@ -53,6 +53,13 @@ export async function runSinkTests({ check, lib }) {
     said('a failed call and a failed upload THROW (never answer ok:false) and carry no key or password', c.ok === false && u.ok === false && !all.includes(KEY) && !all.includes(PW), all.slice(0, 300)); }
   { const w = world({ failSql: true }), s = mk(w), c = await thrown(() => s.call('run_step', { p_run: RUN }));
     said('a refusal of the database is in the error message', c.ok === false && /could not connect to the database/.test(c.message), c.message); }
+  // RESUME-TAKE-4: rows() (seo resume reads the approvals with it before its claim) throws the SAME error as call on a failure, a refusal and a stop alike; it never answers rows
+  for (const [label, o] of [['a refusal (I-*)', { stderr: 'ERROR:  P0001: I-ANSWER step: This run has no such step.' }], ['a stop (no connection)', { failSql: true }]]) {
+    const caught = async fn => { try { await fn(); return null; } catch (e) { return e; } };
+    const w = world(o), s = mk(w), er = await caught(() => s.rows('select 1')), ec = await caught(() => s.call('run_step', { p_run: RUN }));
+    said('rows() on ' + label + ' THROWS the error call throws (same class, kind, code, message) and carries no key or password',
+      !!er && !!ec && er.constructor === ec.constructor && er.kind === ec.kind && er.code === ec.code && er.message === ec.message && !String(er.message).includes(KEY) && !String(er.message).includes(PW),
+      JSON.stringify([er && [er.constructor.name, er.kind, er.code, er.message], ec && [ec.kind, ec.code]])); }
   { const w = world({ failFetch: true }), s = mk(w, { workspaceId: WS }), u = await thrown(() => s.upload('a/b', Buffer.from('z')));
     said('an upload the storage refuses throws with the HTTP status', u.ok === false && /HTTP 500/.test(u.message), u.message); }
   { const w = world(), s = mk(w), r = await s.call('run_step', { p_run: RUN }); said('a good call answers the function value and does not throw', r === WS, JSON.stringify(r)); }

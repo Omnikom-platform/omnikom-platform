@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createServer } from 'node:net';
 import { collectorFixture } from './collector-fixture.mjs';
 
 const PEWP = 'programmatic-enterprise-web-performance';
@@ -45,7 +46,7 @@ export async function takeJointTests({ check, cli, CLI_ROOT, REPO_ROOT, RULE_ENG
     const answers = site => [{ question: 'position.site', item: '', value: site, source: 'told' }];
     const mkRun = (slug, { site = 'none', kind = 'full', parts = [] } = {}) => ({ id: '00000000-0000-4000-8000-' + String(++n).padStart(12, '0'), workspace_id: '22222222-2222-4222-8222-222222222222', slug, kind, position: { answers: answers(site), parts } });
     // the sql stand-in: records every script; run_take answers the run, the step read answers the rows, the approvals read answers none
-    const take = async (run, steps = []) => {
+    const take = async (run, steps = [], env = ENV) => {
       const sql = [];
       const spawn = cfix.wrap((cmd, args, o) => {
         const input = String((o && o.input) || ''); sql.push(input);
@@ -54,11 +55,53 @@ export async function takeJointTests({ check, cli, CLI_ROOT, REPO_ROOT, RULE_ENG
         if (/business_answers/.test(input)) return { status: 0, stdout: '[]\n', stderr: '' };
         return { status: 0, stdout: '', stderr: '' };
       });
-      const r = await cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], ENV, { spawn, seo: { skillDir: skill } });
+      const r = await cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], env, { spawn, seo: { skillDir: skill } });
       const end = /service\.run_end\([^,]*, 'w1', '(\w+)', (null|'((?:[^']|'')*)')\)/.exec(sql.join('\n'));
       const t = r.json && r.json.data && r.json.data.took && r.json.data.took[0];
       return { r, sql, state: t ? t.state : null, reason: t ? t.error : null, ended: end ? end[1] : null, stored: end ? (end[3] === undefined ? null : end[3].replace(/''/g, "'")) : null };
     };
+    // UNIFY G3: the seo CHILD is a real process with its own psql (the stand-in above answers only the taker). A resume child reads the approvals and claims the run
+    // (RESUME-TAKE 4d78ff78, RESUME-TAKE-2 d20685b1) before step 1, so a resume case gives it this local wire stand-in: the step read answers fakeDb.steps, the approvals
+    // read answers none, run_claim answers 'held' (the taker's child); every other call is refused, so the run writer still keeps its calls in db-outbox.jsonl as before.
+    const fakeDb = { steps: [], seen: [] };
+    const pgMsg = (t, body) => { const b = Buffer.concat([Buffer.alloc(4), body]); b.writeInt32BE(b.length, 0); return Buffer.concat([Buffer.from(t), b]); };
+    const cstr = s => Buffer.from(s + '\0');
+    const i16 = n => { const b = Buffer.alloc(2); b.writeInt16BE(n); return b; }, i32 = n => { const b = Buffer.alloc(4); b.writeInt32BE(n); return b; };
+    const ready = pgMsg('Z', Buffer.from('I'));
+    const answer = q => {
+      fakeDb.seen.push(q);
+      const v = /service\.run_claim\(/.test(q) ? JSON.stringify([{ v: 'held' }]) : /from public\.audit_run_steps/.test(q) ? JSON.stringify(fakeDb.steps) : /business_answers/.test(q) ? '[]' : null;
+      if (v === null) return Buffer.concat([pgMsg('E', Buffer.concat([cstr('SERROR'), cstr('VERROR'), cstr('C08006'), cstr('Mtake-joint stand-in: no database here'), Buffer.from('\0')])), ready]);
+      const val = Buffer.from(v);
+      return Buffer.concat([pgMsg('T', Buffer.concat([i16(1), cstr('v'), i32(0), i16(0), i32(25), i16(-1), i32(-1), i16(0)])), pgMsg('D', Buffer.concat([i16(1), i32(val.length), val])), pgMsg('C', cstr('SELECT 1')), ready]);
+    };
+    const pg = createServer(sock => {
+      let buf = Buffer.alloc(0), started = false;
+      sock.on('error', () => {});
+      sock.on('data', d => {
+        buf = Buffer.concat([buf, d]);
+        for (;;) {
+          if (!started) {
+            if (buf.length < 8) return;
+            const len = buf.readInt32BE(0), code = buf.readInt32BE(4);
+            if (buf.length < len) return;
+            buf = buf.subarray(len);
+            if (code === 80877103 || code === 80877104) { sock.write('N'); continue; }   // SSL / GSS request: no
+            started = true;
+            sock.write(Buffer.concat([pgMsg('R', i32(0)), pgMsg('S', Buffer.concat([cstr('server_version'), cstr('16.0')])), pgMsg('S', Buffer.concat([cstr('client_encoding'), cstr('UTF8')])), pgMsg('K', Buffer.concat([i32(1), i32(1)])), ready]));
+            continue;
+          }
+          if (buf.length < 5) return;
+          const t = String.fromCharCode(buf[0]), len = buf.readInt32BE(1);
+          if (buf.length < len + 1) return;
+          const body = buf.subarray(5, len + 1); buf = buf.subarray(len + 1);
+          if (t === 'X') { sock.end(); return; }
+          if (t === 'Q') sock.write(answer(body.subarray(0, body.length - 1).toString('utf8')));
+        }
+      });
+    });
+    await new Promise(res => pg.listen(0, '127.0.0.1', res));
+    const PG_ENV = { ...ENV, STAGING_DB_URL: 'postgres://u@127.0.0.1:' + pg.address().port + '/postgres?sslmode=disable' };
     const dirOf = name => join(sc, name), pewpOf = name => join(sc, name, '.pewp');
     // every file under a folder, with its hash: the names and the bytes
     const snap = dir => { const out = []; const walk = d => { for (const e of readdirSync(d).sort()) { const p = join(d, e); statSync(p).isDirectory() ? (out.push(norm(p).slice(norm(dir).length) + '/'), walk(p)) : out.push(norm(p).slice(norm(dir).length) + ' ' + createHash('sha256').update(readFileSync(p)).digest('hex')); } }; if (existsSync(dir)) walk(dir); return out.join('\n'); };
@@ -115,14 +158,16 @@ export async function takeJointTests({ check, cli, CLI_ROOT, REPO_ROOT, RULE_ENG
     { const run = mkRun('test-take-g', { site: 'https://client-g.test/' });
       const first = await take(run);
       seed('client-g.test', { 'db-outbox.jsonl': JSON.stringify({ run: run.id, fn: 'run_step' }) + '\n' });
-      const x = await take(run, [{ step: 's1', state: 'done', detail: null }]);
-      said('(g) a resumed run of a site client resumes in the host folder (not RESUME-NO-FOLDER)', wrote(first) && !/RESUME-NO-FOLDER/.test(String(x.stored)) && wrote(x) && reached('client-g.test'), 'first ' + stor(first) + ' | resume ' + stor(x)); }
+      fakeDb.steps = [{ step: 's1', state: 'done', detail: null }]; fakeDb.seen.length = 0;
+      const x = await take(run, fakeDb.steps, PG_ENV);
+      said('(g) a resumed run of a site client resumes in the host folder (not RESUME-NO-FOLDER)', wrote(first) && !/RESUME-NO-FOLDER/.test(String(x.stored)) && wrote(x) && reached('client-g.test'), 'first ' + stor(first) + ' | resume ' + stor(x) + ' | child db: ' + fakeDb.seen.map(q => (/run_claim|audit_run_steps|business_answers/.exec(q) || ['other'])[0]).join(',')); }
     // (h) a site folder whose log belongs to another client: blocked, bytes equal
     { const host = 'client-h.test';
       seed(host, { 'seo-run.json': { version: 1, client: 'someone-else', steps: [] } }); const before = snap(dirOf(host));
       const x = await take(mkRun('test-take-h', { site: 'https://client-h.test/' }));
       said('(h) a site folder whose log belongs to another client: blocked, nothing written', x.ended === 'blocked' && snap(dirOf(host)) === before && /belongs to client 'someone-else', not 'test-take-h'/.test(x.stored || '') && /a person decides which client owns it/.test(x.stored || ''), 'folder ' + host + ': ' + (snap(dirOf(host)) === before ? 'bytes equal' : 'bytes changed (take wrote into it)') + ', child ' + (x.ended === 'blocked' ? 'did not run' : 'ran (take ended it ' + x.ended + ')') + ' | ' + stor(x)); }
     globalThis.__takeJointAdded = added;
+    pg.close();
   } finally {
     if (process.env.TJ_KEEP) { console.log('KEPT ' + root); return; }   // a switch for a person, off by default: the kept root keeps its skills junction
     try { rmdirSync(link); } catch { /* none */ }

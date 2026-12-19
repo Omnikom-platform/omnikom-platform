@@ -17,6 +17,7 @@ const P = "skills/programmatic-enterprise-web-performance/";
 
 // every site that still builds an engine link or an operator (file relative to the skill folder; match = the start of its line; row = the sweep row)
 const PENDING = [
+  { file: "scripts/lib-google-crawl.mjs", match: 'export const RRT_URL = "https://search.google.com/test/rich-results";', row: "GOOGLE-CRAWL: the Rich Results Test address is loaded by a built link (UNIFY merge of check/seo/google-crawl-check; move onto reachEngine)", wave: "wave 2" },
 ];
 
 async function scenarios(dir) {
