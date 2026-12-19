@@ -801,6 +801,8 @@ const MUTANTS = [
   ["seo on demand: a full run starts it [seo-run]","lib/seo-run.mjs","!s.onDemand || named.includes(s.id)","true",'unit', ['seoRunTests']],
   ["seo on demand: --only cannot reach it [seo-run]","lib/seo-run.mjs","!s.onDemand || named.includes(s.id)","!s.onDemand",'unit', ['seoRunTests']],
   ["seo on demand: a later run drops its record from the log [seo-run]","lib/seo-run.mjs","[...steps.map(s => s.id), ...asleep]","[...steps.map(s => s.id)]",'unit', ['seoRunTests']],
+  ["seo run: a BLOCKED reason is prefixed even when it already starts with BLOCKED: [seo-run]","lib/seo-run.mjs","line: /^BLOCKED:/.test(String(reason)) ? reason : `BLOCKED: ${reason}`","line: `BLOCKED: ${reason}`",'unit', ['seoRunTests']],
+  ["seo run: a plain-words BLOCKED reason is quoted without the BLOCKED: prefix [seo-run]","lib/seo-run.mjs","line: /^BLOCKED:/.test(String(reason)) ? reason : `BLOCKED: ${reason}`","line: reason",'unit', ['seoRunTests']],
   ["seo modes: a failure in the log is adopted away [seo-run]","lib/seo-run.mjs","    if (entries.has(step.id)) return null;   // the log knows it","    // the log knows it",'unit', ['seoRunTests']],
   ["seo again: --again is ignored (the named step is not redone) [seo-run]","lib/seo-run.mjs","|| (o.again || []).includes(id))","|| false)",'unit', ['seoRunTests']],
   ["seo again: --again forces every selected step, not only the named ones [seo-run]","lib/seo-run.mjs","(o.again || []).includes(id))","(o.again || []).length > 0)",'unit', ['seoRunTests']],

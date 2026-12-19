@@ -24,6 +24,8 @@
   { "file": "test-client-copy.mjs", "plain": [], "mutants": ["--mutants"], "weight": 292 },
   { "file": "test-page-plan-step.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 9 },
   { "file": "test-ai-oneshot-intents.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 20 },
+  { "file": "test-ai-intents-prompts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 12 },
+  { "file": "test-orphan-1748.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 22 },
   { "file": "test-phrase-sheet-shape.mjs", "plain": [], "mutants": [], "weight": 5 },
   { "file": "test-phrases-wire.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 20 },
   { "file": "test-phrases-readers-c.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 20 },
