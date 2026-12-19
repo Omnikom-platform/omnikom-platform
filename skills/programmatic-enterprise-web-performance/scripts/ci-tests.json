@@ -141,6 +141,7 @@
   { "file": "test-browser-leftovers.mjs", "plain": [], "mutants": [], "weight": 13 },
   { "file": "test-browser-keeps.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 98 },
   { "file": "test-browser-profile.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 3 },
+  { "file": "test-browser-job.mjs", "plain": [], "mutants": [], "weight": 31 },
   { "file": "test-city-centres.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 20 },
   { "file": "test-crux.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 116 },
   { "file": "test-iterate.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 59 },
