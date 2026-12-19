@@ -1,0 +1,30 @@
+HELD: https://www.example.com/services/
+URL: https://search.google.com/test/rich-results/result?id=FIXTUREID
+
+Rich Results Test
+
+Sign in
+
+
+
+Test results
+
+SHARE
+check_circle
+3 valid items detected
+This page is eligible for rich results. Learn more
+VIEW TESTED PAGE
+PREVIEW RESULTS
+Details
+Local businesses
+1 valid item
+Breadcrumbs
+1 valid item
+FAQ
+1 valid item
+Crawl
+check_circle
+Crawled successfully on Dec 14, 2026, 1:36:22 AM
+
+PrivacyTerms
+Rich Results Test - Google Search Console

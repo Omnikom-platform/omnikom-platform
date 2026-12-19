@@ -1,0 +1,23 @@
+HELD: https://www.example.com/gone/
+URL: https://search.google.com/test/rich-results/result?id=FIXTUREID
+
+Rich Results Test
+
+Sign in
+
+
+
+Test results
+
+SHARE
+error
+Test failed
+Page could not be crawled
+VIEW DETAILS
+Details
+Crawl
+error
+Crawl failed on Dec 14, 2026, 1:36:22 AM: Googlebot could not get the page (Server error (5xx))
+
+PrivacyTerms
+Rich Results Test - Google Search Console
