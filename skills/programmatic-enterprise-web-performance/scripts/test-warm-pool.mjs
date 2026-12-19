@@ -47,6 +47,13 @@ async function scenarios(dir) {
       check("(K8) after one is given back the next read gets that profile", g4 && g4.name === (g1 && g1.name), JSON.stringify(g4));
       const rootC = mkRoot(); seed(rootC, "us", "a", "worn"); seed(rootC, "us", "b", "cold"); const pc = mk(rootC, ck);
       check("(K8) no profile in state warm at all still returns null", (await pc.pick("us")) === null, "not null"); }
+    // (K8c) the lock is freed when the work throws: the warm step holds a profile's lock while it runs; if it throws, the lock file is gone and the profile can be taken again
+    { const root = mkRoot(), ck = clock(); seed(root, "us", "a", "cold"); let calls = 0;
+      const p = mk(root, ck, { warm: async () => { calls++; if (calls === 1) throw new Error("boom"); return { state: "warm" }; } });
+      const e = await fail(p.ensure("us"));
+      check("(K8c) the lock is freed when the work throws (the error reaches the caller, the lock file is gone)", !!e && e.message === "boom" && !fs.existsSync(lockOf(root, "us", "a")), JSON.stringify({ err: e && e.message, lock: fs.existsSync(lockOf(root, "us", "a")) }));
+      await p.tick();
+      check("(K8c) after the throw the same profile is taken again and warmed", calls >= 2 && !fs.existsSync(lockOf(root, "us", "a")), "calls " + calls); }
     // stale lock with a dead pid is taken
     { const root = mkRoot(), ck = clock(); seed(root, "us", "a", "warm"); seed(root, "us", "b", "warm");
       writeFile(lockOf(root, "us", "a"), { pid: 4242, time: ck.now() - 9e6 }); writeFile(lockOf(root, "us", "b"), { pid: 4243, time: ck.now() });
@@ -236,6 +243,7 @@ const MUTANTS = [
   { name: "REVIEW OL-e: a wall on an owner profile writes the exit field too", patches: [{ file: "lib-warm-pool.mjs", from: "...(isOwnerWarmed(m) ? {} : { exit })", to: "exit" }], expect: [/^\(OL-e\) a held wall/] },
   { name: "m5: a held lock is taken at once (no lock)", patches: [{ file: "lib-warm-pool.mjs", from: "if (held && held.pid && pidAlive(held.pid)) return null;", to: "if (false) return null;" }], expect: [/^\(a\)|^a lock is a wx|^a stale lock/] },
   { name: "m6: a third read while both are in use is refused (null), not waited", patches: [{ file: "lib-warm-pool.mjs", from: "return { waitMs: wake ? Math.max(1, wake - t) : LOCK_WAIT_MS, exit: exits[0] };", to: "return null;" }], expect: [/^\(K8\)/] },
+  { name: "K8c: the warm step's lock is not freed when the work throws", patches: [{ file: "lib-warm-pool.mjs", from: "} finally { busy.delete(name); unlock(); }", to: "} catch (e) { throw e; } busy.delete(name); unlock();" }], expect: [/^\(K8c\)/] },
   { name: "m7: the lock file is written without pid and time", patches: [{ file: "lib-warm-pool.mjs", from: "JSON.stringify({ pid: process.pid, time: now() })", to: "JSON.stringify({})" }], expect: [/^\(F2\)/] },
   { name: "OL-a: an owner profile is turned worn by held walls", patches: [{ file: "lib-warm-pool.mjs", from: "if (isOwnerWarmed(m)) { mark(\"needs-check\"); return; }", to: "" }], expect: [/^\(OL-a\)/] },
   { name: "OL-b: an owner profile is re-warmed by code", patches: [{ file: "lib-warm-pool.mjs", from: "|| isOwnerWarmed(readMeta(name))", to: "" }], expect: [/^\(OL-b\)/] },
