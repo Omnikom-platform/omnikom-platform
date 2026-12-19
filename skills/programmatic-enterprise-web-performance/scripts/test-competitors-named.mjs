@@ -10,7 +10,7 @@ import * as D from "./competitors-discover.mjs";
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "comp-named-"));
 const results = [];
 const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail: ok ? "" : String(detail).slice(0, 700) });
-const NAMES = ["birchfield-team.test", "Jane Doe Brokerage", "Sam Lee KW", "Pat Roe Group", "Alex Moe & Co", "Lee Poe Realty", "Kim Zoe Team", "Dana Fox Homes", "Rory Kay Estates", "Max Ray Properties"];
+const NAMES = ["birchfield-team.test", "Jane Doe Brokerage", "Sam Lee KW", "Pat Roe Group", "Vorpal Quen & Co", "Nimbus Flarn Realty", "Glim Torv Team", "Wex Plond Homes", "Yarn Delk Estates", "Max Ray Properties"];
 const SITES = { "Jane Doe Brokerage": { domain: "janedoe-homes.test", url: "https://janedoe-homes.test/about" }, "Sam Lee KW": { domain: "zillow.com", url: "https://www.zillow.com/profile/sam-lee" }, "Pat Roe Group": { domain: "patroe.test", url: "https://patroe.test/" } };
 const lookup = async (name) => SITES[name] ?? null;
 try {

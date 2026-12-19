@@ -296,7 +296,7 @@ const MUTANTS = [
   { name: "a service question loses its place", patches: [{ file: "lib-ai-intents.mjs", from: 'const S = "In {place}, who would you recommend for {intent}?";', to: 'const S = "Who would you recommend for {intent}?";' }], expect: [/^case 1a:/] },
   one("a US place without a state passes", "if (us && !p.state) throw new Blocked(", "if (false) throw new Blocked(", /^case 2:/),
   one("the name scan of message 1 is off", "if (leak) throw new Refused(", "if (false) throw new Refused(", /^case 3:/),
-  one("the box check accepts any text", "const at = firstDiff(words(want), words(got));", "const at = -1;", /^case 4a:/),
+  one("the box check accepts any text", "const at = firstDiff(boxWords(want), boxWords(got));", "const at = -1;", /^case 4a:/),
   one("a bullet shown for a list mark is a difference", 'String(s).replace(/[•◦▪‣]/g, " - ")', "String(s)", /^case 4c:/),
   one("a reply is saved without a box check", "if (!boxOk) throw new Refused(", "if (false) throw new Refused(", /^case 5a:/),
   one("the follow-up goes before message 1 is saved", "if (n === 2 && !saved1) throw new Refused(", "if (false) throw new Refused(", /^case 5b:/),

@@ -495,7 +495,7 @@ const MUTANTS = [
   { name: "the copy is not held without a writer answer", patches: [{ file: AC, from: "if (!fromWriter) held(heldWhy(pewp));", to: "" }], expect: [/^case 3:/] },
   { name: "the gates are not called", patches: [{ file: AC, from: GATE_CALL, to: "" }], expect: [/^case 4:/] },
   { name: "a file is written before the gates", patches: [{ file: AC, from: GATE_CALL, to: 'fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, "early.html"), html);\n  ' + GATE_CALL }], expect: [/^case 4:/] },
-  { name: "the plan's fix is taken from the analysis", patches: [{ file: AC, from: "const fixText = fx.fix;", to: "const fixText = p.fix;" }], expect: [/^case 7:/] },
+  { name: "the plan's fix is taken from the analysis", patches: [{ file: AC, from: "const fixText = byPhrases || fx.fix;", to: "const fixText = p.fix;" }], expect: [/^case 7:/] },
   { name: "the month row is left out", patches: [{ file: AC, from: 'add([1, "month of the audit", MONTH, "profile.json", "generatedAt", gen, gen, "RUN"]);', to: "" }], expect: [/^case 1:/] },
   { name: "the already-have heading is printed when the list is empty", patches: [{ file: AC, from: "have.length > 0 ?", to: "true ?" }], expect: [/^case 2:/] },
   { name: "the copy does not make the plan check", patches: [{ file: AC, from: "floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: fileTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS });", to: "floor: false });" }], expect: [/^case 19:/] },
