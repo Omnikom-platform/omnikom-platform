@@ -1,7 +1,9 @@
 // Starts one builder session for a department head: a clean launcher .cmd in a temp folder, its own window kept by proc.exe (proc keep builder-<dept>-<slice>; no procExe in the machine file is BLOCKED), then waits until the
 // session is registered and prints one JSON line {name, pid, model, cwd, launcher}. The head sends the task with SendMessage.
 //   node tools/departments/start-builder.mjs --dept <slug> --slice <name> [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max]
-//        [--cwd <dir>] [--dry-run]
+//        [--cwd <dir>] [--dry-run] [--no-session] [--base <sha>] [--branch check/<dept>/<slice>]
+// --no-session makes the worktree and opens no window; --base <sha> makes it from that commit (no fetch; the sha must exist); --branch makes it on that
+// branch (git worktree add -b) instead of detached. All three keep the path at departments\<dept>\builders\<slice> (exit 2 otherwise).
 // The model defaults to the department charter's builder model. Without --cwd the builder starts in its own git worktree,
 // <workspace>\departments\<dept>\builders\<slice> (work order 04), made from backup-gh/master when it is not there yet.
 // Exit 0 = started (or dry run), 1 = refused or not listed in 90 s, 2 = usage.
@@ -24,16 +26,23 @@ const keepOpener = (keep, spawn, proc) => (name, path) => {
   throw new BuilderError(`BLOCKED: proc keep ${keep} did not open the window of ${name}: ${said}`);
 };
 
+/** The worktree call: the test seam takes (dir, options); the real ensureWorktree takes (dir, git, options), git left to its default. */
+const makeWorktree = (p, deps) => { const o = { base: p.base, branch: p.branch }; return deps.worktree ? deps.worktree(p.cwd, o) : ensureWorktree(p.cwd, undefined, o); };
+
 /** deps: { open(name, path), spawn(cmd, args, opts), wait(ms), now(), waitMs, worktree(dir) } so tests start nothing and make no worktree; without deps.open the window is opened by proc keep through deps.spawn. */
 export async function startBuilder(opts, deps = {}) {
   const p = plan(opts);
+  if (p.noSession && !opts.dryRun) {   // the worktree door: make the worktree on its branch, start no claude and open no window
+    const wt = makeWorktree(p, deps);
+    return { noSession: true, name: p.name, cwd: p.cwd, branch: p.branch, base: p.base, made: wt.made };
+  }
   const exe = claudeExe();
   const text = launcherText(p, exe);
   const path = join(launchDir(), `${p.name}.cmd`);
   const problems = launcherProblems(text, path);
   if (problems.length) throw new BuilderError(`the launcher is not clean: ${problems.join('; ')}`);
   if (opts.dryRun) return { dryRun: true, name: p.name, model: p.modelId, effort: p.effort, cwd: p.cwd, worktree: p.worktree, launcher: path, text };
-  if (p.worktree) (deps.worktree || ensureWorktree)(p.cwd);
+  if (p.worktree) makeWorktree(p, deps);
   const s = await launchSession({ name: p.name, path, text, twinHint: ' or pick another slice name', keep: `builder-${p.dept}-${p.slice}` }, deps);
   return { name: p.name, pid: s.pid, model: p.modelId, cwd: p.cwd, launcher: path };
 }
@@ -69,12 +78,13 @@ export async function launchSession({ name, path, text, twinHint = '', keep = `s
 }
 
 function parse(argv) {
-  const known = new Set(['dept', 'slice', 'model', 'effort', 'cwd', 'dry-run']);
+  const known = new Set(['dept', 'slice', 'model', 'effort', 'cwd', 'dry-run', 'no-session', 'base', 'branch']);
   const o = {};
   for (let i = 0; i < argv.length; i++) {
     const m = /^--([a-z-]+)$/.exec(argv[i]);
     if (!m || !known.has(m[1])) return { usage: `unknown argument ${argv[i]}` };
     if (m[1] === 'dry-run') { o.dryRun = true; continue; }
+    if (m[1] === 'no-session') { o.noSession = true; continue; }
     if (argv[i + 1] === undefined || argv[i + 1].startsWith('--')) return { usage: `--${m[1]} needs a value` };
     o[m[1]] = argv[++i];
   }
@@ -84,7 +94,7 @@ function parse(argv) {
 const isMain = process.argv[1] && (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return process.argv[1].toLowerCase() === fileURLToPath(import.meta.url).toLowerCase(); } })();
 if (isMain) {
   const { opts, usage } = parse(process.argv.slice(2));
-  if (usage) { console.error(`${usage}\nusage: node tools/departments/start-builder.mjs --dept <slug> --slice <name> [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--cwd <dir>] [--dry-run]`); process.exitCode = 2; }
+  if (usage) { console.error(`${usage}\nusage: node tools/departments/start-builder.mjs --dept <slug> --slice <name> [--model fable|opus|sonnet|haiku] [--effort low|medium|high|xhigh|max] [--cwd <dir>] [--dry-run] [--no-session] [--base <sha>] [--branch check/<dept>/<slice>]`); process.exitCode = 2; }
   else {
     try {
       const r = await startBuilder(opts);
@@ -93,7 +103,7 @@ if (isMain) {
     } catch (e) {
       if (!(e instanceof BuilderError)) throw e;
       console.error(`refusing: ${e.message}`);
-      process.exitCode = 1;
+      process.exitCode = e.exit || 1;
     }
   }
 }

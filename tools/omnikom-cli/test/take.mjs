@@ -5,6 +5,8 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { collectorSpawn } from './take-collector.mjs';
+import { importRepo } from '../lib/repo.mjs';
 
 export async function takeTests({ check, cli }) {
   const root = mkdtempSync(join(tmpdir(), 'omnikom-take-'));

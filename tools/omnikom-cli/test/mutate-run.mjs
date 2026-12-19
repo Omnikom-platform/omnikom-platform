@@ -711,7 +711,7 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   };
   const runW = wordsChild('run.mjs', ['--modlues', 'take', '--modules', 'no-such-module']);
   check('run words: run.mjs ends with exit 2 and names the unknown word before any check',
-    runW.gone && runW.status === 2 && runW.checks === 0 && runW.lines.length === 1 && runW.err === "run: unknown argument '--modlues' (and 1 more) (known: --unit, --db, --bail, --time, --modules NAMES)",
+    runW.gone && runW.status === 2 && runW.checks === 0 && runW.lines.length === 1 && runW.err === "run: unknown argument '--modlues' (and 1 more) (known: --unit, --db, --bail, --time, --modules NAMES, --only FILE, --list)",
     JSON.stringify({ status: runW.status, gone: runW.gone, checks: runW.checks, line: runW.lines[0] }));
   const mutW = wordsChild('mutate.mjs', ['--shrad', '2/14', '--list']);
   check('mutate words: mutate.mjs ends with exit 2 and names the unknown word before any list, baseline or cluster',

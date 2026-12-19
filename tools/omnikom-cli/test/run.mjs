@@ -1,5 +1,5 @@
 // Tests for the omnikom CLI: units (no database) and an integration run on a throwaway local Postgres cluster with a fake fetch.
-//   node tools/omnikom-cli/test/run.mjs [--unit | --db] [--bail]      exit 0 = every check passed; --bail stops at the first FAIL (exit 1)
+//   node tools/omnikom-cli/test/run.mjs [--unit | --db | --only <name> [--list]] [--bail]      exit 0 = every check passed; --bail stops at the first FAIL (exit 1)
 // OMNIKOM_CLI_DIR points the tests at a copy of the CLI (test/mutate.mjs runs one broken copy at a time).
 // OMNIKOM_TEST_CLUSTER_PORT reuses a cluster a parent already started. Output lines start with "ok  " or "FAIL ".
 // Everything secret in these tests is generated at run time (no key literal in the file).
@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync, m
 import { spawn, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, relative, dirname, basename, delimiter, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { pathToFileURL, fileURLToPath } from 'node:url';
 import net from 'node:net';
 import { CLI_ROOT, REPO_ROOT, startCluster, sweepClusters, clusterDiag, freshDb, cli, makeFunctionModel, makeSupabaseModel } from './harness.mjs';
 import { impactStampHooksTests } from './impact-stamp-hooks.mjs';
@@ -23,6 +23,7 @@ import { seoMapsNaTests } from './seo-maps-na.mjs';
 import { seoRunOrderTests } from './seo-run-order.mjs';
 import { wrapTests } from './wrap.mjs';
 import { registryTests } from './registry.mjs';
+import { onePerLineTests } from './one-per-line.test.mjs';
 import { toolkitTests } from './toolkit.mjs';
 import { sessionCheckTests } from './session-check.mjs';
 import { usageTests } from './usage.mjs';
@@ -37,6 +38,8 @@ import { skillCheckTests } from './skill-check.mjs';
 import { sessionTests } from './session.mjs';
 import { truthTests } from './truth.mjs';
 import { entitiesTests } from './entities.mjs';
+import { checkTargetsTests } from './check-targets.mjs';
+import { stagingProbeTests } from './staging-probe.mjs';
 import { trainTests } from './train.mjs';
 import { makeCheck, mutateRunTests, unknownArgs } from './mutate-run.mjs';
 import { takeDbTests } from './take-db.mjs';
@@ -48,10 +51,15 @@ import { probeTests } from './probe.mjs';
 import { heldImportTests } from './held-import.test.mjs';
 import { partPlanTests } from './part-plan.mjs';
 
-const unknownWords = unknownArgs(process.argv, { '--unit': 0, '--db': 0, '--bail': 0, '--time': 0, '--modules': 1 });
-if (unknownWords.length) { console.error(`run: unknown argument '${unknownWords[0]}'${unknownWords.length > 1 ? ` (and ${unknownWords.length - 1} more)` : ''} (known: --unit, --db, --bail, --time, --modules NAMES)`); process.exit(2); }
+const unknownWords = unknownArgs(process.argv, { '--unit': 0, '--db': 0, '--bail': 0, '--time': 0, '--modules': 1, '--only': 1, '--list': 0 });
+if (unknownWords.length) { console.error(`run: unknown argument '${unknownWords[0]}'${unknownWords.length > 1 ? ` (and ${unknownWords.length - 1} more)` : ''} (known: --unit, --db, --bail, --time, --modules NAMES, --only FILE, --list)`); process.exit(2); }
 
 const onlyUnit = process.argv.includes('--unit'), onlyDb = process.argv.includes('--db');
+// --only <name> runs the one suite whose file is test/<name>.mjs ("run" = the suites in this file) and no database; --list prints the names that would run and runs nothing
+const onlyAt = process.argv.indexOf('--only'), only = onlyAt >= 0 ? process.argv[onlyAt + 1] : undefined, listOnly = process.argv.includes('--list');
+if (onlyAt >= 0 && (!only || only.startsWith('--') || (only !== 'run' && !existsSync(join(dirname(fileURLToPath(import.meta.url)), only + '.mjs'))))) { console.error('run.mjs: --only needs the name of a file in test/ (unknown: ' + only + ')'); process.exit(2); }
+const listed = [];
+const want = name => { if (listOnly) { if (!only || only === name) { if (!listed.includes(name)) listed.push(name); } return false; } return !only || only === name; };
 // --bail stops at the first FAIL (test/mutate.mjs: a caught mutant needs one red check; a run with no FAIL still runs everything); see makeCheck
 const { check, counts } = makeCheck({ bail: process.argv.includes('--bail'), timed: process.argv.includes('--time') });
 const rand = (n = 24) => randomBytes(n).toString('hex');
@@ -1997,10 +2005,13 @@ const PERSON = n => ({ 'member-a1': '00000000-0000-0000-0000-0000000000a1' })[n]
 
 // --modules <name,...> (laptop proof, test/mutate.mjs --own-baseline): runs only the named parts of the units list below (the names are the function names, in the
 // order they run) and, when named, database. No flag: every part, as before. An unknown name is a usage error (exit 2) before anything runs.
+const MODULE_FILE = { partPlanTests: 'part-plan', entities: 'entities', truthTests: 'truth', checkTargetsTests: 'check-targets', stagingProbeTests: 'staging-probe', trainTests: 'train', selectTests: 'select', ciGuardTests: 'ci-guard', units: 'run', toolsAndCi: 'run', impactStampHooksTests: 'impact-stamp-hooks', toolkitTests: 'toolkit', journeyTests: 'journey', browserLockMsgTests: 'browser-lock-msg', mutateRunTests: 'mutate-run', withEnvTests: 'with-env', heavyRemoteTests: 'heavy-remote', seoRunTests: 'seo-run', seoLockWaitTests: 'seo-lock-wait', seoSheetAgeTests: 'seo-sheet-age', seoMapsNaTests: 'seo-maps-na', seoRunOrderTests: 'seo-run-order', wrapTests: 'wrap', registryTests: 'registry', onePerLineTests: 'one-per-line.test', sessionCheckTests: 'session-check', usageTests: 'usage', tunnelsTests: 'tunnels', ciWatchTests: 'ci-watch', takeTests: 'take', pushTests: 'push', takeKeysTests: 'take-keys', takeJointTests: 'take-joint.test', runSinkTests: 'run-sink', skillCheckTests: 'skill-check', sessionTests: 'session', probeTests: 'probe', heldImportTests: 'held-import.test' };   // --only <file>: the test file each part comes from
 const MODULES = {
   partPlanTests: () => partPlanTests({ check, CLI_ROOT }),
   entities: () => entitiesTests({ check, cli, REPO_ROOT }),
   truthTests: () => truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  stagingProbeTests: () => stagingProbeTests({ check, cli }),
+  checkTargetsTests: () => checkTargetsTests({ check, cli }),
   trainTests: () => trainTests({ check, cli, CLI_ROOT }),
   selectTests: () => selectTests({ check, cli, CLI_ROOT, REPO_ROOT }),
   ciGuardTests: () => ciGuardTests({ check, CLI_ROOT }),
@@ -2020,6 +2031,7 @@ const MODULES = {
   seoRunOrderTests: () => seoRunOrderTests({ check, lib }),
   wrapTests: () => wrapTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   registryTests: () => registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
+  onePerLineTests: () => onePerLineTests({ check, CLI_ROOT }),
   sessionCheckTests: () => sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   usageTests: () => usageTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   tunnelsTests: () => tunnelsTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
@@ -2040,8 +2052,10 @@ if (wanted) {
   const unknown = wanted.filter(n => !(n in MODULES) && n !== 'database');
   if (!wanted.length || unknown.length) { console.error(`run: ${wanted.length ? 'unknown module ' + unknown.join(',') : '--modules needs names'}\nknown: ${[...Object.keys(MODULES), 'database'].join(', ')}`); process.exit(2); }
 }
-if (!onlyDb) for (const [name, run] of Object.entries(MODULES)) if (!wanted || wanted.includes(name)) await run();
-if (!onlyUnit && (!wanted || wanted.includes('database'))) await database();
+if (!onlyDb) for (const [name, run] of Object.entries(MODULES)) if ((!wanted || wanted.includes(name)) && want(MODULE_FILE[name])) await run();
+if (listOnly) { console.log(listed.join('\n')); process.exit(0); }
+if (only && counts().total === 0) { console.error('run.mjs: --only ' + only + ' ran no check (that file holds no suite)'); process.exit(2); }
+if (!onlyUnit && !only && (!wanted || wanted.includes('database'))) await database();
 const { total, failed } = counts();
 console.log(`\n${failed ? 'FAILED' : 'OK'}: ${total - failed} of ${total} checks passed${failed ? `, ${failed} FAILED` : ''}`);
 process.exit(failed ? 1 : 0);
