@@ -49,6 +49,7 @@ async function scenarios(dir) {
     // the repository's shape: <repo>/skills/<skill>/{scripts,checklist} and <repo>/tools/audit (without its fixtures)
     const repo = path.join(root, "repo"), skill = path.join(repo, "skills", "programmatic-enterprise-web-performance");
     fs.cpSync(dir, path.join(skill, "scripts"), { recursive: true });
+    fs.mkdirSync(path.join(skill, "schemas"), { recursive: true }); fs.copyFileSync(path.join(SKILL, "schemas", "engine-parts.json"), path.join(skill, "schemas", "engine-parts.json"));   // lib-position.mjs imports ../schemas/engine-parts.json: the copy carries it
     fs.cpSync(path.join(SKILL, "checklist"), path.join(skill, "checklist"), { recursive: true });
     fs.mkdirSync(path.join(skill, "rules"), { recursive: true }); fs.copyFileSync(path.join(SKILL, "rules", "schema-subtypes.json"), path.join(skill, "rules", "schema-subtypes.json"));
     fs.cpSync(path.join(REPO, "tools", "audit"), path.join(repo, "tools", "audit"), { recursive: true, filter: (s) => !/[\\/](fixtures|test|proof)([\\/]|$)/.test(path.relative(path.join(REPO, "tools", "audit"), s)) });

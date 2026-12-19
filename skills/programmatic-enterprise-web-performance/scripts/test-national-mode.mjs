@@ -274,7 +274,7 @@ if (!failed && !A.includes("--no-mutants")) {
   for (const mu of MUTANTS.filter((m) => !A.includes("--mutant") || m.name.includes(A[A.indexOf("--mutant") + 1]))) {
     ran++;
     const tree = mkTmp("national-mutant");
-    for (const d of ["scripts", "rules", path.join("collector", "src")]) fs.cpSync(path.join(SKILL, d), path.join(tree, d), { recursive: true });
+    for (const d of ["scripts", "rules", "schemas", path.join("collector", "src")]) fs.cpSync(path.join(SKILL, d), path.join(tree, d), { recursive: true });   // schemas/: lib-position.mjs imports ../schemas/engine-parts.json
     const target = path.join(tree, mu.file), src = fs.readFileSync(target, "utf8"), n = src.split(mu.from).length - 1;
     if (n !== 1) { console.log(`FAIL mutant "${mu.name}": patch target found ${n} times in ${mu.file} (the patch did not apply)`); failed++; rmTmp(tree); continue; }
     fs.writeFileSync(target, src.replace(mu.from, () => mu.to));

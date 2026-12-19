@@ -169,6 +169,7 @@ async function scenarios(dir) {
 
     // ---- 3 the hook: fail-closed (probe 2026-12-03: git status and cat ran despite the allow-list, so every Bash call is judged first)
     const hk = path.join(tmp, "hk", "scripts"); fs.cpSync(dir, hk, { recursive: true }); fs.copyFileSync(path.join(here, "..", "pipeline.json"), path.join(tmp, "hk", "pipeline.json"));
+    fs.mkdirSync(path.join(tmp, "hk", "schemas"), { recursive: true }); fs.copyFileSync(path.join(here, "..", "schemas", "engine-parts.json"), path.join(tmp, "hk", "schemas", "engine-parts.json"));   // lib-position.mjs imports ../schemas/engine-parts.json: the copy carries it
     const hkGate = path.join(hk, "gather-gate.mjs").replace(/\\/g, "/"), hkSettings = 'node "' + hkGate + '" --pretool || exit 2';
     const runHook = (stdin, command = hkSettings) => spawnSync(command, { input: stdin, encoding: "utf8", shell: true, timeout: 30000 });
     const verdict = (r) => (r.status === 0 && /"permissionDecision":\s*"allow"/.test(r.stdout) ? "allow" : r.status === 2 ? "deny" : "odd:" + r.status + ":" + r.stdout.slice(0, 80) + r.stderr.slice(0, 80));

@@ -37,6 +37,7 @@ function neededFiles(dir, seeds) {
     const specs = [...src.matchAll(/(?:^|[\s;])(?:import|export)\s[^"'`;]*?\bfrom\s*["']([^"']+)["']|(?:^|[\s;])import\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)/gm)].map((m) => m[1] || m[2] || m[3]);
     for (const s of specs) {
       if (!/^\.\.?\//.test(s)) continue; // node: built-ins and packages
+      if (/^\.\.\/schemas\/[\w.-]+\.json$/.test(s) && fs.existsSync(path.resolve(dir, s))) continue; // lib-position.mjs imports ../schemas/engine-parts.json: data beside scripts/, carried by mk() below
       const target = path.relative(dir, path.resolve(dir, s));
       if (target.includes(path.sep) || target.startsWith("..") || !fs.existsSync(path.join(dir, target))) { missing.push(`${f} imports "${s}"`); continue; }
       queue.push(target);
@@ -217,7 +218,7 @@ if (args.includes("--targets-only")) {
   console.log(`TARGETS-ONLY mutants-research.mjs: ${M.length} mutants, ${missing} missing`);
   process.exit(missing ? 1 : 0);
 }
-const mk = () => testTmp("pewp-mut-");
+const mk = () => { const root = testTmp("pewp-mut-"), d = path.join(root, "scripts"); fs.mkdirSync(d); fs.cpSync(path.join(here, "..", "schemas"), path.join(root, "schemas"), { recursive: true }); return d; };   // scripts/ with schemas/ beside it: lib-position.mjs imports ../schemas/engine-parts.json (the root is removed at exit by testTmp)
 const DATA_FILES = ["phrase-templates.json"]; // read by lib-phrase-sheet, lib-ai-intents (loadTemplates): not an import, so the graph walk does not find it; without it the baseline copy BLOCKS the seeds (seeds step reads it)
 function copyScripts(to) { for (const f of [...NEEDED, ...DATA_FILES]) fs.copyFileSync(path.join(here, f), path.join(to, f)); }
 function runTest(scriptsDir, test = "test-research.mjs") {

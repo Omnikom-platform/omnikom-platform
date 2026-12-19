@@ -189,6 +189,7 @@ test('11 the-maps-step-writes-the-profile, with no grid plan too', async () => {
   const t = tmp(), dir = path.join(t, 'collector', 'src');
   for (const f of ['collect-maps.mjs', 'collect-to-captures.mjs', 'reading.mjs', 'business-profile.mjs', 'mapsList.mjs', 'profile.mjs', 'rival-reads.mjs']) put(path.join(dir, f), fs.readFileSync(path.join(ROOT, 'collector', 'src', f), 'utf8'));
   fs.cpSync(path.join(ROOT, 'scripts'), path.join(t, 'scripts'), { recursive: true });
+  fs.mkdirSync(path.join(t, 'schemas'), { recursive: true }); fs.copyFileSync(path.join(SKILL, 'schemas', 'engine-parts.json'), path.join(t, 'schemas', 'engine-parts.json'));   // lib-position.mjs imports ../schemas/engine-parts.json: the copy carries it
   put(path.join(dir, 'net.mjs'), "export const ensureExits = async (e) => ({ live: e, dead: [] }); export const ensureBridge = async () => {}; export const stopBridge = () => {};");
   put(path.join(dir, 'sources-extra.mjs'), "export const mapsGrid = async () => ({ maps: [], note: 'no requests.json' });");
   put(path.join(dir, 'profile-reader.mjs'), "import fs from 'node:fs'; export const readMaps = async (url, o = {}) => ({ status: 200, url: url || 'https://listing.test/maps/search/x', html: o.kind === 'search' ? process.env.GBP_FEED : fs.readFileSync(process.env.GBP_PAGE, 'utf8') }); export const saveImage = async () => false;");
@@ -246,6 +247,7 @@ function runMutants() {
     const root = path.join(TMP, 'm' + (seq++));
     for (const f of fs.readdirSync(path.join(SKILL, 'collector', 'src'))) if (f.endsWith('.mjs')) put(path.join(root, 'collector', 'src', f), fs.readFileSync(path.join(SKILL, 'collector', 'src', f), 'utf8'));
     fs.cpSync(path.join(SKILL, 'scripts'), path.join(root, 'scripts'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'schemas'), { recursive: true }); fs.copyFileSync(path.join(SKILL, 'schemas', 'engine-parts.json'), path.join(root, 'schemas', 'engine-parts.json'));   // lib-position.mjs imports ../schemas/engine-parts.json: the copy carries it
     const code = fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n');
     if (code.split(from).length !== 2) { console.log('FAIL mutant "' + name + '": the patch target is not there exactly once in ' + file); continue; }
     fs.writeFileSync(path.join(root, file), code.replace(from, () => to));
