@@ -153,6 +153,8 @@ jobs:
               node tools/departments/test/run.mjs
               node tools/crm-map/test/mutate.mjs
               node clients/test/run.mjs
+              node tools/clients/test/records-out.mjs
+              node tools/clients/test/records-out.mjs --mutants
               node tools/icm/test/run.mjs
               node tools/icm/test/mutate.mjs
               node factory/worker/test/run.mjs
