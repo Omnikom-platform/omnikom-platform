@@ -80,7 +80,7 @@ async function scenarios(dir, mu) {
     };
     const cdpConn = (url) => ({ url, ready: Promise.resolve(), send: async (m) => (m === "Target.createTarget" ? { targetId: "T1" } : {}), on() { return () => {}; }, close() {} });
     let got = "NOT CALLED"; const killed = [];
-    try { await R.withEdge({ profileDir: warmDir, deps: { spawn, cdpConn, exitIsUS: async () => ({ ok: true }), taskkill(pid) { killed.push(pid); } } }, async (_c, info) => { got = info; }); }
+    try { await R.withEdge({ profileDir: warmDir, deps: { cleanupWaitMs: 0, pollMs: 20, spawn, cdpConn, exitIsUS: async () => ({ ok: true }), taskkill(pid) { killed.push(pid); } } }, async (_c, info) => { got = info; }); }
     catch (e) { got = "ERR " + e.message; } finally { for (const s of servers) s.close(); }
     check("P4: withEdge hands work() the pid of the Edge it spawned", got && got.pid === 777 && killed.length === 1 && killed[0] === 777, JSON.stringify({ got, killed }));   // the cleanup ends that pid through the recorded seam, no real taskkill
     // P5: the robot branch of usSerpFallback (P1 covers PASS, P3 blocked) carries the ladder keys, and no branch adds them when the read had no Edge
@@ -122,7 +122,7 @@ async function scenarios(dir, mu) {
       const read = (o) => {
         signals.push(o.signal);
         if (o.signal) o.signal.addEventListener("abort", () => events.push("abort"));
-        return R.withWarmEdge({ signal: o.signal, deps: { spawn: spawnE, cdpConn: cdp, exitIsUS: async () => ({ ok: true }), taskkill() { events.push(fs.existsSync(lockF) ? "cleanup" : "cleanup-after-unlock"); } } }, work, { pool });
+        return R.withWarmEdge({ signal: o.signal, deps: { cleanupWaitMs: 0, pollMs: 20, spawn: spawnE, cdpConn: cdp, exitIsUS: async () => ({ ok: true }), taskkill() { events.push(fs.existsSync(lockF) ? "cleanup" : "cleanup-after-unlock"); } } }, work, { pool });
       };
       globalThis.setTimeout = (fn, ms, ...a) => savedTimeout(fn, ms >= 6000 && ms <= 14000 ? 0 : ms, ...a);
       try {

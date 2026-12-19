@@ -36,7 +36,7 @@ const page = (n) => ({ href: "https://x.test/", title: "x", status: 200, bodyTex
 async function scenarios(dir) {
   const results = [], check = checker(results);
   const tmp = mkTmp("browse-readers");
-  const mod = await imp(dir, "read-bing.mjs"), ace = await imp(dir, "lib-ask-pace.mjs"), reach = await imp(dir, "lib-reach-engine.mjs");
+  const mod = await imp(dir, "read-bing.mjs"), ace = await import(pathToFileURL(path.join(dir, "lib-ask-pace.mjs")).href), reach = await imp(dir, "lib-reach-engine.mjs");
   const pf = path.join(tmp, "pages.json"); W(pf, { pace: PACE, bing: { selectors: DESC } });
   async function drive(f) {
     const log = { opened: [], reached: [], typed: [], connects: 0 }, lines = [];
