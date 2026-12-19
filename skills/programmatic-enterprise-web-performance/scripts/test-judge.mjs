@@ -59,6 +59,7 @@ async function scenarios(dir) {
   let nRun = 0;
   const J = await import(pathToFileURL(path.join(dir, "judge.mjs")).href + "?t=" + Date.now()).catch((e) => ({ error: e }));
   const Shape = await import(pathToFileURL(path.join(dir, "analysis-shape.mjs")).href + "?t=" + Date.now()).catch((e) => ({ error: e }));
+  const FC = await import(pathToFileURL(path.join(dir, "lib-fixes-check.mjs")).href + "?t=" + Date.now()).catch((e) => ({ error: e }));
   const exists = (f) => fs.existsSync(f);
   const readJ = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
   const mk = (withProfile = true, prof = PROFILE) => {
@@ -288,10 +289,13 @@ async function scenarios(dir) {
       const usedFix = GOOD.plan.map((x) => x.fix), listed = fs.readFileSync(path.join(SKILL, "client-copy", "fixes.json"), "utf8");
       check("8: TOPICS equals the manifest's station ids minus business and report; the fix ids are read from the real client-copy/fixes.json and the good answer uses two of them", want.length === 7 && Shape.TOPICS.join() === want.join() && FIX_IDS.length > 2 && usedFix.length === 2 && usedFix.every((f) => FIX_IDS.includes(f) && listed.includes('"id": "' + f + '"')), "topics " + Shape.TOPICS.join() + " against " + want.join() + "; fixes " + usedFix.join()); }
     { const bad = [], file = JSON.parse(fs.readFileSync(path.join(SKILL, "client-copy", "fixes.json"), "utf8"));
-      if (!Array.isArray(file) || !file.length) bad.push("not a list");
-      for (const r of Array.isArray(file) ? file : []) { if (Object.keys(r).sort().join() !== "evidence,fix,id,who" || !["id", "fix", "who"].every((k) => typeof r[k] === "string" && r[k].trim() !== "") || !Array.isArray(r.evidence)) bad.push("row " + JSON.stringify(r).slice(0, 60)); if (/[{}\d]/.test(JSON.stringify([r.id, r.fix, r.who]).replace(/\d/g, (d, i, s) => (r.id === "x" ? d : d)).replace(r.id, "")) && /[{}]|\d/.test([r.fix, r.who, r.id].join(" "))) bad.push("brace or digit in " + r.id); }
+      // 3b0294a1 (2026-12-13, "WIP ORPHAN-1748 ...", brought in by the UNIFY merge) added the optional key fixByPhrases to the row other-pages; the row rules live in lib-fixes-check.mjs, so the mutants below can patch them
+      if (FC.error) bad.push("lib-fixes-check.mjs did not load: " + FC.error.message); else bad.push(...FC.checkFixRows(file));
       if (new Set(FIX_IDS).size !== FIX_IDS.length) bad.push("an id twice");
       check("8: client-copy/fixes.json is a list of { id, fix, who, evidence }, three non-empty texts each, ids unique, no brace and no digit in any text", bad.length === 0, bad.join(" | ")); }
+    { const row = { id: "x-fix", fix: "Do the thing.", who: "You.", evidence: ["site"] }, ph = "Build {audiences} for each of your towns: {towns}.", no = FC.error ? () => ["did not load"] : (r) => FC.checkFixRows([r]);
+      const good = no({ ...row, fixByPhrases: ph }), plain = no(row), foreign = no({ ...row, fixByPhrases: "Build {x} for each of your towns: {towns}." }), digit = no({ ...row, fixByPhrases: "Build {audiences} 3" }), both = no({ ...row, fixByPhrases: "Build {x} 3" }), empty = no({ ...row, fixByPhrases: " " }), nonText = no({ ...row, fixByPhrases: ["Build"] }), extra = no({ ...row, zextra: "a" }), extraWithOpt = no({ ...row, fixByPhrases: ph, zextra: "a" }), braceInFix = no({ ...row, fix: "Do {audiences}." });
+      check("8: client-copy/fixes.json row check: fixByPhrases with only {audiences} and {towns} passes, as does a row without it; a foreign brace, a digit, an empty or a non-text fixByPhrases, 'Build {x} 3', any other extra key (also beside fixByPhrases) and a {audiences} in fix are each refused", good.length === 0 && plain.length === 0 && foreign.length === 1 && digit.length === 1 && both.length === 1 && empty.length === 1 && nonText.length === 1 && extra.length === 1 && extraWithOpt.length === 1 && braceInFix.length === 1, JSON.stringify({ good, plain, foreign, digit, both, empty, nonText, extra, extraWithOpt, braceInFix })); }
     { const ok = Shape.checkShape(GOOD, { gatheredStations: ["site", "local"], fixIds: FIX_IDS }), no = Shape.checkShape(GOOD, { gatheredStations: ["site"], fixIds: FIX_IDS });
       check("8: checkShape on the good answer is an empty list; with the local station not gathered it names that station", ok.length === 0 && no.length === 1 && /\$\.sections\[1\]\.topic: nothing was gathered at the station local/.test(no[0]), JSON.stringify([ok, no])); }
 
@@ -496,6 +500,12 @@ const MUTANTS = [
   { name: "a refused answer is judged", patches: [{ file: JM, from: 'if (r.kind === "refusal") return', to: 'if (false) return' }], expect: [/^6b:/] },
   { name: "a cut-off answer is judged", patches: [{ file: JM, from: 'if (r.kind === "cut-off") return', to: 'if (false) return' }], expect: [/^6b:/] },
   { name: "the answer's text is written into run.json", patches: [{ file: JM, from: "const record = {", to: "const record = { answer: lastAnswer," }], expect: [/^1:/] },
+  { name: "fixes.json: a foreign brace in fixByPhrases is let through", patches: [{ file: "lib-fixes-check.mjs", from: "s.replace(/\\{(audiences|towns)\\}/g, \"\")", to: "s.replace(/\\{\\w+\\}/g, \"\")" }], expect: [/^8: client-copy\/fixes\.json row check/] },
+  { name: "fixes.json: an extra key other than fixByPhrases is accepted", patches: [{ file: "lib-fixes-check.mjs", from: 'keys !== "evidence,fix,id,who"', to: '!keys.startsWith("evidence,fix,id,who")' }], expect: [/^8: client-copy\/fixes\.json row check/] },
+  { name: "fixes.json: the optional key fixByPhrases is not accepted", patches: [{ file: "lib-fixes-check.mjs", from: ".filter((k) => k !== OPT)", to: ".filter(() => true)" }], expect: [/^8: client-copy\/fixes\.json/] },
+  { name: "fixes.json: fixByPhrases is not looked at for a brace or digit", patches: [{ file: "lib-fixes-check.mjs", from: ', fixBraces(r[OPT]) ?? ""]', to: ']' }], expect: [/^8: client-copy\/fixes\.json row check/] },
+  { name: "fixes.json: an empty fixByPhrases is accepted", patches: [{ file: "lib-fixes-check.mjs", from: "r[OPT].trim() === \"\"", to: "false" }], expect: [/^8: client-copy\/fixes\.json row check/] },
+  { name: "fixes.json: a digit in fix is let through", patches: [{ file: "lib-fixes-check.mjs", from: "/[{}]|\\d/.test(", to: "/[{}]/.test(" }], expect: [/^8: client-copy\/fixes\.json row check/] },
 ];
 
 if (isMain(import.meta.url)) {
