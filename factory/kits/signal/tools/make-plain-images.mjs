@@ -1,5 +1,7 @@
 // Makes the plain pack's pictures: flat placeholders (two flat colour blocks, no photo, no text) and the plain wordmark and partner marks as SVG.
 // Run: node tools/make-plain-images.mjs [--pack <dir>]   (default: packs/plain). The JPEG and PNG files are made by ffmpeg (SIGNAL_FFMPEG or ffmpeg on PATH);
+// The source is made in a pixel format without chroma subsampling (yuvj444p for JPEG, rgb24 for PNG): the colour source of ffmpeg 6.x rounds an odd width or height
+// down to the chroma grid (411 to 410), the 8.x source does not, so the same call made different sizes on different ffmpeg versions.
 // the build needs ffmpeg again for the pictures at 700 px or wider (it makes their responsive copies), as it does for a real pack.
 // The files are committed, so this only has to run again when this list changes.
 import fs from 'node:fs';
@@ -43,7 +45,7 @@ for (const [f, w, h, sky, ground] of FLAT) {
   const dst = norm(f);
   fs.mkdirSync(path.dirname(dst), { recursive: true });
   const jpg = /\.jpe?g$/i.test(f);
-  execFileSync(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x${sky}:s=${w}x${h}:d=1`, '-vf', `drawbox=x=0:y=ih*0.7:w=iw:h=ih*0.3:color=0x${ground}:t=fill`, '-frames:v', '1', ...(jpg ? ['-q:v', '6'] : []), dst], { stdio: 'pipe', timeout: 60000 });
+  execFileSync(FFMPEG, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `color=c=0x${sky}:s=${w}x${h}:d=1,format=${jpg ? 'yuvj444p' : 'rgb24'}`, '-vf', `drawbox=x=0:y=ih*0.7:w=iw:h=ih*0.3:color=0x${ground}:t=fill`, '-frames:v', '1', ...(jpg ? ['-q:v', '6'] : []), dst], { stdio: 'pipe', timeout: 60000 });
 }
 
 // the plain wordmark (the name in a plain sans face) and mark (a rounded square with one letter); dark text for light grounds, light text for dark grounds
