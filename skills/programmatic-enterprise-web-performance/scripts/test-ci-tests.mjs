@@ -35,6 +35,10 @@ if (args.includes("--mutants")) {
     { id: "stops-at-first-red", file: "ci-tests.mjs", from: "if (!green) red.push(e.file);", to: "if (!green) { red.push(e.file); break; }", red: "case 2:" },
     { id: "mutants-words-not-passed", file: "ci-tests.mjs", from: "const words = mutantsMode ? e.mutants : e.plain;", to: "const words = e.plain;", red: "case 3:" },
     { id: "name-pattern-unchecked", file: "ci-tests.mjs", from: "if (typeof e.file !== \"string\" || !NAME.test(e.file)) stop(`STOP: entry ${i + 1} has no file that is a plain test file name`);", to: "", red: "case 5:" },
+    { id: "file-starts-every-entry", file: "ci-tests.mjs", from: "mine = list.filter((e) => files.includes(e.file));", to: "mine = list;", red: "case 18:" },
+    { id: "file-unknown-name-ignored", file: "ci-tests.mjs", from: "if (!seen.has(f)) stop(", to: "if (false) stop(", red: "case 20:" },
+    { id: "file-empty-mutants-started", file: "ci-tests.mjs", from: "mine = mine.filter((e) => e.mutants.length > 0);", to: "", red: "case 19:" },
+    { id: "file-without-mutants-accepted", file: "ci-tests.mjs", from: "if (files.length && (!mutantsMode || shard)) usage();", to: "", red: "case 21:" },
     { id: "shard-i-over-n-accepted",file: "ci-tests.mjs",from: " || Number(m[1]) > Number(m[2])",to: "",red: "case 9:" },
     { id: "shard-twice-accepted",file: "ci-tests.mjs",from: " && shard === null",to: "",red: "case 9:" },
     { id: "shard-without-mutants-accepted",file: "ci-tests.mjs",from: "if (shard && !mutantsMode) usage();",to: "",red: "case 9:" },
@@ -623,6 +627,39 @@ const mutantsMisses = (d) => {
   }
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 17: the doc, the ci-tests.mjs header and the full.yml header say the same number of search skill mutant shards as full.yml holds, and name full.yml as the workflow", ok, detail); }
+
+// cases 18 to 21: --file NAME (repeatable, only with --mutants, not with --shard) starts only the named entries, with their mutants words
+const three = () => [
+  { file: "test-a.mjs", plain: [], mutants: ["--mutants", "--only", "a"] },
+  { file: "test-b.mjs", plain: [], mutants: [] },
+  { file: "test-c.mjs", plain: [], mutants: ["--mutants"] },
+];
+const N3 = ["test-a.mjs", "test-b.mjs", "test-c.mjs"];
+{ const [ok, detail] = T(() => {
+  const bad = [];
+  { const d = mkdir({ "test-a.mjs": 0, "test-b.mjs": 0, "test-c.mjs": 0 }, three()); const r = go(d, ["--mutants", "--file", "test-c.mjs"]);
+    if (r.code !== 0 || r.last !== "ci-tests: 1 of 1 green" || started(d, "test-c.mjs").length !== 1 || started(d, "test-a.mjs").length !== 0 || started(d, "test-b.mjs").length !== 0) bad.push("one file: exit " + r.code + ", last \"" + r.last + "\""); }
+  { const d = mkdir({ "test-a.mjs": 0, "test-b.mjs": 0, "test-c.mjs": 0 }, three()); const r = go(d, ["--mutants", "--file", "test-c.mjs", "--file", "test-a.mjs"]);
+    const sa = started(d, "test-a.mjs"), sc = started(d, "test-c.mjs");
+    if (r.code !== 0 || r.last !== "ci-tests: 2 of 2 green" || sa.length !== 1 || JSON.stringify(sa[0]) !== JSON.stringify(["--mutants", "--only", "a"]) || sc.length !== 1 || started(d, "test-b.mjs").length !== 0 || r.lines.indexOf("ci-tests: test-a.mjs --mutants --only a") > r.lines.indexOf("ci-tests: test-c.mjs --mutants")) bad.push("two files: exit " + r.code + ", last \"" + r.last + "\""); }
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 18: --mutants --file NAME (twice) starts only the named entries, in list order, each with its own mutants words", ok, detail); }
+{ const [ok, detail] = T(() => {
+  const d = mkdir({ "test-a.mjs": 0, "test-b.mjs": 0, "test-c.mjs": 0 }, three()); const r = go(d, ["--mutants", "--file", "test-b.mjs"]);
+  return [r.code === 0 && r.lines.some((l) => l.includes("test-b.mjs") && l.includes("no seeded faults")) && nothingStarted(d, N3), "exit " + r.code + ", out \"" + r.out.slice(0, 160) + "\""];
+}); check("case 19: --file naming an entry with an empty mutants list skips it with one line and starts nothing", ok, detail); }
+{ const [ok, detail] = T(() => {
+  const d = mkdir({ "test-a.mjs": 0, "test-b.mjs": 0, "test-c.mjs": 0 }, three()); const r = go(d, ["--mutants", "--file", "test-a.mjs", "--file", "test-z.mjs"]);
+  return [r.code === 1 && r.lines.some((l) => l.startsWith("STOP: ") && l.includes("test-z.mjs")) && nothingStarted(d, N3), "exit " + r.code + ", out \"" + r.out.slice(0, 160) + "\""];
+}); check("case 20: --file with a name that is not in the list is a STOP (exit 1), nothing started", ok, detail); }
+{ const [ok, detail] = T(() => {
+  const bad = [];
+  for (const [what, extra] of [["no --mutants", ["--file", "test-a.mjs"]], ["with --shard", ["--mutants", "--shard", "1/3", "--file", "test-a.mjs"]], ["no value", ["--mutants", "--file"]]]) {
+    const d = mkdir({ "test-a.mjs": 0, "test-b.mjs": 0, "test-c.mjs": 0 }, three()); const r = go(d, extra);
+    if (r.code !== 2 || !r.lines.some((l) => l.startsWith("Usage: ")) || !nothingStarted(d, N3)) bad.push(what + ": exit " + r.code);
+  }
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 21: --file without --mutants, with --shard, or with no value is the usage line and exit 2, nothing started", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;

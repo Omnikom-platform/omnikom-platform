@@ -1,5 +1,7 @@
 // ci-functions.mjs: the step "Function mutants, one shard" of the four jobs functions-mutants-1..4.
 //   node tools/omnikom-cli/test/ci-functions.mjs --shard i/N    decide, then node supabase/functions/test/mutate.mjs --shard i/N (or skip and succeed)
+//   node tools/omnikom-cli/test/ci-functions.mjs --changed-parts   (no --shard) the gates job's "Function changed-parts mutants": run mutate.mjs --only <names> for the rows whose function file
+//             the change edits or whose row line is new or edited since the base (a row reader shared with lib/select.mjs); no usable base or a name holding | is exit 1
 // The function mutants run only when the change can move their verdict: the functions themselves, or what their tests or their mutate
 // copy read (head of operations 2026-11-10 23:18; they ran on every push, 4 jobs and about 65 runner minutes, while most pushes are CLI,
 // SEO or client files). The platform department owns supabase/functions/test/mutate.mjs; this script only decides whether to call it,
@@ -14,7 +16,8 @@
 import { spawnSync } from 'node:child_process';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { realpathSync } from 'node:fs';
+import { realpathSync, readFileSync } from 'node:fs';
+import { makeGit } from '../lib/git.mjs';
 import { changedSinceBase, fullSweep, FULL_REASON, refuseUnlessAllowed } from '../lib/ci-base.mjs';
 import { parseShard } from './mutate-run.mjs';
 
@@ -36,8 +39,37 @@ export function decideFunctions({ repo, env = process.env }) {
   return { needed: false, reason: `${c.changed.length} changed files, none read by the function mutants` };
 }
 
+// the rows of supabase/functions/test/mutate.mjs, each read from its text: name = slot 1, file = F + 'NAME/...' (F = 'supabase/functions/')
+export const FN_DIR = 'supabase/functions/', FN_LIST = FN_DIR + 'test/mutate.mjs';
+const ROW = /^\s*\[\s*(['"`])((?:\\.|(?!\1).)*)\1\s*,\s*F\s*\+\s*(['"`])([^'"`]+)\3/;
+export const functionRows = text => String(text || '').split('\n').flatMap(l => { const x = ROW.exec(l); return x ? [{ name: x[2].replace(/\\(.)/g, '$1'), file: FN_DIR + x[4], line: l.trim() }] : []; });
+// a row of a function's own file (a _shared row belongs to full.yml's nightly sweep)
+export const ownRow = r => !r.file.startsWith(FN_DIR + '_');
+
+function changedParts({ repo, env, spawn, log, argv }) {
+  if (argv.length !== 1) { log(`ci-functions: usage: --changed-parts takes no other flag (got ${argv.join(' ')})`); return 2; }
+  const c = changedSinceBase({ repo, env });
+  if (!c.ok) { log(`ci-functions: no usable base (${c.reason}); the changed-parts mutants cannot choose rows`); return 1; }
+  const b = makeGit(repo).run(['show', `${c.base}:${FN_LIST}`]);
+  if (!b.ok) { log(`ci-functions: the list at the base is unreadable (${(b.err || '').split('\n')[0].slice(0, 100)}); the changed-parts mutants cannot choose rows`); return 1; }
+  let now = '';
+  try { now = readFileSync(join(repo, FN_LIST), 'utf8'); } catch (e) { log(`ci-functions: ${FN_LIST} is unreadable (${e.message})`); return 1; }
+  const old = new Set(functionRows(b.out).map(r => r.line)), ch = new Set(c.changed);
+  const kept = functionRows(now).filter(r => (ownRow(r) && ch.has(r.file)) || !old.has(r.line));
+  if (!kept.length) { log('ci-functions: no function mutant row for this change (no function file with rows, no new or edited row)'); return 0; }
+  const bad = kept.find(r => r.name.includes('|'));
+  if (bad) { log(`ci-functions: the row "${bad.name}" holds | and --only could not hold it`); return 1; }
+  const names = [...new Set(kept.map(r => r.name))];
+  log(`ci-functions: ${names.length} function mutant rows: ${names.join(' | ')}`);
+  const r = spawn(process.execPath, [join(repo, 'supabase', 'functions', 'test', 'mutate.mjs'), '--only', names.join('|')], { cwd: repo, env, stdio: 'inherit', timeout: 6 * 3600 * 1000, windowsHide: true });
+  const code = r.error ? 1 : (r.status === null || r.status === undefined ? 1 : r.status);
+  log(code === 0 ? 'ci-functions: mutate.mjs passed' : `ci-functions: mutate.mjs failed (exit ${code})`);
+  return code === 0 ? 0 : code;
+}
+
 // -> the exit code. `spawn` runs the child (a test hands a fake); `log` prints a line. argv must be --shard i/N; anything else is exit 2.
 export function ciFunctions({ repo, env = process.env, spawn = spawnSync, log = console.log, argv = [] } = {}) {
+  if (argv.includes('--changed-parts')) return changedParts({ repo, env, spawn, log, argv });
   let shard = null;
   try { shard = parseShard(argv); } catch (e) { log(`ci-functions: ${e.message}`); return 2; }
   const stray = argv.filter((a, k) => a !== '--shard' && argv[k - 1] !== '--shard');
