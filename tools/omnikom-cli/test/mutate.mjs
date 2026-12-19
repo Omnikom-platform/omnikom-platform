@@ -1071,7 +1071,7 @@ const MUTANTS = [
   ['[truth] the text shows every item, not 20', 'commands/truth.mjs', 'for (const i of x.items.slice(0, MAX_ITEMS))', 'for (const i of x.items)', 'unit', ['truthTests']],
   ["[truth] the registry's engines list lacks truth", 'registry.json', '    "truth",', '', 'unit', ['registryTests']],
   // ---- one file and one line (DOORS C): run.mjs --only and test/one-per-line.mjs
-  ['[one-per-line] run.mjs --only is ignored: --list names every suite', 'test/run.mjs', [["if (!only || only === name) { if (!listed", "if (true) { if (!listed"], ['return !only || only === name; };', 'return true; };']], 'unit', ['onePerLineTests']],
+  ['[one-per-line] run.mjs --only is ignored: --list names every suite', 'test/run.mjs', [["if (!only || only === name) { if (!listed", "if (true) { if (!listed"], ['return !only || only === name; };', 'return true; };']], undefined, 'unit', ['onePerLineTests']],
   ['[one-per-line] run.mjs --only with an unknown name exits 0', 'test/run.mjs', "(unknown: ' + only + ')'); process.exit(2); }", "(unknown: ' + only + ')'); process.exit(0); }", 'unit', ['onePerLineTests']],
   ['[one-per-line] the split cuts at a semicolon inside parentheses', 'test/one-per-line.mjs', "else if (c === sep && depth === 0)", "else if (c === sep)", 'unit', ['onePerLineTests']],
   ['[one-per-line] --check always exits 0', 'test/one-per-line.mjs', 'return problems.length ? 1 : 0;', 'return 0;', 'unit', ['onePerLineTests']],
