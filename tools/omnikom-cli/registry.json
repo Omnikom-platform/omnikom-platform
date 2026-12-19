@@ -202,7 +202,7 @@
     },
     "warm-panel": {
       "script": "skills/programmatic-enterprise-web-performance/scripts/warm-panel.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-warm-panel.mjs",
-      "summary": "Start Omnikom profiles, the local panel (127.0.0.1) that shows the exits and browser profiles and opens, marks warm, test-reads and closes them",
+      "summary": "The local panel for the Omnikom exits and browser profiles: open, mark warm, test-read, close",
       "usage": "omnikom warm-panel [--port <n>] [--root <folder>]",
       "args": "none; warm-panel.cmd on the desktop starts it and shows it in a Chrome app window",
       "flags": {
