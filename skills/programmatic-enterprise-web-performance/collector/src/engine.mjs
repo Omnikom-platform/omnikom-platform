@@ -23,11 +23,11 @@ export async function launch({ profileId = 'default', egress = 'direct', headles
   const eg = EGRESS[egress] || resolveUs(egress) || EGRESS.direct;
   const args = [...(webrtcLeak ? [] : WEBRTC_FLAGS), '--disable-features=msImplicitSignin', '--no-first-run'];
   const mobile = device === 'mobile';
-  const useChannel = channel || pickChannel();   // BROWSER-STAGE2: an installed Chrome, else Edge; never a download (COLLECT-FIT may name 'chrome')
-  if (!useChannel) throw new Error(NO_BROWSER_LINE);
+  channel = channel || pickChannel();   // BROWSER-STAGE2: an installed Chrome, else Edge; never a download (COLLECT-FIT may name 'chrome')
+  if (!channel) throw new Error(NO_BROWSER_LINE);
   const { ctx, profile } = await openProfile(profileId, egress, (dir) => chromium.launchPersistentContext(dir, {
     headless,
-    channel: useChannel,   // 'chrome' for a reach read: the engine start page chrome://newtab/ is a Chrome page, the bundled Chromium aborts it (COLLECT-FIT)
+    channel,   // 'chrome' for a reach read: the engine start page chrome://newtab/ is a Chrome page, the bundled Chromium aborts it (COLLECT-FIT)
     proxy: eg.proxy,
     locale: eg.locale,
     timezoneId: eg.timezoneId,
