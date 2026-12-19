@@ -5,7 +5,7 @@
 // the live Wikimedia answer is UNPROVEN here. The Sacramento fixture is the shape WO 40 B read by hand from the Wikipedia infobox: 38.58111, -121.49389.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { serve, runner, J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
 
@@ -19,8 +19,8 @@ const lastLine = (s) => String(s).trim().split("\n").pop();
 const PAGES = {
   "Sacramento, California": { coordinates: [{ lat: 38.58111, lon: -121.49389, primary: true, globe: "earth" }] },
   "Tracy, California": { coordinates: [{ lat: 37.7397, lon: -121.4252, primary: true, globe: "earth" }] },
-  "Elk Grove": {},                                                                       // the plain title is a disambiguation page: no coordinates
-  "Fresno": { coordinates: [{ lat: 36.7378, lon: -119.7871, primary: true, globe: "earth" }] }, // "Fresno, California" is missing here: the plain page is used
+  "Elk Grove, California": {},                                                           // the state-qualified page exists but has no coordinates
+  "Fresno": { coordinates: [{ lat: 36.7378, lon: -119.7871, primary: true, globe: "earth" }] }, // "Fresno, California" is missing here: the plain page exists but is NOT used (a state pins the page)
   "Calgary, Alberta": { coordinates: [{ lat: 51.0447, lon: -114.0719, primary: true, globe: "earth" }] },
   "Moonbase, California": { coordinates: [{ lat: 10, lon: 20, primary: true, globe: "moon" }] },
   "Badville, California": { coordinates: [{ lat: 999, lon: 20, primary: true, globe: "earth" }] },
@@ -50,11 +50,15 @@ async function scenarios(dir) {
   };
   const go = (w, extra = [], e = env) => run("local-centres.mjs", [SITE, "--cwd", w.cwd, "--today", "2026-11-11", ...extra], { env: e });
   try {
+    // 0. titlesFor: with a US state (code or spelled out, any case) only the state-qualified page is asked; without one (or for a non-US place) the bare town too
+    const { titlesFor } = await import(pathToFileURL(path.join(dir, "local-centres.mjs")).href);
+    const tf = (x) => JSON.stringify(titlesFor(x));
+    check("centres: titlesFor: 'Tracy, CA', 'Tracy, California' and 'Tracy, california' all give only ['Tracy, California'] (no bare 'Tracy'); 'Calgary, Alberta' keeps ['Calgary, Alberta','Calgary']; 'Chicago' is ['Chicago']", tf("Tracy, CA") === '["Tracy, California"]' && tf("Tracy, California") === '["Tracy, California"]' && tf("Tracy, california") === '["Tracy, California"]' && tf("Calgary, Alberta") === '["Calgary, Alberta","Calgary"]' && tf("Chicago") === '["Chicago"]', [tf("Tracy, CA"), tf("Tracy, California"), tf("Tracy, california"), tf("Calgary, Alberta"), tf("Chicago")].join(" "));
     // 1. one city: the request and the entry
     let w = fresh("one", ["Sacramento, CA"]), h = srv.reqs.length;
     let r = await go(w);
     const q = srv.reqs.slice(h), qs = q[0] ? new URL(q[0].url, "http://x").searchParams : new URLSearchParams();
-    check("centres: one request per city, a GET to /w/api.php with action=query, prop=coordinates, coprimary=primary, formatversion=2, redirects=1 and BOTH candidate titles in one request ('Sacramento, California|Sacramento')", r.code === 0 && q.length === 1 && q[0].method === "GET" && qs.get("action") === "query" && qs.get("prop") === "coordinates" && qs.get("coprimary") === "primary" && qs.get("formatversion") === "2" && qs.get("redirects") === "1" && qs.get("titles") === "Sacramento, California|Sacramento", `exit ${r.code} ${q.length} requests ${q[0]?.url} ${r.out}`);
+    check("centres: one request per city, a GET to /w/api.php with action=query, prop=coordinates, coprimary=primary, formatversion=2, redirects=1 and ONLY the state-qualified title ('Sacramento, California'; the bare town name is not asked when a state is given)", r.code === 0 && q.length === 1 && q[0].method === "GET" && qs.get("action") === "query" && qs.get("prop") === "coordinates" && qs.get("coprimary") === "primary" && qs.get("formatversion") === "2" && qs.get("redirects") === "1" && qs.get("titles") === "Sacramento, California", `exit ${r.code} ${q.length} requests ${q[0]?.url} ${r.out}`);
     check("centres: a descriptive User-Agent is sent (Wikimedia asks for one)", q[0]?.headers["user-agent"] === "OmnikomAudit/1.0 (+https://omnikom.ai)", JSON.stringify(q[0]?.headers));
     const cities = fs.existsSync(w.file) ? J(w.file) : [];
     const e = cities[0] || {};
@@ -68,13 +72,13 @@ async function scenarios(dir) {
     r = await go(w);
     const titles = srv.reqs.slice(h).map((x) => new URL(x.url, "http://x").searchParams.get("titles"));
     const got = J(w.file), by = (c) => got.find((x) => x.city === c);
-    check("centres: one request per city (5), the state spelled out for a two-letter US state and left alone for 'Calgary, Alberta'", titles.length === 5 && titles.join(" / ") === "Sacramento, California|Sacramento / Elk Grove, California|Elk Grove / Fresno, California|Fresno / Calgary, Alberta|Calgary / Tracy, California|Tracy", titles.join(" / "));
-    check("centres: a city whose page has no coordinates (Elk Grove: only a disambiguation page) is a 'BLOCKED city' line and left out, the run still exits 0 (partial), no BLOCKED last line", r.code === 0 && /^BLOCKED city Elk Grove, CA: the page has no coordinates \(Elk Grove, California \/ Elk Grove\)\. To fix: add \{ "city": "Elk Grove, CA"/m.test(r.so) && !by("Elk Grove, CA") && got.length === 4 && /^OK centres: 4 of 5 cities/.test(lastLine(r.so)) && !/^BLOCKED: /m.test(r.so), `exit ${r.code} ${r.out}`);
-    check("centres: when 'City, State' has no page but the plain title has coordinates, the plain page is used and its title is kept (Fresno -> title Fresno)", by("Fresno, CA")?.title === "Fresno" && by("Fresno, CA")?.lat === 36.7378 && by("Fresno, CA")?.source === "https://en.wikipedia.org/wiki/Fresno", JSON.stringify(by("Fresno, CA")));
+    check("centres: one request per city (5), the state spelled out for a two-letter US state (only that title), the bare town still tried for a non-US place ('Calgary, Alberta|Calgary')", titles.length === 5 && titles.join(" / ") === "Sacramento, California / Elk Grove, California / Fresno, California / Calgary, Alberta|Calgary / Tracy, California", titles.join(" / "));
+    check("centres: a city whose page has no coordinates (Elk Grove: only a disambiguation page) is a 'BLOCKED city' line and left out, the run still exits 0 (partial), no BLOCKED last line", r.code === 0 && /^BLOCKED city Elk Grove, CA: the page has no coordinates \(Elk Grove, California\)\. To fix: add \{ "city": "Elk Grove, CA"/m.test(r.so) && !by("Elk Grove, CA") && got.length === 3 && /^OK centres: 3 of 5 cities/.test(lastLine(r.so)) && !/^BLOCKED: /m.test(r.so), `exit ${r.code} ${r.out}`);
+    check("centres: when 'City, State' has no page but the plain title has coordinates, the plain page is NOT used (Fresno, CA is read only from 'Fresno, California', which is missing here): a BLOCKED city line and no entry", !by("Fresno, CA") && /^BLOCKED city Fresno, CA: /m.test(r.so), r.so + JSON.stringify(by("Fresno, CA")));
     // 3. kept, refreshed, rewritten
     h = srv.reqs.length; const m0 = fs.statSync(w.file).mtimeMs; await new Promise((x) => setTimeout(x, 40));
     r = await go(w);
-    check("centres: a second run keeps the found cities as they are (no request for them), reads the missing one again from the 30-day cache (0 requests), and rewrites cities.json (newer file: the step evidence is written by this run)", srv.reqs.length - h === 0 && /^centre Sacramento, CA: already in cities.json/m.test(r.so) && fs.statSync(w.file).mtimeMs > m0 && J(w.file).length === 4, `${srv.reqs.length - h} requests ${r.out}`);
+    check("centres: a second run keeps the found cities as they are (no request for them), reads the missing one again from the 30-day cache (0 requests), and rewrites cities.json (newer file: the step evidence is written by this run)", srv.reqs.length - h === 0 && /^centre Sacramento, CA: already in cities.json/m.test(r.so) && fs.statSync(w.file).mtimeMs > m0 && J(w.file).length === 3, `${srv.reqs.length - h} requests ${r.out}`);
     const hand = J(w.file), sac = hand.find((x) => x.city === "Sacramento, CA"), sacOf = () => J(w.file).find((x) => x.city === "Sacramento, CA");
     check("centres: the second-run fixture holds Sacramento, CA", !!sac, JSON.stringify(hand.map((x) => x.city)));
     if (sac) { sac.lat = 38.5; sac.source = "typed by hand"; W(w.file, hand); }
@@ -82,7 +86,7 @@ async function scenarios(dir) {
     check("centres: an entry typed by hand is kept and not asked again (0 requests), but the file is still rewritten", !!sac && srv.reqs.length === h && sacOf()?.source === "typed by hand", `${srv.reqs.length - h} requests ${JSON.stringify(J(w.file))}`);
     h = srv.reqs.length; if (sac) r = await go(w, ["--cities", "Sacramento, CA", "--refresh"]);
     check("centres: --refresh asks again (1 real request, the 30-day cache is bypassed) and replaces the hand-typed entry", !!sac && srv.reqs.length - h === 1 && sacOf()?.lat === 38.58111 && !!sacOf()?.source?.startsWith("https://en.wikipedia.org/"), JSON.stringify(J(w.file)));
-    check("centres: other cities already in cities.json are kept when --cities names one city (nothing lost)", J(w.file).length === 4, JSON.stringify(J(w.file).map((x) => x.city)));
+    check("centres: other cities already in cities.json are kept when --cities names one city (nothing lost)", J(w.file).length === 3, JSON.stringify(J(w.file).map((x) => x.city)));
     // 4. nothing found, no cities, invalid coordinates
     w = fresh("none", ["Elk Grove, CA"]);
     r = await go(w);
@@ -112,12 +116,14 @@ async function scenarios(dir) {
 
 const LC = "local-centres.mjs";
 const MUTANTS = [
-  { name: "the plain title is asked first, the state-qualified one is not asked", patches: [{ file: LC, from: "return [...new Set([`${name}, ${STATES[st.toUpperCase()] || st}`, name])];", to: "return [name];" }], expect: [/^centres: one request per city, a GET/, /^centres: one request per city \(5\)/] },
-  { name: "a two-letter state is not spelled out", patches: [{ file: LC, from: "STATES[st.toUpperCase()] || st", to: "st" }], expect: [/^centres: one request per city, a GET/] },
+  { name: "only the bare town is asked, the state-qualified title is not", patches: [{ file: LC, from: "if (full) return [`${name}, ${full}`];", to: "if (full) return [name];" }], expect: [/^centres: one request per city, a GET/, /^centres: one request per city \(5\)/, /^centres: titlesFor/] },
+  { name: "the bare town is asked as well when a state is given", patches: [{ file: LC, from: "if (full) return [`${name}, ${full}`];", to: "if (full) return [`${name}, ${full}`, name];" }], expect: [/^centres: one request per city, a GET/, /^centres: when 'City, State' has no page/, /^centres: titlesFor/] },
+  { name: "a two-letter state is not spelled out", patches: [{ file: LC, from: "const full = STATES[st.toUpperCase()] || Object.values", to: "const full = Object.values" }], expect: [/^centres: one request per city, a GET/, /^centres: titlesFor/] },
+  { name: "a spelled-out state is not recognised as a state", patches: [{ file: LC, from: " || Object.values(STATES).find((v) => v.toLowerCase() === st.toLowerCase())", to: "" }], expect: [/^centres: titlesFor/] },
   { name: "the primary coordinates are not asked for", patches: [{ file: LC, from: "coprimary: \"primary\", ", to: "" }], expect: [/^centres: one request per city, a GET/] },
   { name: "no User-Agent", patches: [{ file: LC, from: "init: { headers: { \"user-agent\": UA, accept: \"application/json\" } }", to: "init: { headers: { accept: \"application/json\" } }" }], expect: [/^centres: a descriptive User-Agent/] },
   { name: "the User-Agent reads the contact variable", patches: [{ file: "research-lib.mjs", from: "export const UA = \"OmnikomAudit/1.0 (+https://omnikom.ai)\";", to: "export const UA = `OmnikomAudit/1.0 (+${process.env.PEWP_CONTACT || \"https://omnikom.ai\"})`;" }], expect: [/^centres: a descriptive User-Agent/] },
-  { name: "the source is not the page address", patches: [{ file: LC, from: "source: wikiUrl(pick.title)", to: "source: \"wikipedia\"" }], expect: [/^centres: cities.json is a list/, /^centres: when 'City, State' has no page/] },
+  { name: "the source is not the page address", patches: [{ file: LC, from: "source: wikiUrl(pick.title)", to: "source: \"wikipedia\"" }], expect: [/^centres: cities.json is a list/] },
   { name: "a page with no coordinates is not noticed (a zero is written)", patches: [{ file: LC, from: "if (!co) continue;", to: "if (!co) return { title: p.title, lat: 0, lng: 0 };" }], expect: [/^centres: a city whose page has no coordinates/] },
   { name: "invalid coordinates are written", patches: [{ file: LC, from: "if (!valid(co)) { sawBad = true; continue; }", to: "" }], expect: [/^centres: coordinates that are not valid numbers/] },
   { name: "the globe is not checked (the moon)", patches: [{ file: LC, from: " && (!c.globe || c.globe === \"earth\")", to: "" }], expect: [/^centres: coordinates that are not valid numbers/] },

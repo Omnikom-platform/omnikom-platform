@@ -88,6 +88,15 @@ async function scenarios(dir) {
     W(boxF, text1.replace(/^- /gm, "•"));
     const x3 = await cmd(A, "box", "chatgpt", "1", "--file", boxF);
     check("case 4c: a rich editor that shows the text's list marks as bullets glued to the next word holds the same words: BOX OK", x3.code === 0 && /BOX OK/.test(x3.out) && /^- /m.test(text1), d(x3));
+    W(boxF, text1.replace(/^- /gm, ""));
+    const x4 = await cmd(A, "box", "chatgpt", "1", "--file", boxF), listWords = text1.split(/\s+/).filter((w) => w && !/^[-•◦▪‣–]$/.test(w)).length;
+    check("case 4d: a rich editor that drops the lone '-' of each list line holds the same words: BOX OK, and the count in the message leaves the lone marks out", x4.code === 0 && /BOX OK/.test(x4.out) && x4.out.includes(`(${listWords} words)`) && /^- /m.test(text1), d(x4));
+    W(boxF, text1.replace(/^- /gm, "").replace("recommendations", ""));
+    const x5 = await cmd(A, "box", "chatgpt", "1", "--file", boxF);
+    W(boxF, text1.replace(/^- /gm, "") + "\nextra");
+    const x6 = await cmd(A, "box", "chatgpt", "1", "--file", boxF);
+    check("case 4e: with the lone list marks dropped, a missing word and an added word are still BOX DIFFERS (exit 1)", x5.code === 1 && /BOX DIFFERS/.test(x5.out) && x6.code === 1 && /BOX DIFFERS/.test(x6.out) && text1.includes("recommendations"), `${d(x5)} || ${d(x6)}`);
+    W(boxF, text1); await cmd(A, "box", "chatgpt", "1", "--file", boxF);   // the last box check on file is the OK one again
     const s1 = await save(A, "chatgpt", 1, CHATGPT), on = jr(saved("chatgpt-1.json"));
     check("case 5c: after BOX OK the reply is saved whole, with the prompt's hash and the hash of the text it answers", s1.code === 0 && on?.answerText === CHATGPT && on.promptHash === doc.promptHash && on.textHash === doc.hash1 && /questions found: 8 of 8/.test(s1.out), d(s1));
     const s2 = await save(A, "chatgpt", 1, `${CHATGPT}\nmore`);
@@ -296,7 +305,9 @@ const MUTANTS = [
   { name: "a service question loses its place", patches: [{ file: "lib-ai-intents.mjs", from: 'const S = "In {place}, who would you recommend for {intent}?";', to: 'const S = "Who would you recommend for {intent}?";' }], expect: [/^case 1a:/] },
   one("a US place without a state passes", "if (us && !p.state) throw new Blocked(", "if (false) throw new Blocked(", /^case 2:/),
   one("the name scan of message 1 is off", "if (leak) throw new Refused(", "if (false) throw new Refused(", /^case 3:/),
-  one("the box check accepts any text", "const at = firstDiff(words(want), words(got));", "const at = -1;", /^case 4a:/),
+  one("the box check accepts any text", "const at = firstDiff(boxWords(want), boxWords(got));", "const at = -1;", /^case 4a:/),
+  one("a lone list mark counts as a word of the box check", "const boxWords = (s) => words(s).filter((w) => !/^[-•◦▪‣–]$/.test(w));", "const boxWords = (s) => words(s);", /^case 4d:/),
+  one("the box check ignores every word that is one character", "!/^[-•◦▪‣–]$/.test(w)", "!/^.$/.test(w)", /^case 4d:/),
   one("a bullet shown for a list mark is a difference", 'String(s).replace(/[•◦▪‣]/g, " - ")', "String(s)", /^case 4c:/),
   one("a reply is saved without a box check", "if (!boxOk) throw new Refused(", "if (false) throw new Refused(", /^case 5a:/),
   one("the follow-up goes before message 1 is saved", "if (n === 2 && !saved1) throw new Refused(", "if (false) throw new Refused(", /^case 5b:/),

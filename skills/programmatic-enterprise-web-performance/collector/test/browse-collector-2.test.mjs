@@ -95,6 +95,9 @@ test('C6 index capture: the label holds no operator', async () => {
   writeIndexCaptures({ at: '2026-12-01T06:00:00.000Z', egress: 'us', profile: {}, data: { browser: [{ type: 'index', domain: 'kestrel.example', engine: 'google', serp: { resultStats: 'About 12 results', organic: [{ url: 'https://kestrel.example/a' }] } }] } }, dir);
   const cap = JSON.parse(fs.readFileSync(path.join(dir, 'captures', 'index', 'google.json'), 'utf8'));
   assert.doesNotMatch(cap.query, /(^|\s)[a-z]+:/i, 'label: ' + cap.query);
-  assert.match(cap.query, /kestrel\.example/);
+  // the query is plain words (never the domain, which the person-like guard refuses as a URL); the site is found by matchedHost
+  assert.equal(cap.query, 'kestrel indexed pages');
+  assert.doesNotMatch(cap.query, /\./);
+  assert.equal(cap.matchedHost, 'kestrel.example');
 });
 
