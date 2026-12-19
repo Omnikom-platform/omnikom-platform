@@ -884,7 +884,7 @@ if (isMain(import.meta.url)) {
       ran++;
       const mdir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-pipeline-mutant-"));
       const sdir = path.join(mdir, "scripts");
-      for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
+      for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); if (fs.existsSync(path.join(scriptsDir, "..", "schemas"))) fs.cpSync(path.join(scriptsDir, "..", "schemas"), path.join(mdir, "schemas"), { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
       let applied = true;
       for (const p of mu.patches) {
         const target = path.join(sdir, p.file), src = fs.readFileSync(target, "utf8"), count = src.split(p.from).length - 1;
