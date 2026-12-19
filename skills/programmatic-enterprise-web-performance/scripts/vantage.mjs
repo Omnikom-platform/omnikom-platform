@@ -614,7 +614,7 @@ async function cmdCapture(a) {
       if (typeof raw !== "string" || raw.startsWith("ERROR")) { console.log(`BLOCKED: extractor refused the page (${String(raw).slice(0, 160)}) | unblocks: check ${base}.html and the engine's markup in serp-capture.js`); code = 3; }
       else {
         const cap = JSON.parse(raw);
-        cap.vantage = vantageRecord({ state: readState(home), footer: cap.location?.footer, url });
+        cap.vantage = vantageRecord({ state: readState(home), footer: cap.location?.footer, url: f.url || url });   // the results page's own address (gl/hl), not START_PAGE (vantage-capture ca01ed2e)
         cap.location.method = `${cap.vantage.method}; ${cap.location.method}`;
         if (settleRec) cap.settle = settleRec;
         fs.writeFileSync(a.out, JSON.stringify(cap, null, 2) + "\n");
