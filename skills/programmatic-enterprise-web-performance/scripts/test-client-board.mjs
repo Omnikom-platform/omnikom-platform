@@ -164,7 +164,7 @@ async function scenarios(dir) {
     // --help prints the usage and writes nothing; a root with no site-checks is one line and exit 1, not a stack
     const empty = P("empty"); fs.mkdirSync(empty, { recursive: true });
     const hp = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--help"], { cwd: empty, encoding: "utf8", timeout: 60000, windowsHide: true });
-    const nr = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--root", empty, "--out", path.join(empty, "x.html")], { encoding: "utf8", timeout: 60000, windowsHide: true });
+    const nr = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--root", empty, "--clients", empty, "--out", path.join(empty, "x.html")], { encoding: "utf8", timeout: 60000, windowsHide: true });
     const gOut = P("guard", "board.html"), gRun = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--root", root, "--clients", path.join(root, "clients"), "--out", gOut], { encoding: "utf8", timeout: 120000, windowsHide: true, env: { ...process.env, PEWP_WORKSPACE_DIR: P("ws2") } });
     const gHtml = fs.existsSync(gOut) ? fs.readFileSync(gOut, "utf8") : "";
     check("A12b2c: a board run that reads a workspace lists its hosts (canary.example.com is listed; the main runs read an empty one and do not list it)", gRun.status === 0 && gHtml.includes("canary.example.com") && !html.includes("canary.example.com"), "exit " + gRun.status + " guard html " + gHtml.length + " main html has canary " + html.includes("canary.example.com") + " " + (gRun.stderr || "").slice(0, 200));
@@ -406,6 +406,17 @@ async function scenarios(dir) {
     const srPipe = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")), srS = lib.stepsRun(srP, srPipe);
     const srHtml = hfApp.renderApp({ skillDir: P("sk2"), clientsDir: P("cl2"), host: "omnikom.io" }) ?? "";
     check("SR1: state.json with doctor and snapshot done and vantage skipped gives steps run 2, and the header shows a last step, not 'no run yet'", srS.n === 2 && srS.text === "steps run: 2 of " + srPipe.steps.filter((x) => !x.onDemand).length &&   /* an onDemand step is never owed (gather-filter) */ /data-head="stage">Stage: [^<]*last step run snapshot/.test(srHtml) && /data-meter="steps"[^]*?<b class="big">2 of /.test(srHtml), JSON.stringify(srS) + " " + (/data-head="stage">[^<]*/.exec(srHtml)?.[0] ?? "no header"));
+    // C2b: the records are read from <workspace>/clients/<client>/record/<slug>; none = exit 3 with the unblock line, never an empty board
+    const bmC2 = await import(pathToFileURL(path.join(dir, "board.mjs")).href), wsR = P("wsrec");
+    fs.mkdirSync(path.join(wsR, "clients", "folder-one", "record", "slug-one"), { recursive: true });
+    const recs = bmC2.defaultRecords?.({ PEWP_WORKSPACE_DIR: wsR });
+    check("REC1: the records list finds <ws>/clients/<c>/record/<slug>", recs instanceof Map && recs.get("slug-one") === path.join(wsR, "clients", "folder-one", "record", "slug-one"), JSON.stringify([...(recs ?? [])]));
+    const wsE = P("wsempty"), outE = P("wsempty-out", "board.html"); fs.mkdirSync(path.join(wsE, "clients"), { recursive: true });
+    const nrec = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--root", root, "--out", outE], { encoding: "utf8", timeout: 60000, windowsHide: true, env: { ...process.env, PEWP_WORKSPACE_DIR: wsE } });
+    check("REC2: no record folder is exit 3 with the unblock line, never an empty board", nrec.status === 3 && /BLOCKED: no client records folder .*unblocks/.test(nrec.stderr) && !fs.existsSync(outE), JSON.stringify([nrec.status, nrec.stderr.slice(0, 200), fs.existsSync(outE)]));
+    // B8: the local app (--serve) takes its records from the same place: no record folder is exit 3 with the unblock line, nothing serves
+    const nsrv = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--serve", "--port", "0", "--root", root], { encoding: "utf8", timeout: 60000, windowsHide: true, env: { ...process.env, PEWP_WORKSPACE_DIR: wsE } });
+    check("REC3: --serve with no record folder is exit 3 with the unblock line, never a server", nsrv.status === 3 && /BLOCKED: no client records folder .*unblocks/.test(nsrv.stderr) && !/http:\/\//.test(nsrv.stdout), JSON.stringify([nsrv.status, nsrv.stderr.slice(0, 200), nsrv.stdout.slice(0, 100)]));
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -421,6 +432,8 @@ const MUTANTS = [
   one("the board writes into a .pewp", "board.mjs", 'path.join(skillDir, "site-checks", "_board", "board.html")', 'path.join(skillDir, "site-checks", "fixture-three.example", ".pewp", "board.html")', /^27a:/),
   one("the workspace scan is dropped", "board.mjs", 'if (ws) for (const c of dirsOf(path.join(ws, "clients")))', 'if (false) for (const c of dirsOf(path.join(ws, "clients")))', /^A12b2c:/),
   one("the built site is read from board.json", "board.mjs", '"board.local.json"', '"board.json"', /^27b:/),
+  one("no record folder gives an empty board, not exit 3", "board.mjs", "if (!map.size) throw", "if (false) throw", /^REC2:/),
+  one("the local app turns a missing record folder into exit 1", "board.mjs", 'console.error(e.exitCode === 3 ? e.message : "board: " + e.message); process.exit(e.exitCode === 3 ? 3 : 1); });', 'console.error("board: " + e.message); process.exit(1); });', /^REC3:/),
   one("--help starts the build and writes", "board.mjs", 'A.includes("--help")', 'A.includes("--hxlp")', /^27d:/),
   one("a contract row names a step that is not in pipeline.json", "client-board-contract.json", '"trends-import"', '"trends-imp0rt"', /^2b:/),
   one("the board stops showing Fixed by", "board.mjs", '<span class=\\"fix\\">Fixed by: ', '<span class=\\"fix\\">Fixd: ', /^28a:/),

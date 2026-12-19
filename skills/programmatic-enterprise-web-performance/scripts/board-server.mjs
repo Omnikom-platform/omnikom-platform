@@ -6,14 +6,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { hostsOf, renderApp, contractOf } from "./board-app.mjs";
-import { readClient } from "./board.mjs";
+import { readClient, defaultRecords } from "./board.mjs";
 import { readStatus } from "./gather-gate.mjs";
 import { runGather } from "./gather-agent.mjs";
 
 export const DEFAULT_PORT = 4717;
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export function startBoardServer({ skillDir = path.resolve(here, ".."), clientsDir = path.resolve(skillDir, "..", "..", "clients"), port, host = "127.0.0.1", log = () => {}, launch = (a) => runGather(a) } = {}) {
+export function startBoardServer({ skillDir = path.resolve(here, ".."), clientsDir = defaultRecords(), port, host = "127.0.0.1", log = () => {}, launch = (a) => runGather(a) } = {}) {
   const token = crypto.randomBytes(18).toString("base64url"), running = new Set();
   const same = (a, b) => { const x = crypto.createHash("sha256").update(String(a)).digest(), y = crypto.createHash("sha256").update(String(b)).digest(); return crypto.timingSafeEqual(x, y); };
   if (host !== "127.0.0.1") return Promise.reject(new Error("the board binds 127.0.0.1 only, not " + host));
