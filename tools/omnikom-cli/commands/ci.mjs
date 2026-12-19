@@ -459,6 +459,8 @@ const ROWS = [
   { name: /^dashboard-unit-mutants: (npm ci --prefix apps\/dashboard --ignore-scripts --no-audit --no-fund|node apps\/dashboard\/tests\/unit-mutants\.test\.mjs( --mutants)?|node apps\/dashboard\/tests\/unit-mutants\.mjs)$/, run: actions['full-only'] },
   // the search_skill_browser entry (KIT-TESTS-BROWSER): the runner's Chrome named by CHROME_PATH, then the bing browser kit test, run on GitHub only
   { name: /^search_skill_browser: (export CHROME_PATH="\$\(command -v google-chrome\)"|node skills\/programmatic-enterprise-web-performance\/scripts\/test-read-bing-browser\.mjs)$/, run: actions['full-only'] },
+  // the eight department mutant entries of the mutants matrix (87ae6598: dept-mutants-own with MUTANT_LISTS=0, then context-load, start-builder and remove-worktree in shards 1..2 of 2, and start-all), run on GitHub only
+  { name: /^dept-mutants-(own: MUTANT_LISTS=0 node tools\/departments\/test\/mutate\.mjs|(context-load|start-builder|remove-worktree)-[12]: MUTANT_SHARD=[12]\/2 node tools\/departments\/test\/\2\.mutants\.mjs|start-all: node tools\/departments\/test\/start-all\.mutants\.mjs)$/, run: actions['full-only'] },
   { name: 'departments: node factory/worker/test/e2e-form.mjs', run: actions.node },
   { name: 'Scan the history and the tree', run: actions['tool-run'] },
   { name: 'Lint every workflow (with the pinned shellcheck)', run: actions['tool-run'] },

@@ -13,7 +13,8 @@ export const COPY_PREFIX = 'omnikom-cli-mut-';
 
 // One copy of the CLI tree for one mutant (or the baseline): the guarded folder, filled. -> { dir, release }
 // With { repo } (the repository root) the copy also carries what the part-plan test reads: tools/part-plan and the two rule-engine files its
-// glue imports (skills/<pewp>/scripts/lib-position.mjs, schemas/engine-parts.json). The copy is then its own "repository" for repoOf below.
+// glue imports (skills/<pewp>/scripts/lib-position.mjs, schemas/engine-parts.json) and the audit checker test/check-targets.mjs reads
+// (tools/audit/test/check-mutant-targets.mjs). The copy is then its own "repository" for repoOf below.
 export const PEWP = join('skills', 'programmatic-enterprise-web-performance');
 export function makeCopy(guard, from, { repo, ...opts } = {}) {
   const g = guard.guardedTemp(COPY_PREFIX, 'cli-mutant', opts);
@@ -21,6 +22,8 @@ export function makeCopy(guard, from, { repo, ...opts } = {}) {
   if (repo) {
     cpSync(join(repo, 'tools', 'part-plan'), join(g.dir, 'tools', 'part-plan'), { recursive: true });
     for (const f of [join('scripts', 'lib-position.mjs'), join('schemas', 'engine-parts.json')]) cpSync(join(repo, PEWP, f), join(g.dir, PEWP, f));
+    // test/check-targets.mjs reads the real audit checker's text (tools/audit/test/check-mutant-targets.mjs) and puts it into its throwaway fixture repository
+    cpSync(join(repo, 'tools', 'audit', 'test', 'check-mutant-targets.mjs'), join(g.dir, 'tools', 'audit', 'test', 'check-mutant-targets.mjs'), { recursive: true });
   }
   return g;
 }
@@ -581,7 +584,7 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   const ppFrom = mkdtempSync(join(tmpdir(), 'omnikom-cli-ppsrc-')), ppTmp = mkdtempSync(join(tmpdir(), 'omnikom-cli-pptmp-')), ppMade = [];
   try {
     writeFileSync(join(ppFrom, 'tree.txt'), 'x');
-    const carried = ['tools/part-plan/plan.mjs', 'tools/part-plan/test/plan.test.mjs', 'tools/part-plan/test/cases.json', 'skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs', 'skills/programmatic-enterprise-web-performance/schemas/engine-parts.json'];
+    const carried = ['tools/part-plan/plan.mjs', 'tools/part-plan/test/plan.test.mjs', 'tools/part-plan/test/cases.json', 'skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs', 'skills/programmatic-enterprise-web-performance/schemas/engine-parts.json', 'tools/audit/test/check-mutant-targets.mjs'];
     const withRepo = makeCopy(guard, ppFrom, { tmp: ppTmp, repo: REPO_ROOT }), without = makeCopy(guard, ppFrom, { tmp: ppTmp });
     ppMade.push(withRepo, without);
     check('mutate run: a copy made with the repository carries tools/part-plan and the two rule-engine files its test reads; one made without carries none of them',
@@ -711,7 +714,7 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   };
   const runW = wordsChild('run.mjs', ['--modlues', 'take', '--modules', 'no-such-module']);
   check('run words: run.mjs ends with exit 2 and names the unknown word before any check',
-    runW.gone && runW.status === 2 && runW.checks === 0 && runW.lines.length === 1 && runW.err === "run: unknown argument '--modlues' (and 1 more) (known: --unit, --db, --bail, --time, --modules NAMES)",
+    runW.gone && runW.status === 2 && runW.checks === 0 && runW.lines.length === 1 && runW.err === "run: unknown argument '--modlues' (and 1 more) (known: --unit, --db, --bail, --time, --modules NAMES, --only FILE, --list)",
     JSON.stringify({ status: runW.status, gone: runW.gone, checks: runW.checks, line: runW.lines[0] }));
   const mutW = wordsChild('mutate.mjs', ['--shrad', '2/14', '--list']);
   check('mutate words: mutate.mjs ends with exit 2 and names the unknown word before any list, baseline or cluster',

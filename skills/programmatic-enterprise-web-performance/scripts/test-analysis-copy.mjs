@@ -474,6 +474,40 @@ async function scenarios(dir) {
         check("case 20: a writer's analysis of five sections is copied with no STOP on its shape (the copy takes the writer's limit, not the judge's four)", bad.length === 0, bad.join(" | "));
       }
     }
+
+    // ---- 21: the plan row that builds pages names the audiences and the towns of the run's own phrases
+    {
+      const bad = [], TOWNS = ["Alderton", "Bexley Falls", "Corvane", "Dunmere"];
+      const planOf = (a) => ({ ...a, plan: [{ fix: "other-pages", why: "Rivals give each of your " + S("site.json", "pages") + " products a page of its own" }, { fix: "words", why: "Search engines read " + S("site.json", "pages") + " of your pages" }, { fix: "speed", why: "Buyers wait on each of your " + S("site.json", "pages") + " pages" }] });
+      const r = mk("pr1", ["site", "local", "rivals"], planOf(A1()));
+      const lines = [];
+      for (const t of TOWNS) for (const aud of ["buy", "sell"]) lines.push({ engine: "google", kind: "query", template: "t", audience: aud, place: t, phrase: aud + " in " + t, vars: {} });
+      lines.push({ engine: "google", kind: "query", template: "t", audience: "brand", place: "Elsewhere", phrase: "x", vars: {} }, { engine: "google", kind: "query", template: "t", audience: "recruit", place: "Elsewhere", phrase: "y", vars: {} }, { engine: "chatgpt", kind: "ai-question", template: "t", audience: "buy", place: "Notatown", phrase: "z", vars: {} });
+      writeFile(path.join(r.pewp, "phrases.json"), { hash: "h", lines, missing: [], dropped: [], counts: {}, caps: {} });
+      writeFile(path.join(r.pewp, "business.json"), { audiences: ["Home buyers", "sellers in Alderton", "agents looking for a brokerage"] });
+      const c = copy(r), want = "Build a buyer page and a seller page for each of your towns: Alderton, Bexley Falls, Corvane and Dunmere.";
+      if (c.code !== 0) bad.push("exit " + c.code + " " + c.err.slice(0, 200));
+      if (!c.html.includes("<td>" + want + "</td>")) bad.push("the plan row does not say: " + want);
+      const row = rowsOf(c.tsv).find((x) => x[1] === "plan row other-pages");
+      if (!row || row[2] !== want || row[7] !== "STANDARD COPY" || !/fixes\.json/.test(row[3]) || !/phrases\.json/.test(row[3]) || !/business\.json/.test(row[3])) bad.push("sheet row " + JSON.stringify(row));
+      check("case 21: the other-pages plan row is filled from the run's own phrases.json (query lines, no brand or recruit lines) and business.json: a buyer page and a seller page for each of the towns, and the sheet row names the three files", bad.length === 0, bad.join(" | "));
+    }
+
+    // ---- 22: no usable phrases keep the fixed text
+    {
+      const bad = [], old = FIX.find((f) => f.id === "other-pages").fix;
+      const planOf = (a) => ({ ...a, plan: [{ fix: "other-pages", why: "Rivals give each of your " + S("site.json", "pages") + " products a page of its own" }, { fix: "words", why: "Search engines read " + S("site.json", "pages") + " of your pages" }, { fix: "speed", why: "Buyers wait on each of your " + S("site.json", "pages") + " pages" }] });
+      const q = (aud, place) => ({ engine: "google", kind: "query", template: "t", audience: aud, place, phrase: "p", vars: {} });
+      const cases = [["no phrases.json", null, { audiences: ["Home buyers"] }], ["no town", { lines: [q("buy", "")] }, { audiences: ["Home buyers"] }], ["only brand lines", { lines: [q("brand", "Alderton")] }, { audiences: ["Home buyers"] }], ["no label for the audience", { lines: [q("buy", "Alderton")] }, { audiences: ["a mentor"] }], ["no business.json", { lines: [q("buy", "Alderton")] }, null]];
+      cases.forEach(([label, ph, bz], i) => {
+        const r = mk("pr2" + i, ["site", "local", "rivals"], planOf(A1()));
+        if (ph) writeFile(path.join(r.pewp, "phrases.json"), ph);
+        if (bz) writeFile(path.join(r.pewp, "business.json"), bz);
+        const c = copy(r), row = rowsOf(c.tsv).find((x) => x[1] === "plan row other-pages");
+        if (c.code !== 0 || !c.html.includes("<td>" + old + "</td>") || !row || row[2] !== old || row[3] !== "client-copy/fixes.json") bad.push(label + ": exit " + c.code + " " + (c.err || "").slice(0, 120) + " " + JSON.stringify(row));
+      });
+      check("case 22: no phrases.json, no town, only brand lines, no label for the audience, or no business.json: the row keeps today's fixed text and the sheet names fixes.json only", bad.length === 0, bad.join(" | "));
+    }
   } finally { rmTmp(tmp); }
   return results;
 }

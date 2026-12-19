@@ -1,10 +1,8 @@
 // Watched-fail for start-builder.mjs / stop-builder.mjs / builder-lib.mjs: a broken COPY of tools/departments with ONE rule removed,
 // test/start-builder.test.mjs against it (OMNIKOM_DEPT_TOOLS), the suite must go red. Same method as test/mutate.mjs.
 //   node ~/.claude/scripts/heavy.mjs -- node tools/departments/test/start-builder.mutants.mjs      exit 0 = every mutant caught
-import { readFileSync, writeFileSync, mkdtempSync, cpSync, rmSync } from 'node:fs';
-import { join, resolve, dirname } from 'node:path';
-import { tmpdir } from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { resolve, dirname } from 'node:path';
+import { runRow, finish, pickRows } from './mutant-lib.mjs';
 import { fileURLToPath } from 'node:url';
 
 const TOOLS = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,14 +21,20 @@ const MUTANTS = [
   ['a cwd that does not exist is accepted', L, 'if (!worktree && !existsSync(dir)) throw new BuilderError(', 'if (false) throw new BuilderError('],
   // the builder's worktree (work order 04)
   ['without --cwd the builder starts in the repository again', L, 'dir = builderDir(ws, dept, slice);', 'dir = ROOT;'],
-  ['without --cwd no worktree is asked for', L, 'const worktree = !cwd;', 'const worktree = false;'],
-  ['the worktree is not made before the launch', S, 'if (p.worktree) (deps.worktree || ensureWorktree)(p.cwd);', ''],
+  ['without --cwd no worktree is asked for', L, 'const worktree = !cwd || door;', 'const worktree = false;'],
+  ['the worktree is not made before the launch', S, 'if (p.worktree) makeWorktree(p, deps);', ''],
   ['the workspace is not found by walking up', L, "if (existsSync(join(d, 'code', 'main', '.git'))) return d;", 'return null;'],
   ['an existing worktree is added again', L, 'key(dir))) return { dir, made: false, base: null };', 'key(dir))) { /* mutant */ }'],
   ['a folder that is not a worktree is taken over', L, 'if (existsSync(dir)) throw new BuilderError(`${dir} exists', 'if (false) throw new BuilderError(`${dir} exists'],
-  ['master is not fetched before the worktree is made', L, 'if (!process.env.OMNIKOM_BUILDER_BASE) {', 'if (false) {'],
+  ['master is not fetched before the worktree is made', L, 'if (!o.base && !process.env.OMNIKOM_BUILDER_BASE) {', 'if (false) {'],
   ['a failed fetch still makes the worktree', L, 'if (!fe.ok) throw new BuilderError(`BLOCKED: git fetch', 'if (false) throw new BuilderError(`BLOCKED: git fetch'],
   ['the worktree is not detached', L, "'worktree', 'add', '--detach', dir, base]", "'worktree', 'add', dir, base]"],
+  // the worktree door
+  ['--no-session still opens the session', S, 'if (p.noSession && !opts.dryRun) {', 'if (false) {'],
+  ['--base is ignored', L, 'const base = o.base || BUILDER_BASE();', 'const base = BUILDER_BASE();'],
+  ['--base still fetches master', L, 'if (!o.base && !process.env.OMNIKOM_BUILDER_BASE) {', 'if (!process.env.OMNIKOM_BUILDER_BASE) {'],
+  ['a worktree path outside builders is accepted', L, 'if (!inside) throw usage(', 'if (false) throw usage('],
+  ['the options are passed where git goes', S, 'ensureWorktree(p.cwd, undefined, o)', 'ensureWorktree(p.cwd, o)', 'door real git: --no-session --base'],
   // the launcher
   ['the launcher clears one marker too few (own check gone)', L, 'for (const n of CLEARED) if (!new RegExp(', 'for (const n of CLEARED.slice(0, 0)) if (!new RegExp('],
   ['the launcher never clears CLAUDE_PID', L, "'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID', 'CLAUDECODE'];", "'CLAUDE_CODE_SESSION_ID', 'CLAUDECODE'];"],
@@ -68,26 +72,11 @@ const MUTANTS = [
   ['the fresh listing does not re-check the creation time', L, 'if (now.created !== v.created) {', 'if (false) {'],
   ['what is left after the kill is not reported', L, 'if (was || carries) left.push(', 'if (false) left.push('],
 ];
-let survived = 0, missing = 0;
-const only = process.env.MUTANT_ONLY;   // a substring of a mutant name: re-run just those (the default is all)
-const RUN = MUTANTS.filter(m => !only || m[0].includes(only));
+const RUN = pickRows(MUTANTS);   // MUTANT_ONLY=<substring of a name>, MUTANT_SHARD=i/N
+const tally = {};
 for (const [name, file, find, repl] of RUN) {
-  const dir = mkdtempSync(join(tmpdir(), 'omnikom-sb-mut-'));
-  try {
-    cpSync(TOOLS, dir, { recursive: true });
-    const p = join(dir, file);
-    const t = readFileSync(p, 'utf8');
-    const finds = [].concat(find), repls = [].concat(repl);
-    const counts = finds.map(f => t.split(f).length - 1);
-    if (counts.some(n => n !== 1)) { missing++; console.log(`MISSING  ${name} (target text found ${counts.join('/')} times in ${file})`); continue; }
-    writeFileSync(p, finds.reduce((acc, f, i) => acc.split(f).join(repls[i]), t), 'utf8');
-    const r = spawnSync(process.execPath, [join(dir, 'test', 'start-builder.test.mjs')], { encoding: 'utf8', timeout: 240000, env: { ...process.env, OMNIKOM_DEPT_TOOLS: dir, OMNIKOM_REPO_ROOT: resolve(TOOLS, '..', '..') } });
-    const red = ((r.stdout || '').match(/^FAIL .*$/gm) || []).map(l => l.slice(5, 70));
-    // caught = the suite went red on a named check; a crash or a timeout with no FAIL line is NOT a catch (it would hide a broken test)
-    const caught = r.status !== 0 && red.length > 0;
-    if (!caught) survived++;
-    console.log(`${caught ? 'caught  ' : 'SURVIVED'} ${name.padEnd(60)} ${caught ? `(${red.length} red: ${red[0]})` : `(exit ${r.status}, ${red.length} red${r.status !== 0 ? ': ' + String(r.stderr || r.stdout || '').trim().split(/\r?\n/).pop().slice(0, 80) : ''})`}`);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+  const v = runRow(TOOLS, { name, file, find, repl, suite: 'test/start-builder.test.mjs', prefix: 'omnikom-sb-mut-', timeout: 240000 });
+  tally[v.kind] = (tally[v.kind] || 0) + 1;
+  console.log(v.line);
 }
-console.log(`\n${RUN.length} mutants, ${RUN.length - survived - missing} caught, ${survived} survived, ${missing} target text missing`);
-process.exit(survived || missing ? 1 : 0);
+process.exit(finish(RUN.length, tally));

@@ -1,5 +1,6 @@
 // The one sanctioned way to remove a builder worktree (owner M406: removal must not delete client run data).
-//   node tools/departments/remove-worktree.mjs <path> [--dry-run]
+//   node tools/departments/remove-worktree.mjs <path> [--dry-run] [--delete-branch]
+// --delete-branch: after the removal the worktree's branch goes only when its sha is in backup-gh/master, by git branch -d (never -D); else KEPT branch <name>.
 // Lists every untracked file under a directory named site-checks (grouped by host folder) or .datapool, at any depth, and prints
 //   KEEP <path> <size MB> <newest file date>
 // Exit codes:
@@ -180,12 +181,26 @@ function leftoverMain(args) {
   process.exit(0);
 }
 
+// --delete-branch: the branch goes only when its sha is in backup-gh/master, and then by git branch -d (never -D)
+function deleteBranch(common, branch) {
+  const g = (a) => git(resolve(common, '..'), ['--git-dir=' + common, ...a]);
+  const sha = branch ? g(['rev-parse', '--verify', '-q', 'refs/heads/' + branch]).stdout.trim() : '';
+  if (!branch || !sha) console.log('KEPT branch: the worktree was on no branch');
+  else if (g(['merge-base', '--is-ancestor', sha, 'backup-gh/master']).status !== 0) console.log('KEPT branch ' + branch + ': not in backup-gh/master');
+  else {
+    const del = g(['branch', '-d', branch]);
+    if (del.status === 0) console.log('DELETED branch ' + branch);
+    else console.log('KEPT branch ' + branch + ': git branch -d refused: ' + (del.stderr || del.stdout).trim().split('\n')[0]);
+  }
+}
+
 function main() {
 const args = process.argv.slice(2);
 if (args.includes('--leftover')) leftoverMain(args);
 const dry = args.includes('--dry-run');
+const delBranch = args.includes('--delete-branch');
 const target = args.find((a) => !a.startsWith('--'));
-const usage = () => { console.error('usage: remove-worktree.mjs <worktree path> [--dry-run]  (the path must be a git worktree)'); process.exit(2); };
+const usage = () => { console.error('usage: remove-worktree.mjs <worktree path> [--dry-run] [--delete-branch]  (the path must be a git worktree)'); process.exit(2); };
 if (!target) usage();
 const root = resolve(target);
 let gitEntry = null;
@@ -228,6 +243,7 @@ if (left) {
 git(resolve(common, '..'), ['--git-dir=' + common, 'worktree', 'prune']);
 const d = decideExit({ registered: false, gone: !existsSync(root), entries, path: root, branch, sha, unreadable });
 (d.code === 0 ? console.log : console.error)(d.line);
+if (delBranch && d.code === 0) deleteBranch(common, branch === 'HEAD' ? '' : branch);
 process.exit(d.code);
 }
 

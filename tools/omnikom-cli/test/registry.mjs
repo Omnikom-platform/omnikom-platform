@@ -93,6 +93,12 @@ export async function registryTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     const p15 = ['abc', -5, 0, 121].map(timeoutMinutes => with1({ timeoutMinutes }));
     const p15ok = [with1({ timeoutMinutes: 30 }), with1({ timeoutMinutes: undefined })];
     check('registry: a timeoutMinutes of "abc", -5, 0 or 121 is one TIMEOUT problem each; 30 and none are clean', p15.every(p => one(p, 'TIMEOUT fake run')) && p15ok.every(p => p.length === 0), seen(p15, p15ok));
+
+    // R-form one suite call and one engine per line (DOORS C): the shared function of test/one-per-line.mjs
+    const { checkForm } = await import('./one-per-line.mjs');
+    const pForm = checkForm(CLI_ROOT);
+    check('registry: run.mjs holds one suite call per line and registry.json one engine per line', pForm.length === 0, pForm.map(p => p.problem).join('; '));
+
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
