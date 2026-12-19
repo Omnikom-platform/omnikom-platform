@@ -3,7 +3,10 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawnSync, spawn } from "node:child_process";
+import http from "node:http";
+import { createHash } from "node:crypto";
+import { EXPR_READY, EXPR_LOC, EXPR_BOX, EXPR_BOXVALUE } from "./lib-reach-engine.mjs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -339,6 +342,76 @@ t("ORIGINS (permission grant) holds the same two engine origins and no engine li
   eq(V.ORIGINS, ["https://www.google.com", "https://www.bing.com"]);
   const src = fs.readFileSync(target, "utf8").split(/\r?\n/).filter((l) => !/^\s*\/\//.test(l));
   eq(src.filter((l) => /https?:\/\/(?:[\w-]+\.)*(?:google|bing)\.com/.test(l)).length, 0, "engine URL literal in vantage.mjs");
+});
+
+// vantage.mjs capture records the results page's own address (vantage-capture ca01ed2e), not the start page it opened on. A fake CDP browser (a local
+// http + websocket server, no real browser) walks the real capture path for bing: start page -> typed engine name -> typed query -> results page.
+// Its READ_FOOTER answer holds the results page's address; the capture JSON's vantage record must read gl and hl from that address.
+const fakeBrowser = () => new Promise((resolve) => {
+  const RESULTS = "https://www.bing.com/search?q=widgets+loans&cc=US&setlang=en-US";
+  const CAP = { query: "widgets loans", engine: "bing", capturedAt: new Date().toISOString(), device: "desktop", language: "en", location: { requested: "Sacramento, CA", footer: "Sacramento, California", method: "fake page" }, organic: [], localPack: [], robotCheck: false };
+  let loc = "about:blank", buf = "", enters = 0;
+  const value = (expr) => {
+    if (expr === EXPR_READY) return true;
+    if (expr === EXPR_LOC) return { href: loc, host: (/^https?:\/\/([^/]+)/.exec(loc) || [, "newtab"])[1] };
+    if (expr === EXPR_BOX) return { x: 100, y: 100 };
+    if (expr === EXPR_BOXVALUE) return buf;
+    if (expr === V.READ_FOOTER) return { footer: "Sacramento, California From your Internet address", url: RESULTS, title: "widgets loans - Bing", body: "About 10 results" };
+    if (expr.includes("__pewpCapture(")) return JSON.stringify(CAP);
+    if (expr.includes("document.documentElement.outerHTML")) return "<html></html>";
+    if (expr.includes("document.body.innerText.slice(0,2000)")) return "About 10 results";
+    return null;
+  };
+  const server = http.createServer((req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ Browser: "Fake/1", "User-Agent": "fake", webSocketDebuggerUrl: `ws://127.0.0.1:${server.address().port}/devtools/browser/x` })); });
+  server.on("upgrade", (req, sock) => {
+    sock.write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: " + createHash("sha1").update(req.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64") + "\r\n\r\n");
+    const out = (obj) => { const p = Buffer.from(JSON.stringify(obj)), n = p.length; const h = n < 126 ? Buffer.from([0x81, n]) : n < 65536 ? Buffer.from([0x81, 126, n >> 8, n & 255]) : (() => { const b = Buffer.alloc(10); b[0] = 0x81; b[1] = 127; b.writeBigUInt64BE(BigInt(n), 2); return b; })(); if (!sock.destroyed) sock.write(Buffer.concat([h, p])); };
+    const handle = (m) => {
+      const { id, method, params = {}, sessionId } = m, ev = (method2, p2) => out({ method: method2, params: p2, sessionId });
+      let result = {};
+      if (method === "Target.createTarget") result = { targetId: "T1" };
+      else if (method === "Target.attachToTarget") result = { sessionId: "S1" };
+      else if (method === "Target.getTargets") result = { targetInfos: [] };
+      else if (method === "Page.captureScreenshot") result = { data: Buffer.from("png").toString("base64") };
+      else if (method === "Network.getResponseBody") result = { body: "<html></html>", base64Encoded: false };
+      else if (method === "Runtime.evaluate") result = { result: { value: value(String(params.expression)) } };
+      else if (method === "Page.navigate") { loc = params.url; setTimeout(() => { ev("Network.responseReceived", { type: "Document", frameId: "F", requestId: "r1", response: { status: 200 } }); ev("Page.loadEventFired", {}); }, 20); }
+      else if (method === "Input.dispatchKeyEvent" && params.type === "keyDown") {
+        if (params.key === "Backspace") buf = "";
+        else if (params.key === "Enter") { enters++; loc = enters === 1 ? "https://www.bing.com/search?q=bing" : RESULTS; }
+        else if (params.text && params.text.length === 1) buf += params.text;
+      }
+      out({ id, result, sessionId });
+    };
+    let acc = Buffer.alloc(0);
+    sock.on("data", (d) => {
+      acc = Buffer.concat([acc, d]);
+      for (;;) {
+        if (acc.length < 2) return;
+        let len = acc[1] & 127, off = 2;
+        if (len === 126) { if (acc.length < 4) return; len = acc.readUInt16BE(2); off = 4; } else if (len === 127) { if (acc.length < 10) return; len = Number(acc.readBigUInt64BE(2)); off = 10; }
+        if (acc.length < off + 4 + len) return;
+        const mask = acc.subarray(off, off + 4), body = Buffer.from(acc.subarray(off + 4, off + 4 + len)); for (let i = 0; i < len; i++) body[i] ^= mask[i % 4];
+        const op = acc[0] & 15; acc = acc.subarray(off + 4 + len);
+        if (op === 8) { sock.end(); return; }
+        if (op === 1) handle(JSON.parse(body.toString("utf8")));
+      }
+    });
+    sock.on("error", () => {});
+  });
+  server.listen(0, "127.0.0.1", () => resolve(server));
+});
+// the person-like pauses (1.5-4 s each, key gaps) are real setTimeout waits; the child runs them 50 times shorter (waits of 5 s or less only), so the walk takes seconds
+const FAST = "data:text/javascript," + encodeURIComponent("const st=globalThis.setTimeout;globalThis.setTimeout=(f,ms,...a)=>st(f,ms<=5000?Math.ceil(ms/50):ms,...a);");
+t("capture records the results page's own address (gl, hl), not the start page it opened on", async () => {
+  const server = await fakeBrowser();
+  try {
+    const h = tmpHome({ ...verified, pid: process.pid, port: server.address().port }), out = path.join(h, "bing.json");
+    const r = await new Promise((res) => { const c = spawn(process.execPath, ["--import", FAST, target, "capture", "bing", "--query", "widgets loans", "--out", out], { env: { ...process.env, VANTAGE_HOME: h, PEWP_SIGNALS: "off" } }); let o = ""; c.stdout.on("data", (d) => { o += d; }); c.stderr.on("data", (d) => { o += d; }); const to = setTimeout(() => c.kill(), 110_000); c.on("close", (code) => { clearTimeout(to); res({ code, o }); }); });
+    eq(r.code, 0, r.o);
+    const rec = JSON.parse(fs.readFileSync(out, "utf8")).vantage;
+    eq([rec.gl, rec.hl], ["US", "en-US"], "the vantage record reads the results page's address; " + r.o);
+  } finally { server.close(); server.closeAllConnections?.(); }
 });
 
 await Promise.all(pending);
