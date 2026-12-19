@@ -79,7 +79,8 @@ async function scenarios(dir) {
     check("3b: a bad slug, an unknown folder, family or step, a step outside the closure and a disabled family all give exit 2", refusals.every((r) => r[3] === 2) && /^gather is disabled for this family/.test(disabledMsg), JSON.stringify([refusals, disabledMsg]));
     check("3b2: a name that is not a plain slug is refused as such, before any folder is looked at", slugMsgs.length === 3 && slugMsgs.every((m) => /slug/.test(m)), JSON.stringify(slugMsgs));
     check("3c: nothing was spawned for any of them, and a disabled family is refused as disabled (not for its step list)", w.calls().length === 0 && /^gather is disabled for this family/.test(disabledMsg), JSON.stringify([w.calls(), disabledMsg]));
-    const cli = (args) => spawnSync(process.execPath, [path.join(dir, "gather-gate.mjs"), ...args], { encoding: "utf8", timeout: 30000 });
+    const wsCli = path.join(tmp, "ws-cli"); fs.mkdirSync(path.join(wsCli, "clients", "fixture", "record", "fixture-one"), { recursive: true });   // UNIFY G1 (B8, 74b80553): the gate's default records list is <workspace>/clients/*/record/*; with no workspace the command line exits 3 (BLOCKED), so the child is given a fixture workspace
+    const cli = (args) => spawnSync(process.execPath, [path.join(dir, "gather-gate.mjs"), ...args], { encoding: "utf8", timeout: 30000, env: { ...process.env, PEWP_WORKSPACE_DIR: wsCli } });
     const c1 = cli(["Bad_Slug", "speed", "psi"]), c2 = cli(["sparse", "speed"]), c3 = cli(["sparse", "nonsense", "psi"]);
     const unkRun = await run({ client: "fixture-one", family: "nonsense", step: "psi" });
     check("3e: a family outside the contract is refused by the shape check in its own words (not by the later map lookup, which names the family too)", unkRun.code === 2 && unkRun.error === "not a family of the contract", JSON.stringify([unkRun.code, unkRun.error]));
