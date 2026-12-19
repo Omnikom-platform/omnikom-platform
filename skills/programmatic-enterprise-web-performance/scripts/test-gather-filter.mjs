@@ -93,6 +93,7 @@ EXP const indexCoverage = async () => { c('index'); return { type: 'index' }; };
 const PROFILE = { id: 'f', name: 'Fixture Co', domain: 'fixture.test', business: { name: 'Fixture Co' }, services: ['alpha', 'beta', 'gamma'], serviceAreas: [{ city: 'A', state: 'CA', lat: 1, lng: 2 }, { city: 'B', state: 'CA', lat: 1, lng: 3 }], competitors: ['rival.test'], social: [{ platform: 'instagram' }, { platform: 'youtube' }], directories: [{ name: 'dir', url: 'https://dir.test/{city}' }] };
 async function collected(opts, env = null, profile = PROFILE) {
   const top = path.join(TMP, 'c' + (seq++)), t = path.join(top, 'collector', 'src');
+  for (const f of ['stage-guard.mjs', 'browser-channel.mjs']) copyIf(SRC, t, f);   // UNIFY G1 (B6, leaf b866fdf4): collect.mjs imports stage-guard.mjs, which imports browser-channel.mjs
   for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'stage2.mjs', 'discover.mjs', 'index-tier.mjs', 'rival-reads.mjs']) put(path.join(t, f), fs.readFileSync(path.join(SRC, f), 'utf8'));
   copyIf(SRC, t, 'client-plan.mjs');
   for (const f of ['exits.mjs', 'errors.mjs', 'keep-pages.mjs', 'pin.mjs']) copyIf(SRC, t, f);   // collect.mjs imports laneCap (ENGINE-F21) and the page keeper (PAGE-KEEP); the keeper and stage 2 import the pinned-query check (COLLECT-PIN)
@@ -529,7 +530,7 @@ test('18 adopt-and-fresh-need-stage: an on-demand step named without --stage is 
 });
 
 test('19 a-blocked-maps-row-says-what-was-on-the-page: title and extractError; a failed evaluate is no robot check', async () => {
-  const w = writers({ 'read.mjs': 'EXP const readPage = async () => globalThis.__page;\nEXP const GOOGLE_HOME = \'https://www.google.com/\';', 'us-browser-reader.mjs': 'EXP const read = async () => null;\nEXP const phraseOfDomain = (d) => d;' });
+  const w = writers({ 'read.mjs': 'EXP const readPage = async () => globalThis.__page;\nEXP const GOOGLE_HOME = \'https://www.google.com/\';', 'us-browser-reader.mjs': 'EXP const read = async () => null;\nEXP const parseTrends = () => null;\nEXP const phraseOfDomain = (d) => d;' });   // UNIFY G1 (B6, merge 1f633134 trends-widgetdata): sources-extra.mjs now imports parseTrends
   const { mapsGrid } = await w.load('sources-extra.mjs');
   const { writeMapsCaptures } = await w.load('collect-to-captures.mjs');
   const pewp = path.join(w.t, 'pewp');
