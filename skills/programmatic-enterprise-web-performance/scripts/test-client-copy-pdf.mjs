@@ -201,7 +201,7 @@ try {
   // case 20: the command with no browser at all. A copy of the command with a cdp-measure stub that finds none (the real one falls back to the machine's own Chrome), on a sandboxed profile folder
   const sb20 = sandbox("sb-nobrowser"), cp20 = path.join(sb20.sd, "cmd"), in20 = path.join(sb20.sd, "in");
   fs.mkdirSync(cp20); fs.mkdirSync(in20); fs.writeFileSync(path.join(in20, "copy.html"), mkHtml(3));
-  for (const n of ["client-copy-pdf.mjs", "lib-main.mjs", "lib-browser-profile.mjs", "lib-keep.mjs"]) fs.copyFileSync(path.join(dir, n), path.join(cp20, n));
+  for (const n of ["client-copy-pdf.mjs", "lib-main.mjs", "lib-browser-profile.mjs", "lib-browser-job.mjs", "lib-keep.mjs"]) fs.copyFileSync(path.join(dir, n), path.join(cp20, n));
   fs.writeFileSync(path.join(cp20, "cdp-measure.mjs"), "export const CHROME_PATH = undefined;\n");
   const r20 = sb20.safe ? spawnSync(process.execPath, [path.join(cp20, "client-copy-pdf.mjs"), path.join(in20, "copy.html")], { encoding: "utf8", timeout: 60000, env: { ...process.env, NODE_OPTIONS: "", ...sb20.env } }) : null;
   check("case 20: with no browser found the command exits 3 with nothing on stdout and ONE BLOCKED line on stderr naming CHROME_PATH; no PDF and no profile is made",
