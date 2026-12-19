@@ -212,7 +212,7 @@ async function scenarios(tree) {
       const open = new Set(), shared = [], used = new Set();
       const ids = [...Array(9).fill("serp"), "Serp", "serp-s1", "serp-s1", "serp-p1", "serp"];
       await pool(ids, async (profileId, i) => {
-        const { ctx } = await engine.launch({ profileId });
+        const { ctx } = await engine.launch({ profileId, channel: "chrome" });   // the fake patchright stands in for the browser: no installed-browser pick (B6 b866fdf4 pickChannel), as on a CI machine with no Chrome
         const key = ctx.dir.toLowerCase();   // Windows folder names ignore case
         if (open.has(key)) shared.push(path.basename(ctx.dir));
         open.add(key); used.add(key);
@@ -223,8 +223,8 @@ async function scenarios(tree) {
       check("lanes: browsers open at the same time never use the same profile folder, each folder seeded", !shared.length, shared.join(" | "));
       const serp = [...used].map((d) => path.basename(d)).filter((n) => /^serp(-p\d+)?$/.test(n));
       check("lanes: the number of folders stays bounded by the concurrency", serp.length <= 4 && used.size <= 6, [...used].map((d) => path.basename(d)).join(" "));
-      await engine.launch({ profileId: "boom" }).catch(() => {});
-      const { ctx } = await engine.launch({ profileId: "boom" });
+      await engine.launch({ profileId: "boom", channel: "chrome" }).catch(() => {});
+      const { ctx } = await engine.launch({ profileId: "boom", channel: "chrome" });
       check("lanes: a launch that failed frees its folder", path.basename(ctx.dir) === "boom", ctx.dir);
       await ctx.close();
     });
