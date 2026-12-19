@@ -494,8 +494,10 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     const stopPid = Number(existsSync(join(stopS.work, 'pid')) ? readFileSync(join(stopS.work, 'pid'), 'utf8') : 0);
     // stopPid is the grandchild (hang.mjs writes its child's pid); its parent is the step, hang.mjs
     let stepPid = 0;
-    for (let k = 0; k < 3 && !(stepPid > 0); k++) stepPid = Number(String(spawnSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${stopPid}").ParentProcessId`], { encoding: 'utf8', timeout: 20000, windowsHide: true }).stdout).trim()) || 0;   // one lookup can come back empty under load: up to 3 tries
-    const killOne = pid => spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 20000, windowsHide: true });   // that process alone, never its tree
+    const WIN = process.platform === 'win32';   // CI is Linux: the parent lookup and the single-process kill are each the platform's own (powershell and taskkill exist only on Windows)
+    const parentOf = pid => WIN ? spawnSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "ProcessId=${pid}").ParentProcessId`], { encoding: 'utf8', timeout: 20000, windowsHide: true }) : spawnSync('ps', ['-o', 'ppid=', '-p', String(pid)], { encoding: 'utf8', timeout: 20000 });
+    for (let k = 0; k < 3 && !(stepPid > 0); k++) stepPid = Number(String(parentOf(stopPid).stdout).trim()) || 0;   // one lookup can come back empty under load: up to 3 tries
+    const killOne = pid => WIN ? spawnSync('taskkill', ['/PID', String(pid), '/F'], { timeout: 20000, windowsHide: true }) : (() => { try { process.kill(pid, 'SIGKILL'); } catch { /* already gone */ } })();   // that process alone, never its tree
     let forced = false;
     if (order === 'cli') { killOne(child.pid); forced = await until(() => !pidAlive(child.pid), 6000); }   // the runner is killed alone and waited for before anything touches the step (the step may die with it: either way the runner cannot record an end)
     else { if (stepPid > 0) killOne(stepPid); forced = stepPid > 0 && await until(() => !pidAlive(child.pid), 60000); if (!forced) guard.killTree(child.pid); }   // the step is gone and the runner ends by itself
@@ -513,7 +515,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     if (order === 'cli') {
       check('seo resume after a stop: the finished step is not run again, the interrupted one runs and the run ends clean', r.exit === 0 && starts(stopS, 'first') === 1 && starts(stopS, 'slow') === 2 && row(r, 'slow').state === 'RUN' && row(r, 'first').how === 'already done', JSON.stringify(states(r)));
     } else {
-      check('seo status after a stop (step killed first): the end is the step\'s failure and the next run takes the step again', forced && slowRow.state === 'FAILED' && slowRow.exit === 1 && !!slowRow.endedAt && !slowRow.detail.includes('interrupted') && startsBefore === 1 && r.exit === 0 && starts(stopS, 'slow') === 2 && row(r, 'slow').state === 'RUN', `forced ${forced} stepPid ${stepPid} ${JSON.stringify(slowRow)} next ${JSON.stringify(states(r))}`);
+      check('seo status after a stop (step killed first): the end is the step\'s failure and the next run takes the step again', forced && slowRow.state === 'FAILED' && slowRow.exit === (WIN ? 1 : -1) && !!slowRow.endedAt && !slowRow.detail.includes('interrupted') && startsBefore === 1 && r.exit === 0 && starts(stopS, 'slow') === 2 && row(r, 'slow').state === 'RUN', `forced ${forced} stepPid ${stepPid} ${JSON.stringify(slowRow)} next ${JSON.stringify(states(r))}`);
     }
     }
 
@@ -908,7 +910,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       check('seo key: a slug whose folder already holds a site run (no run-key.json) is refused, exit 2, the folder named, nothing started or written [nosite-key]', kr.exit === 2 && err(kr).includes('site-checks/demo') && err(kr).includes('already exists') && err(kr).includes('choose another slug, or put the folder') && ls(pewpOf(k)) === 'seo-run.json' && rec(k).length === 0, kr.all.slice(0, 300));
       k = site(M(S('u1', { args: ['--id', 'u1', '--url', '{url}', '--out', '{pewp}/u1.json'] }))); kr = await prun(k);
       check('seo key: a step that asks for {url} on a profile key is not run with the key as its url: exit 2, the run refused before any step, nothing started or written [nosite-key]', kr.exit === 2 && err(kr).includes('the placeholder {url} has no value for this run') && rec(k).length === 0 && !existsSync(join(k.skill, 'site-checks')), kr.all.slice(0, 300));
-      k = site(M(S('loc', { script: 'scripts/state.mjs', args: ['{key}', '--cwd', '{skill}', '--init', 'x'], outputs: ['{pewp}/state.json'], evidence: ['{pewp}/state.json'] })));
+      k = site(M(S('loc', { script: 'scripts/state.mjs', args: ['{key}', '--cwd', '{data}', '--init', 'x'], outputs: ['{pewp}/state.json'], evidence: ['{pewp}/state.json'] })));
       for (const f of ['state.mjs', 'lib-main.mjs']) cpSync(join(REPO_ROOT, ...SKILL, 'scripts', f), join(k.skill, 'scripts', f));   // the real locate, run by the runner as a step
       kr = await prun(k);
       check('seo key: the folder the runner makes for the key is the folder state.mjs locates for it (the step wrote its state file where the runner looked) [nosite-key]', kr.exit === 0 && st(kr).loc === 'RUN' && (jf(join(pewpOf(k), 'state.json')) || {}).kind === 'profile', kr.all.slice(0, 300));
