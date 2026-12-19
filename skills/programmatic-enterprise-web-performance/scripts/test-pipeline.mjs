@@ -666,6 +666,12 @@ async function scenarios(sdir, pipeFile = PIPE) {
     const skillCwd = []; for (const s of manifest.steps) (s.args || []).forEach((a, i) => { if (s.args[i - 1] === "--cwd" && a === "{skill}") skillCwd.push(s.id); });
     const skillBrief = manifest.steps.filter((s) => typeof s.brief === "string" && s.brief.includes("--cwd {skill}")).map((s) => s.id);
     check("GRID-HOME G3: no step arg pair is --cwd {skill} and no brief holds \"--cwd {skill}\" (the client home is {data})", skillCwd.length === 0 && skillBrief.length === 0, `${skillCwd.length} args (${skillCwd.slice(0, 4).join(",")}...), ${skillBrief.length} briefs (${skillBrief.join(",")})`);
+    // SKILL-CWD: validateManifest names a step whose args hold --cwd {skill} while it writes run files
+    const scProbs = (edit) => { const m = clone(); edit(step(m, "psi")); return lib.validateManifest(m, { skillDir }).problems.filter((p) => p.rule === "skill-cwd"); };
+    const withCwd = (v) => (s) => { s.args = [...s.args.filter((a, i) => a !== "--cwd" && s.args[i - 1] !== "--cwd"), "--cwd", v]; };
+    const scA = scProbs((s) => { withCwd("{skill}")(s); s.outputs = ["{pewp}/x.json"]; s.evidence = []; }), scB = scProbs((s) => { withCwd("{data}")(s); s.outputs = ["{pewp}/x.json"]; s.evidence = []; }), scC = scProbs((s) => { withCwd("{skill}")(s); s.outputs = []; s.evidence = []; });
+    check("SKILL-CWD: validateManifest names a step whose args hold --cwd {skill} while it writes run files (the step id, and --cwd {data})", scA.length === 1 && scA[0].step === "psi" && /--cwd \{data\}/.test(lib.describe(scA[0])), `got ${scA.map((p) => lib.describe(p)).join(" | ") || "no problem"}`);
+    check("SKILL-CWD: the same step with --cwd {data}, or with --cwd {skill} and no outputs or evidence, gives no such problem; the real manifest gives none", scB.length === 0 && scC.length === 0 && !lib.validateManifest(manifest, { skillDir }).problems.some((p) => p.rule === "skill-cwd"), `data: ${scB.length} no-outputs: ${scC.length}`);
     // GRID-HOME G4 (start half): start.mjs fills {data} from the run folder it resolves and holds no --cwd {skill} swap. The two-home key (BLOCKED 3 under start, Blocked under the CLI) is UNPROVEN here.
     const startSrc = fs.readFileSync(path.join(sdir, "start.mjs"), "utf8"), pv = (startSrc.match(/function pipelineVars\(\) \{[\s\S]*?\n\}/) || [""])[0];
     check("GRID-HOME G4: start.mjs pipelineVars carries data, and start.mjs has no {skill} swap on --cwd", /\bdata: cwd\b/.test(pv) && !/"--cwd"[^\n]*"\{skill\}"/.test(startSrc), `pipelineVars: ${pv.slice(0, 160)} | swap: ${/"--cwd"[^\n]*"\{skill\}"/.test(startSrc)}`);
@@ -710,6 +716,7 @@ async function scenarios(sdir, pipeFile = PIPE) {
 // ---------------- mutants ----------------
 const LP = "lib-pipeline.mjs";
 const MUTANTS = [
+  { name: "a --cwd {skill} step that writes run files is allowed", patches: [{ file: LP, from: 'if (Array.isArray(s.args) && s.args.some((a, i) => a === "{skill}"', to: 'if (false && Array.isArray(s.args) && s.args.some((a, i) => a === "{skill}"' }], expect: [/^SKILL-CWD: validateManifest names a step/] },
   { name: "start.mjs keeps its own audit-live sequence instead of the manifest's", patches: [{ file: "start.mjs", from: "S.push(...pipelineSequence());", to: "S.push(doctorStage(loc, T1), snapshotStage(loc));" }], expect: [/^S: same: the step ids and their order/, /^S: same: every step's dependsOn/] },
   { name: "start.mjs runs the manifest in file order, not the run order", patches: [{ file: "start.mjs", from: "return runOrder(lm.manifest).steps.map((m) => manifestStage(m, rows.get(m.id) || null));", to: "return lm.manifest.steps.map((m) => manifestStage(m, rows.get(m.id) || null));" }], expect: [/^S: a manifest listed backwards/] },
   { name: "start.mjs drops a step of the manifest", patches: [{ file: "start.mjs", from: "return runOrder(lm.manifest).steps.map((m) => manifestStage(m, rows.get(m.id) || null));", to: "return runOrder(lm.manifest).steps.slice(1).map((m) => manifestStage(m, rows.get(m.id) || null));" }], expect: [/^S: same: the step ids and their order/] },
