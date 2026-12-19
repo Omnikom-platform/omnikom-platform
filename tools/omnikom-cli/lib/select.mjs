@@ -61,6 +61,8 @@ export const STEPS = [
   S('Factory tests', 'factory/test/run.mjs'),
   // reads: the runner lists factory/gen/test/*.test.mjs at run time (the graph cannot see them); a change anywhere under factory/gen runs it, and a test file a builder adds there needs no further wiring
   S('Factory generator tests', 'factory/gen/test/run.mjs', { reads: ['factory/gen/'] }),
+  // reads: the runner lists the *.test.mjs of factory/test, factory/looks/test and each factory/kits/<kit>/test at run time (the graph cannot see them); the kit and look folders, the emit generator and its trace preload are run through them
+  S('Factory kit, look and emit tests', 'factory/test/run-kits.mjs', { group: 'factory', reads: ['factory/kits/', 'factory/looks/', 'factory/emit.mjs', 'factory/emit/', 'factory/test/emit.test.mjs', 'factory/test/emit-fs-trace.mjs'] }),
   S('Runner tests', 'factory/runner/test/run.mjs', { npm: 'factory/runner' }),
   S('Audit tests', 'tools/audit/test/run.mjs'),
   S('Search skill tests', SKILL + 'ci-tests.mjs', { owns: 'skill' }),
