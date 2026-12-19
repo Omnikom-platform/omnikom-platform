@@ -231,11 +231,15 @@ function makeFixture(label, behaviors, opts = {}) {
   return { tmp, top, site, cid, causes, behaviors: path.join(tmp, "behaviors.json"), log: path.join(tmp, "fake.log"), remote: path.join(tmp, "remote.git") };
 }
 
+// PEWP_GUARD_ALLOW (TEST-PRELOAD): on Windows refactor.mjs runs its build ("node gen.mjs") through the pwsh job supervisor
+// (lib-freshness shellPlan kind "supervisor"), so the guard in the refactor.mjs child must pass pwsh; named only in that child's env.
+// On Linux the plan is run-group.mjs (a node child) and carries its own "sh" allow, so this entry changes nothing there.
+const guardAllowPwsh = [process.env.PEWP_GUARD_ALLOW, "pwsh"].filter(Boolean).join(",");
 function runRefactor(fx, dir, extra = []) {
   const mainBefore = git(fx.top, "rev-parse", "main").stdout.trim();
   const r = spawnSync(node, [path.join(dir, "refactor.mjs"), fx.site, "--build", "node gen.mjs", "--worker-script", path.join(fx.tmp, "fake-worker.mjs"), "--worktrees", path.join(fx.tmp, "wt"), "--date", "2026-10-22", ...extra], {
     encoding: "utf8", timeout: 600_000, maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, FAKE_BEHAVIORS: fx.behaviors, FAKE_LOG: fx.log, CLOUDFLARE_API_TOKEN: "leak-test", GITHUB_TOKEN: "leak-test", ANTHROPIC_API_KEY: "kept-test" },
+    env: { ...process.env, PEWP_GUARD_ALLOW: guardAllowPwsh, FAKE_BEHAVIORS: fx.behaviors, FAKE_LOG: fx.log, CLOUDFLARE_API_TOKEN: "leak-test", GITHUB_TOKEN: "leak-test", ANTHROPIC_API_KEY: "kept-test" },
   });
   const jf = path.join(fx.site, ".pewp/refactor/2026-10-22.json");
   const report = fs.existsSync(jf) ? JSON.parse(fs.readFileSync(jf, "utf8")) : null;
