@@ -28,6 +28,9 @@ const MUTANTS = [
   ["(m4) leftover: the own-branch check removed", A, "if (bp.length !== 3 || bp[0] !== 'check' || !/^[a-z0-9-]+$/.test(bp[1]) || bp[2] !== basename(root)) refuse(", "if (false) refuse(", "(g1)"],
   ["readLeft: the try around readdir removed", A, "let names; try { names = readdir(dir); } catch (e) { out.unreadable = out.unreadable || { code: (e && e.code) || 'ERR', path: dir }; return; }", "const names = readdir(dir);", "(12a)"],
   ["leftEntries: the try around readdir removed", A, "try { return { entries: readdir(root), unreadable: null }; } catch (e) { return { entries: [], unreadable: { code: (e && e.code) || 'ERR', path: root } }; }", "return { entries: readdir(root), unreadable: null };", "(12c)"],
+  ["--delete-branch uses -D, not -d", A, "const del = g(['branch', '-d', branch]);", "const del = g(['branch', '-D', branch]);", "T-remote-only"],
+  ["--delete-branch skips the backup-gh/master ancestor check", A, "else if (g(['merge-base', '--is-ancestor', sha, 'backup-gh/master']).status !== 0)", "else if (false)", "T-local-only"],
+  ["--delete-branch is always on", A, "const delBranch = args.includes('--delete-branch');", "const delBranch = true;", "T-default"],
 ];
 let survived = 0, missing = 0;
 const only = process.env.MUTANT_ONLY;

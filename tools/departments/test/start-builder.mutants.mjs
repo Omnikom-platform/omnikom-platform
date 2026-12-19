@@ -31,6 +31,12 @@ const MUTANTS = [
   ['master is not fetched before the worktree is made', L, 'if (!process.env.OMNIKOM_BUILDER_BASE) {', 'if (false) {'],
   ['a failed fetch still makes the worktree', L, 'if (!fe.ok) throw new BuilderError(`BLOCKED: git fetch', 'if (false) throw new BuilderError(`BLOCKED: git fetch'],
   ['the worktree is not detached', L, "'worktree', 'add', '--detach', dir, base]", "'worktree', 'add', dir, base]"],
+  // the worktree door
+  ['--no-session still opens the session', S, 'if (p.noSession && !opts.dryRun) {', 'if (false) {'],
+  ['--base is ignored', L, 'const base = o.base || BUILDER_BASE();', 'const base = BUILDER_BASE();'],
+  ['--base still fetches master', L, 'if (!o.base && !process.env.OMNIKOM_BUILDER_BASE) {', 'if (!process.env.OMNIKOM_BUILDER_BASE) {'],
+  ['a worktree path outside builders is accepted', L, 'if (!inside) throw usage(', 'if (false) throw usage('],
+  ['the options are passed where git goes', S, 'ensureWorktree(p.cwd, undefined, o)', 'ensureWorktree(p.cwd, o)', 'door real git: --no-session --base'],
   // the launcher
   ['the launcher clears one marker too few (own check gone)', L, 'for (const n of CLEARED) if (!new RegExp(', 'for (const n of CLEARED.slice(0, 0)) if (!new RegExp('],
   ['the launcher never clears CLAUDE_PID', L, "'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID', 'CLAUDECODE'];", "'CLAUDE_CODE_SESSION_ID', 'CLAUDECODE'];"],
