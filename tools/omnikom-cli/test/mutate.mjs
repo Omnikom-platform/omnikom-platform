@@ -731,7 +731,7 @@ const MUTANTS = [
   ['part budget: a part over the budget is accepted [ci-parts]', 'test/mutate-run.mjs', 'if (load > budget) lines', 'if (false) lines', 'unit', ['mutateRunTests']],
   ['parts: a cut or cancelled part reads green [ci-parts]', 'lib/ghrun.mjs', "for (const j of run.jobs) if (j.conclusion !== 'success') {", 'for (const j of run.jobs) if (false) {', 'unit', ['selectTests']],
   ['parts: a part missing from the run reads green [ci-parts]', 'lib/ghrun.mjs', 'for (const name of jobNames) if (!run.jobs.some(', 'for (const name of []) if (!run.jobs.some(', 'unit', ['selectTests']],
-  ['parts: the matrix size differs from CHANGED_PARTS [ci-parts]', 'lib/select.mjs', 'export const CHANGED_PARTS = 13;', 'export const CHANGED_PARTS = 12;', 'unit', ['selectTests', 'mutateRunTests']],
+  ['parts: the matrix size differs from CHANGED_PARTS [ci-parts]', 'lib/select.mjs', 'export const CHANGED_PARTS = 20;', 'export const CHANGED_PARTS = 19;', 'unit', ['selectTests', 'mutateRunTests']],
   ['ci: the matrix part is not filled in [ci-parts]', 'commands/ci.mjs', 'run: fill(s.run, p) }));', 'run: s.run }));', 'unit', ['toolsAndCi']],
   ['row lines: the row lines are held to the end [ci-parts]', 'test/mutate.mjs', "console.log(`${caught ? 'caught  ' : " + "'SURVIVED'} ", "held.push(`${caught ? 'caught  ' : 'SURVIVED'} ", 'unit', ['mutateRunTests']],
   ['shard: the sharded run does not say which shard it is [ci-shards]', 'test/mutate.mjs', "const label = shard ? `shard ${shard.i}/${shard.n}: ` " + ": '';", "const label = '';", 'unit'],
