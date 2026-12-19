@@ -206,7 +206,7 @@ none
 | clients/test/fixture/TEMPLATE/sites.md | clients | 26 | <Client name>: what will be produced | One section per site. Status words: planned / waiting for the agreement / approved plan / draft / preview / launched / paused / retired. A platform departmen... |  |
 | clients/test/fixture/TEMPLATE/status.md | clients | 30 | <Client name>: status | **One line (copied into `clients/README.md`):** |  |
 | clients/test/fixture/alder-quill/decisions.md | clients | 3 | Alder Quill Studio: decisions | - 2026-12-01: fixture record, no decisions. |  |
-| clients/test/fixture/alder-quill/facts.md | clients | 6 | Alder Quill Studio: facts ledger | \| Fact \| Value (or "see file") \| Source (file:line, URL + date read, or owner's words + date) \| Verified on \| \|---\|---\|---\|---\| \| Business name \| Alder Quill... |  |
+| clients/test/fixture/alder-quill/facts.md | clients | 8 | Alder Quill Studio: facts ledger | \| Fact \| Value (or "see file") \| Source (file:line, URL + date read, or owner's words + date) \| Verified on \| \|---\|---\|---\|---\| \| Business name \| Alder Quill... |  |
 | clients/test/fixture/alder-quill/profile.md | clients | 6 | Alder Quill Studio: profile | \| Field \| Value \| Source \| \|---\|---\|---\| \| People (name, role, licence number where regulated) \| Jane Testperson, owner \| `facts.md` \| \| Contact used for the... |  |
 | clients/test/fixture/alder-quill/sites.md | clients | 5 | Alder Quill Studio: sites | \| Site \| Domain \| Status \| \|---\|---\|---\| \| main \| example.com \| planned \| |  |
 | clients/test/fixture/alder-quill/status.md | clients | 11 | status | **One line:** invented fixture record |  |
