@@ -3,7 +3,7 @@
 //   base      $OMNIKOM_CI_BASE when set; else the merge base of HEAD with refs/remotes/origin/master, then refs/remotes/backup-gh/master.
 //             No base found (or an unusable one) is { ok: false }: the caller runs its work (fail safe).
 //   changed   git diff --name-only base..HEAD, NUL-separated, no rename detection.
-// -> { ok: true, changed } | { ok: false, reason }   (never throws)
+// -> { ok: true, changed, base } | { ok: false, reason }   (never throws; base: the commit found, for tools that read the range base..HEAD)
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -36,7 +36,7 @@ export function changedSinceBase({ repo, env = process.env, worktree = false }) 
   const d = git.run(['diff', '--name-only', '-z', '--no-renames', base, ...(worktree ? [] : ['HEAD'])]);
   if (!d.ok) return { ok: false, reason: `git diff ${base} HEAD failed (${(d.err || '').split('\n')[0].slice(0, 100)}), fail safe` };
   const extra = worktree ? splitZ(git.run(['ls-files', '--others', '--exclude-standard', '-z']).out) : [];
-  return { ok: true, changed: [...new Set([...splitZ(d.out), ...extra])] };
+  return { ok: true, changed: [...new Set([...splitZ(d.out), ...extra])], base };
 }
 
 // ---- the runner guard: ci-heavy, ci-team-kit and ci-functions start the whole suite, so they run only on GitHub Actions or under heavy.mjs.
