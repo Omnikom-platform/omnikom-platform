@@ -131,7 +131,7 @@ export async function withEdge(opts, work) {
       if (bconn) { try { await bconn.send('Target.closeTarget', { targetId }); } catch {} if (conn && conn.targetId && conn.targetId !== targetId) { try { await bconn.send('Target.closeTarget', { targetId: conn.targetId }); } catch {} } bconn.close(); }
       try { proc.kill(); } catch {}
       if (proc.pid) { try { killTree(proc.pid); } catch {} }   // this launch's own Edge tree, by the pid its own spawn returned; the kept folder is never removed
-      await new Promise((r) => setTimeout(r, 1200));
+      await new Promise((r) => setTimeout(r, deps.cleanupWaitMs ?? 1200));
     };
     try {
       // The port is read ONLY from this launch's own profile dir (DevToolsActivePort), never from a shared fixed port.
@@ -149,7 +149,7 @@ export async function withEdge(opts, work) {
       }
     } catch (e) {
       lastErr = e; await cleanup();
-      if (attempt < 2) { await new Promise((r) => setTimeout(r, 2000)); continue; }   // retry the LAUNCH only
+      if (attempt < 2) { await new Promise((r) => setTimeout(r, deps.retryWaitMs ?? 2000)); continue; }   // retry the LAUNCH only
       throw lastErr;
     }
     // Connected. Run the caller's work exactly once -- a live Google load is never retried (M373 pacing).
@@ -278,7 +278,7 @@ async function renderedHtml(conn) {
 }
 
 // navigate, settle (human pace), return rendered HTML + any captured trends widget bodies
-async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, waitForSel = null, scroll = false, waitNet = false, waitNetMs = 16000, drive = null } = {}) {   // drive = reach the engine by typing instead of loading url
+async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, waitForSel = null, scroll = false, waitNet = false, waitNetMs = 16000, drive = null, afterMs = 1500 } = {}) {   // drive = reach the engine by typing instead of loading url
   const bodies = [];
   let offNet = null;
   if (captureNet) {
@@ -299,13 +299,13 @@ async function loadAndRead(conn, url, { settleMs = 6000, captureNet = null, wait
   await new Promise(r => setTimeout(r, settleMs));
   // wait for the first captured XHR body (the Trends explore SPA fires /api/explore then the widgetdata calls; this can
   // take well over the initial settle, especially on a cold profile) -- poll the bodies the network listener fills
-  if (captureNet && waitNet) { await waitFor(async () => bodies.length >= 1, waitNetMs, 500); await new Promise(r => setTimeout(r, 1500)); }
+  if (captureNet && waitNet) { await waitFor(async () => bodies.length >= 1, waitNetMs, 500); await new Promise(r => setTimeout(r, afterMs)); }
   // wait for the content selector to hydrate (organic results can render after domcontentloaded), then scroll to pull
   // lazy blocks into the DOM; purely reading, no clicks/typing
   if (waitForSel) {
     await waitFor(async () => { try { const r = await conn.send('Runtime.evaluate', { expression: 'document.querySelectorAll(' + JSON.stringify(waitForSel) + ').length', returnByValue: true }); return r && r.result && r.result.value > 0; } catch { return false; } }, 9000, 600);
   }
-  if (scroll) { try { await conn.send('Runtime.evaluate', { expression: 'window.scrollTo(0, document.body.scrollHeight); window.scrollTo(0, 0);' }); } catch {} await new Promise(r => setTimeout(r, 1500)); }
+  if (scroll) { try { await conn.send('Runtime.evaluate', { expression: 'window.scrollTo(0, document.body.scrollHeight); window.scrollTo(0, 0);' }); } catch {} await new Promise(r => setTimeout(r, afterMs)); }
   const html = await renderedHtml(conn);
   if (offNet) offNet();
   return { html, bodies };

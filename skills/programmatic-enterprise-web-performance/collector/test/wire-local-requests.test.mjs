@@ -130,7 +130,7 @@ async function runCollect({ localReaders, localRequests, mapsThrows = null, only
   globalThis.__wlrSnap = null; globalThis.__wlrMaps = mapsThrows;
   try {
     const { collect } = await import(pathToFileURL(path.join(tmp, 'collector', 'src', 'collect.mjs')).href);
-    await collect(profile, { pewpDir: dir, only, seedsOverride, minGapMs: 0, mapsMax: 5, localReaders, localRequests });
+    await collect(profile, { pewpDir: dir, only, seedsOverride, minGapMs: 0, mapsMax: 5, localReaders: { ...localReaders, pace: async () => {} }, localRequests });   // localReaders.pace: the grid's 9-15 s pace between points is injected away
     return { snap: globalThis.__wlrSnap, P2 };
   } finally { globalThis.__wlrMaps = null; if (was !== undefined) process.env.OMNIFRAME_COLLECT_ONLY = was; fs.rmSync(dir, { recursive: true, force: true, maxRetries: 0 }); fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 0 }); }
 }

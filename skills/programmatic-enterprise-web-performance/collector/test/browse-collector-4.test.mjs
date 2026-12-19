@@ -14,6 +14,7 @@ import { START_PAGE, EXPR_LOC, EXPR_BOX, EXPR_BOXVALUE, EXPR_RESULTS, exprReveal
 import { read as usRead } from '../src/us-browser-reader.mjs';
 import { browserJob } from '../src/sources.mjs';
 import { trends, reputation, ads, directories, indexCoverage, mapsGrid } from '../src/sources-extra.mjs';
+const noJitter = async () => {};   // browserJob's real 6-14 s desync wait is injected away (seams.jitter)
 
 process.env.PEWP_NO_REAL_EDGE = '1';
 const fast = { rand: () => 0.5, sleep: async () => {}, settleMs: 0 };
@@ -66,7 +67,7 @@ test('C2 googleTyped: a start page with no search box ends the read with noBox a
 
 test('C3 read() trends loads the explore address with the geo and the term: one navigation, nothing typed', async () => {
   const f = fakeBrowser('trends.google.com');
-  await usRead({ which: 'trends', query: 'water heater repair', geo: 'US-OR', withEdge: seam(f), typed: fast, trendsLoad: { settleMs: 0, waitNetMs: 0 } });
+  await usRead({ which: 'trends', query: 'water heater repair', geo: 'US-OR', withEdge: seam(f), typed: fast, trendsLoad: { settleMs: 0, waitNetMs: 0, afterMs: 0 } });
   assert.deepEqual(navsOf(f), ['https://trends.google.com/trends/explore?geo=US-OR&q=water%20heater%20repair']);
   assert.equal(f.st.startPhrase, null);
   assert.equal(f.st.query, null);
@@ -75,7 +76,7 @@ test('C3 read() trends loads the explore address with the geo and the term: one 
 test('C4 the index job types the business name, never site:, and reports that the indexed count is not measured', async () => {
   const calls = [];
   const read = async (o) => { calls.push(o); return { robot: false, rows: [], serp: { organic: [{ url: 'https://pine-street.example/a', title: 'Pine Street Plumbing' }], resultStats: 'About 80 results', footer: '' }, footerCity: '' }; };
-  const r = await browserJob({ type: 'index', domain: 'pine-street.example', name: 'Pine Street Plumbing', egress: 'us' }, true, { read });
+  const r = await browserJob({ type: 'index', domain: 'pine-street.example', name: 'Pine Street Plumbing', egress: 'us' }, true, { read, jitter: noJitter });
   assert.equal(calls.length, 1);
   assert.equal(calls[0].query, 'Pine Street Plumbing');
   assert.doesNotMatch(String(calls[0].query), /site:/i);
@@ -119,7 +120,7 @@ test('C8 directories reads Bing in the browser: Bing reached by name, the name a
 test('C11 the directory job reaches the directory by its engine and types the phrase, not its url (AUDIT 15:00)', async () => {
   const calls = [];
   const seamP = async (a) => { calls.push(a); return { result: 'PASS', status: 200, names: ['A'], listings: [] }; };
-  await browserJob({ type: 'directory', dir: { name: 'yelp', engine: 'yelp', search: 'plumber {city}', selector: 'a' }, city: { city: 'Austin', state: 'TX' }, egress: 'us' }, true, { readPage: seamP }).catch(() => {});
+  await browserJob({ type: 'directory', dir: { name: 'yelp', engine: 'yelp', search: 'plumber {city}', selector: 'a' }, city: { city: 'Austin', state: 'TX' }, egress: 'us' }, true, { readPage: seamP, jitter: noJitter }).catch(() => {});
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, null);
   assert.deepEqual(calls[0].reach, { engine: 'yelp', query: 'plumber Austin, TX' });

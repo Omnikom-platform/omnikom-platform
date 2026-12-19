@@ -43,7 +43,7 @@ export function mergeAutocomplete(s, g, b) {
   return { seed: s.query, status: g && g.status, suggestions: [...new Set([...gl, ...bl])], google: gl, bing: bl, source: read.join('+') || 'none', ...(note ? { note } : {}), at: Date.now() };
 }
 export function indexArgs(profile, socksPort) { return { socksPort, name: profile.name || (profile.business && profile.business.name) || null }; }
-export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS, localGapMs = LOCAL_GAP_MS, localRequests = true, localReaders = null } = {}) {   // localReaders = test seam { googleLocal, collectLocal, collectLocalBing }; null = the real ones, loaded when the step runs
+export async function collect(profile, { tiers = ['A', 'B'], concurrency = null, boundS = boundFromEnv(), pewpDir = null, seedsOverride = null, seedLimit = 0, mapsMax = 200, exits = ['us'], competitorsMax = 10, only = process.env.OMNIFRAME_COLLECT_ONLY || null, skip = process.env.OMNIFRAME_COLLECT_SKIP || '', keepPagesDir = null, minGapMs = MIN_GAP_MS, localGapMs = LOCAL_GAP_MS, localRequests = true, localReaders = null } = {}) {   // localReaders = test seam { googleLocal, collectLocal, collectLocalBing }; null = the real ones, loaded when the step runs; localReaders.pace = test seam for the grid's pace between points (absent = mapsGrid's own 9-15 s)
   const keepRoot = keepRootFrom({ keepPagesDir });   // PAGE-KEEP: null = off (default); each Google read keeps its page in its own folder under it
   if (only && !Object.hasOwn(FAMILIES, only)) throw new Error('not a collector family: ' + only);
   const lanes = only ? new Set(FAMILIES[only].lanes) : null;
@@ -122,7 +122,7 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     };
     const mapsPart = async () => {
       let mp = { maps: [], note: plan.maps ? undefined : 'no city (national or whole-state business): no maps grid' };
-      if (pewpDir && plan.maps && on('maps')) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits, localRequests }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
+      if (pewpDir && plan.maps && on('maps')) { clog('maps start'); const r = await safe(mapsGrid(pewpDir, { max: mapsMax, exits, pace: localReaders && localReaders.pace || undefined, localRequests }), 'maps'); mp = (r && r.maps) ? r : { maps: [], note: r && r.error }; clog('maps done (' + mp.maps.length + ')'); }
       return mp;
     };
     // PASS rows of an earlier run (captures/collect/jobs/<key>.json) are kept: only the jobs without one are read; each PASS is written as its job ends

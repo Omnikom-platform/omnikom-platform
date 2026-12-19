@@ -10,6 +10,7 @@ import { runStage2, liveLogger } from '../src/stage2.mjs';
 import { browserJob } from '../src/sources.mjs';
 import { boxMatches } from '../../scripts/lib-reach-engine.mjs';
 import { pageFitsQuery } from '../src/pin.mjs';
+const noJitter = async () => {};   // browserJob's real 6-14 s desync wait is injected away (seams.jitter)
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'src');
 const src = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
@@ -32,7 +33,7 @@ test('E1 an ERROR record with no error and no diag still prints error="..." nami
 
 test('E2 a Google serp row whose read failed keeps the read error (the record dropped it before)', async () => {
   const read = async () => ({ robot: false, rows: [], footer: '', error: 'query-mismatch', boxValue: 'x' });
-  const g = await browserJob({ type: 'serp', s: { query: 'buy a home', city: 'Hayward', state: 'CA' }, city: 'Hayward', egress: 'us' }, true, { read });
+  const g = await browserJob({ type: 'serp', s: { query: 'buy a home', city: 'Hayward', state: 'CA' }, city: 'Hayward', egress: 'us' }, true, { read, jitter: noJitter });
   assert.equal(g.result, 'ERROR');
   assert.match(String(g.error || ''), /query-mismatch/);
 });
@@ -87,7 +88,7 @@ test('B2 the state maps only CA <-> California; NE / Nebraska never satisfy a CA
 test('B3 a Bing job hands readPage the fit (phrase, city, state); Google is not given one', async () => {
   const seen = {};
   const readPage = async (a) => { seen.b = a; return { result: 'PASS', status: 200, names: ['Union City, CA Homes'], serp: { organic: [] }, typed: { matched: true } }; };
-  await browserJob({ type: 'bing-serp', s: { query: 'homes for sale', city: 'Union City', state: 'CA' }, city: 'Union City', egress: 'us' }, true, { readPage });
+  await browserJob({ type: 'bing-serp', s: { query: 'homes for sale', city: 'Union City', state: 'CA' }, city: 'Union City', egress: 'us' }, true, { readPage, jitter: noJitter });
   assert.deepEqual(seen.b.reach.fit, { phrase: 'homes for sale', city: 'Union City', state: 'CA' });
   assert.match(src('read.mjs'), /typeQuery\(reachedConn\(rr, conn\), reach\.query, \{ fit: reach\.fit \}\)/);
   assert.match(fs.readFileSync(path.join(SRC, '..', '..', 'scripts', 'lib-reach-engine.mjs'), 'utf8'), /matched = boxMatches\(boxValue, query, opts\.fit\)|matched: boxMatches\(boxValue, query, opts\.fit\)/);

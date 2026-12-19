@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { readChannel } from '../src/read.mjs';
 import { browserJob } from '../src/sources.mjs';
+const noJitter = async () => {};   // browserJob's real 6-14 s desync wait is injected away (seams.jitter)
 
 test('C1 a reach or typed read uses the msedge channel; a plain page read does not', () => {
   assert.equal(readChannel({ reach: { engine: 'bing', query: 'x' } }), 'chrome');
@@ -23,7 +24,7 @@ test('C2 readPage passes that channel to launch, and launch hands it to the brow
 
 test('C3 a bing-serp record carries the read error text', async () => {
   const fake = async () => ({ result: 'ERROR', error: 'page.goto: net::ERR_ABORTED at chrome://newtab/', names: [] });
-  const rec = await browserJob({ type: 'bing-serp', s: { query: 'q', city: 'c', state: 'CA' }, city: 'c', egress: 'us' }, true, { readPage: fake });
+  const rec = await browserJob({ type: 'bing-serp', s: { query: 'q', city: 'c', state: 'CA' }, city: 'c', egress: 'us' }, true, { readPage: fake, jitter: noJitter });
   assert.equal(rec.result, 'ERROR');
   assert.match(rec.error, /ERR_ABORTED/);
 });

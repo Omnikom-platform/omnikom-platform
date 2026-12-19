@@ -9,6 +9,7 @@ import { browserJob } from '../src/sources.mjs';
 import { typeIntoPage } from '../src/read.mjs';
 import { EXPR_BOX as G_BOX, EXPR_RESULTS as G_RES, EXPR_NEXT as G_NEXT, EXPR_HTML as G_HTML } from '../../scripts/lib-google-typed.mjs';
 import { START_PAGE, EXPR_LOC, EXPR_BOX, EXPR_BOXVALUE, EXPR_RESULTS, exprReveal } from '../../scripts/lib-reach-engine.mjs';
+const noJitter = async () => {};   // browserJob's real 6-14 s desync wait is injected away (seams.jitter)
 
 const seamFor = (calls) => async (args) => { calls.push(args); return { result: 'PASS', status: 200, names: ['A'], serp: { organic: [] } }; };
 const fast = { rand: () => 0.5, sleep: async () => {}, settleMs: 0 };
@@ -59,7 +60,7 @@ test('B2 typeIntoPage reaches Google through the start page (the name typed in i
 
 test('B3 browserJob bing-serp: the reader gets the engine to reach and the phrase, not a bing URL', async () => {
   const calls = [];
-  await browserJob({ type: 'bing-serp', s: { query: 'emergency plumber Austin', city: 'Austin', state: 'TX' }, egress: 'us' }, true, { readPage: seamFor(calls) }).catch(() => {});
+  await browserJob({ type: 'bing-serp', s: { query: 'emergency plumber Austin', city: 'Austin', state: 'TX' }, egress: 'us' }, true, { readPage: seamFor(calls), jitter: noJitter }).catch(() => {});
   assert.equal(calls.length, 1);
   assert.doesNotMatch(String(calls[0].url), /bing\.com/);
   assert.deepEqual(calls[0].reach, { engine: 'bing', query: 'emergency plumber Austin, TX', fit: { phrase: 'emergency plumber Austin', city: 'Austin', state: 'TX' } });   // COLLECT-FIT PIN: the state is typed with the phrase
@@ -67,7 +68,7 @@ test('B3 browserJob bing-serp: the reader gets the engine to reach and the phras
 
 test('B4 browserJob localpack: the reader gets Maps to reach and the phrase typed in its own box, not a maps URL', async () => {
   const calls = [];
-  await browserJob({ type: 'localpack', s: { query: 'plumber Austin', city: 'Austin', lat: 30.2, lng: -97.7 }, egress: 'us' }, true, { readPage: seamFor(calls) }).catch(() => {});
+  await browserJob({ type: 'localpack', s: { query: 'plumber Austin', city: 'Austin', lat: 30.2, lng: -97.7 }, egress: 'us' }, true, { readPage: seamFor(calls), jitter: noJitter }).catch(() => {});
   assert.equal(calls.length, 1);
   assert.doesNotMatch(String(calls[0].url), /google\.com/);
   assert.deepEqual(calls[0].reach, { engine: 'maps', query: 'plumber Austin' });
@@ -88,4 +89,14 @@ test('F1 strict refuses a built link on every search and AI engine, Google with 
 });
 test('F2 allow passes no Google web search link that only holds the text tbm=map', () => {
   assert.throws(() => entryUrl({ url: 'https://www.google.com/search?q=plumber+austin&src=tbm=map', allow: true }), /engine host refused/);
+});
+
+test('B2b typeIntoPage hands its sleep seam to the engine reach: every wait of the reach goes through it, none is real', async () => {
+  const f = fakeBrowser('www.google.com');
+  const page = { context: () => ({ newCDPSession: async () => ({ send: (m, p) => f.send(m, p), detach: async () => {} }) }) };
+  const waits = [];
+  const t0 = Date.now();
+  await typeIntoPage(page, { query: 'emergency plumber' }, { ...fast, sleep: async (ms) => { waits.push(ms); } });
+  assert.ok(waits.length > 10, 'the reach and the typing waited through the seam: ' + waits.length);
+  assert.ok(Date.now() - t0 < 3000, 'no real wait: ' + (Date.now() - t0) + ' ms');
 });
