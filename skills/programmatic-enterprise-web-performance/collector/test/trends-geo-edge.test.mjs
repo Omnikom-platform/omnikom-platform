@@ -33,7 +33,7 @@ function fakeEdge() {
     return {};
   } };
 }
-const load = { settleMs: 0, waitNetMs: 0 };
+const load = { settleMs: 0, waitNetMs: 0, afterMs: 0 };
 
 test('T1 trends() never calls the datacenter read: only the US Edge reader is asked', async () => {
   const usCalls = [];
