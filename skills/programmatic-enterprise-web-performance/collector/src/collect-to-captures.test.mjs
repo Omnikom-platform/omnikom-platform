@@ -176,5 +176,25 @@ const writeRaw = (pewp, dirName, name, obj) => { const f = path.join(pewp, 'capt
   chk(JSON.parse(fs.readFileSync(rg.files[0], 'utf8')).countSource === 'google', 'rival reads: a google index capture is labelled google, not Bing only');
 }
 
+// ---------- ORPHAN-1748: client state from "Town, ST", index query words, the social folder ----------
+{
+  const { clientStateOf } = await import('./rival-reads.mjs');
+  const { indexQuery } = await import('./collect-to-captures.mjs');
+  chk(clientStateOf({ serviceAreas: [{ name: 'Rivertown, CA' }] }) === 'CA', 'client state: no state field, the service area named "Rivertown, CA" gives CA');
+  chk(clientStateOf({ serviceAreas: [{ address: '12 Elm St, Rivertown, TX 75001' }] }) === 'TX' && clientStateOf({ serviceAreas: [{ address: 'Rivertown, OR 97201-1234' }] }) === 'OR', 'client state: an address ending "ST 12345" or "ST 12345-6789" gives the code');
+  chk(clientStateOf({ serviceAreas: [], locations: [{ name: 'Lakeside, WA' }] }) === 'WA' && clientStateOf({ serviceAreas: [{ city: 'Rivertown' }], locations: [{ name: 'Nowhere' }, { address: 'Lakeside, NV' }] }) === 'NV', 'client state: with no service area the locations are read (name, then address), the first code wins');
+  chk(clientStateOf({ serviceAreas: [{ name: 'Rivertown, CA', state: 'Texas' }] }) === 'Texas', 'client state: a state field wins over the "Town, ST" fallback');
+  chk(clientStateOf({ serviceAreas: [{ name: 'Rivertown, ca' }, { name: 'Lakeside, WA' }], locations: [{ name: 'Elmwood, USA' }, { name: 'Pinetop' }] }) === null, 'client state: a lower-case code, a code beyond the first service area, a three-letter word or no code at all is null, never guessed');
+  chk(indexQuery({ name: 'Pine & Street Builders, Inc.' }) === 'Pine Street Builders Inc indexed pages', 'index query: the name with punctuation turned to spaces + " indexed pages" (got "' + indexQuery({ name: 'Pine & Street Builders, Inc.' }) + '")');
+  chk(indexQuery({ domain: 'www.pine-street.example' }) === 'pine street indexed pages' && indexQuery({ name: '', domain: 'oak-hill.example' }) === 'oak hill indexed pages', 'index query: no name gives the domain\'s first label (no www, no dots, no dash), never a domain or a URL');
+  chk(indexQuery({}) === 'site indexed pages' && indexQuery({ name: '!!!' }) === 'site indexed pages', 'index query: nothing usable gives "site indexed pages"');
+  const pq = tmp();
+  const rq = writeIndexCaptures({ at: '2026-12-01T06:00:00.000Z', egress: 'US', data: { browser: [{ type: 'index', engine: 'bing', domain: 'www.Pine-Street.example', serp: { resultStats: 'About 80 results', organic: [{ url: 'https://pine-street.example/' }], footer: '' }, at: '2026-12-01T06:00:00.000Z' }] } }, pq);
+  const cq = JSON.parse(fs.readFileSync(rq.files[0], 'utf8')), iq = runImporter('import-index.mjs', 'index', pq);
+  chk(cq.query === 'Pine Street indexed pages' && cq.matchedHost === 'pine-street.example' && iq.code === 0, 'index capture: query in plain words, matchedHost the domain with no www, lower-case; import-index accepts it (query "' + cq.query + '", host "' + cq.matchedHost + '", exit ' + iq.code + ')');
+  const ps = tmp(), rs = writeSocialCaptures({ at: '2026-12-01T06:00:00.000Z', data: { social: [] } }, ps);
+  chk(rs.count === 0 && fs.existsSync(path.join(ps, 'captures', 'social')) && fs.statSync(path.join(ps, 'captures', 'social')).isDirectory(), 'social folder: a run that found no profile still leaves captures/social (count ' + rs.count + ')');
+}
+
 console.log(pass ? 'ALL GREEN' : 'RED');
 process.exit(pass ? 0 : 1);

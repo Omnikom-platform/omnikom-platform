@@ -34,6 +34,11 @@ if (args.includes("--mutants")) {
     { id: "status-filter-off", from: 'if (!j || !j.url || String(j.status) !== "200" || !/html/i.test(j.mime || j["mime-detected"] || "")) continue;', to: "if (!j || !j.url) continue;", red: "blocks: only HTML 200" },
     { id: "budget-off", from: "if (stats.requests >= maxRequests) throw", to: "if (false) throw", red: "budget" },
     { id: "no-retry", from: "export const MAX_TRIES = 5;", to: "export const MAX_TRIES = 1;", red: "retry:" },
+    { id: "backoff-tries-fewer", from: "export const MAX_TRIES = 5;", to: "export const MAX_TRIES = 3;", red: "backoff:" },
+    { id: "backoff-retry-off", from: "if ((res.status === 429 || res.status === 503) && i < MAX_TRIES - 1)", to: "if (false)", red: "backoff:" },
+    { id: "backoff-not-doubled", from: ": BACKOFF_BASE_MS) * 2 ** i;", to: ": BACKOFF_BASE_MS);", red: "backoff:" },
+    { id: "backoff-retries-403", from: "if ((res.status === 429 || res.status === 503) && i < MAX_TRIES - 1)", to: "if ((res.status === 429 || res.status === 503 || res.status === 403) && i < MAX_TRIES - 1)", red: "backoff:" },
+    { id: "backoff-head-not-retried", from: "const res = await tried(url, kind, () => fetch(url, { method: \"HEAD\"", to: "const res = await ((u, k, d) => spend(u, k).then(d))(url, kind, () => fetch(url, { method: \"HEAD\"", red: "backoff:" },
     { id: "stop-on-503-off", from: "res.status === 429 || res.status === 503 || res.status === 403", to: "false", red: "stop:" },
     { id: "dropped-not-stopping", from: "let res; try { res = await doFetch(); } catch (e) { throw dropped(url, e); }", to: 'let res; try { res = await doFetch(); } catch (e) { return { status: 0, error: "x" }; }', red: "stop: a dropped connection" },
     { id: "pace-wall-not-bumped", from: 'if (hitWall) out.pace = onWall(', to: "if (false) out.pace = onWall(", red: "pace: a 503" },
@@ -282,6 +287,28 @@ try {
   const pB = freshPewp("budget"), B = await imp.runAnchors(opts(pB, { maxRequests: 3 }));
   check("budget: the run stops at the cap and says the rest was not reached", LOG.length === 3 && B.requests.requests === 3 && B.stopped?.kind === "budget" && /were not reached because the run stopped/.test(B.targets["kapitus.com"].coverage), `${LOG.length} requests; ${JSON.stringify(B.stopped)}; ${B.targets["kapitus.com"].coverage}`);
   check("budget: a partial result is still written when the run stops at the cap", fs.existsSync(path.join(pB, "authority", "anchors.md")) && /Stopped early:\*\* request budget of 3 reached/.test(md(pB)), md(pB).slice(0, 400));
+
+  // ================================================================ backoff: a 429 or 503 is tried again (MAX_TRIES tries, waiting 2, 4, 8, 16 s); a fake clock records the waits, nothing really sleeps
+  const bkPace = path.join(tmp, "pace-backoff"), savedBP = process.env.OMNIKOM_PACE_DIR, savedBO = process.env.PEWP_TEST_BACKOFF_MS;
+  process.env.OMNIKOM_PACE_DIR = bkPace; delete process.env.PEWP_TEST_BACKOFF_MS;
+  const realST = globalThis.setTimeout, sleeps = [];
+  globalThis.setTimeout = (fn, ms, ...rest) => { if (ms === 2000 || ms === 4000 || ms === 8000 || ms === 16000) { sleeps.push(ms); return realST(fn, 0, ...rest); } return realST(fn, ms, ...rest); };
+  const maxSame = () => { const c = new Map(); for (const l of LOG) { const k = l.method + " " + l.path + " " + l.range; c.set(k, (c.get(k) || 0) + 1); } return Math.max(...c.values()); };
+  const bk = async (name, setup) => { resetState(); LOG.length = 0; sleeps.length = 0; setup(); const r = await imp.runAnchors(opts(freshPewp(name))); return { r, same: maxSame(), sleeps: sleeps.slice(), n: LOG.length }; };
+  let K1, K2, K3, K4, K5;
+  try {
+    K1 = await bk("bk1", () => { state.failPage = { at: 2, status: 429, times: 2 }; });
+    K2 = await bk("bk2", () => { state.failPage = { at: 2, status: 503, times: 99 }; });
+    K3 = await bk("bk3", () => { state.failPage = { at: 2, status: 403, times: 99 }; });
+    K4 = await bk("bk4", () => { state.failIndex = { at: 2, status: 503, times: 1 }; });
+    K5 = await bk("bk5", () => { state.failIndex = { at: 3, status: 429, times: 1 }; });
+  } finally { globalThis.setTimeout = realST; process.env.OMNIKOM_PACE_DIR = savedBP; if (savedBO != null) process.env.PEWP_TEST_BACKOFF_MS = savedBO; }
+  check("backoff: the tries are 5 in all and the waits 2, 4, 8, 16 s", imp.MAX_TRIES === 5 && imp.BACKOFF_BASE_MS === 2000, JSON.stringify([imp.MAX_TRIES, imp.BACKOFF_BASE_MS]));
+  check("backoff: a page request that answers 429 twice is asked again after 2 s, then 4 s, and the third try is read: the run is not stopped and finds the same links", !K1.r.stopped && K1.same === 3 && K1.sleeps.join() === "2000,4000" && K1.r.targets["kapitus.com"].linksFound === 6, JSON.stringify([K1.r.stopped, K1.same, K1.sleeps, K1.r.targets["kapitus.com"].linksFound]));
+  check("backoff: a 503 that never ends is asked 5 times in all, with the waits 2000, 4000, 8000, 16000 ms between them (no real waiting), every try counted as a request, and then the run stops", K2.same === 5 && K2.sleeps.join() === "2000,4000,8000,16000" && K2.r.stopped?.status === 503 && K2.r.requests.requests === K2.n, JSON.stringify([K2.same, K2.sleeps, K2.r.stopped, K2.r.requests.requests, K2.n]));
+  check("backoff: a 403 is never retried (one try, no wait) and stops the run as before", K3.same === 1 && K3.sleeps.length === 0 && K3.r.stopped?.status === 403, JSON.stringify([K3.same, K3.sleeps, K3.r.stopped]));
+  check("backoff: the HEAD for cluster.idx is retried too (503 once, then the size is read and the run goes on)", !K4.r.stopped && K4.same === 2 && K4.sleeps.join() === "2000" && LOG.length > 0 && K4.r.targets["kapitus.com"].linksFound === 6, JSON.stringify([K4.r.stopped, K4.same, K4.sleeps]));
+  check("backoff: the cluster.idx download is retried too (429 once, then the file is kept and the run goes on)", !K5.r.stopped && K5.same === 2 && K5.sleeps.join() === "2000" && K5.r.targets["kapitus.com"].linksFound === 6, JSON.stringify([K5.r.stopped, K5.same, K5.sleeps]));
 
   // ================================================================ stops (through the CLI: exit 0 and a PARTIAL: last line) and the self-tuning pace
   const stateS = path.join(tmp, "state-503");

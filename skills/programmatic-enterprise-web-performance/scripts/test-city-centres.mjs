@@ -5,7 +5,7 @@
 // the live Wikimedia answer is UNPROVEN here. The Sacramento fixture is the shape WO 40 B read by hand from the Wikipedia infobox: 38.58111, -121.49389.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { serve, runner, J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
 
@@ -54,6 +54,10 @@ async function scenarios(dir) {
   };
   const go = (w, extra = [], e = env) => run("local-centres.mjs", [SITE, "--cwd", w.cwd, "--today", "2026-11-11", ...extra], { env: e });
   try {
+    // 0. titlesFor: with a US state (code or spelled out, any case) only the state-qualified page is asked; without one (or for a non-US place) the bare town too
+    const { titlesFor } = await import(pathToFileURL(path.join(dir, "local-centres.mjs")).href);
+    const tf = (x) => JSON.stringify(titlesFor(x));
+    check("centres: titlesFor: 'Tracy, CA', 'Tracy, California' and 'Tracy, california' all give only ['Tracy, California'] (no bare 'Tracy'); 'Calgary, Alberta' keeps ['Calgary, Alberta','Calgary']; 'Chicago' is ['Chicago']", tf("Tracy, CA") === '["Tracy, California"]' && tf("Tracy, California") === '["Tracy, California"]' && tf("Tracy, california") === '["Tracy, California"]' && tf("Calgary, Alberta") === '["Calgary, Alberta","Calgary"]' && tf("Chicago") === '["Chicago"]', [tf("Tracy, CA"), tf("Tracy, California"), tf("Tracy, california"), tf("Calgary, Alberta"), tf("Chicago")].join(" "));
     // 1. one city: the request and the entry
     let w = fresh("one", ["Sacramento, CA"]), h = srv.reqs.length;
     let r = await go(w);
@@ -123,13 +127,14 @@ async function scenarios(dir) {
 
 const LC = "local-centres.mjs";
 const MUTANTS = [
-  { name: "the plain title is asked first, the state-qualified one is not asked", patches: [{ file: LC, from: "if (full) return [`${name}, ${full}`];", to: "if (full) return [name];" }], expect: [/^centres: one request per city, a GET/, /^centres: one request per city \(5\)/] },
-  { name: "a US town may fall back to the plain page", patches: [{ file: LC, from: "if (full) return [`${name}, ${full}`];", to: "if (full) return [`${name}, ${full}`, name];" }], expect: [/^centres: one request per city, a GET/, /^centres: when 'Town, CA' has no/, /^centres: a California town whose plain/] },
-  { name: "a two-letter state is not spelled out", patches: [{ file: LC, from: "const full = STATES[st.toUpperCase()] ||", to: "const full = undefined ||" }], expect: [/^centres: one request per city, a GET/] },
+  { name: "the plain title is asked first, the state-qualified one is not asked", patches: [{ file: LC, from: "if (full) return [`${name}, ${full}`];", to: "if (full) return [name];" }], expect: [/^centres: one request per city, a GET/, /^centres: one request per city \(5\)/, /^centres: titlesFor/] },
+  { name: "a US town may fall back to the plain page", patches: [{ file: LC, from: "if (full) return [`${name}, ${full}`];", to: "if (full) return [`${name}, ${full}`, name];" }], expect: [/^centres: one request per city, a GET/, /^centres: when 'Town, CA' has no/, /^centres: a California town whose plain/, /^centres: titlesFor/] },
+  { name: "a two-letter state is not spelled out", patches: [{ file: LC, from: "const full = STATES[st.toUpperCase()] ||", to: "const full = undefined ||" }], expect: [/^centres: one request per city, a GET/, /^centres: titlesFor/] },
+  { name: "a spelled-out state is not recognised as a state", patches: [{ file: LC, from: " || Object.values(STATES).find((v) => v.toLowerCase() === st.toLowerCase())", to: "" }], expect: [/^centres: titlesFor/] },
   { name: "the primary coordinates are not asked for", patches: [{ file: LC, from: "coprimary: \"primary\", ", to: "" }], expect: [/^centres: one request per city, a GET/] },
   { name: "no User-Agent", patches: [{ file: LC, from: "init: { headers: { \"user-agent\": UA, accept: \"application/json\" } }", to: "init: { headers: { accept: \"application/json\" } }" }], expect: [/^centres: a descriptive User-Agent/] },
   { name: "the User-Agent reads the contact variable", patches: [{ file: "research-lib.mjs", from: "export const UA = \"OmnikomAudit/1.0 (+https://omnikom.ai)\";", to: "export const UA = `OmnikomAudit/1.0 (+${process.env.PEWP_CONTACT || \"https://omnikom.ai\"})`;" }], expect: [/^centres: a descriptive User-Agent/] },
-  { name: "the source is not the page address", patches: [{ file: LC, from: "source: wikiUrl(pick.title)", to: "source: \"wikipedia\"" }], expect: [/^centres: cities.json is a list/, /^centres: when 'City, State' has no page/] },
+  { name: "the source is not the page address", patches: [{ file: LC, from: "source: wikiUrl(pick.title)", to: "source: \"wikipedia\"" }], expect: [/^centres: cities.json is a list/] },
   { name: "a page with no coordinates is not noticed (a zero is written)", patches: [{ file: LC, from: "if (!co) continue;", to: "if (!co) return { title: p.title, lat: 0, lng: 0 };" }], expect: [/^centres: a city whose page has no coordinates/] },
   { name: "invalid coordinates are written", patches: [{ file: LC, from: "if (!valid(co)) { sawBad = true; continue; }", to: "" }], expect: [/^centres: coordinates that are not valid numbers/] },
   { name: "the globe is not checked (the moon)", patches: [{ file: LC, from: " && (!c.globe || c.globe === \"earth\")", to: "" }], expect: [/^centres: coordinates that are not valid numbers/] },

@@ -105,6 +105,54 @@ async function scenarios(dir) {
     check("E8: with only the flat files the sitting is read as the date of the lock's own lockedAt (2026-11-25), asked.json stays flat and no dated folder is made",
       r8.status === 0 && a8?.sitting === "2026-11-25" && fs.readdirSync(flat8).every((n) => !fs.statSync(path.join(flat8, n)).isDirectory()),
       `exit ${r8.status} | sitting=${a8?.sitting} | ${fs.readdirSync(flat8).join(",")}`);
+
+    // E9 to E12 (the engine opens a closed browser itself): no --port and no open browser. PEWP_ASK_OPENER names a test module with openBrowser(kind); the browser homes are
+    // empty folders (DIRECT_BROWSER_HOME, CLEAN_BROWSER_HOME), so a browser open on this machine is never read. A fake DevTools server stands for the opened browser.
+    const homeA = path.join(tmp, "home-audit"), homeC = path.join(tmp, "home-clean"), opLog = path.join(tmp, "opener.log");
+    fs.mkdirSync(homeA, { recursive: true }); fs.mkdirSync(homeC, { recursive: true });
+    const opener = path.join(tmp, "opener.mjs");
+    fs.writeFileSync(opener, [
+      "import fs from 'node:fs'; import path from 'node:path';",
+      "export function openBrowser(kind){",
+      "  fs.appendFileSync(process.env.OPENER_LOG, kind + '\\n');",
+      "  if (process.env.OPENER_THROW === kind) throw new Error('boom');",
+      "  if ((process.env.OPENER_FAIL || '').split(',').includes(kind)) return { code: 3, lines: ['noise', 'BLOCKED: the ' + kind + ' browser did not open: fixture | unblocks: open it by hand'] };",
+      "  const home = kind === 'clean' ? process.env.CLEAN_BROWSER_HOME : process.env.DIRECT_BROWSER_HOME;",
+      "  fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, 'state.json'), JSON.stringify({ port: Number(process.env.OPENER_PORT) }));",
+      "  return { code: 0, lines: ['OK opened'] };",
+      "}"].join("\n"));
+    const srv9 = http.createServer((req, res) => { res.writeHead(200, { "content-type": "application/json" }); res.end(/\/json\/list/.test(req.url || "") ? "[]" : "{}"); });
+    await new Promise((res) => srv9.listen(0, "127.0.0.1", res));
+    const port9 = srv9.address().port;
+    const askOpen = async (name, engines, extra) => {
+      for (const h of [homeA, homeC]) fs.rmSync(path.join(h, "state.json"), { force: true });
+      fs.rmSync(opLog, { force: true });
+      const c = path.join(tmp, name); fs.mkdirSync(c, { recursive: true });
+      const r = await new Promise((resolve) => {
+        const ch = spawn(process.execPath, [path.join(dir, "ai-ask-engine.mjs"), SITE, "--cwd", c, "--engines", engines],
+          { windowsHide: true, env: { ...process.env, PEWP_ASK_OPENER: opener, OPENER_LOG: opLog, OPENER_PORT: String(port9), DIRECT_BROWSER_HOME: homeA, CLEAN_BROWSER_HOME: homeC, OPENER_FAIL: "", OPENER_THROW: "", ...extra } });
+        let o = ""; ch.stdout.on("data", (d) => o += d); ch.stderr.on("data", (d) => o += d);
+        const to = setTimeout(() => { try { ch.kill(); } catch { /* gone */ } resolve({ status: null, out: o }); }, 90000);
+        ch.on("close", (code) => { clearTimeout(to); resolve({ status: code, out: o }); });
+      });
+      const asked = (() => { try { return JSON.parse(fs.readFileSync(path.join(c, "site-checks", HOST, ".pewp", "captures", "ai-oneshot", "asked.json"), "utf8")); } catch { return null; } })();
+      const opened = fs.existsSync(opLog) ? fs.readFileSync(opLog, "utf8").trim().split("\n").filter(Boolean) : [];
+      return { ...r, asked, opened, last: r.out.trim().split("\n").pop() };
+    };
+    try {
+      const e9 = await askOpen("run9", "gemini", {});
+      check("E9: with no --port and the audit browser closed, the engine opens it itself (once, by its own open command), reads its port and goes on: no BLOCKED-browser line, exit 0, the engine is not marked 'no browser'",
+        e9.status === 0 && e9.opened.join() === "audit" && !/BLOCKED: the \w+ browser/.test(e9.out) && e9.asked?.engines?.gemini && e9.asked.engines.gemini.blocked !== "no browser", `exit ${e9.status} opened=${e9.opened} ${e9.out.slice(0, 300)}`);
+      const e10 = await askOpen("run10", "gemini", { OPENER_FAIL: "audit" });
+      check("E10: when the browser will not open and no engine could be asked, the engine writes asked.json, prints the open command's own BLOCKED line LAST and exits 3 (never exit 0 with nothing asked)",
+        e10.status === 3 && e10.opened.join() === "audit" && e10.last === "BLOCKED: the audit browser did not open: fixture | unblocks: open it by hand" && e10.asked?.engines?.gemini?.blocked === "no browser", `exit ${e10.status} opened=${e10.opened} last=${e10.last} ${e10.out.slice(0, 200)}`);
+      const e11 = await askOpen("run11", "gemini", { OPENER_THROW: "audit" });
+      check("E11: an open command that throws is a BLOCKED last line with the reason and how to unblock it, exit 3",
+        e11.status === 3 && e11.last === "BLOCKED: the audit browser did not open: boom | unblocks: node direct-browser.mjs open", `exit ${e11.status} last=${e11.last}`);
+      const e12 = await askOpen("run12", "chatgpt,gemini", { OPENER_FAIL: "clean" });
+      check("E12: when only one of two engines' browsers will not open the other is still asked: exit 0 (not 3), each browser kind opened once, the closed one is 'no browser' in asked.json",
+        e12.status === 0 && e12.opened.slice().sort().join() === "audit,clean" && e12.asked?.engines?.chatgpt?.blocked === "no browser" && e12.asked?.engines?.gemini?.blocked !== "no browser", `exit ${e12.status} opened=${e12.opened} ${JSON.stringify(e12.asked?.engines)} ${e12.out.slice(0, 200)}`);
+    } finally { srv9.close(); }
   } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5 }); }
   return results;
 }
@@ -116,6 +164,11 @@ const MUTANTS = [
   { name: "asked.json flat (the sitting path removed)", patches: [{ file: ENG, from: "sittingDir=sittingDirOf(ctx.pewp);", to: "sittingDir=aiBase;" }], expect: [/^E7:/] },
   { name: "a wall is no longer recorded with ai-oneshot blocked", patches: [{ file: ENG, from: "aoo(['blocked',URL,engine,'--reason',blocked,'--cwd',cwd]);", to: ";" }], expect: [/^E5:/] },
   { name: "the open direct browser's port is not awaited (Number(Promise)=NaN -> false BLOCKED)", patches: [{ file: ENG, from: "Number(await (await import('./direct-browser.mjs')).directPort())", to: "Number((await import('./direct-browser.mjs')).directPort())" }], expect: [/^E6:/] },
+  { name: "a closed browser is not opened by the engine", patches: [{ file: ENG, from: "let r; try { r = await openOwn(kind); }", to: "let r; try { r = { code:3, lines:[] }; }" }], expect: [/^E9:/] },
+  { name: "no engine could be asked but the exit is 0", patches: [{ file: ENG, from: "console.log(openFail.get(k)||'BLOCKED: the browser is not open | unblocks: node direct-browser.mjs open'); process.exit(3); }", to: "console.log(openFail.get(k)||'BLOCKED: the browser is not open | unblocks: node direct-browser.mjs open'); process.exit(0); }" }], expect: [/^E10:/, /^E11:/] },
+  { name: "one closed browser stops the whole step", patches: [{ file: ENG, from: "if(closed.length && closed.length===engList.length){", to: "if(closed.length){" }], expect: [/^E12:/] },
+  { name: "the open command's own BLOCKED line is lost", patches: [{ file: ENG, from: ".filter(l=>/^BLOCKED:/.test(l)).pop()", to: ".filter(l=>false).pop()" }], expect: [/^E10:/] },
+  { name: "a throwing open command is not caught", patches: [{ file: ENG, from: "catch(e) { r = { code:3, lines:['BLOCKED: the '+kind+' browser did not open: '+e.message+' | unblocks: node '+(kind==='clean'?'clean-browser':'direct-browser')+'.mjs open'] }; }", to: "catch(e) { r = { code:3, lines:[] }; }" }], expect: [/^E11:/] },
 ];
 
 if (isMain(import.meta.url)) {

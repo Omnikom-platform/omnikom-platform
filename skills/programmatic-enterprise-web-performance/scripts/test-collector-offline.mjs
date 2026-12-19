@@ -99,6 +99,19 @@ const MUTANTS = [
   { name: 'stage2 swaps a wall to another exit', src: 'src/stage2.mjs', test: 'src/stage2.test.mjs', patches: [{ file: 'src/stage2.mjs', from: '{ swapOnWall: false }', to: '{ swapOnWall: true }' }], expect: /a wall is read once|deepEqual|\+ expected/i },
   { name: 'stage2 wall line drops the page text', src: 'src/stage2.mjs', test: 'src/stage2.test.mjs', patches: [{ file: 'src/stage2.mjs', from: "' text=\"' + oneLine(r.wallText) + '\"'", to: "''" }], expect: /wall=sorry|endsWith|ok\(/i },
   { name: 'serp falls to the headless read after a reader wall', src: 'src/stage2.mjs', test: 'src/stage2.test.mjs', patches: [{ file: 'src/us-browser-fallback.mjs', from: 'if (dec) return { r: dec.r, via: dec.via, swaps: 0 };', to: "if (dec && dec.r.result === 'PASS') return { r: dec.r, via: dec.via, swaps: 0 };" }], expect: /no headless read heats|deepEqual|\+ expected/i },
+
+  // ORPHAN-1748 (src/collect-to-captures.test.mjs): client state from "Town, ST", the index query words and host, the social folder
+  ...[
+    { name: 'client state: the Town, ST fallback finds no code', src: 'src/rival-reads.mjs', patches: [{ file: 'src/rival-reads.mjs', from: 'if (m) return m[1];', to: 'if (m) return null;' }], expect: /FAIL client state: no state field/ },
+    { name: 'client state: a ZIP after the code is not accepted', src: 'src/rival-reads.mjs', patches: [{ file: 'src/rival-reads.mjs', from: '(?:\\s+\\d{5}(?:-\\d{4})?)?\\s*$/', to: '\\s*$/' }], expect: /FAIL client state: an address ending/ },
+    { name: 'client state: the locations are not read', src: 'src/rival-reads.mjs', patches: [{ file: 'src/rival-reads.mjs', from: "...(profile && Array.isArray(profile.locations) ? profile.locations : [])", to: '...[]' }], expect: /FAIL client state: with no service area/ },
+    { name: 'index query: the domain is used whole, not its first label', src: 'src/collect-to-captures.mjs', patches: [{ file: 'src/collect-to-captures.mjs', from: ".split('.')[0])", to: ")" }], expect: /FAIL index query: no name/ },
+    { name: 'index query: an empty name gives no word', src: 'src/collect-to-captures.mjs', patches: [{ file: 'src/collect-to-captures.mjs', from: "return (words || 'site') + ' indexed pages';", to: "return words + ' indexed pages';" }], expect: /FAIL index query: nothing usable/ },
+    { name: 'index query: punctuation stays in the words', src: 'src/collect-to-captures.mjs', patches: [{ file: 'src/collect-to-captures.mjs', from: ".replace(/[^a-z0-9]+/gi, ' ').trim();", to: ".trim();" }], expect: /FAIL index query: the name with punctuation/ },
+    { name: 'index capture: the query is the domain', src: 'src/collect-to-captures.mjs', patches: [{ file: 'src/collect-to-captures.mjs', from: 'query: indexQuery(b),', to: "query: String(b.domain || ''),", }], expect: /FAIL index capture/ },
+    { name: 'index capture: matchedHost keeps its upper case', src: 'src/collect-to-captures.mjs', patches: [{ file: 'src/collect-to-captures.mjs', from: ".replace(/^www\\./, '').toLowerCase(), capturedAt", to: ".replace(/^www\\./, ''), capturedAt" }], expect: /FAIL index capture/ },
+    { name: 'social folder: not made when no profile was found', src: 'src/collect-to-captures.mjs', patches: [{ file: 'src/collect-to-captures.mjs', from: "fs.mkdirSync(dir, { recursive: true });   // SOCIAL-REASON", to: "// SOCIAL-REASON" }], expect: /FAIL social folder/ },
+  ].map((m) => ({ ...m, test: 'src/collect-to-captures.test.mjs', also: ['src/rival-reads.mjs', 'src/sitemap-read.mjs', 'src/index-tier.mjs'] })),
 ];
 function copyWithImports(rootFrom, rootTo, rel, seen = new Set()) {
   const abs = path.join(rootFrom, rel); if (seen.has(abs)) return; seen.add(abs);
@@ -118,15 +131,16 @@ if (!ARGV.includes('--no-mutants')) {
         const TEST = mu.test || 'test/us-browser-reader-lanes.test.mjs';
         copyWithImports(skill, tmp, 'collector/' + (mu.src || UBR));
         copyWithImports(skill, tmp, 'collector/' + TEST);
+        for (const x of mu.also || []) copyWithImports(skill, tmp, 'collector/' + x);   // files the test loads with a dynamic import() are not found by the import scan
         for (const p of mu.patches) {
           const target = path.join(tmp, 'collector', p.file), s = fs.readFileSync(target, 'utf8'), n = s.split(p.from).length - 1;
           assert.equal(n, 1, 'patch target found ' + n + ' times in ' + p.file + ' (the patch did not apply)');
           fs.writeFileSync(target, s.replace(p.from, () => p.to));
         }
-        const r = spawnSync(process.execPath, ['--test', TEST], { cwd: path.join(tmp, 'collector'), encoding: 'utf8', timeout: 90000 });
+        const r = spawnSync(process.execPath, ['--test', TEST], { cwd: path.join(tmp, 'collector'), encoding: 'utf8', timeout: 90000, env: { ...process.env, PEWP_SCRIPTS: path.join(skill, 'scripts') + path.sep } });
         const out = (r.stdout || '') + (r.stderr || '');
         assert.notEqual(r.status, 0, 'SURVIVED: the lanes test stayed green on mutant ' + mu.name);
-        assert.match(out, mu.expect, 'red, but not for the expected reason');
+        assert.match(out, mu.expect, 'red, but not for the expected reason; the run said: ' + out.slice(0, 1500));
         console.log('RED (caught) ' + mu.name + ': ' + (out.match(/AssertionError[^\n]*/) || [''])[0]);
       } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }); }
     });
