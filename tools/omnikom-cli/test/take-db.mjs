@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { startCluster, sweepClusters, freshDb, cli } from './harness.mjs';
 import { makeCheck } from './mutate-run.mjs';
 import { importRepo } from '../lib/repo.mjs';
+import { readyCollector, collectorSpawn } from './take-collector.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -67,8 +68,8 @@ export async function takeDbTests({ check, cli, db, port }) {
       calls.approve.push({ cmd, args }); return { status: 0, stdout: 'approved', stderr: '' };
     };
     const run = async () => ({ status: 0, stdout: '', stderr: '' });
-    const env = { STAGING_DB_URL: url, OMNIKOM_TAKE_BEAT_MS: '30' };   // built from scratch: process.env is never read
-    return { skillDir, calls, go: () => cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], env, { spawn, run, seo: { skillDir } }) };
+    const env = { STAGING_DB_URL: url, OMNIKOM_TAKE_BEAT_MS: '30', OMNIFRAME_COLLECTOR_HOME: readyCollector(root) };   // built from scratch: process.env is never read; take checks the collector packages first (COLLECTOR-DEPS)
+    return { skillDir, calls, go: () => cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], env, { spawn: collectorSpawn(spawn), run, seo: { skillDir } }) };
   };
   const state = c => q(`select state || '|' || coalesce(waiting_for, '') from public.audit_runs where id = '${c.run}'`);
   const kinds = calls => calls.approve.map(a => a.args[2]);
