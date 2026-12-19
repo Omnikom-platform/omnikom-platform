@@ -354,6 +354,11 @@ const actions = {
     const wantMajor = (/PostgreSQL (\d+)/.exec(step.name) || [])[1], haveMajor = (/\)\s*(\d+)/.exec(line) || [])[1];
     return { ok: true, lines: [`${line} (initdb found${wantMajor && haveMajor && wantMajor !== haveMajor ? `; CI runs PostgreSQL ${wantMajor}, this machine ${haveMajor}` : ''})`] };
   },
+  'ffmpeg-path': async (step, st) => {
+    const r = exec(st, process.env.SIGNAL_FFMPEG || 'ffmpeg', ['-hide_banner', '-version']);
+    if (!r.ok) return { ok: false, lines: ['ffmpeg not found on PATH (the factory kit tests make the pictures\' WebP and AVIF copies with it; SIGNAL_FFMPEG names it)', ...r.lines] };
+    return { ok: true, lines: [r.lines[0] || 'ffmpeg found'] };
+  },
   // a full.yml command that is not a node test: mapped so the mapping check knows it, never run by omnikom ci (full.yml runs on GitHub); the pins are checked by fullPins
   'full-only': async (step) => ({ ok: false, lines: [`${step.name}: a full.yml command; omnikom ci runs ci.yml steps only`] }),
   node: async (step, st) => {
@@ -444,6 +449,7 @@ const ROWS = [
   { name: 'Set up Node', run: actions['setup-node'] },
   { name: 'Set up Deno', run: actions['setup-deno'] },
   { name: /^PostgreSQL 16 binaries on PATH/, run: actions['pg-path'] },
+  { name: /^ffmpeg on PATH/, run: actions['ffmpeg-path'] },
   { name: 'factory: npm ci --prefix factory/runner --ignore-scripts --no-fund', run: actions['npm-ci'] },
   { name: 'advisor: npm ci --prefix factory/advisor --ignore-scripts --no-fund', run: actions['npm-ci'] },
   { name: /^Download (actionlint|gitleaks|osv-scanner|shellcheck) (\d+\.\d+\.\d+) and check its sha256/, run: actions.download },

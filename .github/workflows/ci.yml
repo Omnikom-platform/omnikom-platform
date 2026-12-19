@@ -76,6 +76,15 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
+      - name: ffmpeg on PATH (the kit tests make the pictures' WebP and AVIF copies with it; apt install ffmpeg only if the image lacks it)
+        run: |
+          if ! command -v ffmpeg > /dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          encoders="$(ffmpeg -hide_banner -encoders 2> /dev/null)"
+          grep -q libwebp <<< "$encoders"
+          grep -q libaom-av1 <<< "$encoders"
       - name: 'factory: node factory/runner/test/mutate.mjs --targets'
         run: node factory/runner/test/mutate.mjs --targets
       - name: Test what this push touches
