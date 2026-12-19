@@ -751,6 +751,14 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
           argv: ['some/proof/cycle-1', '--verify', '--gates', 'G1,G7', '--checklist', 'a/check', '--shipgate', 'a/gate'],
           want: [A('some/proof/cycle-1'), '--verify', '--gates', 'G1,G7', '--checklist', A('a/check'), '--shipgate', A('a/gate')],
           bad: { none: [[], [''], ['--verify']], extra: [['c', 'second']], flag: [['c', '--json'], ['c', '--proof'], ['c', '--with', 'd'], ['c', '--expect', 'ok']], value: [['c', '--gates'], ['c', '--gates='], ['c', '--shipgate'], ['c', '--shipgate='], ['c', '--checklist=']] } },
+        { verb: 'google-crawl', script: 'google-crawl', tag: 'crawl', exitVar: 'FIXTURE_CRAWL_EXIT', codes: [2, 3, 4],
+          argv: ['some/run/.pewp', '--urls', 'https://a.test/,https://a.test/b', '--port', '9333'],
+          want: [A('some/run/.pewp'), '--urls', 'https://a.test/,https://a.test/b', '--port', '9333'],
+          bad: { none: [[], [''], ['--port', '9333']], extra: [['c', 'second']], flag: [['c', '--json'], ['c', '--verify'], ['c', '--place', 'p']], value: [['c', '--urls'], ['c', '--urls='], ['c', '--port'], ['c', '--port=']] } },
+        { verb: 'gsc-inspect', script: 'gsc-inspect', tag: 'inspect', exitVar: 'FIXTURE_INSPECT_EXIT', codes: [2, 3, 4],
+          argv: ['some/run/.pewp', '--urls', 'https://a.test/'],
+          want: [A('some/run/.pewp'), '--urls', 'https://a.test/'],
+          bad: { none: [[], [''], ['--urls', 'https://a.test/']], extra: [['c', 'second']], flag: [['c', '--json'], ['c', '--port', '9333'], ['c', '--verify']], value: [['c', '--urls'], ['c', '--urls=']] } },
       ];
       for (const t of tools) {
         const name = `seo ${t.verb}`, x = site();
@@ -779,6 +787,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
         check(`${name}: a missing script is BLOCKED (exit 3) and names it`, r.exit === 3 && r.stdout.startsWith(`ERROR ${t.script}.mjs is not at `) && r.stdout.includes(`scripts/${t.script}.mjs`) && r.stdout.includes('unblocks:'), r.all.slice(0, 300));
       }
       check('seo ledger and proof-gates: the limits are 120 and 360 minutes', Boolean(TOOL_MINUTES) && TOOL_MINUTES.ledger === 120 && TOOL_MINUTES['proof-gates'] === 360, J(TOOL_MINUTES || null));
+      check('seo google-crawl and gsc-inspect: the limits are 60 and 10 minutes', Boolean(TOOL_MINUTES) && TOOL_MINUTES['google-crawl'] === 60 && TOOL_MINUTES['gsc-inspect'] === 10, J(TOOL_MINUTES || null));
     }
     // ================================================================ modes: RESUME (default, adopts) and FRESH (owner 2026-11-11) [modes]
     {

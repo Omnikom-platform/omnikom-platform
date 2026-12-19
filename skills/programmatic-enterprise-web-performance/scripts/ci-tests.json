@@ -168,6 +168,8 @@
   { "file": "test-browse-like-person.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-browse-readers.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-browse-scripts.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
+  { "file": "test-google-crawl.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
+  { "file": "test-gsc-inspect.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-exit-rest.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-kept-profile.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-warm-launcher.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
