@@ -24,8 +24,13 @@ import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { EventEmitter } from "node:events";
 // PEWP_GUARD_ALLOW (TEST-PRELOAD): the report cases render page-plan.png with a real headless Chrome on a temp profile (never Edge, no network); chrome.exe here, google-chrome on the GitHub runner
 process.env.PEWP_GUARD_ALLOW = "chrome,google-chrome";
+// On Windows cdp-measure.mjs starts the browser through the PowerShell job holder (lib-browser-job.mjs, BROWSER-JOB-OBJECT c0f4677f), which the guard refuses.
+// The holder's test seam: a fake holder records the holder's command line here and starts the browser as a plain child (the G checks assert the recorded line).
+// A caller (case G's nested run) may name its own file; set before any child starts, so every report child inherits it.
+if (!process.env.PEWP_FAKE_JOB_HOLDER) process.env.PEWP_FAKE_JOB_HOLDER = path.join(os.tmpdir(), `pewp-fake-job-holder-${process.pid}.jsonl`);
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { testTmp } from "./lib-test-kit.mjs";
@@ -430,9 +435,23 @@ async function runScenarios(skill, groups = null) {
     // --no-mutants: the one call sits under the guard of the mutant block, so the plain step never runs group N twice (read from the source, no Chrome here to count a second run)
     check("G", "baselineForMutants: --no-mutants makes no second try (its only call is the first line under the guard that --no-mutants closes)", /if \(!failed && !A\.includes\("--no-mutants"\)\) \{\s*base = await baselineForMutants\(/.test(rt(self)) && rt(self).split("await baselineFor" + "Mutants(").length === 2, "call site not found under the --no-mutants guard");
     // end to end with a browser that is found and exits at once: node itself, given as CHROME_PATH, refuses the Chrome flags and stops
-    const st = sub(["--group", "N", "--mutant", "N: "], { CHROME_PATH: nodeBin });
+    const holderRec = fresh("fake-job-holder.jsonl");
+    const st = sub(["--group", "N", "--mutant", "N: "], { CHROME_PATH: nodeBin, PEWP_FAKE_JOB_HOLDER: holderRec });
     const notMeasured = lines(st).filter((l) => /^NOT MEASURED/.test(l));
     check("G", "with a browser that is found and exits at once: the plain run says why it did not start, both Chrome mutants are NOT MEASURED with that reason, none is survived or caught, the summary counts them, exit is not 0", st.status !== 0 && /PNG branch taken on this machine: Chrome found but it did not start \(Chrome did not open its DevTools port\)/.test(st.stdout) && notMeasured.length === 2 && notMeasured.every((l) => l.startsWith("NOT MEASURED (Chrome found but it did not start: Chrome did not open its DevTools port) N: ")) && notMeasured.some((l) => l.includes("the screenshot is a JPEG")) && notMeasured.some((l) => l.includes("the picture is never rendered")) && !/FAIL \(survived\)|RED \(caught\)/.test(st.stdout) && /MUTANTS FAIL: 0 of 2 caught, 2 NOT MEASURED/.test(st.stdout), st.status + ": " + (st.stdout + st.stderr).split("\n").slice(-12).join(" | "));
+    // The job holder's test seam (lib-browser-job.mjs fakeHolderFile): the holder is still tested by the command line it would run.
+    const HOLDER_LINE = (l, exe) => !!l && /(^|[\\/])System32[\\/]WindowsPowerShell[\\/]v1\.0[\\/]powershell\.exe$/i.test(l.program) && Array.isArray(l.args) && l.args.slice(0, 5).join(" ") === "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File" && /[\\/]holder-(cache|compile)-[0-9a-f]{16}\.ps1$/.test(l.args[5]) && l.args[6] === exe;
+    const recLines = rt(holderRec).split("\n").filter(Boolean).map((s) => { try { return JSON.parse(s); } catch { return null; } });
+    check("G", "the job holder seam end to end: on Windows the fake holder recorded the real holder's line (System32 WindowsPowerShell v1.0 powershell.exe, -NoProfile -NonInteractive -ExecutionPolicy Bypass -File holder-<cache|compile>-<16 hex>.ps1, then the browser); other systems start no holder and record nothing", process.platform === "win32" ? recLines.length > 0 && recLines.every((l) => HOLDER_LINE(l, nodeBin)) : recLines.length === 0, JSON.stringify(recLines).slice(0, 600));
+    const jobMod = await import(pathToFileURL(path.join(scripts, "lib-browser-job.mjs")).href);
+    const guardOpt = "--import " + pathToFileURL(path.join(scripts, "netguard-import.mjs")).href;
+    const seamRun = (env) => { const calls = [], rec = fresh("seam-" + calls.length + "-" + Math.random().toString(16).slice(2) + ".jsonl"); const fakeSpawn = (program, args, options) => { calls.push({ program, args, options }); const p = new EventEmitter(); p.pid = 4242; return p; };
+      const proc = jobMod.spawnInJob({ exe: "C:\\b\\chrome.exe", args: ["--headless=new", "about:blank"], options: { stdio: "ignore" } }, { spawn: fakeSpawn, cacheDir: fs.mkdirSync(fresh("seam-cache"), { recursive: true }) || fresh("seam-cache"), env: { ...env, ...(env.PEWP_FAKE_JOB_HOLDER === "REC" ? { PEWP_FAKE_JOB_HOLDER: rec } : {}) } });
+      return { calls, proc, rec: rt(rec).split("\n").filter(Boolean).map((s) => JSON.parse(s)) }; };
+    const sFake = seamRun({ PEWP_FAKE_JOB_HOLDER: "REC", NODE_OPTIONS: guardOpt });
+    check("G", "the job holder seam under the guard: the fake records exactly one holder line for the browser and starts the browser itself as a plain child (no holder, no job fields)", sFake.rec.length === 1 && HOLDER_LINE(sFake.rec[0], "C:\\b\\chrome.exe") && sFake.rec[0].args.slice(7).join(" ") === "--headless=new about:blank" && sFake.calls.length === 1 && sFake.calls[0].program === "C:\\b\\chrome.exe" && sFake.calls[0].args.join(" ") === "--headless=new about:blank" && sFake.proc.job === undefined, JSON.stringify([sFake.rec, sFake.calls.map((c) => [c.program, c.args])]).slice(0, 600));
+    const sProd = seamRun({ NODE_OPTIONS: guardOpt }), sNoGuard = seamRun({ PEWP_FAKE_JOB_HOLDER: "REC", NODE_OPTIONS: "" });
+    check("G", "the job holder seam is off in production: without the flag, and with the flag but no guard in NODE_OPTIONS, the real holder starts (powershell with the fixed flags and the browser) and nothing is recorded", [sProd, sNoGuard].every((s) => s.rec.length === 0 && s.calls.length === 1 && HOLDER_LINE(s.calls[0], "C:\\b\\chrome.exe") && s.calls[0].options.windowsHide === true && s.proc.job === null), JSON.stringify([sProd, sNoGuard].map((s) => [s.rec, s.calls.map((c) => [c.program, c.args])])).slice(0, 600));
   }
 
   // =============================== X: the extras (crux + six importers) ===============================
@@ -628,6 +647,9 @@ const MUTANTS = [
   { name: "G: second try: a red second try is called a started Chrome", file: "scripts/test-reports.mjs", from: "const ok = results.some((r) => r.branch === \"chrome\") && results.eve" + "ry((r) => r.ok);", to: "const ok = results.some((r) => r.branch === \"chrome\");", sc: "G", expect: [/^G: baselineForMutants: first try not started, second try started with a red N check/] },
   { name: "G: second try: a first try that started is run again", file: "scripts/test-reports.mjs", from: "if (!fi" + "rst) return { baselineRefused: null", to: "if (false) return { baselineRefused: null", sc: "G", expect: [/^G: baselineForMutants: first try on branch chrome or no-chrome/] },
   { name: "G: not measured: the no-Chrome line counts as a reason", file: "scripts/test-reports.mjs", from: "(?!no Chr" + "ome)(.+?)", to: "(.+?)", sc: "G", expect: [/^G: blockedReason/] },
+  { name: "G: the job holder seam is never obeyed", file: "scripts/lib-browser-job.mjs", from: "const fake = fakeHolderFile(io.env || process.env);", to: "const fake = null;", sc: "G", expect: [/^G: the job holder seam under the guard/] },
+  { name: "G: the job holder seam is obeyed without the guard", file: "scripts/lib-browser-job.mjs", from: 'f && /netguard-import\\.mjs/.test(String(env.NODE_OPTIONS || "")) ? f : null', to: "f ? f : null", sc: "G", expect: [/^G: the job holder seam is off in production/] },
+  { name: "G: the fake holder records no line", file: "scripts/lib-browser-job.mjs", from: 'fs.appendFileSync(fake, JSON.stringify({ program, args: holderArgs }) + "\\n"); ', to: "", sc: "G", expect: [/^G: the job holder seam under the guard/] },
 ];
 
 const mutantsIn = (groups) => MUTANTS.filter((m) => !groups || m.sc.split("+").every((g) => groups.includes(g))); // all of a mutant's groups must be chosen

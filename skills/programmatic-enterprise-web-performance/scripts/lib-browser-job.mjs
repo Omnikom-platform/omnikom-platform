@@ -100,6 +100,16 @@ export function cacheDir(env = process.env) {
   throw new Error("no writable folder for the job holder cache");
 }
 
+// TEST SEAM (UNIFY fix-winreports2, HEAD 2026-12-19 23:39): the TEST-PRELOAD guard (netguard-import.mjs) refuses every powershell, so a test that starts a
+// browser on Windows names a FAKE holder: PEWP_FAKE_JOB_HOLDER=<file>. The fake appends the holder's command line (one JSON line { program, args }) to that
+// file, so the test can assert the line the real holder would run, and starts the browser itself as a plain child (no job, no holder). It is obeyed ONLY
+// while the guard rides in NODE_OPTIONS (a guarded test child); without the flag, or without the guard, the real holder runs exactly as before.
+export const FAKE_HOLDER_ENV = "PEWP_FAKE_JOB_HOLDER";
+export function fakeHolderFile(env = process.env) {
+  const f = env[FAKE_HOLDER_ENV];
+  return f && /netguard-import\.mjs/.test(String(env.NODE_OPTIONS || "")) ? f : null;
+}
+
 /** Start argv[0] with argv.slice(1) inside a kill-on-close job. Returns the HOLDER child (our own spawn): proc.pid is the one pid to kill, its end ends every process
  *  in the job. proc.job = { name, browserPid } once the holder printed it (event "job"). proc.holderErr = the holder's last stderr text. */
 export function spawnInJob({ exe, args = [], options = {}, mode = "cache", cs = JOB_CS }, io = {}) {
@@ -107,8 +117,10 @@ export function spawnInJob({ exe, args = [], options = {}, mode = "cache", cs = 
   const h = holderScript(mode, cs);
   const script = path.join(dir, h.name);
   if (!fs.existsSync(script) || fs.readFileSync(script, "utf8") !== h.text) { const t = script + "." + process.pid + ".tmp"; fs.writeFileSync(t, h.text); fs.renameSync(t, script); }
-  const proc = (io.spawn || nodeSpawn)(io.powershell || POWERSHELL, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, exe, ...args],
-    { ...options, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
+  const program = io.powershell || POWERSHELL, holderArgs = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script, exe, ...args];
+  const fake = fakeHolderFile(io.env || process.env);
+  if (fake) { fs.appendFileSync(fake, JSON.stringify({ program, args: holderArgs }) + "\n"); return (io.spawn || nodeSpawn)(exe, args, options); } // the test seam above
+  const proc = (io.spawn || nodeSpawn)(program, holderArgs, { ...options, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
   proc.holderErr = "";
   proc.job = null;
   const ev = proc.stdout ? proc.stdout : new EventEmitter();
