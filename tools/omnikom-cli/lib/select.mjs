@@ -23,6 +23,8 @@ export const STEPS = [
   S('ICM index is fresh', 'tools/icm/index.mjs', { args: ['--check'], always: true }),
   S('ICM mutant targets', 'tools/icm/test/mutate.mjs', { args: ['--targets'], always: true }),
   S('One owner per path', 'tools/departments/check.mjs', { always: true }),
+  // NO-PAID-DATA: one standing order = one test file in tools/standing-orders/; group set here so the GROUP_STEPS line stays apart from other jobs' edits
+  S('standing orders checks', 'tools/standing-orders/run.mjs', { always: true, reads: ['tools/standing-orders/'], group: 'cli' }),
   S('contract tests', 'contracts/test/run.mjs'),
   S('test cluster ports', 'supabase/tests/cluster-port.test.mjs'),
   S('mutant lists', 'supabase/tests/mutant-lists.test.mjs'),
