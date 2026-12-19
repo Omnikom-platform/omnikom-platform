@@ -194,6 +194,55 @@ try {
     check(N.never, err && /BLOCKED: no session named BUILDER_platform-build_never/.test(err.message) && !existsSync(join(LAUNCH, 'BUILDER_platform-build_never.cmd')), err && err.message);
   }
 
+  // --- the worktree door: --no-session, --base, --branch and the path rule
+  {
+    const wcalls = [];
+    const recWt = (dir, o) => { wcalls.push({ dir, o }); return { dir, made: true }; };
+    const boom = () => { throw new Error('must not be called'); };
+    let e1 = null, res2 = null;
+    try { res2 = await start.startBuilder({ dept: 'platform-build', slice: 'door-1', noSession: true, base: 'abc1234', branch: 'check/platform-build/door-1' }, { open: boom, spawn: boom, wait: boom, worktree: recWt }); } catch (e) { e1 = e; }
+    check('door: --no-session makes the worktree and never opens a window (open, spawn and wait are not called)', !e1 && res2 && res2.noSession === true && wcalls.length === 1 && wcalls[0].dir === wtOf('platform-build', 'door-1') && !existsSync(join(LAUNCH, 'BUILDER_platform-build_door-1.cmd')), e1 ? e1.message : JSON.stringify({ res2, wcalls }));
+    check('door: --base and --branch reach the worktree call', wcalls.length === 1 && wcalls[0].o && wcalls[0].o.base === 'abc1234' && wcalls[0].o.branch === 'check/platform-build/door-1', JSON.stringify(wcalls));
+    const dd = wtOf('platform-build', 'door-3');
+    const doorGit = (catOk = true) => { const calls = []; return { calls, git: (args) => { calls.push(args.join(' ')); if (args[0] === 'worktree' && args[1] === 'list') return { ok: true, out: 'worktree ' + REPO.replace(/\\/g, '/') + '\nHEAD abc', err: '' }; if (args[0] === 'cat-file') return { ok: catOk, out: '', err: catOk ? '' : 'fatal: Not a valid object name' }; return { ok: true, out: '', err: '' }; } }; };
+    let dg = doorGit();
+    lib.ensureWorktree(dd, dg.git, { base: 'abc1234', branch: 'check/platform-build/door-3' });
+    check('door: --base gives worktree add with that sha and no fetch runs', dg.calls.some(c => c === `worktree add -b check/platform-build/door-3 ${dd} abc1234`) && !dg.calls.some(c => c.startsWith('fetch')), dg.calls.join(' | '));
+    check('door: --branch gives worktree add -b <branch> and no --detach', !dg.calls.some(c => c.includes('--detach')) && dg.calls.some(c => c.startsWith('worktree add -b ')), dg.calls.join(' | '));
+    dg = doorGit(false); let ue = null;
+    try { lib.ensureWorktree(dd, dg.git, { base: 'deadbeef' }); } catch (e) { ue = e; }
+    check('door: an unknown sha is refused and nothing is added', ue && /deadbeef/.test(ue.message) && !dg.calls.some(c => c.startsWith('worktree add')), ue ? ue.message : dg.calls.join(' | '));
+    let pe = null; const outside = join(root, 'elsewhere', 'wt');
+    try { await start.startBuilder({ dept: 'platform-build', slice: 'door-2', noSession: true, cwd: outside }, { open: boom, worktree: recWt }); } catch (e) { pe = e; }
+    check('door: a path outside departments\\<dept>\\builders is refused (exit 2) and nothing is made', pe && pe.exit === 2 && wcalls.length === 1, pe ? pe.message : 'no error');
+    r = cli('start-builder.mjs', ['--dept', 'platform-build', '--slice', 'door-2', '--no-session', '--cwd', outside]);
+    check('door: the same refusal from the command line is exit 2 and the folder is not made', r.status === 2 && !existsSync(outside), r.out);
+    pe = null;
+    try { await start.startBuilder({ dept: 'platform-build', slice: 'door-4', noSession: true, branch: 'check/other/x' }, { open: boom, worktree: recWt }); } catch (e) { pe = e; }
+    check('door: a branch that is not check/<dept>/<slice> is refused (exit 2)', pe && pe.exit === 2 && wcalls.length === 1, pe ? pe.message : 'no error');
+  }
+
+  // --- the worktree door with the REAL ensureWorktree and REAL git, in a throwaway repository (a child process whose repository root is that repository)
+  {
+    const tr = join(root, 'real-repo');
+    const g = (cwd, ...a) => { const x = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8', timeout: 60000 }); return { status: x.status, stdout: String(x.stdout || '') }; };
+    mkdirSync(tr); g(tr, 'init', '-q'); writeFileSync(join(tr, 'a.txt'), 'a'); g(tr, 'add', '-A'); g(tr, 'commit', '-q', '-m', 'one');
+    const sha = g(tr, 'rev-parse', 'HEAD').stdout.trim();
+    const realEnv = { OMNIKOM_REPO_ROOT: tr };
+    const rd = wtOf('platform-build', 'real-1');
+    r = cli('start-builder.mjs', ['--dept', 'platform-build', '--slice', 'real-1', '--no-session', '--base', sha, '--branch', 'check/platform-build/real-1'], realEnv);
+    const onBranch = g(rd, 'symbolic-ref', '--short', 'HEAD').stdout.trim(), at = g(rd, 'rev-parse', 'HEAD').stdout.trim();
+    check('door real git: --no-session --base <sha> --branch makes the worktree at departments\\<dept>\\builders\\<slice> on that branch at that sha, exit 0', r.status === 0 && existsSync(rd) && onBranch === 'check/platform-build/real-1' && at === sha, r.out + onBranch + at);
+    const rd2 = wtOf('platform-build', 'real-2');
+    if (gate(GUARD, NEED_GUARD, 'door real git: the call without a door flag still reaches git')) {
+      const child = join(root, 'real-old-call.mjs');
+      writeFileSync(child, `import { startBuilder } from ${JSON.stringify(pathToFileURL(join(TOOLS, 'start-builder.mjs')).href)};
+try { await startBuilder({ dept: 'platform-build', slice: 'real-2' }, { open: () => { throw new Error('STOPPED AFTER THE WORKTREE'); }, wait: async () => {}, waitMs: 1 }); } catch (e) { console.log(String(e && e.stack || e).split('\\n').slice(0, 2).join(' | ')); }`, 'utf8');
+      const c = spawnSync(process.execPath, [child], { encoding: 'utf8', timeout: 60000, env: { ...process.env, ...realEnv, OMNIKOM_BUILDER_BASE: sha } });
+      check('door real git: the call without a door flag still reaches git (no "is not a function") and makes the worktree', !/is not a function/.test(c.stdout + c.stderr) && existsSync(rd2) && g(rd2, 'rev-parse', 'HEAD').stdout.trim() === sha, (c.stdout || '') + (c.stderr || ''));
+    }
+  }
+
   // --- the real process list parses and holds this process
   if (gate(WIN, NEED_WIN, 'processes: the real listing parses and holds this process with a creation time')) {
     const procs = lib.listProcesses();

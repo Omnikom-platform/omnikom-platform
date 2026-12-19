@@ -23,14 +23,20 @@ const MUTANTS = [
   ['a cwd that does not exist is accepted', L, 'if (!worktree && !existsSync(dir)) throw new BuilderError(', 'if (false) throw new BuilderError('],
   // the builder's worktree (work order 04)
   ['without --cwd the builder starts in the repository again', L, 'dir = builderDir(ws, dept, slice);', 'dir = ROOT;'],
-  ['without --cwd no worktree is asked for', L, 'const worktree = !cwd;', 'const worktree = false;'],
-  ['the worktree is not made before the launch', S, 'if (p.worktree) (deps.worktree || ensureWorktree)(p.cwd);', ''],
+  ['without --cwd no worktree is asked for', L, 'const worktree = !cwd || door;', 'const worktree = false;'],
+  ['the worktree is not made before the launch', S, 'if (p.worktree) makeWorktree(p, deps);', ''],
   ['the workspace is not found by walking up', L, "if (existsSync(join(d, 'code', 'main', '.git'))) return d;", 'return null;'],
   ['an existing worktree is added again', L, 'key(dir))) return { dir, made: false, base: null };', 'key(dir))) { /* mutant */ }'],
   ['a folder that is not a worktree is taken over', L, 'if (existsSync(dir)) throw new BuilderError(`${dir} exists', 'if (false) throw new BuilderError(`${dir} exists'],
-  ['master is not fetched before the worktree is made', L, 'if (!process.env.OMNIKOM_BUILDER_BASE) {', 'if (false) {'],
+  ['master is not fetched before the worktree is made', L, 'if (!o.base && !process.env.OMNIKOM_BUILDER_BASE) {', 'if (false) {'],
   ['a failed fetch still makes the worktree', L, 'if (!fe.ok) throw new BuilderError(`BLOCKED: git fetch', 'if (false) throw new BuilderError(`BLOCKED: git fetch'],
   ['the worktree is not detached', L, "'worktree', 'add', '--detach', dir, base]", "'worktree', 'add', dir, base]"],
+  // the worktree door
+  ['--no-session still opens the session', S, 'if (p.noSession && !opts.dryRun) {', 'if (false) {'],
+  ['--base is ignored', L, 'const base = o.base || BUILDER_BASE();', 'const base = BUILDER_BASE();'],
+  ['--base still fetches master', L, 'if (!o.base && !process.env.OMNIKOM_BUILDER_BASE) {', 'if (!process.env.OMNIKOM_BUILDER_BASE) {'],
+  ['a worktree path outside builders is accepted', L, 'if (!inside) throw usage(', 'if (false) throw usage('],
+  ['the options are passed where git goes', S, 'ensureWorktree(p.cwd, undefined, o)', 'ensureWorktree(p.cwd, o)', 'door real git: --no-session --base'],
   // the launcher
   ['the launcher clears one marker too few (own check gone)', L, 'for (const n of CLEARED) if (!new RegExp(', 'for (const n of CLEARED.slice(0, 0)) if (!new RegExp('],
   ['the launcher never clears CLAUDE_PID', L, "'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID', 'CLAUDECODE'];", "'CLAUDE_CODE_SESSION_ID', 'CLAUDECODE'];"],
