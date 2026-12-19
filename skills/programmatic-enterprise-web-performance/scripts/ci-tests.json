@@ -160,7 +160,7 @@
   { "file": "test-human-pointer.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-business-shape.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-importers.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 104 },
-  { "file": "test-compare.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
+  { "file": "test-compare.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 300 },
   { "file": "test-freshness.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1042 },
   { "file": "test-measure-google-reads.mjs", "plain": [], "mutants": ["--mutants"], "weight": 2 },
   { "file": "test-google-typed.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
