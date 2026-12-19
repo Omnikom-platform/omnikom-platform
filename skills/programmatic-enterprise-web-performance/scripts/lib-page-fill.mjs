@@ -11,11 +11,11 @@ export const DPI = 50;
 export const GAP_PX = 6; // 0.12 inch: the gap between two lines of text or two table rows
 export const BAND = 0.06; // top and bottom share of the page left out (running header, footer, page number)
 // Floors, measured 2026-12-13 on the reference PDFs (files and numbers in the job's build.md, never in the repo):
-//   lowest body page of Amrit's audit PDF 0.51, of the Francine review 0.48, of the Eli review 0.48; Alex's REPORT.html print has two short pages (0.31, 0.34) in 17;
-//   the Cara v3 draft has pages at 0.19 and 0.44. A page under FILL_FLOOR is thin; a page under HARD_FLOOR always stops.
+//   lowest body page of client report A 0.51, of client report B 0.48, of client report C 0.48; client report D (an HTML print) has two short pages (0.31, 0.34) in 17;
+//   client report E (a draft) has pages at 0.19 and 0.44. A page under FILL_FLOOR is thin; a page under HARD_FLOOR always stops.
 export const FILL_FLOOR = 0.47;
 export const HARD_FLOOR = 0.25;
-export const THIN_PER_PAGES = 8; // a report may carry one thin page for every 8 pages (floor(n / 8)); Alex: 2 in 17
+export const THIN_PER_PAGES = 8; // a report may carry one thin page for every 8 pages (floor(n / 8)); report D: 2 in 17
 export const pdftoppm = () => process.env.PDFTOPPM || "pdftoppm";
 
 export function parsePgm(buf) { // binary P5 gray image -> { w, h, px }

@@ -19,13 +19,13 @@ assert.equal(empty.fill, 0); ok("a blank page measures 0");
 assert.ok(FILL_FLOOR > HARD_FLOOR && HARD_FLOOR > 0); ok("the floors are ordered");
 
 const ps = (...f) => f.map((fill, i) => ({ page: i + 1, fill }));
-// a report of 7 pages with two thin pages (the shape of the Cara v3: 0.59 0.67 0.67 0.96 0.19 0.44 0.82)
+// a report of 7 pages with two thin pages (the shape of client report E, a draft: 0.59 0.67 0.67 0.96 0.19 0.44 0.82)
 const v3 = pageVerdict(ps(0.59, 0.67, 0.67, 0.96, 0.19, 0.44, 0.82));
 assert.equal(v3.ok, false); assert.deepEqual(v3.stops.map((s) => s.page), [5, 6]); assert.match(v3.stops[0].why, /^page 5 .*19%/); ok("the v3 shape STOPs pages 5 and 6 with the page number and the reason");
 const am = pageVerdict(ps(0.70, 0.76, 0.74, 0.77, 0.73, 0.82, 0.53, 0.51));
-assert.equal(am.ok, true); ok("the Amrit shape passes");
-const alex = pageVerdict(ps(0.68, 0.78, 0.88, 0.90, 0.54, 0.64, 0.84, 0.31, 0.77, 0.77, 0.92, 0.87, 0.90, 0.93, 0.34, 0.87, 0.48));
-assert.equal(alex.ok, true); ok("the Alex shape (two short pages in 17) passes");
+assert.equal(am.ok, true); ok("the report A shape passes");
+const repD = pageVerdict(ps(0.68, 0.78, 0.88, 0.90, 0.54, 0.64, 0.84, 0.31, 0.77, 0.77, 0.92, 0.87, 0.90, 0.93, 0.34, 0.87, 0.48));
+assert.equal(repD.ok, true); ok("the report D shape (two short pages in 17) passes");
 assert.equal(pageVerdict(ps(0.8, 0.8, 0.8, 0.8, 0.8, 0.12)).ok, false); ok("one very thin page (under the hard floor) always STOPs");
 assert.equal(pageVerdict(ps(0.8, 0.8, 0.8, 0.40)).ok, false); ok("one thin page in 4 STOPs");
 assert.equal(pageVerdict(ps(0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.8, 0.4)).ok, true); ok("one thin page in 8 is allowed");
