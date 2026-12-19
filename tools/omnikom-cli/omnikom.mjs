@@ -40,6 +40,8 @@ import { tunnelsGroup, tunnelsText } from './commands/tunnels.mjs';
 import { heavyRemote } from './lib/heavy-remote.mjs';
 import { truth, truthText } from './commands/truth.mjs';
 import { entities } from './commands/entities.mjs';
+import { checkTargetsCommand, checkTargetsText } from './commands/check-targets.mjs';
+import { stagingGroup, stagingText } from './commands/staging.mjs';
 import { ciWatchGroup, ciWatchText } from './commands/ci-watch.mjs';
 import { probe, probeText } from './commands/probe.mjs';
 import { push, pushText } from './commands/push.mjs';
@@ -48,12 +50,12 @@ import { setupGroup } from './lib/collector-deps.mjs';
 import { loadRegistry, findRow, runWrapped, helpText } from './lib/wrap.mjs';
 
 // both tables are looked up by a word the user typed, so they inherit nothing: constructor, toString or __proto__ is an unknown command, not a hit
-const COMMANDS = { __proto__: null, status, apply, probe, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, push, setup: setupGroup, helper: helperGroup, truth, import: importGroup, entities };
+const COMMANDS = { __proto__: null, status, apply, probe, test: testGroup, seed: seedGroup, key: keyGroup, contract: contractGroup, lead: leadGroup, privacy: privacyGroup, content: contentGroup, publish, job: jobGroup, verify, mfa: mfaGroup, staff: staffGroup, audit, gate, tools: toolsGroup, ci, impact, land, train, hooks: hooksGroup, seo: seoGroup, usage: usageGroup, skill: skillGroup, session: sessionGroup, tunnels: tunnelsGroup, 'ci-watch': ciWatchGroup, push, setup: setupGroup, helper: helperGroup, truth, import: importGroup, entities, 'check-targets': checkTargetsCommand, staging: stagingGroup };
 export const COMMAND_NAMES = Object.keys(COMMANDS);
 // the commands that print text lines by default (with --json: the result object), and the ones that talk to no target
 const RAW_SEO = new Set(['vantage', 'ledger', 'proof-gates']);   // these print their script's output
-const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText, probe: probeText, push: pushText, import: importText };
-const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'probe', 'push', 'entities', 'setup']);
+const TEXT = { __proto__: null, impact: impactText, land: landText, train: trainText, hooks: hooksText, seo: seoText, truth: truthText, tunnels: tunnelsText, 'ci-watch': ciWatchText, probe: probeText, push: pushText, import: importText, 'check-targets': checkTargetsText, staging: stagingText };
+const NO_TARGET = new Set(['impact', 'land', 'train', 'hooks', 'seo', 'usage', 'skill', 'session', 'helper', 'tunnels', 'ci-watch', 'probe', 'push', 'entities', 'setup', 'check-targets', 'staging']);
 export const USAGE = [
   'heavy-remote <words>   (department heads only: runs the machine\'s heavyRemoteScript with the words unchanged and ends with its own exit code; BLOCKED when the machine file has no "heavyRemoteScript")',
   'probe --from SHA --label LABEL [--setup node-only|node-pg] [--runs-on ubuntu-NN.NN] -- node PATH ARGS...   (run one node test on the GitHub ubuntu runner from a throwaway probe/LABEL branch)',
@@ -67,6 +69,8 @@ export const USAGE = [
   'privacy open --as <person> --workspace <uuid> --kind <access|delete|correct|opt-out> --subject <email or number> [--note <t>] | privacy list --as <person> [--workspace <uuid>] [--state <s>] | privacy move --as <person> --request <uuid> --to <state> [--note <t>]',
   'content save|get|history --as <person> ... | publish --as <person> --site <slug> --rows <ids> | job get|wait|set --job <id>',
   'audit --dir <built site folder> [--only <rule ids>] [--target preview|production] | gate --dir <built site folder> [--target preview|production]   (text lines by default; --target is the build\'s target, not a database; exit 0 pass, 1 FAIL, 2 usage or crash)',
+  'check-targets [--list]   (both seeded-fault target checkers, the CLI list and the audit list: the missing targets printed per list file; the lists no checker reads as a count and the first 3 names, --list names all, one per line; exit 0 none missing, 1 any missing; push runs the same check; no target)',
+  'staging probe anon-exec | staging probe function SCHEMA.NAME   (read-only probes of the staging database: five fixed SQL texts, psql with default_transaction_read_only=on, the name checked as letters, digits and _ before any call, the URL read from STAGING_DB_URL_DIRECT by name and never printed; no target; exit 0 ok, 1 psql failed, 2 usage, 3 BLOCKED no URL)',
   'push [--replace <sha>]   (the reviewer\'s checked push of a check/<department>/<slug> branch to backup-gh, then its ci run; no target)',
   'tools ensure [--only a,b] | tools list   (the binaries the checks need, from tools.json, into the git-ignored .tools/; no target)',
   'ci [--job <id>] [--root <dir>] [--install]   (every job of .github/workflows/ci.yml, locally, with those binaries; text lines by default; exit 0 all PASS, 1 FAIL, 2 usage)',
