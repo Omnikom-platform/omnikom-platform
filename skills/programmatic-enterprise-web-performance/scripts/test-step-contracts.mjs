@@ -32,6 +32,7 @@ async function scenarios(dir) {
     // ---------------- A: live-target.mjs writes snapshots/latest.json on every successful run ----------------
     const mini = path.join(tmp, "mini"); fs.mkdirSync(mini);
     for (const f of ["live-target.mjs", "lib-main.mjs", "lib-polite.mjs", "state.mjs", "netguard-import.mjs", "lib-position.mjs"]) fs.copyFileSync(path.join(dir, f), path.join(mini, f));
+    fs.mkdirSync(path.join(tmp, "schemas"), { recursive: true }); fs.copyFileSync(path.join(dir, "..", "schemas", "engine-parts.json"), path.join(tmp, "schemas", "engine-parts.json"));   // lib-position.mjs imports ../schemas/engine-parts.json: the stand-in folder has it beside it
     fs.writeFileSync(path.join(mini, "snapshot-site.mjs"), `import fs from "node:fs"; import path from "node:path";
 const dir = process.argv[3];
 if (process.env.STUB_FAIL) { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, "_site.json"), JSON.stringify({ stoppedEarly: "429" })); process.exit(3); }

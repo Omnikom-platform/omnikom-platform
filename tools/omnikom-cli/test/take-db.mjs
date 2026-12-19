@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { startCluster, sweepClusters, freshDb, cli } from './harness.mjs';
 import { makeCheck } from './mutate-run.mjs';
 import { importRepo } from '../lib/repo.mjs';
+import { collectorFixture } from './collector-fixture.mjs';
 import { readFileSync, existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
@@ -62,12 +63,13 @@ export async function takeDbTests({ check, cli, db, port }) {
   const take = async (url, { fakePsql = false } = {}) => {
     const skillDir = join(root, 's' + (++n));
     const calls = { approve: [], psql: 0 };
-    const spawn = (cmd, args, o) => {
+    const cfix = collectorFixture(join(root, 'collector'));
+    const spawn = cfix.wrap((cmd, args, o) => {
       if (cmd === 'psql') { calls.psql++; return fakePsql ? { status: 1, stdout: '', stderr: 'no database here' } : spawnSync(cmd, args, { ...o, timeout: 60000 }); }
       calls.approve.push({ cmd, args }); return { status: 0, stdout: 'approved', stderr: '' };
-    };
+    });
     const run = async () => ({ status: 0, stdout: '', stderr: '' });
-    const env = { STAGING_DB_URL: url, OMNIKOM_TAKE_BEAT_MS: '30' };   // built from scratch: process.env is never read
+    const env = { STAGING_DB_URL: url, OMNIKOM_TAKE_BEAT_MS: '30', OMNIFRAME_COLLECTOR_HOME: cfix.home };   // built from scratch: process.env is never read
     return { skillDir, calls, go: () => cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], env, { spawn, run, seo: { skillDir } }) };
   };
   const state = c => q(`select state || '|' || coalesce(waiting_for, '') from public.audit_runs where id = '${c.run}'`);

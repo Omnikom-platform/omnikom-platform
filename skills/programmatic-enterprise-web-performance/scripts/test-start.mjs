@@ -362,7 +362,7 @@ async function runScenariosInner(sdir, only, results) {
     const S1 = { id: "seeds", module: "research", what: "seeds", script: "scripts/research-seeds.mjs", args: ["{url}", "--cwd", "{data}"], inputs: [], outputs: ["{pewp}/research/seeds.json"], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 5, evidence: ["{pewp}/research/seeds.json"], kind: "derived", maxAgeDays: null };
     const mkSkill = () => {
       const W = mkWorld(sdir), skill = path.join(W.root, "skill"), sc = path.join(skill, "scripts");
-      fs.mkdirSync(skill, { recursive: true }); fs.cpSync(sdir, sc, { recursive: true });
+      fs.mkdirSync(skill, { recursive: true }); fs.cpSync(sdir, sc, { recursive: true }); fs.mkdirSync(path.join(skill, "schemas"), { recursive: true }); fs.copyFileSync(path.join(sdir, "..", "schemas", "engine-parts.json"), path.join(skill, "schemas", "engine-parts.json"));   // lib-position.mjs imports ../schemas/engine-parts.json
       const PL = path.join(W.root, "vc-pipeline.json"); w(PL, JSON.stringify({ version: 1, name: "vc", what: "vc", conventions: {}, vars: {}, steps: [S1] }, null, 1));
       const hostDir = (base) => path.join(base, "site-checks", "fixture.test", ".pewp");
       const go = (extra = []) => spawnSync(node, [path.join(sc, "start.mjs"), "audit-live", URL1, "--stage-scripts", W.stubs, "--pipeline", PL, "--today", TODAY, ...extra], { cwd: W.cwd, env: { ...process.env, STUB_LOG: path.join(W.root, "calls.log"), STUB_CTL: W.ctl, STUB_REAL: sdir }, encoding: "utf8", timeout: 120000 });
@@ -1000,6 +1000,7 @@ if (isMain(import.meta.url)) { // lib-main.mjs: real paths (started through a ju
       const sdir = path.join(mdir, "scripts");
       // F runs the real stage scripts: they read the skill's fixtures, rules and schemas next to scripts/, so a mutant copy of F carries them
       for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); if (mu.sc.split("+").includes("F")) for (const e of fs.readdirSync(path.dirname(scriptsDir))) if (!["scripts", "runs"].includes(e)) fs.cpSync(path.join(path.dirname(scriptsDir), e), path.join(mdir, e), { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
+      fs.mkdirSync(path.join(mdir, "schemas"), { recursive: true }); fs.copyFileSync(path.join(scriptsDir, "..", "schemas", "engine-parts.json"), path.join(mdir, "schemas", "engine-parts.json")); // lib-position.mjs imports ../schemas/engine-parts.json: every mutant copy carries it
       const target = path.join(sdir, mu.file); const src = fs.readFileSync(target, "utf8"); const count = src.split(mu.from).length - 1;
       if (count !== 1) { console.log(`FAIL mutant "${mu.name}": patch target found ${count} times in ${mu.file} (the patch did not apply)`); failed++; fs.rmSync(mdir, { recursive: true, force: true }); continue; }
       fs.writeFileSync(target, src.replace(mu.from, () => mu.to));

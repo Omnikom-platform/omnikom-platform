@@ -8,6 +8,7 @@ import { createHash } from 'node:crypto';
 import { createRequire, syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { collectorFixture } from './collector-fixture.mjs';
 
 const PEWP = 'programmatic-enterprise-web-performance';
 const SITE = 'https://two-state-realty.test/', HOST = 'two-state-realty.test';
@@ -38,20 +39,21 @@ export async function takeJointTests({ check, cli, CLI_ROOT, REPO_ROOT, RULE_ENG
     mkdirSync(skillsDir, { recursive: true });
     symlinkSync(skill, link, 'junction');
 
-    const ENV = { STAGING_DB_URL: 'postgres://u@127.0.0.1:1/postgres', OMNIKOM_TAKE_BEAT_MS: '5000', OMNIKOM_REPO_ROOT: repo, OMNIKOM_SKILLS_DIR: skillsDir, OMNIKOM_MACHINE_FILE: join(root, 'no-machine.json') };
+    const ENV = { STAGING_DB_URL: 'postgres://u@127.0.0.1:1/postgres', OMNIKOM_TAKE_BEAT_MS: '5000', OMNIKOM_REPO_ROOT: repo, OMNIKOM_SKILLS_DIR: skillsDir, OMNIKOM_MACHINE_FILE: join(root, 'no-machine.json'), OMNIFRAME_COLLECTOR_HOME: join(root, 'collector') };
+    const cfix = collectorFixture(join(root, 'collector'));
     let n = 0;
     const answers = site => [{ question: 'position.site', item: '', value: site, source: 'told' }];
     const mkRun = (slug, { site = 'none', kind = 'full', parts = [] } = {}) => ({ id: '00000000-0000-4000-8000-' + String(++n).padStart(12, '0'), workspace_id: '22222222-2222-4222-8222-222222222222', slug, kind, position: { answers: answers(site), parts } });
     // the sql stand-in: records every script; run_take answers the run, the step read answers the rows, the approvals read answers none
     const take = async (run, steps = []) => {
       const sql = [];
-      const spawn = (cmd, args, o) => {
+      const spawn = cfix.wrap((cmd, args, o) => {
         const input = String((o && o.input) || ''); sql.push(input);
         if (/service\.run_take\(/.test(input)) return { status: 0, stdout: JSON.stringify([{ v: run }]) + '\n', stderr: '' };
         if (/from public\.audit_run_steps/.test(input)) return { status: 0, stdout: JSON.stringify(steps) + '\n', stderr: '' };
         if (/business_answers/.test(input)) return { status: 0, stdout: '[]\n', stderr: '' };
         return { status: 0, stdout: '', stderr: '' };
-      };
+      });
       const r = await cli(['seo', 'take', '--json', '--once', '--target', 'staging', '--worker', 'w1'], ENV, { spawn, seo: { skillDir: skill } });
       const end = /service\.run_end\([^,]*, 'w1', '(\w+)', (null|'((?:[^']|'')*)')\)/.exec(sql.join('\n'));
       const t = r.json && r.json.data && r.json.data.took && r.json.data.took[0];

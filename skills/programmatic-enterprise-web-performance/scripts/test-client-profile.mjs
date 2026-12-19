@@ -32,7 +32,7 @@ async function scenarios(dir) {
   catch (e) { check("0: lib-stations.mjs loads", false, e.message); return results; }
   const root = mkTmp("cprofile"), skill = path.join(root, "skill"), home = path.join(root, "home");
   try {
-    fs.cpSync(dir, path.join(skill, "scripts"), { recursive: true });   // the script finds its manifest one folder above scripts/
+    fs.cpSync(dir, path.join(skill, "scripts"), { recursive: true }); fs.mkdirSync(path.join(skill, "schemas"), { recursive: true }); fs.copyFileSync(path.join(dir, "..", "schemas", "engine-parts.json"), path.join(skill, "schemas", "engine-parts.json"));;   // the script finds its manifest one folder above scripts/
     fs.writeFileSync(path.join(skill, "pipeline.json"), JSON.stringify(MANIFEST, null, 1));
     fs.mkdirSync(home, { recursive: true });
     const exec = runner(path.join(skill, "scripts"), home, path.join(root, "net.log"));
@@ -234,7 +234,7 @@ async function scenarios(dir) {
   // 12. jsonFiles: every .json file under a gathered step's outputs (AB-4b)
   { const root2 = mkTmp("cprofile12"), skill2 = path.join(root2, "skill"), home2 = path.join(root2, "home");
     try {
-      fs.cpSync(dir, path.join(skill2, "scripts"), { recursive: true });
+      fs.cpSync(dir, path.join(skill2, "scripts"), { recursive: true }); fs.mkdirSync(path.join(skill2, "schemas"), { recursive: true }); fs.copyFileSync(path.join(dir, "..", "schemas", "engine-parts.json"), path.join(skill2, "schemas", "engine-parts.json"));;
       fs.writeFileSync(path.join(skill2, "pipeline.json"), JSON.stringify(MANIFEST, null, 1));
       fs.mkdirSync(home2, { recursive: true });
       const exec2 = runner(path.join(skill2, "scripts"), home2, path.join(root2, "net.log"));
