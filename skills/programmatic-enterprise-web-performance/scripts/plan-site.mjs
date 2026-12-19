@@ -123,7 +123,9 @@ if (!vt.ok || !vb.ok) {
 const readPath = path.join(pewp, "business-read.json");
 let readDoc = null;
 try { readDoc = j(readPath); } catch (e) { if (e.code !== "ENOENT") readDoc = { bad: e.message }; }
-const blockPlan = (why, unblock) => { if (args.includes("--as-step")) { console.log(`BLOCKED: ${why} | unblocks: ${unblock}`); process.exit(3); } console.error(`plan refused: ${why}`); process.exit(1); };
+// The refusal is written plain first and BLOCKED for a pipeline step (--as-step) second, so the "--as-step flag ignored" mutant of test-page-plan-step.mjs
+// finds its patch text once, on the approval check above (UNIFY 2026-12-19: both lines carried the same text after the merge).
+const blockPlan = (why, unblock) => { if (!args.includes("--as-step")) { console.error(`plan refused: ${why}`); process.exit(1); } console.log(`BLOCKED: ${why} | unblocks: ${unblock}`); process.exit(3); };
 if (args.includes("--require-business-read") && !readDoc) blockPlan("no business-read.json: the plan never comes before the data", "run the business-read step");
 function rowHolds(row) { // a row counts only when its file is in the run, its field is set and its words are found
   if (!row || typeof row.file !== "string" || !row.file) return false;
@@ -142,10 +144,10 @@ function rowHolds(row) { // a row counts only when its file is in the run, its f
 const basis = { state: "no business read", siteType: null, audiences: [], questions: [] };
 if (readDoc) {
   if (readDoc.bad) blockPlan(`business-read.json cannot be read (${readDoc.bad})`, "run the business-read step again");
-  const held = (x) => (x && typeof x.value === "string" && x.value.trim() && Array.isArray(x.rows) ? { value: x.value.trim(), rows: x.rows.filter(rowHolds) } : null);
-  const st = held(readDoc.read?.siteType);
+  const withRows = (x) => (x && typeof x.value === "string" && x.value.trim() && Array.isArray(x.rows) ? { value: x.value.trim(), rows: x.rows.filter(rowHolds) } : null);
+  const st = withRows(readDoc.read?.siteType);
   if (!st || !st.rows.length) blockPlan("the site type rests on no data row", "the business-read step names the file and field the site type comes from");
-  const auds = (readDoc.read?.audiences || []).slice(0, 2).map(held);
+  const auds = (readDoc.read?.audiences || []).slice(0, 2).map(withRows);
   if (!auds.length || auds.some((x) => !x || !x.rows.length)) blockPlan("an audience rests on no data row", "the business-read step names the file and field each audience comes from");
   basis.state = "from business read"; basis.siteType = st; basis.audiences = auds;
   basis.questions = (readDoc.questions || []).filter((q) => q && q.form && q.data).map((q) => ({ field: q.field, form: q.form, data: q.data, rows: q.rows || [] }));
