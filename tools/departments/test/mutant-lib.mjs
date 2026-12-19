@@ -19,10 +19,11 @@ export function makeCopy(TOOLS, prefix = 'omnikom-dept-mut-') {
   const root = mkdtempSync(join(tmpdir(), prefix));
   const dir = join(root, 'tools', 'departments');
   cpSync(TOOLS, dir, { recursive: true });
+  const tools = resolve(TOOLS, '..');   // tools/: the folder that holds departments/ and what it imports from outside
   for (const f of CARRIED) {
     const to = join(root, 'tools', f);
     mkdirSync(dirname(to), { recursive: true });
-    cpSync(join(TOOLS, '..', f), to);
+    cpSync(join(tools, f), to);
   }
   return { root, dir };
 }
