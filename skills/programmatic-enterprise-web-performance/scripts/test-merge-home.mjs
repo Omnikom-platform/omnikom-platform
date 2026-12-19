@@ -64,6 +64,15 @@ function run(f, extra = [], seam = "", dir = curDir) {
 const merged = (f) => path.join(path.dirname(f.from), "_merged-" + KEY + "-" + today);
 const counts = (s) => { const m = /(\d+) copied, (\d+) stay, (\d+) live from the source, (\d+) to prev/.exec(s); return m ? m.slice(1).join(",") : null; };
 
+const LEDGER_REQ = "request one\nrequest two\n", LEDGER_REG = "id\tstate\n1\topen\n";
+function ledgerSrc(f, o = {}) { // invented ledgers in two folders outside the run folders
+  const req = path.join(f.root, "led-req"), reg = path.join(f.root, "led-reg");
+  fs.mkdirSync(req, { recursive: true }); fs.mkdirSync(reg, { recursive: true });
+  if (!o.noReq) put(req, "REQUESTS.md", LEDGER_REQ);
+  put(reg, "register.tsv", LEDGER_REG);
+  return { req, reg };
+}
+
 const SC = {
   "H1": ["--from later: its bytes are live; the home versions go to prev-<home start date>; one-sided files of both stay", (c) => {
     const f = mk(), r = run(f), P = path.join(f.to, "prev-2026-11-28");
@@ -205,6 +214,56 @@ const SC = {
     c("t-only unit row says stays", row(".pewp/captures/ai-oneshot/t-only.json").action === "stays");
     c("rerun merged live version kept", L(".pewp/research/ai-oneshot.json") === "{\"sitting\":\"to\"}");
   }],
+  "L1": ["ledger flags: both ledgers are byte copies in <home>/ledgers and listed in the record; sources untouched", (c) => {
+    const f = mk(), ld = ledgerSrc(f), before = snap(ld.req), beforeR = snap(ld.reg), r = run(f, ["--requests-dir", ld.req, "--register-dir", ld.reg]);
+    c("exit 0", r.code === 0);
+    c("requests copy is byte-equal", rd(path.join(f.to, "ledgers/REQUESTS.md")) === LEDGER_REQ);
+    c("register copy is byte-equal", rd(path.join(f.to, "ledgers/register.tsv")) === LEDGER_REG);
+    const rec = JSON.parse(rd(path.join(f.to, ".pewp/import-record.json")) || "{}"), row = (p) => (rec.files || []).find((x) => x.path === p) || {};
+    c("record row requests", row("ledgers/REQUESTS.md").action === "copy" && row("ledgers/REQUESTS.md").sha256 === sha(LEDGER_REQ) && row("ledgers/REQUESTS.md").bytes === Buffer.byteLength(LEDGER_REQ));
+    c("record row register", row("ledgers/register.tsv").action === "copy" && row("ledgers/register.tsv").sha256 === sha(LEDGER_REG) && row("ledgers/register.tsv").bytes === Buffer.byteLength(LEDGER_REG));
+    c("sources unchanged", same(before, snap(ld.req)) && same(beforeR, snap(ld.reg)));
+  }],
+  "L2": ["a ledger folder without its file: one absent row, nothing copied, exit 0", (c) => {
+    const f = mk(), ld = ledgerSrc(f, { noReq: true }), r = run(f, ["--requests-dir", ld.req, "--register-dir", ld.reg]);
+    c("exit 0", r.code === 0);
+    c("nothing copied for requests", !fs.existsSync(path.join(f.to, "ledgers/REQUESTS.md")));
+    c("register still copied", rd(path.join(f.to, "ledgers/register.tsv")) === LEDGER_REG);
+    const rec = JSON.parse(rd(path.join(f.to, ".pewp/import-record.json")) || "{}"), rows = (rec.files || []).filter((x) => x.path === "ledgers/REQUESTS.md");
+    c("one absent row", rows.length === 1 && rows[0].action === "absent");
+  }],
+  "L3": ["no ledger flag: no ledgers folder, no ledger rows, same exit and last line", (c) => {
+    const f = mk(), r = run(f);
+    c("exit 0 and count line", r.code === 0 && counts(r.last) === "2,1,3,3");
+    c("no ledgers folder", !fs.existsSync(path.join(f.to, "ledgers")));
+    const rec = JSON.parse(rd(path.join(f.to, ".pewp/import-record.json")) || "{}");
+    c("no ledger rows", !(rec.files || []).some((x) => x.path.startsWith("ledgers/")));
+  }],
+  "L4": ["--dry-run with ledger flags: nothing written, the plan names the ledger copies", (c) => {
+    const f = mk(), ld = ledgerSrc(f), b = snap(f.root), r = run(f, ["--dry-run", "--requests-dir", ld.req, "--register-dir", ld.reg]);
+    c("exit 0", r.code === 0);
+    c("nothing written", same(b, snap(f.root)) || (() => { const a = snap(f.root); return Object.keys(a).filter((k) => !(k in b)).length === 0 && Object.keys(b).every((k) => b[k] === a[k]); })());
+    c("plan lines name both", r.out.includes("ledger: copy ledgers/REQUESTS.md") && r.out.includes("ledger: copy ledgers/register.tsv"));
+  }],
+  "L5": ["home already merged: the ledgers are copied and added to the record, the rest stays", (c) => {
+    const f = mk(), ld = ledgerSrc(f), r1 = run(f), recP = path.join(f.to, ".pewp/import-record.json"), r0 = JSON.parse(rd(recP) || "{}");
+    const homeBefore = snap(f.to);
+    const r = run(f, ["--requests-dir", ld.req, "--register-dir", ld.reg]);
+    c("first merge exit 0", r1.code === 0);
+    c("rerun exit 0", r.code === 0 && r.out.includes("nothing to do"));
+    c("both copied", rd(path.join(f.to, "ledgers/REQUESTS.md")) === LEDGER_REQ && rd(path.join(f.to, "ledgers/register.tsv")) === LEDGER_REG);
+    const rec = JSON.parse(rd(recP) || "{}"), others = (rec.files || []).filter((x) => !x.path.startsWith("ledgers/"));
+    c("two ledger rows added", (rec.files || []).filter((x) => x.path.startsWith("ledgers/") && x.action === "copy" && x.sha256).length === 2);
+    c("other rows unchanged", JSON.stringify(others) === JSON.stringify(r0.files));
+    const after = snap(f.to);
+    c("only ledgers and the record changed", Object.keys(after).every((k) => k.startsWith("ledgers") || k === ".pewp/import-record.json" || after[k] === homeBefore[k]));
+  }],
+  "L6": ["a ledger folder flag with no value: usage exit 2, nothing written", (c) => {
+    const f = mk(), b = snap(f.root), r1 = run(f, ["--requests-dir"]), r2 = run(f, ["--register-dir", "--json"]);
+    c("exit 2 for the last flag", r1.code === 2 && r1.out.includes("USAGE"));
+    c("exit 2 when the next word is a flag", r2.code === 2);
+    c("nothing written", same(b, snap(f.root)));
+  }],
 };
 
 async function runAll(dir, only) {
@@ -234,6 +293,8 @@ const MUTANTS = [
   { name: "a rerun on the merged home is refused", from: "if (done && fs.existsSync(", to: "if (false && fs.existsSync(", sc: "H9", expect: [re("H9")] },
   { name: "a link is followed", from: "if (st.isSymbolicLink()) throw new Blocked(", to: "if (false) throw new Blocked(", sc: "H12", expect: [re("H12")] },
   { name: "a sitting is split", from: 'const uLive = hasU(wf) && !hasU(wt) ? "from" : hasU(wt) && !hasU(wf) ? "to" : liveSide;', to: "const uLive = liveSide;", sc: "H13", expect: [re("H13")] },
+  { name: "the ledger copy is dropped", from: "fs.copyFileSync(i.src, i.dst);", to: "void 0;", sc: "L1+L5", expect: [re("L1"), re("L5")] },
+  { name: "the ledger rows are left out of the record", from: "}).concat(ledgerRows);", to: "});", sc: "L1", expect: [re("L1")] },
 ];
 
 const t0 = Date.now();
