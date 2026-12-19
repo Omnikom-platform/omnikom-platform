@@ -36,6 +36,7 @@ async function scenarios(dir) {
   check("EXEMPT: the Maps tbm=map&pb= request, the keyed Bing Webmaster API and OmniFrame's own network requests (reason 'owner 2026-12-12 16:52: OmniFrame network request') are the only exceptions", g.EXEMPT.every((e) => /tbm=map|ssl\.bing\.com\/webmaster\/api\.svc/.test(e.match) || e.reason.startsWith("owner 2026-12-12 16:52: OmniFrame network request")), JSON.stringify(g.EXEMPT.map((e) => e.match)));
   const sug = g.EXEMPT.filter((e) => /complete\/search|osjson/.test(e.match)), SUGWHY = "owner 2026-12-12 16:52: OmniFrame network request - no browser, no results page, proven IP-independent 2026-12-02";
   check("EXEMPT: the Google and Bing suggest requests sit in sources.mjs and request-lane.mjs, each with the owner's reason", ["collector/src/sources.mjs", "scripts/request-lane.mjs"].every((f) => ["google.com/complete/search", "osjson.aspx"].every((m) => sug.some((e) => e.file === P + f && e.match === m && e.reason === SUGWHY))), JSON.stringify(sug));
+  check("EXEMPT: the Trends widgetdata host (the TRENDS-FIX network read) is exempt with the owner's 16:52 reason", g.EXEMPT.some((e) => e.match === "const TRENDS_HOST = 'https://trends.google.com';" && e.reason.startsWith("owner 2026-12-12 16:52: OmniFrame network request")), JSON.stringify(g.EXEMPT.map((e) => e.match)));
   // a scratch tree
   const t = mkTmp("browseguard");
   const S1 = "skills/programmatic-enterprise-web-performance/scripts/", C1 = "skills/programmatic-enterprise-web-performance/collector/src/";
