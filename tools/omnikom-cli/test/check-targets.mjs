@@ -6,10 +6,11 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, realpathSy
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { repoOf } from './mutate-run.mjs';
 
 export async function checkTargetsTests({ check, cli }) {
   const HERE = dirname(fileURLToPath(import.meta.url));
-  const REAL_AUDIT_CHECKER = readFileSync(join(HERE, '..', '..', 'audit', 'test', 'check-mutant-targets.mjs'), 'utf8');
+  const REAL_AUDIT_CHECKER = readFileSync(join(repoOf(join(HERE, '..')), 'tools', 'audit', 'test', 'check-mutant-targets.mjs'), 'utf8');
   const root = mkdtempSync(join(tmpdir(), 'omnikom-check-targets-'));
   const put = (repo, rel, text) => { const p = join(repo, rel); mkdirSync(dirname(p), { recursive: true }); writeFileSync(p, text); };
   // the fixture: one CLI mutant (target text "alpha-one" in commands/a.mjs) and one audit mutant (target text "beta-one" in b.mjs)
