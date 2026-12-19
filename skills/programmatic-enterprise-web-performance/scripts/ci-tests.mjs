@@ -1,4 +1,7 @@
-// Usage: node ci-tests.mjs [--list long] [--mutants [--shard i/n]] [--scripts <dir>]
+// Usage: node ci-tests.mjs [--list long] [--mutants [--shard i/n | --file NAME ...]] [--scripts <dir>]
+// --file NAME (repeatable, only with --mutants, not with --shard): start only the named entries, in list order, each with its own mutants words
+// (CI-DIET B2b-1: a landing runs the seeded faults of the tests its change reaches). A NAME that is not in the list is a STOP (exit 1, nothing
+// started); an entry whose mutants list is empty is skipped with one line saying so.
 // Runs the tests of this skill that GitHub runs: the list is <dir>/ci-tests.json, every test is <dir>/<file>. <dir> defaults to
 // this file's own folder. GitHub (full.yml) starts it in the jobs "search skill (tests)" (no argument: the tests), "search skill long tests" (--list long) and the five jobs "search skill mutants,
 // shard i of 5" (--mutants --shard i/5: each test's seeded faults) and "search skill long mutants". Every listed test is started, one after another, each as a
@@ -23,11 +26,13 @@ const args = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
 let mutantsMode = false;
 let shard = null;
+const files = [];
 let dir = here;
 let listName = "ci-tests.json";
-const usage = () => { console.log("Usage: node ci-tests.mjs [--list long] [--mutants [--shard i/n]] [--scripts <dir>]"); process.exit(2); };
+const usage = () => { console.log("Usage: node ci-tests.mjs [--list long] [--mutants [--shard i/n | --file NAME ...]] [--scripts <dir>]"); process.exit(2); };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--mutants") mutantsMode = true;
+  else if (args[i] === "--file" && i + 1 < args.length) files.push(args[++i]);
   else if (args[i] === "--list" && args[i + 1] === "long") { listName = "ci-tests-long.json"; i++; }
   else if (args[i] === "--scripts" && i + 1 < args.length) dir = path.resolve(args[++i]);
   else if (args[i] === "--shard" && i + 1 < args.length && shard === null) {
@@ -38,6 +43,7 @@ for (let i = 0; i < args.length; i++) {
   else usage();
 }
 if (shard && !mutantsMode) usage();
+if (files.length && (!mutantsMode || shard)) usage();
 const stop = (msg) => { console.log(msg); process.exit(1); };
 const NAME = /^test-[a-z0-9-]+\.mjs$/;
 const strings = (a) => Array.isArray(a) && a.every((w) => typeof w === "string");
@@ -80,7 +86,7 @@ if (shard) {
   });
   shard.load = load[shard.i - 1];
 }
-const mine = shard ? list.filter((e, x) => owners[x] === shard.i - 1) : list;
+let mine = shard ? list.filter((e, x) => owners[x] === shard.i - 1) : list;
 for (const e of list) {
   if (!fs.existsSync(path.join(dir, e.file))) stop(`STOP: ${e.file} is listed but is not in ${dir}`);
 }
@@ -93,6 +99,13 @@ const longNames = new Set();
 try { for (const e of JSON.parse(fs.readFileSync(longFile, "utf8"))) if (e && typeof e.file === "string") longNames.add(e.file); } catch { /* no long list, or it is checked when it is the one run */ }
 const unlisted = fs.readdirSync(dir).filter((n) => NAME.test(n) && !seen.has(n) && !other.has(n) && !longNames.has(n) && !noTest.has(path.relative(path.join(dir, "..", "..", ".."), path.join(dir, n)).split(path.sep).join("/")));
 if (unlisted.length) stop(`STOP: ${unlisted.join(", ")} ${unlisted.length === 1 ? "is a test" : "are tests"} in ${dir} that no list runs (ci-tests.json, ci-tests-long.json or no-test.tsv)`);
+
+if (files.length) {
+  for (const f of files) if (!seen.has(f)) stop(`STOP: --file ${f} is not in the list`);
+  mine = list.filter((e) => files.includes(e.file));
+  for (const e of mine.filter((x) => x.mutants.length === 0)) console.log(`ci-tests: ${e.file} has no seeded faults in the list, skipped`);
+  mine = mine.filter((e) => e.mutants.length > 0);
+}
 
 if (shard && mine.length === 0) stop(`STOP: shard ${shard.i} of ${shard.n} has no entry (the list has ${list.length})`);
 if (shard) console.log(`ci-tests: shard ${shard.i} of ${shard.n} runs ${mine.length} of ${list.length} entries`);

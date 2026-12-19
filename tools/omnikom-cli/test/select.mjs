@@ -61,7 +61,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const land = pick(['tools/omnikom-cli/commands/land.mjs']), md = pick(['docs/a.md']), fx = pick(['tools/migration-lint/test/fixtures/bad.sql']);
     const mig = pick(['supabase/migrations/0001_a.sql']), lib = pick(['tools/omnikom-cli/lib/x.mjs']);
     const fresh = pick(['tools/new-thing.mjs']), listed = pick(['tools/listed.mjs']), full = pick(['tools/crm-map/lib.mjs']);
-    const fastHere = sel.STEPS.filter(s => !s.postgres && !s.changedOnly && (s.kind === 'deno' || tree[s.script] !== undefined) && !s.rows).map(s => s.name).sort().join(',');
+    const fastHere = sel.STEPS.filter(s => !s.postgres && !s.changedOnly && !s.skillMutants && (s.kind === 'deno' || tree[s.script] !== undefined) && !s.rows).map(s => s.name).sort().join(',');
     const allOf = ['.github/workflows/ci.yml', FULL, 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'].map(f => sel.select({ changed: [f], graph: G.buildGraph(memSource({ ...tree, [f]: tree[f] || 'x\n' })), source: memSource({ ...tree, [f]: tree[f] || 'x\n' }), noTest }));
     check('T1 select: land.mjs -> the CLI unit step (+ the ICM check), no mutant, no wall', names(land) === 'CLI unit tests,ICM index is fresh' && !land.postgres && land.unmapped.length === 0, JSON.stringify(land.steps.map(s => s.cmd)));
     check('T1 select: a *.md -> only the always-on ICM check, nothing unmapped', names(md) === 'ICM index is fresh' && md.unmapped.length === 0, names(md));
@@ -95,6 +95,28 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T1 select: a docs-only change and a file with no mutant row do not pick the changed-parts mutants', !mStep(mDocs) && !mStep(mLib), names(mDocs) + ' | ' + names(mLib));
     check('T1 select: Postgres starts for the changed-parts mutants only when a picked row\'s suite is db', !!mStep(mDb) && mStep(mDb).postgres === true && mDb.postgres === true, JSON.stringify(mStep(mDb)));
     check('T1 select: the changed-parts mutants step is in the cli group and no all-trigger runs it (it has no changed file then)', (sel.STEPS.find(s => s.name === 'CLI changed-parts mutants') || {}).group === 'cli' && allOf.every(r => !mStep(r)), 'group/all');
+    // CI-DIET-3 B2b-2: the land run runs the function mutants of what a change edits (the gates group; Deno and PostgreSQL only there)
+    const FP = 'Function changed-parts mutants', FS = 'supabase/functions/', FL = FS + 'test/mutate.mjs', FC = 'tools/omnikom-cli/test/ci-functions.mjs';
+    const fpRows = "const F = 'supabase/functions/';\nconst MUTANTS = [\n  ['alpha: a', F + 'alpha/index.ts', 'a', 'b'],\n  ['shared: s', F + '_shared/lib.ts', 's', 't'],\n];\n";
+    const fpTree = { ...tree, [FL]: fpRows, [FC]: 'export {};\n', [FS + 'alpha/index.ts']: 'export const a = 1;\n', [FS + 'gamma/index.ts']: 'export const g = 1;\n', [FS + '_shared/lib.ts']: 'export const s = 1;\n' };
+    const fpSrc = memSource(fpTree), fpGraph = G.buildGraph(fpSrc);
+    const fpPick = changed => sel.select({ changed, graph: fpGraph, source: fpSrc, noTest }), fpStep = r => r.steps.find(s => s.name === FP);
+    const fpA = fpPick([FS + 'alpha/index.ts']), fpL = fpPick([FL]), fpC = fpPick([FC]), fpG = fpPick([FS + 'gamma/index.ts']), fpS = fpPick([FS + '_shared/lib.ts']), fpD = fpPick(['docs/a.md']), fpAll = fpPick(['.github/workflows/ci.yml']);
+    check('T1 select: a change to a function file a row names, to the list file alone and to ci-functions.mjs alone each pick "Function changed-parts mutants" with --changed-parts, postgres and deno true',
+      [fpA, fpL, fpC].every(r => !!fpStep(r) && fpStep(r).cmd.slice(2).join(' ') === '--changed-parts' && fpStep(r).postgres === true && fpStep(r).deno === true && r.postgres === true && r.deno === true), [fpA, fpL, fpC].map(names).join(' | '));
+    check('T1 select: a function file no row names, a _shared lib, docs and ALL alone do not pick it; the step is in the gates group', !fpStep(fpG) && !fpStep(fpS) && !fpStep(fpD) && !fpStep(fpAll) && (sel.STEPS.find(s => s.name === FP) || {}).group === 'gates', [fpG, fpS, fpD, fpAll].map(names).join(' | '));
+    // CI-DIET-3 B2b-1: the land run runs the seeded faults of the search skill tests the change reaches
+    const SKD = 'skills/programmatic-enterprise-web-performance/scripts/';
+    const kTree = { ...tree, [SKD + 'ci-tests.json']: JSON.stringify([{ file: 'test-a.mjs', plain: [], mutants: ['--mutants'] }, { file: 'test-b.mjs', plain: [], mutants: [] }, { file: 'test-c.mjs', plain: [], mutants: ['--mutants'] }]), [SKD + 'test-a.mjs']: "import './lib-a.mjs';\n", [SKD + 'lib-a.mjs']: 'export const a = 1;\n', [SKD + 'test-b.mjs']: "import './lib-b.mjs';\n", [SKD + 'lib-b.mjs']: 'export const b = 1;\n', [SKD + 'test-c.mjs']: 'export {};\n' };
+    const kSrc = memSource(kTree), kGraph = G.buildGraph(kSrc);
+    const kPick = changed => sel.select({ changed, graph: kGraph, source: kSrc, noTest });
+    const kName = 'Search skill changed-parts mutants', kStep = r => r.steps.find(s => s.name === kName);
+    const kTest = kPick([SKD + 'test-a.mjs']), kLib = kPick([SKD + 'lib-a.mjs']), kTwo = kPick([SKD + 'test-c.mjs', SKD + 'test-a.mjs']), kEmpty = kPick([SKD + 'lib-b.mjs']), kNone = kPick(['tools/omnikom-cli/lib/x.mjs']), kAll = kPick(['.github/workflows/ci.yml']);
+    check('T1 select: a changed skill test file picks "Search skill changed-parts mutants" with --mutants --file <that entry>', !!kStep(kTest) && kStep(kTest).cmd.join(' ') === 'node ' + SKD + 'ci-tests.mjs --mutants --file test-a.mjs' && !kStep(kTest).postgres, JSON.stringify(kStep(kTest)));
+    check('T1 select: a changed lib that a skill test reaches picks the same step for that entry (the reach of skillFiles)', !!kStep(kLib) && kStep(kLib).cmd.join(' ') === 'node ' + SKD + 'ci-tests.mjs --mutants --file test-a.mjs', JSON.stringify(kStep(kLib)));
+    check('T1 select: two reached entries give one --file each, in list order', !!kStep(kTwo) && kStep(kTwo).cmd.join(' ') === 'node ' + SKD + 'ci-tests.mjs --mutants --file test-a.mjs --file test-c.mjs', JSON.stringify(kStep(kTwo)));
+    check('T1 select: a change reached only by an entry with no mutants, and a change no entry reaches, do not pick it', !kStep(kEmpty) && !kStep(kNone), names(kEmpty) + ' | ' + names(kNone));
+    check('T1 select: a change to ci.yml alone (ALL) does not pick the skill changed-parts mutants; the step is in the audit group', !kStep(kAll) && (sel.STEPS.find(s => s.name === kName) || {}).group === 'audit', names(kAll));
     // CI-DIET-2 item 1: a migration-only reach runs the walls without mutants; the walls' own folder keeps them
     const wallsCmd = r => (r.steps.find(s => s.name === 'database walls') || { cmd: [] }).cmd;
     const own = pick(['supabase/tests/run-local.mjs']), both = pick(['supabase/migrations/0001_a.sql', 'supabase/tests/run-local.mjs']);
@@ -300,6 +322,10 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const stale = sel.landRunProblems({ rules: rulesText.replace('A landing run', 'Checks run').replace('once a night', 'now and then') + '\n`ci.yml` runs every job on every push', ci: ciText, full: fullText });
     const noNight = sel.landRunProblems({ rules: rulesText, ci: ciText, full: fullText.replace(/  schedule:\n.*\n.*\n/, '') });
     const noStep = sel.landRunProblems({ rules: rulesText, ci: ciText.replace(/CLI changed-parts mutants/g, 'x'), full: fullText });
+    const noSkill = sel.landRunProblems({ rules: rulesText, ci: ciText.replace(/Search skill changed-parts mutants/g, 'x'), full: fullText });
+    check('T12 land rule: a ci.yml that does not name "Search skill changed-parts mutants" is one problem', noSkill.length === 1 && /Search skill changed-parts mutants/.test(noSkill[0]), JSON.stringify(noSkill));
+    const fpNoStep = sel.landRunProblems({ rules: rulesText, ci: ciText.replace(/Function changed-parts mutants/g, 'x'), full: fullText });
+    check('T12 land rule: a ci.yml that does not name "Function changed-parts mutants" is one problem', fpNoStep.length === 1 && /Function changed-parts mutants/.test(fpNoStep[0]), JSON.stringify(fpNoStep));
     const ciMut = sel.landRunProblems({ rules: rulesText, ci: ciText + '\n  mutants:\n    runs-on: x\n', full: fullText });
     check('T12 land rule: rule 25 says a landing runs the reached tests plus the changed files\' mutants, target 15 minutes, and the full sweep runs on master once a night; full.yml has the schedule and the mutants job; ci.yml has no mutants job',
       real.length === 0 && stale.length >= 2 && noNight.length === 1 && ciMut.length === 1 && noStep.length === 1 && /CLI changed-parts mutants/.test(noStep[0]), JSON.stringify({ real, stale, noNight, ciMut, noStep }));

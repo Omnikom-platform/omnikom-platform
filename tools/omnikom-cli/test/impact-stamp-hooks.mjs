@@ -1542,6 +1542,32 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
       const f2 = runFn(E, ['--shard', '5/4']), f3 = runFn(E, ['--shard', '1/4', '--all']);
       check('ci-functions: no --shard, a bad shard and a stray flag are usage (exit 2) and spawn nothing [ci-runners]',
         f1.code === 2 && f2.code === 2 && f3.code === 2 && f1.calls.length + f2.calls.length + f3.calls.length === 0, JSON.stringify([f1, f2, f3]));
+
+      // ci-functions --changed-parts: the function mutants of what the change edits [ci-diet B2b-2]
+      const LISTP = 'supabase/functions/test/mutate.mjs';
+      const rowsV1 = "const F = 'supabase/functions/';\nconst MUTANTS = [\n  ['alpha: a', F + 'alpha/index.ts', 'a', 'b'],\n  ['alpha: b', F + 'alpha/index.ts', 'a', 'b', 'x.test.ts'],\n  ['beta: c', F + 'beta/index.ts', 'c', 'd'],\n  ['shared: s', F + '_shared/lib.ts', 's', 't'],\n];\n";
+      git(HR, 'checkout', '-q', '-B', 'cp0', hBase);
+      const cpBase = hCommit({ [LISTP]: rowsV1, 'supabase/functions/alpha/index.ts': 'a\n', 'supabase/functions/beta/index.ts': 'c\n', 'supabase/functions/_shared/lib.ts': 's\n' }, 'cp base');
+      const EC = { OMNIKOM_CI_BASE: cpBase };
+      hCommit({ 'supabase/functions/alpha/index.ts': 'a2\n', 'notes/x.md': 'p\n' }, 'cp alpha');
+      let c1 = runFn(EC, ['--changed-parts']);
+      check('ci-functions --changed-parts: a changed function file two rows name runs mutate.mjs once with --only holding both names joined by | [ci-diet]',
+        c1.code === 0 && c1.calls.length === 1 && c1.calls[0].slice(1).join(' ') === '--only alpha: a|alpha: b', JSON.stringify(c1));
+      git(HR, 'checkout', '-q', '-B', 'cp1', cpBase);
+      hCommit({ [LISTP]: rowsV1.replace('];', "  ['beta: new', F + 'beta/index.ts', 'e', 'f'],\n];") }, 'cp new row');
+      c1 = runFn(EC, ['--changed-parts']);
+      check('ci-functions --changed-parts: a new row in the list (absent at the base) is kept alone [ci-diet]', c1.code === 0 && c1.calls.length === 1 && c1.calls[0].slice(1).join(' ') === '--only beta: new', JSON.stringify(c1));
+      git(HR, 'checkout', '-q', '-B', 'cp2', cpBase);
+      hCommit({ 'notes/y.md': 'p\n', 'supabase/functions/_shared/lib.ts': 's2\n' }, 'cp none');
+      c1 = runFn(EC, ['--changed-parts']);
+      check('ci-functions --changed-parts: no row kept (a prose and a _shared change) is one line, exit 0 and no spawn [ci-diet]', c1.code === 0 && c1.calls.length === 0 && c1.lines.length === 1 && /no function mutant row/.test(c1.lines[0]), JSON.stringify(c1));
+      git(HR, 'checkout', '-q', '-B', 'cp3', cpBase);
+      hCommit({ [LISTP]: rowsV1.replace('];', "  ['be|ta: bar', F + 'beta/index.ts', 'e', 'f'],\n];") }, 'cp bar');
+      c1 = runFn(EC, ['--changed-parts']);
+      check('ci-functions --changed-parts: a kept name holding | is exit 1 naming it, no spawn [ci-diet]', c1.code === 1 && c1.calls.length === 0 && c1.lines.join('|').includes('be|ta: bar'), JSON.stringify(c1));
+      c1 = runFn({ OMNIKOM_CI_BASE: 'deadbeefdeadbeefdeadbeef' }, ['--changed-parts']);
+      const c2 = runFn(EC, ['--changed-parts', '--shard', '1/4']);
+      check('ci-functions --changed-parts: no usable base is exit 1 and no spawn; with --shard it is exit 2 and no spawn [ci-diet]', c1.code === 1 && c2.code === 2 && c1.calls.length + c2.calls.length === 0, JSON.stringify([c1, c2]));
       git(HR, 'checkout', '-q', '-B', 'work7', hBase);
       hCommit({ 'tools/omnikom-cli/lib/x.mjs': 'export const x = 9;\n' }, 'cli change again');
       const bads = [['--shard', '7/6'], ['--shard', '0/6'], ['--shard', 'two'], ['--shard'], ['--suite', '--shard', '1/2'], ['--suit'], ['--shard', '1/2', 'x']].map(a => ({ a: a.join(' '), r: runHeavy(E, {}, a) }));
