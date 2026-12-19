@@ -40,7 +40,7 @@ test('T1 trends() never calls the datacenter read: only the US Edge reader is as
   let readCalled = false;
   const read = async () => { readCalled = true; return { extracted: { robot: false, regions: [{ name: 'Dc', value: 1 }] } }; };
   const us = async (a) => { usCalls.push(a); return { robot: false, regions: [{ name: 'Alpha', value: 90 }] }; };
-  const r = await trends('water heater repair', 'US-OR', { read, usRead: us, pace: noPace });
+  const r = await trends('water heater repair', 'US-OR', { net: async () => null, read, usRead: us, pace: noPace });
   assert.equal(readCalled, false, 'the datacenter read was called');
   assert.equal(usCalls.length, 1);
   assert.deepEqual(usCalls[0], { which: 'trends', query: 'water heater repair', geo: 'US-OR' });
@@ -50,7 +50,7 @@ test('T1 trends() never calls the datacenter read: only the US Edge reader is as
 });
 
 test('T1b a wall in the Edge reader gives no row, never a fake number', async () => {
-  const r = await trends('x', 'US-OR', { read: async () => { throw new Error('no'); }, usRead: async () => ({ robot: true, regions: [] }), pace: noPace });
+  const r = await trends('x', 'US-OR', { net: async () => null, read: async () => { throw new Error('no'); }, usRead: async () => ({ robot: true, regions: [] }), pace: noPace });
   assert.equal(r, null);
 });
 
