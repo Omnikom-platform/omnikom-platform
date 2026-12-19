@@ -6,10 +6,11 @@ import { mkdtempSync, mkdirSync, cpSync, rmSync, readdirSync, readFileSync, writ
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
+import { makeCopy, runRow, verdict, finish, pickRows, CARRIED } from './mutant-lib.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const { makeCopy, runRow, verdict, finish, pickRows, CARRIED } = await import(pathToFileURL(join(HERE, 'mutant-lib.mjs')).href);const TOOLS = process.env.OMNIKOM_DEPT_TOOLS ? resolve(process.env.OMNIKOM_DEPT_TOOLS) : resolve(HERE, '..');
+const TOOLS = process.env.OMNIKOM_DEPT_TOOLS ? resolve(process.env.OMNIKOM_DEPT_TOOLS) : resolve(HERE, '..');
 const REPO = process.env.OMNIKOM_REPO_ROOT ? resolve(process.env.OMNIKOM_REPO_ROOT) : resolve(HERE, '..', '..', '..');
 const REAL = join(REPO, 'docs', 'departments');
 let failed = 0, total = 0;
