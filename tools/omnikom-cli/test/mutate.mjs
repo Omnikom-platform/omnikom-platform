@@ -641,7 +641,7 @@ const MUTANTS = [
   ["journey J3 keeps the id of a job that did not end done [journey-audit]", 'commands/journey.mjs', "if (before !== undefined && after && after.state === 'done' &&", "if (before !== undefined && after &&", 'unit', ['journeyTests']],
   ["journey J3 keeps an id when the read before its test failed [journey-audit]", 'commands/journey.mjs', "if (before !== undefined && after &&", "if (after &&", 'unit', ['journeyTests']],
   ["journey J14: the newest job is the oldest one [journey-audit]", 'commands/journey.mjs', "order by created_at desc limit 1`);", "order by created_at asc limit 1`);", 'unit', ['journeyTests']],
-  ["journey J14: a failed read of the newest job answers no job [journey-audit]", 'commands/journey.mjs', "if (!r.ok) throw new Error(`could not read the newest publish job:", "if (!r.ok) return null; throw new Error(`could not read the newest publish job:", 'unit', ['journeyTests']],
+  ["journey J14: a failed read of the newest job answers no job [journey-audit]", 'commands/journey.mjs', "if (!r.ok) throw new Error(`could not read the newest publish job:", "if (!r.ok) return null; if (false) throw new Error(`could not read the newest publish job:", 'unit', ['journeyTests']],
   // ---- the walls re-run empties the ledgers of the throwaway database, now the security event counts too (migration 20; work order 15); mutate.mjs --only "[journey-settings]"
   ["walls re-run: the security_event_counts are not emptied before the walls re-run [journey-settings]", 'test/run.mjs', " delete from consent_ledger; delete from security_event_counts;');", " delete from consent_ledger;');", 'db'],
   // ---- journey browser start (briefs/browser-start-deadline.md): the wait for the DevTools address is a measured wall clock
