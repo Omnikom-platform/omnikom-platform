@@ -1,7 +1,9 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { seedProfile } from '../../scripts/lib-browser-profile.mjs';
-const ROOT = path.join(process.env.READER_HOME || process.cwd(), '.profiles');
+// Browser profiles live OUTSIDE every checkout (worktrees share them, no repository carries them): OMNIKOM_COLLECTOR_PROFILES, else %LOCALAPPDATA%\omnikom-collector-profiles.
+const ROOT = process.env.OMNIKOM_COLLECTOR_PROFILES || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'omnikom-collector-profiles');
 const STORE = path.join(ROOT, 'profiles.json');
 function load(){ try { return JSON.parse(fs.readFileSync(STORE,'utf8')); } catch { return {}; } }
 function save(db){ fs.mkdirSync(ROOT,{recursive:true}); fs.writeFileSync(STORE, JSON.stringify(db,null,1)); }
