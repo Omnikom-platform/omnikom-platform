@@ -25,6 +25,7 @@ const OFFLINE = [
   'src/mapsList.test.mjs',
   'src/collect-to-captures.test.mjs',
   'test/transport.test.mjs',
+  'test/stage-guard.test.mjs',        // fakes only: stage-guard.mjs imports pool.mjs and browser-channel.mjs (node builtins)
   'test/us-browser-reader.test.mjs',   // parsers on saved fixtures; imports node builtins and repo files only
   'test/us-browser-reader-lanes.test.mjs',   // two parallel lanes, stub launcher: each connects to its own DevTools port
   'test/us-browser-reader-typed.test.mjs',   // read()/spike() type the query; fake CDP behind the withEdge seam, default launcher throws
