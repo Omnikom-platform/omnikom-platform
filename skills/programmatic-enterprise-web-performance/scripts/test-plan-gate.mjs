@@ -816,6 +816,8 @@ if (!args.includes("--no-mutants") && !opt("--scripts")) {
     const root = testTmp("pewp-mut-");
     fs.cpSync(SCRIPTS, path.join(root, "scripts"), { recursive: true });
     fs.cpSync(path.join(SCRIPTS, "..", "rules"), path.join(root, "rules"), { recursive: true });
+    // schemas/ too: lib-position.mjs imports ../schemas/engine-parts.json (a JSON import, parts-no-disk 260c0c72) and plan-site reaches it (approve -> competitors-discover -> research-lib); without it every mutant's plan-site crashed on "Cannot find module" and went red for that other reason only
+    { const ssrc = path.join(SCRIPTS, "..", "schemas"); if (fs.existsSync(ssrc)) fs.cpSync(ssrc, path.join(root, "schemas"), { recursive: true }); }
     const f = path.join(root, "scripts", file), src = fs.readFileSync(f, "utf8");
     if (!src.includes(from)) { results[i] = { i, file, why, status: "PATCH-NEVER-APPLIED", detail: from }; continue; }
     fs.writeFileSync(f, src.replace(from, to));
