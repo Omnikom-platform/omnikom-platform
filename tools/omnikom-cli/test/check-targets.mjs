@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { repoOf } from './mutate-run.mjs';
+import { checkAll, targetLine } from '../commands/check-targets.mjs';
 
 export async function checkTargetsTests({ check, cli }) {
   const HERE = dirname(fileURLToPath(import.meta.url));
@@ -39,6 +40,11 @@ export async function checkTargetsTests({ check, cli }) {
     check('check-targets: a gone target in each list prints both files and counts 2', r.exit === 1 && /2 missing/.test(r.lines[r.lines.length - 1]) && r.stdout.includes('mutate.mjs') && r.stdout.includes('mutants-sec.mjs'), r.stdout.slice(0, 500)); }
   { const r = await run(make('loose', { loose: true }));
     check('check-targets: a seeded-fault list that no checker reads is named, and is not a failure', r.exit === 0 && r.stdout.includes('NOT CHECKED: 1 lists, first 3: tools/x/lists.mjs; --list names all'), r.stdout.slice(0, 300)); }
+  { // the target line push prints comes from the same checkAll: an unread list is counted on it (the CLI side is a seam; the audit side is the real checker)
+    const t = checkAll(make('loose-line', { loose: 2 }), { cliSide: () => ({ count: 1, missing: [] }) }), tl = targetLine(t);
+    check('check-targets: the target line counts the seeded-fault lists no checker reads', tl === 'target check: 2 lists checked; NOT CHECKED: 2 lists', tl);
+    const c = targetLine(checkAll(make('clean-line'), { cliSide: () => ({ count: 1, missing: [] }) }));
+    check('check-targets: with no unread list the target line names none', c === 'target check: 2 lists checked', c); }
   { const r = await run(make('loose5', { loose: 5 })), l = r.lines.find(x => x.startsWith('NOT CHECKED:')) || '';
     check('check-targets: the unread lists are counted and only the first 3 are named', /^NOT CHECKED: 5 lists, first 3: tools\/x\/lists1\.mjs, tools\/x\/lists2\.mjs, tools\/x\/lists3\.mjs; --list names all$/.test(l), l);
     const a = await run(make('loose5b', { loose: 5 }), ['--list']);
