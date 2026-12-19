@@ -312,7 +312,7 @@
   "phone": {
    "required": false,
    "value": null,
-   "why": "two numbers, (209) 513-3323 on her site and 925-744-7653 on her Google listing; which is hers is unanswered (facts.md \"Phone\")"
+   "why": "two numbers, (209) 555-0101 on her site and 925-555-0102 on her Google listing; which is hers is unanswered (facts.md \"Phone\")"
   },
   "role": {
    "required": false,

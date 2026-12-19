@@ -25,7 +25,7 @@ export default {
     brokerage: { value: 'Xpert Home Realty', required: true, source: FACTS('Brokerage', '2026-10-20') },
     email: { value: 'harbor@harborhollis.example', required: false, source: FACTS('Email', '2026-10-17') },
     cities: { value: CITIES.join(', '), required: true, source: FACTS('Cities served', '2026-10-22') },
-    phone: { value: null, required: false, why: 'two numbers, (209) 513-3323 on her site and 925-744-7653 on her Google listing; which is hers is unanswered (facts.md "Phone")' },
+    phone: { value: null, required: false, why: 'two numbers, (209) 555-0101 on her site and 925-555-0102 on her Google listing; which is hers is unanswered (facts.md "Phone")' },
     address: { value: null, required: false, why: 'Roseville on the footer, Newark on her agent page; unanswered (facts.md "Office address")' },
     licence: { value: null, required: false, why: 'CA DRE 02236450 is client-stated in her footer; the DRE lookup is NOT DONE (facts.md "Licence number"; DEF-03 placeholder rule)' },
     broker: { value: null, required: false, why: 'her responsible broker at Xpert Home Realty is not named (question 2)' },

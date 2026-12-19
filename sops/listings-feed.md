@@ -60,10 +60,10 @@ desk. Template (adapt the names; the ELEV8 version is `E:\Alder Quill\icm\work\p
 > (RESO Web API or other). Our website URL for the application is <domain>.
 > Thank you, <name>, <phone>
 
-Known IDX desks (research/01-03, 2026-10-27; confirm on the MLS site before sending): bridgeMLS `idx@bridgemls.com` /
-`support@bridgemls.com` (925.363.2333); Bay East `idx@bayeast.org`; CCAR routes paperwork through the vendor
-(925.295.1270); BAREIS `idx@norcalmls.com` (written request from the member must come first; 707-575-8000); MetroList
-`idxapprovals@metrolist.net` ((916) 922-7584 ext 630; the Subscriber Authorization Form names the domain and vendor).
+Known IDX desks (research/01-03, 2026-10-27; confirm on the MLS site before sending): bridgeMLS `idx@mls-one.example` /
+`support@mls-one.example` (925.555.0143); Bay East `idx@mls-two.example`; CCAR routes paperwork through the vendor
+(925.555.0144); BAREIS `idx@mls-three.example` (written request from the member must come first; 707-555-0145); MetroList
+`idxapprovals@mls-four.example` ((916) 555-0146 ext 630; the Subscriber Authorization Form names the domain and vendor).
 
 ## What Omnikom signs and provides (L3)
 - **bridgeMLS family**: Consultant's Data Access Agreement for IDX v6.0 (vendor), mailed or faxed; the broker's IDX Data Access
@@ -74,7 +74,7 @@ Known IDX desks (research/01-03, 2026-10-27; confirm on the MLS site before send
   URL, CA Secretary of State registration, E&O or media liability insurance, existing MLS contracts, example product URLs, API or
   RETS choice; then the data licence agreement and the licence fee (quoted during application); 3-6 weeks.
 - **MetroList**: the agent's Subscriber Authorization Form (domain + vendor) signed by the Responsible Broker to
-  `idxapprovals@metrolist.net`; the new-vendor route is not public: ask in the same email.
+  `idxapprovals@mls-four.example`; the new-vendor route is not public: ask in the same email.
 - Omnikom's side, prepared once and reused: company registration, insurance certificate, privacy and security policy URL,
   the compliance-gate report format, a named compliance contact.
 

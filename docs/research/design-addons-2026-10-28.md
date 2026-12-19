@@ -105,7 +105,7 @@ Taste's v4 findings, sorted after checking each one:
    - `reduced-hidden` "Get my selling plan / Get my home value / Get a cash offer": these are the alternate labels of the hero search
      button (`v4.html:1117`, one `<span data-for>` per tab, only the active one shows). Hidden by design in every motion setting.
 3. **Flagged where our audit admits it did not look, then checked: no defect.** `covered-text` at 768 ("Ten cities, one corridor"
-   100% hidden at screen 4, "Ready when you are." 50%, "(510) 209-6930" 100% at screen 10; on the built site "What's your home worth?"
+   100% hidden at screen 4, "Ready when you are." 50%, "(510) 555-0100" 100% at screen 10; on the built site "What's your home worth?"
    50% at screen 2) and `edge-text` "American Canyon" 0 px from the right at 768. Our v4 audit lists "tablet 768 by eye" and
    "prefers-reduced-motion" as not checked (`design/variants/AUDIT.md:141`, `audit-v4-r1/AUDIT.md:178`).
    Independent check, `scratchpad\check-covered.mjs` (768x1024, one stop per screen, motion on and reduced, `elementFromPoint` at
@@ -113,9 +113,9 @@ Taste's v4 findings, sorted after checking each one:
    versions of the script reported nothing even with the box (wrong path separators, then wrong page URL), which is why it was run.
    Real run, `CHECK DONE text-node sightings=418`, hits:
    `scrollY=3072 "Ten cities" top=986 covered-by=a nav.pa-bar.is-shown (fixed)` and
-   `scrollY=9216 "(510) 209-6930" top=946 covered-by=a nav.pa-bar.is-shown (fixed)`: text passing under the fixed phone/tablet action
+   `scrollY=9216 "(510) 555-0100" top=946 covered-by=a nav.pa-bar.is-shown (fixed)`: text passing under the fixed phone/tablet action
    bar at the bottom of the screen, normal scrolling, not a defect. Taste excludes top bars from this rule but not bottom bars.
-   `"(510) 209-6930" top=38..71 covered-by=a.btn.btn-pri header.hd...`: at 768 the header shows only the phone icon (seen in
+   `"(510) 555-0100" top=38..71 covered-by=a.btn.btn-pri header.hd...`: at 768 the header shows only the phone icon (seen in
    `out\taste-v4\tablet-fold.jpg`), so the number's collapsed label sits under the button; not visible, not a defect.
    "American Ca…" at the right edge is the sideways-scrolling city-chip row (also in the tablet shot): a design choice, Taste's
    `side-scroll` warn says visitors may read it as cut off.
