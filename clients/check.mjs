@@ -3,6 +3,8 @@
 // Checks: every clients/<slug>/ (not TEMPLATE) has profile.md, decisions.md, sites.md, facts.md, status.md; every slug is a row
 // of clients/README.md with a non-empty status line; every row of the facts.md ledger has a source cell; no em dash (U+2014)
 // in any file under clients/; no private individual's name outside the git-ignored clients/<slug>/private/ (rules below).
+// Records live outside this repository (<workspace>/clients/<client folder>/record/<slug>/); a tracked path under clients/ whose first
+// folder is not TEMPLATE or test is a FAIL (CLIENT-RECORDS-OUT). No client is required: an empty clients/ prints "OK: 0 client record(s)".
 // CLIENTS_DIR overrides the folder (the tests run on a copy).
 import { readdirSync, readFileSync, existsSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -12,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 const DIR = process.env.CLIENTS_DIR ? resolve(process.env.CLIENTS_DIR) : dirname(fileURLToPath(import.meta.url));
 const FILES = ['profile.md', 'decisions.md', 'sites.md', 'facts.md', 'status.md'];
 const problems = [];
+const ALLOWED_TOP = new Set(['TEMPLATE', 'test', 'README.md', 'check.mjs', '.gitignore', 'legacy-people.json']);
 
 const readme = existsSync(join(DIR, 'README.md')) ? readFileSync(join(DIR, 'README.md'), 'utf8') : '';
 if (!readme) problems.push('README.md missing');
@@ -109,5 +112,12 @@ for (const slug of [...slugs, 'TEMPLATE']) {
   else if (slug !== 'TEMPLATE' && !passRows.every((l) => /\|\s*(RESUME|RE-EVALUATE|not recorded)/.test(l))) problems.push(`${slug}/status.md: a profile pass without its mode (RESUME or RE-EVALUATE)`);
 }
 
+// No client record is tracked by git: the first path part of every tracked file under this folder is TEMPLATE or test (or one of the top files).
+const all = spawnSync('git', ['-C', DIR, 'ls-files', '--', '.'], { encoding: 'utf8', timeout: 20000, windowsHide: true });
+if (all.status === 0) for (const f of all.stdout.split('\n').map((s) => s.trim()).filter(Boolean)) {
+  const top = f.split('/')[0];
+  if (!ALLOWED_TOP.has(top)) problems.push(`clients/${f}: a tracked client record (records live in <workspace>/clients/<client folder>/record/, not in this repository)`);
+}
+
 if (problems.length) { for (const p of problems) console.log('FAIL ' + p); process.exit(1); }
-console.log(`OK: ${slugs.length} client record(s) complete: ${slugs.join(', ')}`);
+console.log(slugs.length ? `OK: ${slugs.length} client record(s) complete: ${slugs.join(', ')}` : 'OK: 0 client record(s)');
