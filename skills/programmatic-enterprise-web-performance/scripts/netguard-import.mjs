@@ -6,6 +6,7 @@
 //     cmd.exe and any shell option (shell: true; exec and execSync always use a shell) are refused. A test that truly needs one names it in
 //     process.env.PEWP_GUARD_ALLOW (comma list: a program name without .exe, "cmd", "shell", or an exact path; a bare msedge name allows nothing), with the reason in a comment beside it.
 //     taskkill and kill pass only on a pid this process spawned (or an exact "pid:<n>" entry for a descendant the test recorded), also when "taskkill" is named.
+//     The job holder of lib-browser-job.mjs (powershell -File holder-*.ps1 in a job cache folder) is judged by the browser it starts (G13).
 //     The refusal throws "TEST GUARD: refused child <program>".
 //  3. sockets (net.Socket.prototype.connect, so net.connect, net.createConnection, tls.connect and undici): a non-local host, and on a local
 //     host the US exits 1081-1085 and the owner's debug Edge 9333. Throws "TEST GUARD: refused socket <host>:<port>".
@@ -75,11 +76,27 @@ const refuse = (what) => { const m = "TEST GUARD: refused child " + what; log(m)
 const isNode = (f) => nameOf(f) === "node" && (path.isAbsolute(String(f)) ? norm(f) === norm(process.execPath) : true);
 const objAt = (a, i) => (a[i] && typeof a[i] === "object" && !Array.isArray(a[i]) ? a[i] : null);
 
+// The job holder of lib-browser-job.mjs (Windows: the browser runs inside a kill-on-close job object, BROWSER-JOB-OBJECT): Windows PowerShell 5.1 at its
+// one path with the holder's own argv (-File holder-<mode>-<hash>.ps1 in a job cache folder of cacheDir(), then the browser and its args). The guard judges
+// the BROWSER it starts by the same rules as a direct spawn (a named Chrome or node passes, msedge is refused); any other powershell line stays refused
+// unless "powershell" is named (fix-winreports 2026-12-19: test-reports.mjs case G and every PNG render were refused at powershell.exe on Windows).
+const HOLDER_PS = () => path.join(process.env.SystemRoot || process.env.windir || "", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+const HOLDER_ARGS = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"];
+const holderDirs = () => [process.env.OMNIKOM_JOB_CACHE, path.join(path.dirname(fileURLToPath(SELF)), ".job-cache"), path.join(os.tmpdir(), "omnikom-job-cache")].filter(Boolean).map(norm);
+function jobHolder(file, args) {
+  if (norm(file) !== norm(HOLDER_PS()) || !Array.isArray(args) || args.length < 7 || !HOLDER_ARGS.every((x, i) => String(args[i]) === x)) return null;
+  const script = String(args[5]);
+  if (!/^holder-(cache|compile)-[0-9a-f]{16}\.ps1$/.test(path.basename(script)) || !holderDirs().includes(norm(path.dirname(script)))) return null;
+  return { exe: String(args[6]), args: args.slice(7) };
+}
+
 function check(file, args, opts) {
   const shown = path.basename(String(file).replace(/\\/g, "/"));
   const n = nameOf(file), allow = allowed();
   if (opts && opts.shell) { if (!allow.has("shell")) refuse("shell " + shown); return true; }   // a named shell line: the programs it starts are guarded through NODE_OPTIONS
   if (norm(file) === norm(process.execPath) || /^node(\.exe)?$/i.test(String(file))) return true;   // node itself (a bare "node"; a path such as ./node.exe is another program)
+  const job = opts && opts.shell ? null : jobHolder(file, args);
+  if (job) return check(job.exe, job.args, {});   // true (node in the job): its env carries this guard through the holder
   if (n === "cmd" && !allow.has("cmd")) refuse(shown);
   if (n === "taskkill" || n === "kill") {   // before the allow list: naming taskkill never opens it to a pid this process did not spawn
     const list = (args || []).map(String);

@@ -134,12 +134,29 @@ const G11 = [
   't("other", "C:/b/msedge.exe");',
 ].join("\n");
 
+// G13 (fix-winreports, 2026-12-19): the browser-job holder of lib-browser-job.mjs (Windows PowerShell 5.1 at its one path, -File holder-<mode>-<hash>.ps1 in a job cache folder,
+// then the browser and its args) is judged by the browser it starts: a named Chrome and node pass, msedge is refused; any other powershell line stays refused
+const G13 = [
+  'import { spawnSync } from "node:child_process"; import path from "node:path"; import os from "node:os";',
+  'const ps = path.join(process.env.SystemRoot || process.env.windir || "", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");',
+  'const holder = (dir, name, exe) => ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", path.join(dir, name), exe, "--headless=new"];',
+  'const cache = path.join(os.tmpdir(), "omnikom-job-cache"), H = "holder-cache-0123456789abcdef.ps1";',
+  'const t = (l, f, a) => { try { spawnSync(f, a, { timeout: 5000 }); console.log(l + " no throw"); } catch (e) { console.log(l + " threw: " + e.message); } };',
+  't("chrome", ps, holder(cache, H, "C:/x/chrome.exe"));',
+  't("edge", ps, holder(cache, H, "C:/Program Files/Microsoft/Edge/Application/msedge.exe"));',
+  't("node", ps, holder(cache, H, process.execPath));',
+  't("otherscript", ps, holder(cache, "other.ps1", "C:/x/chrome.exe"));',
+  't("otherdir", ps, holder(path.dirname(process.argv[1]), H, "C:/x/chrome.exe"));',
+  't("command", ps, ["-NoProfile", "-Command", "Start-Process C:/x/chrome.exe"]);',
+  't("barename", "powershell", holder(cache, H, "C:/x/chrome.exe"));',
+].join("\n");
+
 async function scenarios(dir) {
   const results = [], check = checker(results);
   const tmp = mkTmp("test-guard"), empty = path.join(tmp, "empty"), tw = path.join(tmp, "tripwire.mjs");
   fs.mkdirSync(empty); W(tw, TRIPWIRE);
   const files = {};
-  for (const [k, v] of Object.entries({ G1, G2, G3A, G3B, G4, G6, G7, G8, G9, G11, G12 })) { files[k] = path.join(tmp, k.toLowerCase() + ".mjs"); W(files[k], v); }
+  for (const [k, v] of Object.entries({ G1, G2, G3A, G3B, G4, G6, G7, G8, G9, G11, G12, G13 })) { files[k] = path.join(tmp, k.toLowerCase() + ".mjs"); W(files[k], v); }
   W(path.join(tmp, "idle.mjs"), "setTimeout(() => {}, 20000);");
   let n = 0;
   // one probe child: tripwire first, then the guard of the folder under test; own PATH, own log; raw spawn (the guard of THIS process is not in the way)
@@ -228,6 +245,14 @@ async function scenarios(dir) {
     check("G8: UDP to a non-local host or to port 9333 is refused", /udp-connect threw: TEST GUARD: refused socket 192\.0\.2\.1:9/.test(g8.out) && /udp-send threw: TEST GUARD: refused socket 127\.0\.0\.1:9333/.test(g8.out), g8.out);
     check("G8: DNS of a non-local name is refused (lookup, resolve4, promises); localhost passes", /dns-lookup threw: TEST GUARD: refused dns example\.com/.test(g8.out) && /dns-resolve threw: TEST GUARD: refused dns example\.com/.test(g8.out) && /dns-promises threw: TEST GUARD: refused dns example\.com/.test(g8.out) && /dns-local no throw/.test(g8.out) && !/TRIPWIRE/.test(g8.out), g8.out);
 
+    // G13: the browser-job holder is judged by the browser it starts (fix-winreports: test-reports.mjs case G and every PNG render were refused at powershell.exe on Windows)
+    const g13 = run(files.G13, { env: { PEWP_GUARD_ALLOW: "chrome,google-chrome" } });
+    check("G13: the job holder of a named Chrome and of node itself passes the guard (it reaches the real powershell.exe)", /chrome threw: TRIPWIRE: real spawnSync reached .*powershell\.exe/.test(g13.out) && /node threw: TRIPWIRE: real spawnSync reached .*powershell\.exe/.test(g13.out), g13.out);
+    check("G13: the job holder of msedge.exe is refused by the browser's name", /edge threw: TEST GUARD: refused child msedge\.exe/.test(g13.out) && !/edge threw: TRIPWIRE/.test(g13.out), g13.out);
+    check("G13: another script, a holder outside the job cache folders, a -Command line and a bare powershell name stay refused at powershell", ["otherscript", "otherdir", "command", "barename"].every((k) => new RegExp(k + " threw: TEST GUARD: refused child powershell(\\.exe)?$", "m").test(g13.out)), g13.out);
+    const g13b = run(files.G13);
+    check("G13: with nothing named, the job holder of Chrome is refused at chrome.exe", /chrome threw: TEST GUARD: refused child chrome\.exe/.test(g13b.out) && !/chrome threw: TRIPWIRE/.test(g13b.out), g13b.out);
+
     // G9: each Chrome test's own PEWP_GUARD_ALLOW lets the runner's Chrome through on Windows and on Linux (the guard passes it on to the tripwire)
     for (const f of ["test-reports.mjs", "test-browser-leftovers.mjs", "test-read-bing-browser.mjs"]) {
       const allow = /process\.env\.PEWP_GUARD_ALLOW = "([^"]*)"/.exec(fs.readFileSync(path.join(dir, f), "utf8"))?.[1] ?? "";
@@ -249,6 +274,9 @@ const MUTANTS = [
   { name: "a bare Edge name is allowed", patches: [{ file: NG, from: 'const NAME_NEVER = new Set(["msedge", "edge"]);', to: "const NAME_NEVER = new Set();" }], expect: [/^G11: a bare msedge/] },
   { name: "an eval worker runs without the guard", patches: [{ file: NG, from: "o && o.eval && typeof f === \"string\" ? \"require(\"", to: "false && typeof f === \"string\" ? \"require(\"" }], expect: [/^G12 W3b:/] },
   { name: "the worker runs without the guard", patches: [{ file: NG, from: "execArgv: ea", to: "execArgv: []" }], expect: [/^G12 W2:/] },
+  { name: "the job holder's browser is not judged", patches: [{ file: NG, from: "if (job) return check(job.exe, job.args, {});", to: "if (job) return false;" }], expect: [/^G13: the job holder of msedge/] },
+  { name: "any powershell script passes as the job holder", patches: [{ file: NG, from: "!/^holder-(cache|compile)-[0-9a-f]{16}\\.ps1$/.test(path.basename(script)) || ", to: "" }], expect: [/^G13: another script/] },
+  { name: "a job holder in any folder passes", patches: [{ file: NG, from: " || !holderDirs().includes(norm(path.dirname(script)))", to: "" }], expect: [/^G13: another script/] },
   { name: "NODE_OPTIONS is not passed to node children", patches: [{ file: NG, from: "if (cur.includes(SELF)) return a;", to: "if (cur.includes(SELF) || true) return a;" }], expect: [/^G3: that node child is guarded too/] },
 ];
 
