@@ -47,6 +47,22 @@ try {
   r = run(d);
   check('mutant: a facts row without a source fails', r.status === 1 && /alder-quill: facts\.md ledger row 1 .* has no source/.test(r.out), r.out);
 
+  // REC1 (was OMNIKOM-IO-PROFILE, M392; now on the invented alder-quill record): a complete record passes the check; one facts source blanked goes red
+  d = mk();
+  r = run(d);
+  check('REC1: the fixture alder-quill record is complete and passes the check', existsSync(join(FIX, 'alder-quill', 'facts.md')) && r.status === 0 && /alder-quill/.test(r.out), r.out);
+  const ff = join(d, 'alder-quill', 'facts.md');
+  if (existsSync(ff)) {
+    const t = readFileSync(ff, 'utf8').split('\n').map((l) => { if (!/^\|\s*F-AREA/.test(l)) return l; const c = l.split('|'); c[3] = ' '; return c.join('|'); }).join('\n');
+    writeFileSync(ff, t, 'utf8');
+  }
+  r = run(d);
+  check('REC1b: mutant: the alder-quill F-AREA row without a source fails', existsSync(ff) && r.status === 1 && /alder-quill: facts\.md ledger row \d+ .* has no source/.test(r.out), r.out);
+
+  // REC2 (was review, head 2026-12-03 15:11): F-GBP states what one Maps search returned, never "not found" as if no profile exists
+  const gbp = existsSync(ff) ? (readFileSync(join(FIX, 'alder-quill', 'facts.md'), 'utf8').split('\n').find((l) => /^\|\s*F-GBP/.test(l)) ?? '') : '';
+  check('REC2: the alder-quill F-GBP row records the search result ("returned ...; no Alder Quill profile seen"), not "not found"', /one Maps search on 2026-12-03 for "Alder Quill" returned [^;]+; no Alder Quill profile seen/.test(gbp) && !/not found/i.test(gbp), gbp.slice(0, 200));
+
   d = mk();
   edit(d, join('alder-quill', 'status.md'), '**One line:** invented', '**One line:** invented —');
   r = run(d);

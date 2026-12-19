@@ -414,6 +414,9 @@ async function scenarios(dir) {
     const wsE = P("wsempty"), outE = P("wsempty-out", "board.html"); fs.mkdirSync(path.join(wsE, "clients"), { recursive: true });
     const nrec = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--root", root, "--out", outE], { encoding: "utf8", timeout: 60000, windowsHide: true, env: { ...process.env, PEWP_WORKSPACE_DIR: wsE } });
     check("REC2: no record folder is exit 3 with the unblock line, never an empty board", nrec.status === 3 && /BLOCKED: no client records folder .*unblocks/.test(nrec.stderr) && !fs.existsSync(outE), JSON.stringify([nrec.status, nrec.stderr.slice(0, 200), fs.existsSync(outE)]));
+    // B8: the local app (--serve) takes its records from the same place: no record folder is exit 3 with the unblock line, nothing serves
+    const nsrv = spawnSync(process.execPath, [path.join(dir, "board.mjs"), "--serve", "--port", "0", "--root", root], { encoding: "utf8", timeout: 60000, windowsHide: true, env: { ...process.env, PEWP_WORKSPACE_DIR: wsE } });
+    check("REC3: --serve with no record folder is exit 3 with the unblock line, never a server", nsrv.status === 3 && /BLOCKED: no client records folder .*unblocks/.test(nsrv.stderr) && !/http:\/\//.test(nsrv.stdout), JSON.stringify([nsrv.status, nsrv.stderr.slice(0, 200), nsrv.stdout.slice(0, 100)]));
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -430,6 +433,7 @@ const MUTANTS = [
   one("the workspace scan is dropped", "board.mjs", 'if (ws) for (const c of dirsOf(path.join(ws, "clients")))', 'if (false) for (const c of dirsOf(path.join(ws, "clients")))', /^A12b2c:/),
   one("the built site is read from board.json", "board.mjs", '"board.local.json"', '"board.json"', /^27b:/),
   one("no record folder gives an empty board, not exit 3", "board.mjs", "if (!map.size) throw", "if (false) throw", /^REC2:/),
+  one("the local app turns a missing record folder into exit 1", "board.mjs", 'console.error(e.exitCode === 3 ? e.message : "board: " + e.message); process.exit(e.exitCode === 3 ? 3 : 1); });', 'console.error("board: " + e.message); process.exit(1); });', /^REC3:/),
   one("--help starts the build and writes", "board.mjs", 'A.includes("--help")', 'A.includes("--hxlp")', /^27d:/),
   one("a contract row names a step that is not in pipeline.json", "client-board-contract.json", '"trends-import"', '"trends-imp0rt"', /^2b:/),
   one("the board stops showing Fixed by", "board.mjs", '<span class=\\"fix\\">Fixed by: ', '<span class=\\"fix\\">Fixd: ', /^28a:/),
