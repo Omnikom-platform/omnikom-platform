@@ -87,6 +87,21 @@ async function scenarios(dir) {
     check("case 4b: the same words with other line ends and doubled spaces are BOX OK", x2.code === 0 && /BOX OK/.test(x2.out), d(x2));
     W(boxF, text1.replace(/^- /gm, "•"));
     const x3 = await cmd(A, "box", "chatgpt", "1", "--file", boxF);
+    // synthetic long multi-line prompt: list lines, blank lines, numbered lines; the editor drops the "- " marks
+    const longT = ["Intro line for the long prompt", "", "- first list line about homes", "- second list line about condos", "", "1. numbered line one", "2. numbered line two", "", "Closing line here"].join("\n");
+    const dropped = longT.replace(/^- /gm, "").replace(/\n\n/g, "\n");
+    const lkF = path.join(A.pewp, "captures", "ai-oneshot", "prompt-lock.json"), lkDoc = jr(lkF), keep1 = lkDoc?.text1;
+    if (lkDoc) { lkDoc.text1 = longT; W(lkF, lkDoc); }
+    W(boxF, dropped);
+    const x4 = await cmd(A, "box", "chatgpt", "1", "--file", boxF);
+    check("case 4d: a long multi-line text whose list dashes the editor dropped (and blank lines merged) is BOX OK", x4.code === 0 && /BOX OK/.test(x4.out), d(x4));
+    W(boxF, dropped.replace("condos", "flats"));
+    const x5 = await cmd(A, "box", "chatgpt", "1", "--file", boxF);
+    W(boxF, dropped.replace("second list line about condos\n", ""));
+    const x6 = await cmd(A, "box", "chatgpt", "1", "--file", boxF);
+    check("case 4e: with dropped dashes, one changed word and one missing line are still BOX DIFFERS", x5.code === 1 && /BOX DIFFERS/.test(x5.out) && x6.code === 1 && /BOX DIFFERS/.test(x6.out), d(x5) + " || " + d(x6));
+    if (lkDoc) { lkDoc.text1 = keep1; W(lkF, lkDoc); }
+    W(boxF, text1); await cmd(A, "box", "chatgpt", "1", "--file", boxF);   // the box record is back to the locked text's own OK
     check("case 4c: a rich editor that shows the text's list marks as bullets glued to the next word holds the same words: BOX OK", x3.code === 0 && /BOX OK/.test(x3.out) && /^- /m.test(text1), d(x3));
     const s1 = await save(A, "chatgpt", 1, CHATGPT), on = jr(saved("chatgpt-1.json"));
     check("case 5c: after BOX OK the reply is saved whole, with the prompt's hash and the hash of the text it answers", s1.code === 0 && on?.answerText === CHATGPT && on.promptHash === doc.promptHash && on.textHash === doc.hash1 && /questions found: 8 of 8/.test(s1.out), d(s1));

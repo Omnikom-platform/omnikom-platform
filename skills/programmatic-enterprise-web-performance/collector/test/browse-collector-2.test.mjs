@@ -95,6 +95,12 @@ test('C6 index capture: the label holds no operator', async () => {
   writeIndexCaptures({ at: '2026-12-01T06:00:00.000Z', egress: 'us', profile: {}, data: { browser: [{ type: 'index', domain: 'kestrel.example', engine: 'google', serp: { resultStats: 'About 12 results', organic: [{ url: 'https://kestrel.example/a' }] } }] } }, dir);
   const cap = JSON.parse(fs.readFileSync(path.join(dir, 'captures', 'index', 'google.json'), 'utf8'));
   assert.doesNotMatch(cap.query, /(^|\s)[a-z]+:/i, 'label: ' + cap.query);
-  assert.match(cap.query, /kestrel\.example/);
+  assert.doesNotMatch(cap.query, /\.[a-z]{2,}/i, 'no domain in the query: ' + cap.query);
+  assert.equal(cap.matchedHost, 'kestrel.example');
+  const { def } = await import('../../scripts/import-index.mjs');
+  const c = def.check({ ...cap, listedUrls: cap.listedUrls });
+  assert.deepEqual(c.errors, [], 'the importer takes the capture: ' + c.errors);
+  const w = def.check({ ...cap, query: 'kestrel.example indexed pages' });
+  assert.ok(w.errors.some((m) => /not a query/.test(m)), 'a domain query is still refused');
 });
 

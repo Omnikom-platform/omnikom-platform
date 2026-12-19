@@ -76,6 +76,19 @@ async function scenarios(dir) {
     const r = await tryRun(() => S1.run(c, {})); const q = (r.v?.queries || []).map((x) => x.query);
     check("e3: with 'sheet ok' research-seeds queries are exactly the sheet's google lines (the person's edit included), each naming its template, none from the vocabulary",
       !r.err && q.includes("hand edited candle phrase") && q.length === new Set(want).size && q.every((x) => want.includes(x)) && !q.includes("soy candles") && (r.v.queries || []).every((x) => /^(sheet: |brand: sheet )[a-z]-/.test(x.source)), JSON.stringify(r.err || { q: q.slice(0, 4), want: want.length })); }
+  // e8 (PHRASES-GAP): seeds with no need phrase state the gap themselves (kindGaps.need, with the reason it measured); a seed that asks a need states none; phrases-check then passes the need kind
+  { const bad = [], need = /\b(need|needs|fix|repair|emergency|help|how to|how do i|problem|where can i)\b/;
+    const c = mk("e8a", { sheet: true }); lib.markOk(c.pewp, tpl); const r = await tryRun(() => S1.run(c, {}));
+    const seedsDoc = JSON.parse(fs.readFileSync(seedsFile(c), "utf8")), withNeed = (seedsDoc.queries || []).some((x) => need.test(x.query));
+    if (r.err) bad.push("run: " + r.err); else if (withNeed) bad.push("fixture sheet already holds a need phrase: pick another fixture");
+    const gap = seedsDoc.kindGaps?.need;
+    if (!(typeof gap === "string" && /\d+ seed/.test(gap) && /need/i.test(gap))) bad.push("no kindGaps.need with a measured reason: " + JSON.stringify(seedsDoc.kindGaps));
+    const miss = PC.missingSearchKinds(["candle shop", "sell candles", "best candles", "lantern row candle studio"], seedsDoc, BIZ);
+    if (miss.includes("need")) bad.push("phrases-check still misses need: " + JSON.stringify(miss));
+    const c2 = mk("e8b", { sheet: true }); const tsv2 = path.join(c2.pewp, "phrases.tsv"), t2 = fs.readFileSync(tsv2, "utf8").split("\n"), i2 = t2.findIndex((l) => l.startsWith("google\t"));
+    const cols2 = t2[i2].split("\t"); cols2[5] = "how to pour candles at home"; t2[i2] = cols2.join("\t"); fs.writeFileSync(tsv2, t2.join("\n")); lib.markOk(c2.pewp, tpl);
+    const r2 = await tryRun(() => S1.run(c2, {})); if (r2.err) bad.push("run2: " + r2.err); else if (r2.v.kindGaps?.need) bad.push("a need seed exists but a gap is stated: " + r2.v.kindGaps.need);
+    check("e8: seeds with no need phrase write kindGaps.need with the count they measured, so phrases-check passes; a need seed writes no gap", !bad.length, bad.join(" | ").slice(0, 400)); }
   // e4: research.mjs: bing gets the bing lines of the sheet; no sheet stops the run before any demand source
   { const bad = [];
     const c0 = mk("e4a"); let called0 = 0;
@@ -151,6 +164,7 @@ const MUTANTS = [
   { name: "k1 addLines does not carry the ok", patches: [{ file: "lib-phrase-sheet.mjs", from: "if (carried) fs.writeFileSync(", to: "if (false) fs.writeFileSync(" }], expect: [/^k1:/, /^f1:/] },
   { name: "e1 seeds fall back to the vocabulary without a sheet", patches: [{ file: "research-seeds.mjs", from: "const FROM_SHEET = true;", to: "const FROM_SHEET = false;" }], expect: [/^e1:/, /^e2:/, /^e3:/] },
   { name: "e2 seeds read the sheet without the ok", patches: [{ file: "research-seeds.mjs", from: "import { sheetPhrases, buildSheet", to: "import { readSheet, sheetPhrases, buildSheet" }, { file: "research-seeds.mjs", from: "engines.flatMap((e) => sheetPhrases(ctx.pewp, e))", to: "engines.flatMap((e) => readSheet(ctx.pewp).filter((l) => l.engine === e))" }], expect: [/^e2:/] },
+  { name: "e8 seeds state no gap for the need kind", patches: [{ file: "research-seeds.mjs", from: "kg = kindGapsOf(queries)", to: "kg = {}" }], expect: [/^e8:/] },
   { name: "e4 research.mjs asks Bing the seeds of the old list", patches: [{ file: "research.mjs", from: "fromSheet ? seeds.sheetBingSeeds(ctx) : isLocalBusiness(b)", to: "isLocalBusiness(b)" }], expect: [/^e4:/] },
   { name: "f1 the claude lines are not written to the sheet", patches: [{ file: "phrases-check.mjs", from: "addLines(pewp, ", to: "void (pewp, " }], expect: [/^f1:/, /^f2:/] },
   { name: "f2 phrases-check reads claude phrases from seeds.json", patches: [{ file: "phrases-check.mjs", from: "const phrases = claudePhrases();", to: "const phrases = [...new Set((seeds.queries || []).filter((q) => q.source === \"claude\").map((q) => normQuery(q.query)))];" }], expect: [/^f2:/] },

@@ -360,6 +360,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     s = site(M(S('maker', { script: 'scripts/skipped.mjs', outputs: ['{pewp}/made.json'], evidence: ['{pewp}/made.json'] }), S('consumer', { inputs: ['{pewp}/made.json'], dependsOn: ['maker'] }), S('lonely', { inputs: ['{pewp}/ghost.json'] })));   // the validator's input-order rule: a reader of another step's output depends on it; a SKIPPED maker is settled, so the reader's own input check is what says the file is missing
     r = await run(s);
     check('seo run: a missing input file is BLOCKED naming the file and the step that writes it; the script never starts', row(r, 'consumer').state === 'BLOCKED' && row(r, 'consumer').detail.includes(`site-checks/${HOST}/.pewp/made.json (written by maker)`) && starts(s, 'consumer') === 0, JSON.stringify(row(r, 'consumer')));
+    check('seo run: a pre-check BLOCKED row also carries its sentence as its line (SOCIAL-REASON: never an empty line next to BLOCKED)', /^BLOCKED: missing input .+ \| unblocks: .+/.test(String(row(r, 'consumer').line)), JSON.stringify(row(r, 'consumer')));
     check('seo run: an input no step writes says so', row(r, 'lonely').detail.includes('ghost.json (no step of the manifest writes it)') && starts(s, 'lonely') === 0, JSON.stringify(row(r, 'lonely')));
     s = site(M(S('hv', { heavy: true })));
     r = await run(s, [], {}, { heavyScript: join(root, 'no-such-heavy.mjs') });

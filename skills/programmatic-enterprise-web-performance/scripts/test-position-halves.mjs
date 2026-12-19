@@ -48,8 +48,9 @@ async function scenarios(dir) {
   eq("halves: no profile writes not applicable: profile-none for the listing only", lines(pewp(POS.noProfile)), { maps: null, listing: "not applicable: profile-none", directories: null });
   eq("halves: not local writes not applicable: not-local for maps and directories, the office listing still runs", lines(pewp(POS.notLocal)), { maps: "not applicable: not-local", listing: null, directories: "not applicable: not-local" });
   eq("halves: not local with no profile writes two statements", lines(pewp(POS.neither)), { maps: "not applicable: not-local", listing: "not applicable: profile-none", directories: "not applicable: not-local" });
-  { // a part that is off by beta says its own betaWhy, not the rule id "beta" (the real parts list, with the maps beta key on)
-    const real = path.join(SKILL, "schemas", "engine-parts.json"), why = JSON.parse(fs.readFileSync(real, "utf8")).find((p) => p.id === "maps").betaWhy, was = process.env.PEWP_ENGINE_PARTS;
+  { // a part that is off by beta says its own betaWhy, not the rule id "beta" (a parts list where maps carries a beta key; the real list has none since MAPS-ON)
+    const why = "Maps is off for this test line, so the half says this line", was = process.env.PEWP_ENGINE_PARTS, real = path.join(path.dirname(PARTS_NO_MAPS_BETA), "engine-parts-beta.json");
+    fs.writeFileSync(real, JSON.stringify(JSON.parse(fs.readFileSync(path.join(SKILL, "schemas", "engine-parts.json"), "utf8")).map((p) => (p.id === "maps" ? { ...p, beta: "off", betaWhy: why } : p))));
     process.env.PEWP_ENGINE_PARTS = real;
     try { eq("halves: a part off by beta says not applicable: and its betaWhy, never the rule id beta", [typeof why === "string" && why.length > 20, lines(pewp(POS.full), ["maps"]).maps], [true, "not applicable: " + why]); }
     finally { process.env.PEWP_ENGINE_PARTS = was; }
