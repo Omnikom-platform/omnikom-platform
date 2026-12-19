@@ -205,6 +205,13 @@ async function scenarios(dir) {
   x = await go({ site: "none" });
   check("R1: position.site none: SKIPPED (exit 4), nothing opened", x.r.code === 4 && x.opens === 0 && /^SKIPPED: /.test(x.lines[x.lines.length - 1] || ""), JSON.stringify({ r: x.r, opens: x.opens, lines: x.lines }));
   rmTmp(x.t);
+  {
+    const t = mkTmp("crawl"), pewp = path.join(t, "site-checks", "example.com", ".pewp"), lines = []; let opens = 0;
+    fs.mkdirSync(pewp, { recursive: true });
+    const r = await g.run([pewp], { drv: { workPort: async () => 9222, open: async () => { opens++; throw new Error("opened"); } }, out: (l) => lines.push(l), sleep: async () => {} }).catch((e) => ({ crash: String(e.message) }));
+    check("R1: no position.json at all (the position step has not run): BLOCKED (exit 3), the last line 'BLOCKED: position.json not found ... | unblocks: ...', nothing opened, nothing written", r.code === 3 && opens === 0 && /^BLOCKED: position\.json not found .* \| unblocks: /.test(lines[lines.length - 1] || "") && tree(pewp).length === 0, JSON.stringify({ r, opens, lines, files: tree(pewp) }));
+    rmTmp(t);
+  }
 
   // R2 end to end
   x = await go({ pages: [HOME], script: { [HOME]: { text: fx("crawled-none.txt"), batch: [[fx("batch-challenge.txt")], [fx("batch-shot.txt")]] } } });

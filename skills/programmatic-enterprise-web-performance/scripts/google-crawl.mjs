@@ -9,7 +9,7 @@
 // Output: <pewp>/google-crawl/<slug>.json (+ .html + .png) per address; last line "READ: google-crawl <r> read, <b> blocked, <n> not read" (then "BLOCKED: <what> | unblocks: <what would>" when nothing was read).
 // A wall (a robot check, or the test's own quota page): a robot check is recovered the sanctioned way first (tick the box, hard refresh, restart the tab); a wall that stays rests the exit inside this run
 // only, 2, then 4, then 8 minutes (at most 15; lib-pace.mjs makeExitRest, in memory), then the address is BLOCKED for this run. Never a 24 h stop, nothing is written for a later run (owner 2026-12-11).
-// Exit: 0 at least one address read, 3 BLOCKED, 4 SKIPPED (no site), 2 usage. No key is needed; none is read.
+// Exit: 0 at least one address read, 3 BLOCKED (also: no position.json yet, the position step has not run), 4 SKIPPED (the position says no site), 2 usage. No key is needed; none is read.
 import fs from "node:fs";
 import path from "node:path";
 import { isMain } from "./lib-main.mjs";
@@ -104,6 +104,8 @@ export async function run(argv, opts = {}) {
     urls = addressesOf("", opt.get("urls").split(",").map((s) => s.trim()).filter(Boolean));
     if (!urls.length || urls.some((u) => !/^https?:\/\//i.test(u))) return bye(2, "--urls takes full addresses, comma apart\n" + USAGE);
   } else {
+    // no position.json at all is a missing input (the position step has not run), not "no site": BLOCKED like confirm-profile, never SKIPPED
+    if (!fs.existsSync(path.join(pewp, "position.json"))) return bye(3, "BLOCKED: position.json not found in " + pewp + " | unblocks: answer the position questions first (position.mjs writes position.json)");
     let sa; try { sa = siteAddresses(pewp); } catch (e) { if (e instanceof PositionError) return bye(2, e.message); throw e; }
     if (sa.skip) return bye(4, "SKIPPED: " + sa.skip);
     urls = sa.urls;
