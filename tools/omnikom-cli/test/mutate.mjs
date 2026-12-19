@@ -777,6 +777,7 @@ const MUTANTS = [
   ['probe: an older ci.yml job that runs the file is not used [linux-probe]', 'lib/probe.mjs', '  if (direct) return direct.steps.filter(s => !/run:\\s*node /.test(s.join(\'\\n\')));', '  if (false) return [];', 'unit'],
   ['probe: --setup node-pg drops the PostgreSQL step [linux-probe]', 'lib/probe.mjs', 'return [...pick, pg];', 'return pick;', 'unit'],
   ['ci: the function mutants shard step is not mapped [functions-shards]', 'commands/ci.mjs', "/^functions-mutants-[1-4]: node tools\\/omnikom-cli\\/test\\/ci-functions\\.mjs --shard [1-4]\\/4$/,", "", 'unit'],
+  ['ci: the department mutant steps of full.yml are not mapped [dept-mutants-ci]', 'commands/ci.mjs', '{ name: /^dept-mutants-(', '{ name: /^dept-mutants-NOPE(', 'unit'],
   ["browser: the profile is not seeded before the spawn (a failed Windows logon per start) [browser-seed]","lib/browser.mjs","  seedProfile(folder.dir);   // before the spawn","  // before the spawn",'unit'],
   ["browser: the seed says the OS password is blank [browser-seed]","lib/browser.mjs","password_manager: { os_password_blank: false,","password_manager: { os_password_blank: true,",'unit'],
   ["browser: the seed overwrites an existing Local State [browser-seed]","lib/browser.mjs","  if (existsSync(file)) return file;   // a profile","  if (false) return file;   // a profile",'unit'],
