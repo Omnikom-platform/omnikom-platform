@@ -44,12 +44,12 @@ if (args.includes("--mutants")) {
     { id: "ads-blocked-row-is-read", file: "client-copy-data.mjs", from: 'if (getMaybe("ads", `rows[advertiser=${d}&library=google-transparency].status`, "text") === "blocked") return null; ', to: "", red: "case 19:" },
     { id: "ads-no-google-row-is-read", file: "client-copy-data.mjs", from: 'if (getMaybe("ads", `rows[advertiser=${d}&library=google-transparency].library`, "text") === null) return null; ', to: "", red: "case 20:" },
     { id: "plan-row-needs-no-gets", file: "client-copy.mjs", from: '["id", "when", "fix", "gets", "who", "see"]', to: '["id", "when", "fix"]', red: "case 8:" },
-    { id: "profile-rule-always-true", file: "client-copy-design.mjs", from: "profileLinkBroken: () => pr.broken.length > 0,", to: "profileLinkBroken: () => pr.broken.length >= 0,", red: "case 18:" },
+    { id: "profile-rule-always-true", file: "client-copy-design.mjs", from: "profileLinkBroken: () => Boolean(pr) && pr.broken.length > 0,", to: "profileLinkBroken: () => Boolean(pr) && pr.broken.length >= 0,", red: "case 18:" },
     { id: "draft-contains-unchecked", file: "client-copy.mjs", from: 'if (!isTexts(std.draftContains) || std.draftContains.length !== 3) stop("STOP: how-we-work.json has no draftContains as a list of 3 texts");', to: "", red: "case 7:" },
     { id: "go-ahead-typed-in-code", file: "client-copy-design.mjs", from: "${esc(std.goAhead)}", to: "Tell us to start your draft.", red: "case 7:" },
     { id: "who-typed-in-code", file: "client-copy-design.mjs", from: "fill(f.gets, `row ${f.id} gets`), f.who, f.see]);", to: 'fill(f.gets, `row ${f.id} gets`), "Your developer", f.see]);', red: "case 8:" },
-    { id: "gates-not-called", file: "client-copy.mjs", from: "gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal });", to: "", red: "case 21:" },
-    { id: "gates-after-the-first-write", file: "client-copy.mjs", from: "gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal });", to: 'fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, "early.html"), html); gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal });', red: "case 21:" },
+    { id: "gates-not-called", file: "client-copy.mjs", from: "gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal: [...internal, ...dropped.map((d) => d.reason)] });", to: "", red: "case 21:" },
+    { id: "gates-after-the-first-write", file: "client-copy.mjs", from: "gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal: [...internal, ...dropped.map((d) => d.reason)] });", to: 'fs.mkdirSync(outDir, { recursive: true }); fs.writeFileSync(path.join(outDir, "early.html"), html); gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal: [...internal, ...dropped.map((d) => d.reason)] });', red: "case 21:" },
     { id: "tx-p2-8-running-head-name-row-off", file: "client-copy-design.mjs", from: "TX(\"biz\", NAME, \"business name, running head\", NAME)", to: "esc(NAME)", red: "case 22:" },
     { id: "tx-p1-cover-name-row-off", file: "client-copy-design.mjs", from: "TX(\"biz\", NAME, \"business name, cover\", NAME)", to: "esc(NAME)", red: "case 22:" },
     { id: "tx-p2-city-row-off", file: "client-copy-design.mjs", from: "city(home, \"city, spots in the top three\")", to: "esc(home)", red: "case 22:" },
@@ -102,14 +102,14 @@ if (args.includes("--mutants")) {
     { id: "f1-one-fix-lede-kept", file: "client-copy-design.mjs", from: "R.length === 1 ? \"\" : \"Start at the top.", to: "R.length === 0 ? \"\" : \"Start at the top.", red: "case 24:" },
     { id: "f1-no-row-no-stop", file: "client-copy-design.mjs", from: "if (!R.length) stop(", to: "if (false) stop(", red: "case 24:" },
     { id: "f1-top-only-never", file: "client-copy-design.mjs", from: "f.id === \"top-page\" && topOnly ?", to: "f.id === \"top-page\" && false ?", red: "case 25:" },
-    { id: "f1-top-only-wrong-product", file: "client-copy-design.mjs", from: "Boolean(D.demand[1] && D.demand[1].page)", to: "Boolean(D.demand[2] && D.demand[2].page)", red: "case 25:" },
+    { id: "f1-top-only-wrong-product", file: "client-copy-design.mjs", from: 'Boolean(has("demand") && D.demand[1] && D.demand[1].page)', to: 'Boolean(has("demand") && D.demand[2] && D.demand[2].page)', red: "case 25:" },
     { id: "f1-other-count-all", file: "client-copy-design.mjs", from: "P(\"demand\", D.demand.slice(2).filter((r) => !r.page).length,", to: "P(\"demand\", D.demand.length - 2,", red: "case 25:" },
     { id: "f1-listed-count-all", file: "client-copy-design.mjs", from: "const k = D.demand.slice(2).filter((r) => r.page).length;", to: "const k = D.productPages.listed;", red: "case 25:" },
     { id: "f1-noun-profile-page-4", file: "client-copy-design.mjs", from: "\"profiles to link\", \"rows (length)\")} ${noun(pr.total, \"profile\", \"profiles\")}", to: "\"profiles to link\", \"rows (length)\")} ${\"profiles\"}", red: "case 26:" },
     { id: "f1-noun-profile-plan-row", file: "client-copy-design.mjs", from: "\"profiles\", \"rows (length)\")} ${noun(pr.total, \"profile\", \"profiles\")}`;", to: "\"profiles\", \"rows (length)\")} ${\"profiles\"}`;", red: "case 26:" },
     { id: "f1-noun-place", file: "client-copy-design.mjs", from: "${noun(LP.pursue, \"place\", \"places\")} worth asking", to: "places worth asking", red: "case 26:" },
     { id: "f1-noun-helper-plural-only", file: "client-copy-design.mjs", from: "const noun = (n, one, many) => (n === 1 ? one : many);", to: "const noun = (n, one, many) => many;", red: "case 26:" },
-    { id: "f1-gate-new-words-not-called", file: "client-copy.mjs", from: "gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal });", to: "gates({ html, tsv, pages, logoUrl, internal });", red: "case 27:" },
+    { id: "f1-gate-new-words-not-called", file: "client-copy.mjs", from: "gates({ html, tsv, pages, logoUrl, branches, approvedWords: approvedWords.words, internal: [...internal, ...dropped.map((d) => d.reason)] });", to: "gates({ html, tsv, pages, logoUrl, internal: [...internal, ...dropped.map((d) => d.reason)] });", red: "case 27:" },
     { id: "f1-gate-plural-rule-off", file: "client-copy-gates.mjs", from: " || ok.has(`${w}s`) || ok.has(`${w}es`) || (w.endsWith(\"es\") && ok.has(w.slice(0, -2))) || (w.endsWith(\"s\") && ok.has(w.slice(0, -1)))", to: "", red: "case 27:" },
     { id: "f1-gate-braces-read", file: "client-copy-gates.mjs", from: ".replace(/\\{[^}]*\\}/g, \" \")", to: "", red: "case 27:" },
     { id: "f1-gate-lists-two", file: "client-copy-gates.mjs", from: "bad.slice(0, 4).map(", to: "bad.slice(0, 2).map(", red: "case 27:" },
@@ -140,7 +140,7 @@ if (args.includes("--mutants")) {
     { id: "ab3-address-empty-is-a-row", file: "client-copy-data.mjs", from: "const gAddr = gRaw ? street(gRaw, home) : null;", to: "const gAddr = street(gRaw, home);", red: "case 35:" },
     { id: "ab3-site-status-required", file: "client-copy-data.mjs", from: "const status = getMaybe(\"comp\", `sites[${i}].status`, \"count\");", to: "const status = get(\"comp\", `sites[${i}].status`, \"count\");", red: "case 36:" },
     { id: "ab3-in-spelling-off", file: "client-copy-data.mjs", from: "wants = [wantQ, `${demand[0].key} in ${home}`.toLowerCase()];", to: "wants = [wantQ];", red: "case 37:" },
-    { id: "ab5b-internal-sheet-not-handed-over", file: "client-copy.mjs", from: "approvedWords: approvedWords.words, internal });", to: "approvedWords: approvedWords.words, internal: [] });", red: "case 38:" },
+    { id: "ab5b-internal-sheet-not-handed-over", file: "client-copy.mjs", from: "approvedWords: approvedWords.words, internal: [...internal, ...dropped.map((d) => d.reason)] });", to: "approvedWords: approvedWords.words, internal: [] });", red: "case 38:" },
     { id: "ab3-mobile-list-fallback-back", file: "client-copy-data.mjs", from: "x.e === eng && x.d === \"desktop\");", to: "x.e === eng && x.d === \"desktop\") || sc.find((x) => wants.includes(x.q.toLowerCase()) && x.e === eng);", red: "case 37:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "ccopy-mut-"));
@@ -692,8 +692,10 @@ try {
       const t = norm(r), ta = norm(rA);
       for (const x of ["Ask for less in the first step of the", "Prove your email is yours"]) { if (t.includes(x)) bad.push(`printed without its hand read: ${x}`); if (!ta.includes(x)) bad.push(`missing with all five: ${x}`); }
       if (/Today it asks \d+ to \d+ fields/.test(t)) bad.push("the fields sentence is printed"); if (/Not read in this review/.test(ta)) bad.push("a not-read line is printed");
-      const nf = go(makeRun(A({ patch: { "captures/reputation/lead.json": () => ({ capturedAtUtc: "2026-11-11T10:00:00Z", found: false, reason: "no form with a field", formFields: [] }) } })), { client: cA });
+      const nfRun = makeRun(A({ patch: { "captures/reputation/lead.json": () => ({ capturedAtUtc: "2026-11-11T10:00:00Z", found: false, reason: "no form with a field", formFields: [] }) } })), nf = go(nfRun, { client: cA });
       if (nf.status !== 0) bad.push(`found false: exit ${nf.status} ${nf.stderr}`); else if (/Today it asks \d+ to \d+ fields/.test(norm(nf))) bad.push("found false: the fields sentence is printed");
+      // found false is a form not read, never a form read with no fields: the application is not left out as a file of the wrong shape (UNIFY fix-mcopy: since d1510272 a STOP inside a section drops only the section, so this is what tells the two apart)
+      if (nf.status === 0 && droppedOf(nfRun).some((d) => d.section === "application")) bad.push("found false: read as a form, the application section is dropped as a bad file: " + JSON.stringify(droppedOf(nfRun)));
       return [bad.length === 0, bad.join(" | ")];
     }));
 
@@ -1011,6 +1013,8 @@ try {
       if (samePath(r.html) !== samePath(rA.html)) bad.push("the page differs with a stray perplexity and copilot on file");
       { const cols = (t) => allRows(t).map((x) => x.slice(0, 5).join("|")), a1 = cols(r.tsv), b1 = cols(rA.tsv), k = a1.findIndex((x, i) => x !== b1[i]); if (a1.length !== b1.length || k >= 0) bad.push("the sheet differs at row " + k + ": " + JSON.stringify(a1[k]) + " vs " + JSON.stringify(b1[k])); }
       if (/perplexity|copilot|stray roofs/i.test(r.html + r.tsv)) bad.push("a stray name is printed");
+      // no perplexity and no copilot on file is no STOP: the AI section stays (UNIFY fix-mcopy: since d1510272 a STOP inside the ai section drops only the section, so its presence is what is asserted)
+      if (droppedOf(runA).some((d) => d.section === "ai")) bad.push("no perplexity and no copilot on file: the AI section is left out: " + JSON.stringify(droppedOf(runA)));
       const blkRun = makeRun(A({ patch: { "research/ai-answers.json": (j) => { j.summary.engines.find((e) => e.engine === "gemini").status = "blocked"; } } })), blk = go(blkRun, { client: cA });
       if (!(blk.status === 0 && blk.files.length === 2 && !GAP.test(norm(blk)) && droppedOf(blkRun).some((d) => d.section === "ai" && /gemini/.test(d.reason) && /blocked/.test(d.reason)))) bad.push("gemini blocked: " + blk.status + " " + JSON.stringify(blk.stderr) + " " + JSON.stringify(droppedOf(blkRun)));
       const goneRun = makeRun(A({ patch: { "research/ai-answers.json": (j) => { j.summary.engines = j.summary.engines.filter((e) => e.engine !== "gemini"); } } })), gone = go(goneRun, { client: cA });
