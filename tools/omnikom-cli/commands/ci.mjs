@@ -8,7 +8,7 @@
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
 import { join, resolve, dirname, delimiter, basename } from 'node:path';
 import { Usage } from '../lib/errors.mjs';
-import { CHANGED_PARTS } from '../lib/select.mjs';
+import { CHANGED_PARTS, SKILL_PARTS } from '../lib/select.mjs';
 import { repoPath } from '../lib/repo.mjs';
 import { redact } from '../lib/redact.mjs';
 import { result } from '../lib/ctx.mjs';
@@ -144,9 +144,11 @@ export function parseWorkflow(text) {
 
 // a matrix job is one job per part, named as GitHub names it (the name: with the part filled in); ${{ matrix.part }} is filled in its steps; any other ${{ }} in a run line is refused (never run as text)
 const MATRIX_PART = '${{ matrix.part }}';
+// the part count each matrix job must have: audit-mutants SKILL_PARTS (lib/select.mjs), every other one CHANGED_PARTS
 export function expandMatrix(job) {
-  const want = Array.from({ length: CHANGED_PARTS }, (_, k) => String(k + 1));
-  if (job.parts.join(',') !== want.join(',')) throw new Error(`ci.yml job ${job.id}: the matrix has ${job.parts.length} parts (${job.parts.join(', ')}), ${CHANGED_PARTS} expected (1..${CHANGED_PARTS}, lib/select.mjs CHANGED_PARTS)`);
+  const [N, key] = job.id === 'audit-mutants' ? [SKILL_PARTS, 'SKILL_PARTS'] : [CHANGED_PARTS, 'CHANGED_PARTS'];
+  const want = Array.from({ length: N }, (_, k) => String(k + 1));
+  if (job.parts.join(',') !== want.join(',')) throw new Error(`ci.yml job ${job.id}: the matrix has ${job.parts.length} parts (${job.parts.join(', ')}), ${N} expected (1..${N}, lib/select.mjs ${key})`);
   const fill = (s, p) => String(s).split(MATRIX_PART).join(p);
   return job.parts.map(p => {
     const steps = job.steps.map(s => ({ ...s, name: fill(s.name, p), run: fill(s.run, p) }));

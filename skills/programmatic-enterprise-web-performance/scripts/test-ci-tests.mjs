@@ -1,4 +1,4 @@
-// Usage: node test-ci-tests.mjs [--scripts <dir>] [--ci-yml <file>] [--full-yml <file>] [--ruleset <file>] [--seo-doc <file>] [--quiet] [--mutants] [--only <id>]
+// Usage: node test-ci-tests.mjs [--scripts <dir>] [--ci-yml <file>] [--full-yml <file>] [--ruleset <file>] [--seo-doc <file>] [--quiet] [--mutants] [--only <id>] [--mutant-slice j/s] [--list-mutants]
 // Test of ci-tests.mjs (the runner of the skill's tests that GitHub runs, list: ci-tests.json).
 // Every case makes a temporary folder with STUB tests it writes itself and a list, and starts the runner on that folder with
 // --scripts. The real list is only READ (case 6), never run: running it would start this test again, without end.
@@ -74,6 +74,9 @@ if (args.includes("--mutants")) {
     { id: "full-yml-key-lost-from-search-step",file: "full.yml",full: true,from: "        env:\n          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}\n        run: ${{ matrix.command }}\n\n  mutants:",to: "        run: ${{ matrix.command }}\n\n  mutants:",red: "case 13:" },
     { id: "full-yml-sixth-shard-docs-unchanged",file: "full.yml",full: true,from: "ci-tests.mjs --mutants --shard 5/5\n",to: "ci-tests.mjs --mutants --shard 5/5\n          - id: search-skill-mutants-6\n            # owner: seo-and-audits\n            name: search skill mutants, shard 6 of 6\n            timeout: 50\n            deno: false\n            postgres: false\n            command: |\n              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 6/6\n",red: "case 17:" },
     { id: "seo-doc-names-ci-yml-again",file: "seo-and-audits.md",doc: true,from: "the five jobs of full.yml \"search skill mutants",to: "the five jobs of ci.yml \"search skill mutants",red: "case 17:" },
+    { id: "slice-ignored", file: "ci-tests.mjs", from: "const own = slices.filter((s) => s.file === e.file);", to: "const own = [];", red: "case 22:" },
+    { id: "slice-file-unchecked", file: "ci-tests.mjs", from: "if (slices.some((s) => !files.includes(s.file))) usage();", to: "", red: "case 22:" },
+    { id: "slice-bad-part-accepted", file: "ci-tests.mjs", from: "if (!sm || +sm[1] > +sm[2]) usage();", to: "", red: "case 22:" },
     { id: "duplicate-file-accepted", file: "ci-tests.mjs", from: 'if (seen.has(e.file)) stop(`STOP: ${e.file} is listed twice`);', to: "", red: "case 5:" },
     { id: "mutants-file-check-off", file: "test-ci-tests.mjs", from: "if (!runs) out" + ".push(mf);", to: "if (false) out" + ".push(mf);", red: "case 12:" },
     { id: "unlisted-test-allowed", file: "ci-tests.mjs", from: "if (unlisted.length) stop(", to: "if (false) stop(", red: "case 14:" },
@@ -105,8 +108,16 @@ if (args.includes("--mutants")) {
   });
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
   const queue = MUT.filter((m) => !only || m.id === only);
+  // --mutant-slice j/s (UNIFY fix-auditmutants2): only the mutants at index x with x mod s = j - 1 (ci-tests.mjs --slice; the ci.yml parts cut a slow file this way); --list-mutants names them and runs none
+  const sliceArg = args.includes("--mutant-slice") ? String(args[args.indexOf("--mutant-slice") + 1]) : null;
+  const sl = sliceArg === null ? null : /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(sliceArg);
+  if (sliceArg !== null && (!sl || Number(sl[1]) > Number(sl[2]))) { console.log(`--mutant-slice takes j/s (1 <= j <= s), got ${sliceArg}`); fs.rmSync(root, { recursive: true, force: true }); process.exit(2); }
+  if (sl) queue.splice(0, queue.length, ...queue.filter((m) => MUT.indexOf(m) % Number(sl[2]) === Number(sl[1]) - 1));
+  const planned = queue.length;
+  if (sl || args.includes("--list-mutants")) console.log(`mutant slice ${sl ? sl[1] + " of " + sl[2] : "1 of 1"}: ${planned} of ${MUT.length} mutants: ${queue.map((m) => m.id).join(" ")}`);
+  if (args.includes("--list-mutants")) { fs.rmSync(root, { recursive: true, force: true }); process.exit(0); }
   await Promise.all(Array.from({ length: 3 }, async () => { while (queue.length) { const r = await runOne(queue.shift()); console.log(r.line); if (r.good) ok++; else process.exitCode = 1; } }));
-  console.log(`mutants: ${ok}/${MUT.length} red for the right reason`);
+  console.log(`mutants: ${ok}/${sl ? planned : MUT.length} red for the right reason`);
   fs.rmSync(root, { recursive: true, force: true });
   process.exit(process.exitCode || 0);
 }
@@ -660,6 +671,18 @@ const N3 = ["test-a.mjs", "test-b.mjs", "test-c.mjs"];
   }
   return [bad.length === 0, bad.join(" | ")];
 }); check("case 21: --file without --mutants, with --shard, or with no value is the usage line and exit 2, nothing started", ok, detail); }
+
+{ const [ok, detail] = T(() => {
+  const bad = [];
+  { const d = mkdir({ "test-a.mjs": 0, "test-b.mjs": 0, "test-c.mjs": 0 }, three()); const r = go(d, ["--mutants", "--file", "test-a.mjs", "--file", "test-c.mjs", "--slice", "test-a.mjs", "1/2", "--slice", "test-a.mjs", "2/2"]);
+    const sa = started(d, "test-a.mjs"), sc = started(d, "test-c.mjs");
+    if (r.code !== 0 || r.last !== "ci-tests: 3 of 3 green" || JSON.stringify(sa) !== JSON.stringify([["--mutants", "--only", "a", "--mutant-slice", "1/2"], ["--mutants", "--only", "a", "--mutant-slice", "2/2"]]) || sc.length !== 1 || sc[0].includes("--mutant-slice") || started(d, "test-b.mjs").length !== 0) bad.push("two slices: exit " + r.code + " last " + r.last + " a " + JSON.stringify(sa) + " c " + JSON.stringify(sc)); }
+  for (const [what, extra] of [["slice of a name with no --file", ["--mutants", "--file", "test-a.mjs", "--slice", "test-c.mjs", "1/2"]], ["slice 3/2", ["--mutants", "--file", "test-a.mjs", "--slice", "test-a.mjs", "3/2"]], ["slice 0/2", ["--mutants", "--file", "test-a.mjs", "--slice", "test-a.mjs", "0/2"]]]) {
+    const d = mkdir({ "test-a.mjs": 0, "test-b.mjs": 0, "test-c.mjs": 0 }, three()); const r = go(d, extra);
+    if (r.code !== 2 || !r.lines.some((l) => l.startsWith("Usage: ")) || !nothingStarted(d, N3)) bad.push(what + ": exit " + r.code);
+  }
+  return [bad.length === 0, bad.join(" | ")];
+}); check("case 22: --slice NAME j/s starts NAME once per slice with --mutant-slice j/s after its mutants words; a slice of a name with no --file or a bad j/s is the usage line, exit 2", ok, detail); }
 
 fs.rmSync(tmp, { recursive: true, force: true });
 const passed = results.filter((r) => r.ok).length;
