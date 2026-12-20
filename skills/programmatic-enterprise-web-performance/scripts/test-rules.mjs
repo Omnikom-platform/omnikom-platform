@@ -427,8 +427,17 @@ console.log(`\n${R.length - bad.length}/${R.length} rule checks passed`);
 
 let code = bad.length ? 1 : 0;
 if (!args.includes("--no-mutants") && !opt("--scripts") && !bad.length) {
-  const NEEDED = /^(?!test-).*\.mjs$/; // the whole script folder: the editorial-media checks run gate-industry.mjs, which imports most of it
+  const NEEDED = /^(?!test-).*\.(mjs|json)$/; // the whole script folder (its .json too: lib-phrase-sheet.mjs reads phrase-templates.json beside it): the editorial-media checks run gate-industry.mjs, which imports most of it
   const REAL_RULES = path.join(HERE, "..", "rules");
+  // A mutant copy mirrors the skill: <root>/scripts holds the scripts and <root>/schemas the schemas folder beside it, because
+  // lib-position.mjs imports ../schemas/engine-parts.json (a JSON import since d2548e63); a bare copy of scripts/ crashes on that import.
+  const copyTree = () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-mr-")), dir = path.join(root, "scripts");
+    fs.mkdirSync(dir);
+    for (const f of fs.readdirSync(HERE).filter((x) => NEEDED.test(x))) fs.copyFileSync(path.join(HERE, f), path.join(dir, f));
+    fs.cpSync(path.join(HERE, "..", "schemas"), path.join(root, "schemas"), { recursive: true });
+    return { root, dir };
+  };
   const run = (dir, rulesDir = REAL_RULES) => new Promise((resolve) => {
     const p = spawn(process.execPath, [path.join(HERE, "test-rules.mjs"), "--scripts", dir, "--json", "--no-mutants"], { env: { ...process.env, PEWP_RULES_DIR: rulesDir } });
     let out = ""; p.stdout.on("data", (c) => (out += c)); p.stderr.on("data", (c) => (out += c));
@@ -452,16 +461,21 @@ if (!args.includes("--no-mutants") && !opt("--scripts") && !bad.length) {
         results[i] = !jr ? { file, why, status: "NO-RESULT" } : jr.failed.some((f) => f.includes(expect)) ? { file, why, status: "RED (right reason)", detail: `${jr.failed.length} failing; e.g. ${jr.failed[0].slice(0, 70)}` } : { file, why, status: jr.failed.length ? "WRONG-CHECK" : "STAYED GREEN", detail: jr.failed.join(" | ").slice(0, 200) };
         continue;
       }
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-mr-"));
-      for (const f of fs.readdirSync(HERE).filter((x) => NEEDED.test(x))) fs.copyFileSync(path.join(HERE, f), path.join(dir, f));
+      const { root, dir } = copyTree();
       const src = fs.readFileSync(path.join(dir, file), "utf8"), n = src.split(from).length - 1;
-      if (n !== 1) { results[i] = { file, why, status: "PATCH-NOT-APPLIED", detail: `target text found ${n}x` }; fs.rmSync(dir, { recursive: true, force: true }); continue; }
+      if (n !== 1) { results[i] = { file, why, status: "PATCH-NOT-APPLIED", detail: `target text found ${n}x` }; fs.rmSync(root, { recursive: true, force: true }); continue; }
       fs.writeFileSync(path.join(dir, file), src.replace(from, () => to));
       const j = await run(dir);
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(root, { recursive: true, force: true });
       results[i] = !j ? { file, why, status: "NO-RESULT" } : j.failed.some((f) => f.includes(expect)) ? { file, why, status: "RED (right reason)", detail: `${j.failed.length} failing; e.g. ${j.failed[0].slice(0, 70)}` } : { file, why, status: j.failed.length ? "WRONG-CHECK" : "STAYED GREEN", detail: j.failed.join(" | ").slice(0, 200) };
     }
   };
+  // The copy with no change must be green, or every script mutant is judged against a crash (85/92 on 6c2e0366).
+  const base = copyTree(), b = await run(base.dir);
+  fs.rmSync(base.root, { recursive: true, force: true });
+  const baseOk = !!b && b.failed.length === 0;
+  console.log(`${baseOk ? "PASS" : "FAIL"} the unmutated copy of the scripts is green${baseOk ? "" : ` (${b ? b.failed.join(" | ").slice(0, 300) : "no result"})`}`);
+  if (!baseOk) code = 1;
   await Promise.all(Array.from({ length: 4 }, worker));
   results.forEach((r, i) => console.log(`X mutant ${String(i + 1).padStart(2)} ${r.file}: ${r.why} -> ${r.status}${r.detail ? ` (${r.detail})` : ""}`));
   const ok = results.filter((r) => r.status === "RED (right reason)").length;
