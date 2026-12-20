@@ -2,6 +2,9 @@
 // --file NAME (repeatable, only with --mutants, not with --shard): start only the named entries, in list order, each with its own mutants words
 // (CI-DIET B2b-1: a landing runs the seeded faults of the tests its change reaches). A NAME that is not in the list is a STOP (exit 1, nothing
 // started); an entry whose mutants list is empty is skipped with one line saying so.
+// --slice NAME j/s (repeatable, only with --file NAME; UNIFY fix-auditmutants2): NAME is started once per --slice, each time with its mutants words plus
+// --mutant-slice j/s (the test runs only its mutants at index x with x mod s = j - 1); the ci.yml matrix "audit engine mutants part k of 18" cuts a
+// file too slow for one runner this way (tools/omnikom-cli/lib/select.mjs planSkillParts). A --slice whose NAME has no --file, or a bad j/s, is a wrong argument.
 // Runs the tests of this skill that GitHub runs: the list is <dir>/ci-tests.json, every test is <dir>/<file>. <dir> defaults to
 // this file's own folder. GitHub (full.yml) starts it in the jobs "search skill (tests)" (no argument: the tests), "search skill long tests" (--list long) and the five jobs "search skill mutants,
 // shard i of 5" (--mutants --shard i/5: each test's seeded faults) and "search skill long mutants". Every listed test is started, one after another, each as a
@@ -27,12 +30,18 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 let mutantsMode = false;
 let shard = null;
 const files = [];
+const slices = [];
 let dir = here;
 let listName = "ci-tests.json";
-const usage = () => { console.log("Usage: node ci-tests.mjs [--list long] [--mutants [--shard i/n | --file NAME ...]] [--scripts <dir>]"); process.exit(2); };
+const usage = () => { console.log("Usage: node ci-tests.mjs [--list long] [--mutants [--shard i/n | --file NAME ... [--slice NAME j/s ...]]] [--scripts <dir>]"); process.exit(2); };
 for (let i = 0; i < args.length; i++) {
   if (args[i] === "--mutants") mutantsMode = true;
   else if (args[i] === "--file" && i + 1 < args.length) files.push(args[++i]);
+  else if (args[i] === "--slice" && i + 2 < args.length) {
+    const sm = /^([1-9]\d*)\/([1-9]\d*)$/.exec(args[i + 2]);
+    if (!sm || +sm[1] > +sm[2]) usage();
+    slices.push({ file: args[i + 1], part: args[i + 2] }); i += 2;
+  }
   else if (args[i] === "--list" && args[i + 1] === "long") { listName = "ci-tests-long.json"; i++; }
   else if (args[i] === "--scripts" && i + 1 < args.length) dir = path.resolve(args[++i]);
   else if (args[i] === "--shard" && i + 1 < args.length && shard === null) {
@@ -44,6 +53,7 @@ for (let i = 0; i < args.length; i++) {
 }
 if (shard && !mutantsMode) usage();
 if (files.length && (!mutantsMode || shard)) usage();
+if (slices.some((s) => !files.includes(s.file))) usage();
 const stop = (msg) => { console.log(msg); process.exit(1); };
 const NAME = /^test-[a-z0-9-]+\.mjs$/;
 const strings = (a) => Array.isArray(a) && a.every((w) => typeof w === "string");
@@ -105,6 +115,8 @@ if (files.length) {
   mine = list.filter((e) => files.includes(e.file));
   for (const e of mine.filter((x) => x.mutants.length === 0)) console.log(`ci-tests: ${e.file} has no seeded faults in the list, skipped`);
   mine = mine.filter((e) => e.mutants.length > 0);
+  // each --slice of an entry is its own start, with --mutant-slice j/s after its mutants words
+  mine = mine.flatMap((e) => { const own = slices.filter((s) => s.file === e.file); return own.length ? own.map((s) => ({ ...e, mutants: [...e.mutants, "--mutant-slice", s.part] })) : [e]; });
 }
 
 if (shard && mine.length === 0) stop(`STOP: shard ${shard.i} of ${shard.n} has no entry (the list has ${list.length})`);

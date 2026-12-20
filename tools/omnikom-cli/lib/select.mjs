@@ -306,6 +306,42 @@ export const CHANGED_PARTS = 21;
 // the seconds one part may be planned at: the job limit of 1200 s less 90 s of setup (the setup is UNPROVEN until the proof push); test/mutate.mjs prints a red line and exits 1 over it
 export const PART_BUDGET_S = 1110;
 
+// the search skill changed-parts mutants (ci.yml job 'audit engine mutants part k of 18', group audit-mutants) run as SKILL_PARTS parts, one per runner.
+// CI 50566871148: one job running every reached file hit its 30-min limit (test-ci-tests.mjs alone 22.8 min, 16.2 min in CI 50558934514: 1.41x between runs).
+// The unit is one reached file, or one slice j/s of its mutants when skill-mutant-seconds.tsv gives it s > 1 slices (the test takes --mutant-slice j/s: the
+// mutants at index x with x mod s = j - 1). Units go heaviest first to the least loaded part (ties: the lower part), so every reached mutant runs in exactly one part.
+// K = 18: the plan of EVERY mutant file of ci-tests.json (a change to lib-test-kit.mjs reaches most of them) is at most 1054 s a part; 16 parts would be 1172 s.
+// Budget 1200 s (20 min): at the 1.41x seen between two runs a part of 1200 s planned ends near 28.5 min, under the 30-min limit with the ~10 s setup.
+export const SKILL_PARTS = 18;
+export const SKILL_PART_BUDGET_S = 1200;
+export const SKILL_UNIT_MAX_S = 600;     // a file over this needs slices (test T14)
+export const SKILL_DEFAULT_S = 300;      // a mutant file with no row in the seconds table (not measured yet) is planned at this
+export const SKILL_SECONDS = 'tools/omnikom-cli/test/skill-mutant-seconds.tsv';
+// file <TAB> seconds <TAB> slices; '#' lines and the header skipped -> Map(file -> { seconds, slices })
+export function readSkillSeconds(text) {
+  const out = new Map();
+  for (const line of String(text || '').split(/\r?\n/)) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    const [file, s, n = '1'] = line.split('\t');
+    if (file === 'file') continue;
+    out.set(file.trim(), { seconds: Number(s), slices: Math.max(1, Number(n) || 1) });
+  }
+  return out;
+}
+// the reached files (list order) cut into n parts -> [{ units: [{ file, slice: 'j/s' | null, seconds }], load }]
+export function planSkillParts(files, secs, n) {
+  const units = files.flatMap((file, x) => {
+    const r = secs.get(file) || { seconds: SKILL_DEFAULT_S, slices: 1 };
+    return Array.from({ length: r.slices }, (_, k) => ({ file, slice: r.slices > 1 ? `${k + 1}/${r.slices}` : null, seconds: r.seconds / r.slices, x, k }));
+  });
+  const parts = Array.from({ length: n }, () => ({ units: [], load: 0 }));
+  [...units].sort((a, b) => b.seconds - a.seconds || a.x - b.x || a.k - b.k).forEach(u => { const p = parts.reduce((m, q) => (q.load < m.load ? q : m)); p.units.push(u); p.load += u.seconds; });
+  for (const p of parts) p.units.sort((a, b) => a.x - b.x || a.k - b.k);
+  return parts;
+}
+// the ci-tests.mjs command of one part: each file once by --file (list order), each slice by --slice FILE j/s
+export const skillPartCmd = (script, units) => ['node', script, '--mutants', ...[...new Set(units.map(u => u.file))].flatMap(f => ['--file', f]), ...units.filter(u => u.slice).flatMap(u => ['--slice', u.file, u.slice])];
+
 // one child, streamed: every chunk goes to onData as it comes; resolves { ok, text } at close (spawn is node's spawn, or a fake with the same events)
 function runChild(spawn, exe, args, opts, onData) {
   return new Promise(done => {
@@ -363,21 +399,35 @@ export async function testChanged(ctx) {
     sel.steps = sel.steps.filter(mine); sel.skipped = sel.skipped.filter(mine);
     if (f.group !== 'gates') sel.unmapped = [];
   }
+  const partLines = [], partOver = [];
   if (f.part !== undefined) {   // one part of the changed-parts mutants (the matrix job of ci.yml): only that step, with --part k/N handed to it
     const pm = /^([1-9]\d*)\/([1-9]\d*)$/.exec(String(f.part));
-    if (!pm || Number(pm[1]) > Number(pm[2]) || f.group !== 'cli') throw new Usage('--part takes i/N (1 <= i <= N) and goes with --group cli');
-    sel.steps = sel.steps.filter(st => st.changedOnly).map(st => ({ ...st, cmd: [...st.cmd, '--part', String(f.part)] }));
+    if (!pm || Number(pm[1]) > Number(pm[2]) || !['cli', 'audit-mutants'].includes(f.group)) throw new Usage('--part takes i/N (1 <= i <= N) and goes with --group cli or --group audit-mutants');
+    if (f.group === 'cli') sel.steps = sel.steps.filter(st => st.changedOnly).map(st => ({ ...st, cmd: [...st.cmd, '--part', String(f.part)] }));
+    else {   // audit-mutants: part i of the reached files and slices (planSkillParts); the part names every unit it runs, and a part planned over the budget is red
+      const secs = readSkillSeconds(source.read(SKILL_SECONDS) || '');
+      let all = [];   // OMNIKOM_CI_FULL=1 (or a step with no --file): every entry with mutants, in list order
+      try { all = JSON.parse(source.read(`${SKILL}ci-tests.json`) || '[]').filter(e => Array.isArray(e.mutants) && e.mutants.length).map(e => e.file); } catch { all = []; }
+      sel.steps = sel.steps.flatMap(st => {
+        const files = ctx.env.OMNIKOM_CI_FULL === '1' || !st.cmd.includes('--file') ? all : st.cmd.flatMap((a, k) => (st.cmd[k - 1] === '--file' ? [a] : []));
+        const p = planSkillParts(files, secs, Number(pm[2]))[Number(pm[1]) - 1];
+        if (p.load > SKILL_PART_BUDGET_S) partOver.push(`PART-BUDGET part ${f.part}: planned ${Math.round(p.load)} s is over the budget of ${SKILL_PART_BUDGET_S} s (${SKILL_SECONDS}); add parts or slices, never a longer limit`);
+        if (p.units.length) partLines.push(`part ${f.part}: ${p.units.length} of ${files.length} reached files' units, planned ${Math.round(p.load)} s of ${SKILL_PART_BUDGET_S} s: ${p.units.map(u => u.file + (u.slice ? ' ' + u.slice : '')).join(', ')}`);
+        return p.units.length ? [{ ...st, cmd: skillPartCmd(st.cmd[1], p.units) }] : [];
+      });
+    }
     sel.skipped = [];
   } else if (f.group === 'cli') sel.steps = sel.steps.filter(st => !st.changedOnly);   // the cli job leaves the mutants to the parts job
   const lines = [`changed: ${c.ok ? c.changed.length + ' files' : 'unknown (' + c.reason + ')'}${sel.all ? '; every fast step: ' + sel.all : ''}`];
-  lines.push(...sel.unmapped.map(unmappedLine));
-  if (f.group !== undefined && !sel.steps.length) lines.push(f.part !== undefined ? `SKIP part ${f.part}: no changed file reaches the mutants` : `SKIP ${f.group}: no change reaches this group`);
+  lines.push(...sel.unmapped.map(unmappedLine), ...partLines, ...partOver);
+  if (f.group !== undefined && !sel.steps.length) lines.push(f.part !== undefined ? `SKIP part ${f.part}: ${f.group === 'cli' ? 'no changed file reaches the mutants' : 'no reached mutant is planned in this part'}` : `SKIP ${f.group}: no change reaches this group`);
   if (f.list === true) {
     lines.push(...sel.steps.map(s => `RUN  ${s.name}  ${s.cmd.join(' ')}${s.postgres ? '  [postgres]' : ''}`), ...sel.skipped.map(n => `SKIP ${n}: not reached`));
     lines.push(`selection: ${sel.steps.length} to run, ${sel.skipped.length} skipped, ${sel.unmapped.length} unmapped, ${sel.fullOnly.length} reached only by full.yml, ${sel.listed.length} on no-test.tsv`);
-    return result(sel.unmapped.length === 0, sel.unmapped.length ? 'UNMAPPED' : 'ok', { lines, selection: sel });
+    return result(sel.unmapped.length === 0 && !partOver.length, sel.unmapped.length ? 'UNMAPPED' : partOver.length ? 'PART-BUDGET' : 'ok', { lines, selection: sel });
   }
   const t0 = Date.now();
+  if (partOver.length) return result(false, 'PART-BUDGET', { lines, selection: sel });
   const ran = sel.unmapped.length ? [] : await runSteps(sel, { repo, env: ctx.env, spawn: ctx.spawnChild || nodeSpawn });
   for (const r of ran) { lines.push(`${r.status} ${r.name} ${r.seconds.toFixed(1)}`); if (r.status === 'FAIL') lines.push(...r.tail.map(l => '  ' + l)); }
   lines.push(...sel.skipped.map(n => `SKIP ${n} 0.0`));
