@@ -235,7 +235,9 @@ function runRefactor(fx, dir, extra = []) {
   const mainBefore = git(fx.top, "rev-parse", "main").stdout.trim();
   const r = spawnSync(node, [path.join(dir, "refactor.mjs"), fx.site, "--build", "node gen.mjs", "--worker-script", path.join(fx.tmp, "fake-worker.mjs"), "--worktrees", path.join(fx.tmp, "wt"), "--date", "2026-10-22", ...extra], {
     encoding: "utf8", timeout: 600_000, maxBuffer: 64 * 1024 * 1024,
-    env: { ...process.env, FAKE_BEHAVIORS: fx.behaviors, FAKE_LOG: fx.log, CLOUDFLARE_API_TOKEN: "leak-test", GITHUB_TOKEN: "leak-test", ANTHROPIC_API_KEY: "kept-test" },
+    // PEWP_PLAN_PLATFORM "linux" (lib-freshness test seam): the refactor.mjs child runs under the test guard, which refuses pwsh; on Windows it
+    // takes the POSIX plan proven on Linux (run-group.mjs builds, plain worker spawn) instead of widening the guard. No-op on Linux.
+    env: { ...process.env, PEWP_PLAN_PLATFORM: "linux", FAKE_BEHAVIORS: fx.behaviors, FAKE_LOG: fx.log, CLOUDFLARE_API_TOKEN: "leak-test", GITHUB_TOKEN: "leak-test", ANTHROPIC_API_KEY: "kept-test" },
   });
   const jf = path.join(fx.site, ".pewp/refactor/2026-10-22.json");
   const report = fs.existsSync(jf) ? JSON.parse(fs.readFileSync(jf, "utf8")) : null;

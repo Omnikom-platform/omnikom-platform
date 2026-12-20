@@ -339,15 +339,19 @@ export function whichExe(name, exts = process.platform === "win32" ? (process.en
 let pwshPath;
 // platform: the OS the caller wants the answer for (default: this one). Only "win32" has a supervisor; asking for it on another OS
 // looks for a pwsh there, so the win32 branch can be run (and tested) anywhere.
-const pwsh = (platform = process.platform) => (platform !== "win32" ? null : pwshPath === undefined ? (pwshPath = whichExe(process.platform === "win32" ? "pwsh.exe" : "pwsh", [""])) : pwshPath);
+// PEWP_PLAN_PLATFORM (test seam, test-refactor.mjs): the OS whose child plan a run takes when no platform option is given; unset = this OS.
+// Set to "linux" only by a test: refactor.mjs under the test guard then takes the POSIX plan already proven on Linux (run-group.mjs, plain
+// worker spawn) instead of the pwsh supervisor the guard refuses. The guard's allow list is not touched. Product runs never set it.
+const planOs = () => process.env.PEWP_PLAN_PLATFORM || process.platform;
+const pwsh = (platform = planOs()) => (platform !== "win32" ? null : pwshPath === undefined ? (pwshPath = whichExe(process.platform === "win32" ? "pwsh.exe" : "pwsh", [""])) : pwshPath);
 let warned = false;
-const warnNoPwsh = () => { if (!warned && process.platform === "win32") { warned = true; console.error("WARNING: pwsh 7 not found: a child that times out is stopped, but its own children may keep running (install PowerShell 7)."); } };
+const warnNoPwsh = (platform = planOs()) => { if (!warned && process.platform === "win32" && platform === "win32") { warned = true; console.error("WARNING: pwsh 7 not found: a child that times out is stopped, but its own children may keep running (install PowerShell 7)."); } };
 // -> { command, args, env } to pass to spawn/spawnSync: `exe args` (or, with raw, `exe` + a verbatim Windows argument string)
 // started inside a kill-on-close job that ends after timeoutMs. Callers keep their own timer as a backstop: killing the
 // returned process (child.kill()) also ends the whole tree.
-export function supervised(exe, args = [], { cwd = null, timeoutMs, raw = null, env = process.env, platform = process.platform } = {}) {
+export function supervised(exe, args = [], { cwd = null, timeoutMs, raw = null, env = process.env, platform = planOs() } = {}) {
   const ps = pwsh(platform);
-  if (!ps) { warnNoPwsh(); return { command: exe, args, env, supervised: false, raw }; }
+  if (!ps) { warnNoPwsh(platform); return { command: exe, args, env, supervised: false, raw }; }
   return { command: ps, args: ["-NoProfile", "-NonInteractive", "-Command", SUPERVISOR], supervised: true,
     // args travel as base64 UTF-8, one per argument, plus a count: ConvertFrom-Json turned ISO date strings into PowerShell dates
     // ("2026-10-23T00:00:00Z" arrived as "10/23/2026 00:00:00"); base64 has no types, so every argument arrives byte-identical.
@@ -356,7 +360,7 @@ export function supervised(exe, args = [], { cwd = null, timeoutMs, raw = null, 
 // A shell command line (a build), bounded: the whole tree ends at the time limit. -> { code (124 = timed out), tail, timedOut }
 // How a build is run on an OS (default: this one): kind "supervisor" (win32 with pwsh: pwsh + the SUPERVISOR job), "group" (POSIX:
 // run-group.mjs, its own process group) or "shell" (win32 without pwsh). The platform option lets a test reach the win32 plan anywhere.
-export function shellPlan(cmd, cwd, ms, { platform = process.platform } = {}) {
+export function shellPlan(cmd, cwd, ms, { platform = planOs() } = {}) {
   if (platform === "win32" && pwsh(platform)) {
     const s = supervised(process.env.ComSpec || "cmd.exe", [], { cwd, timeoutMs: ms, raw: `/d /s /c "${cmd}"`, platform });
     return { kind: "supervisor", command: s.command, args: s.args, env: s.env };
