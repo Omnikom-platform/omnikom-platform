@@ -65,7 +65,8 @@ export async function main(argv, { withEdge = null, portForExit = null, rest = m
   const root = argv.includes("--root") ? argv[argv.indexOf("--root") + 1] : rootDefault();
   if (!exit) { console.error("usage: warm-profile.mjs <exit> [--dry-run] [--root <dir>]"); return 2; }
   const prefix = "omnikom-chrome-" + exit + "-";
-  const dirs = fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith(prefix)).map((e) => e.name).sort() : [];
+  const listDirs = () => (fs.existsSync(root) ? fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && e.name.startsWith(prefix)).map((e) => e.name).sort() : []);
+  const dirs = listDirs();
   for (const n of dirs) console.log(n + "  " + stateOf(path.join(root, n)));
   if (argv.includes("--dry-run")) { if (!dirs.length) console.log("no profiles for exit " + exit); return 0; }
   const { makeWarmPool } = await import("./lib-warm-pool.mjs");
@@ -74,7 +75,9 @@ export async function main(argv, { withEdge = null, portForExit = null, rest = m
   const reasons = new Map();
   const pool = makeWarmPool({ root, rest, warm: async (dir, e) => { const r = await withEdge({ socksPort: portForExit(e), profileDir: dir, allowCold: true }, (conn) => warmProfile(dir, e, { conn, rest, ...seam })); if (r && r.reason) reasons.set(path.basename(dir), r.reason); return r; } });
   await pool.ensure(exit); await pool.tick();
-  for (const n of dirs) console.log(n + "  now " + stateOf(path.join(root, n)) + (reasons.get(n) ? " (" + reasons.get(n) + ")" : ""));
-  return 0;
+  const after = listDirs();   // read again: ensure makes a new exit's -a and -b
+  let notWarm = 0;
+  for (const n of after) { const s = stateOf(path.join(root, n)); if (s !== "warm") notWarm++; console.log(n + "  now " + s + (reasons.get(n) ? " (" + reasons.get(n) + ")" : "")); }
+  return notWarm ? 1 : 0;   // 1: a profile of the exit is not warm after the run (registry "warm" exits)
 }
 if (isMain(import.meta.url)) process.exit(await main(process.argv.slice(2)));

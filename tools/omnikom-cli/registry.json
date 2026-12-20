@@ -226,14 +226,14 @@
     "warm": {
       "script": "skills/programmatic-enterprise-web-performance/scripts/warm-profile.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-warm-profile.mjs",
       "summary": "Warm the Google browser profiles of one US exit: three typed searches, then mark the profile warm",
-      "usage": "omnikom warm <exit> [--dry-run] [--root <skill folder>]",
+      "usage": "omnikom warm <exit> [--dry-run] [--root <profiles folder>]",
       "args": "the exit name (for example us); each profile of that exit is warmed in turn",
       "flags": {
         "dry-run": { "value": false, "help": "print each profile's state and stop; nothing is launched" },
         "root": { "value": true, "help": "the folder that holds the profiles (default: this laptop's kept-profile folder)" }
       },
-      "exits": { "0": "done (or --dry-run)", "1": "a profile could not be warmed", "2": "wrong command line" },
-      "output": "one line per profile: its name and state (warm or worn)",
+      "exits": { "0": "done (or --dry-run): every profile of the exit is warm", "1": "a profile of the exit is not warm after the run (it could not be warmed, or the exit rests)", "2": "wrong command line" },
+      "output": "one line per profile: its name and its state before (warm, cold, worn, needs-check or unmarked), then after the warm step and ensure (a new exit's -a and -b included) 'now <state>' and the reason in brackets when it stayed cold",
       "example": "omnikom warm us --dry-run"
     },
     "warm-panel": {

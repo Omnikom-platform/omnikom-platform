@@ -113,9 +113,17 @@ async function scenarios(dir) {
     await fail(m.main(["us", "--root", root3], { withEdge: async (o, fn) => fn(pg3.conn), portForExit: () => 1, rest: rest3, reach: pg3.reach, typeQuery: pg3.typeQuery, now: ck3.now, sleep: ck3.sleep, rand: lowRand }));
     console.log = ol3;
     check("(g) the CLI prints name, now, state and the reason in brackets for a cold profile", logs3.some((l) => /^omnikom-chrome-us-a  now cold \(no result in 15 s\)$/.test(l)), JSON.stringify(logs3));
+    // (h) a new exit: ensure makes -a and -b; each is printed after ensure, and a profile left cold makes exit 1 (UNIFY review rows 34, 35)
+    const root4 = path.join(tmp, "profiles4"); fs.mkdirSync(root4, { recursive: true });
+    const logs4 = []; const ol4 = console.log; console.log = (...x) => logs4.push(x.join(" "));
+    let code4 = null; const err4 = await fail((async () => { code4 = await m.main(["us2", "--root", root4], { withEdge: async () => ({ state: "cold", reason: "google not reached" }), portForExit: () => 1082 }); })());
+    console.log = ol4;
+    check("(h) a new exit: the CLI prints a line for each new profile after ensure", !err4 && logs4.some((l) => /^omnikom-chrome-us2-a  now cold \(google not reached\)$/.test(l)) && logs4.some((l) => /^omnikom-chrome-us2-b  now cold \(google not reached\)$/.test(l)), "err " + (err4 && err4.message) + "; lines " + JSON.stringify(logs4));
+    check("(h) a new exit whose profiles stay cold: the CLI returns exit 1", code4 === 1, "code " + code4 + "; err " + (err4 && err4.message));
     const reg = readJ(path.resolve(dir, "../../../tools/omnikom-cli/registry.json"));
     const row = reg && reg.commands && reg.commands.warm;
     check("registry.json has a thin 'warm' row for scripts/warm-profile.mjs and this test", row && /scripts\/warm-profile\.mjs$/.test(row.script) && /test-warm-profile\.mjs$/.test(row.test) && row.summary.length <= 100, JSON.stringify(row));
+    check("(h) the registry 'warm' row says what the script does: --root is the profiles folder, exit 1 is a profile not warm, the output names 'now <state>' and the reason", row && !/skill folder/.test(row.usage) && /profiles folder/.test(row.usage) && row.exits && row.exits["1"] && /not warm/.test(row.exits["1"]) && /now <state>/.test(row.output) && /reason/.test(row.output), JSON.stringify(row && { usage: row.usage, exits: row.exits, output: row.output }));
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -126,6 +134,8 @@ const MUTANTS = [
   { name: "m10: the reason is dropped from the print", patches: [{ file: "warm-profile.mjs", from: "(reasons.get(n) ? \" (\" + reasons.get(n) + \")\" : \"\")", to: "\"\"" }], expect: [/^\(g\) the CLI prints/] },
   { name: "m1: a profile is warm after 1 clean read, not 3", patches: [{ file: "warm-profile.mjs", from: "export const SEARCHES = 3;", to: "export const SEARCHES = 1;" }], expect: [/^\(e\) the delays/] },
   { name: "m6: warmProfile loads google by a Page.navigate", patches: [{ file: "warm-profile.mjs", from: "    const at = await reach(cur, \"google\");", to: "    await cur.send(\"Page.navigate\", { url: \"https://www.google.com/\" });\n    const at = await reach(cur, \"google\");" }], expect: [/^\(e\) no Page\.navigate/] },
+  { name: "m11: the CLI prints from the folder list read before ensure", patches: [{ file: "warm-profile.mjs", from: "const after = listDirs();", to: "const after = dirs;" }], expect: [/^\(h\) .*line/] },
+  { name: "m12: the CLI returns 0 always", patches: [{ file: "warm-profile.mjs", from: "return notWarm ? 1 : 0;", to: "return 0;" }], expect: [/^\(h\) .*exit 1/] },
   { name: "m7: the warm CLI passes no rest", patches: [{ file: "warm-profile.mjs", from: "warmProfile(dir, e, { conn, rest, ...seam })", to: "warmProfile(dir, e, { conn, ...seam })" }], expect: [/^\(f4\)/] },
 ];
 if (isMain(import.meta.url)) process.exit(await main({ label: "WARM PROFILE", scenarios, MUTANTS, scriptsDir, argv: A }));
