@@ -1,0 +1,64 @@
+// kit doctor --workspace <ws>: FAIL kinds (exit 1) and INFO kinds. Last line "doctor: <f> fail, <i> info".
+// KIT_DOCTOR_FAKE = a JSON file {versions, ghSignedIn, claudeSignedIn} replaces the tool probes (tests).
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { machineFilePath } from '../omnikom-cli/lib/machine.mjs';
+import { scriptMain, Usage, parseFlags } from './lib/kit-errors.mjs';
+
+export const MIN = { node: '24.22.1', git: '2.56.1', gh: '2.92.0', gitleaks: '8.30.1', claude: '2.1.341' };
+const cmp = (a, b) => { for (let i = 0; i < 3; i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d; } return 0; };
+const ver = s => { const m = /(\d+)\.(\d+)\.(\d+)/.exec(String(s || '')); return m ? [+m[1], +m[2], +m[3]] : null; };
+const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { encoding: 'utf8', timeout: 30000, ...opts });
+const isFile = p => { try { return statSync(p).isFile(); } catch { return false; } };
+const isDir = p => { try { return statSync(p).isDirectory(); } catch { return false; } };
+
+export async function runDoctor(argv, env = process.env, say = l => process.stdout.write(l + '\n')) {
+  const f = parseFlags(argv, ['workspace'], []);
+  if (!f.workspace) throw new Usage('doctor --workspace <ws>');
+  const ws = resolve(f.workspace), home = homedir(), prof = join(home, '.claude');
+  const fails = [], infos = [];
+  const fail = (k, d) => fails.push(k + (d ? ' ' + d : '')), info = (k, d) => infos.push(k + (d ? ' ' + d : ''));
+  let fake = null; if (env.KIT_DOCTOR_FAKE) fake = JSON.parse(readFileSync(env.KIT_DOCTOR_FAKE, 'utf8'));
+  let mk = {}; try { mk = JSON.parse(readFileSync(machineFilePath(env), 'utf8')); } catch { mk = {}; }
+  // tools
+  const probe = { node: () => process.versions.node, git: () => run('git', ['--version']).stdout, gh: () => run('gh', ['--version']).stdout, gitleaks: () => run('gitleaks', ['version']).stdout,
+    claude: () => (typeof mk.claudeExe === 'string' && isFile(mk.claudeExe) ? run(mk.claudeExe, ['--version']).stdout : run('claude', ['--version']).stdout) };
+  for (const [name, min] of Object.entries(MIN)) {
+    const got = ver(fake ? fake.versions[name] : probe[name]());
+    if (!got) fail('tool-old', name + ' (absent; needs ' + min + ')');
+    else if (cmp(got, ver(min)) < 0) fail('tool-old', name + ' ' + got.join('.') + ' (needs ' + min + ')');
+  }
+  // profile
+  if (!existsSync(join(prof, '.git'))) fail('profile-not-clone', prof);
+  else if (run('git', ['-C', prof, 'status', '--porcelain']).stdout.trim() !== '') fail('profile-dirty', prof);
+  if (!existsSync(join(ws, 'code', 'main', '.git'))) fail('main-missing', join(ws, 'code', 'main'));
+  for (const key of ['workspaceDir', 'claudeExe', 'procExe', 'kitDevice']) {
+    const v = mk[key];
+    const ok = typeof v === 'string' && v !== '' && (key === 'kitDevice' || (key === 'workspaceDir' ? isDir(v) : isFile(v)));
+    if (!ok) fail('machine-key', key);
+  }
+  let state = {}; try { state = JSON.parse(readFileSync(join(home, '.omnikom-kit', 'state.json'), 'utf8')); } catch { state = {}; }
+  if (!state.packSha256) fail('pack-not-applied');
+  if (!existsSync(join(ws, 'head-of-operations', '.claude', 'POSITION.md'))) fail('position-missing');
+  // INFO
+  try {
+    const s = readFileSync(join(prof, 'settings.json'), 'utf8');
+    const seen = new Set();
+    for (const m of s.matchAll(/[A-Za-z]:[\\/][^"'\s]+?\.(?:mjs|cjs|js|cmd|ps1|sh|py)\b/g)) {
+      const p = m[0].replace(/\\\\/g, '\\');
+      if (!seen.has(p)) { seen.add(p); if (!existsSync(p)) info('hook-path-missing', p); }
+    }
+  } catch { /* no settings.json */ }
+  const ghIn = fake ? fake.ghSignedIn : run('gh', ['auth', 'status'], { env }).status === 0;
+  if (!ghIn) info('gh-signed-out');
+  const clIn = fake ? fake.claudeSignedIn : (typeof mk.claudeExe === 'string' && isFile(mk.claudeExe) && run(mk.claudeExe, ['auth', 'status'], { env }).status === 0);
+  if (!clIn) info('claude-signed-out');
+  if (!isDir(join(ws, 'code', 'main', 'apps', 'dashboard', 'node_modules'))) info('node-modules-absent', join(ws, 'code', 'main', 'apps', 'dashboard'));
+  for (const l of fails) say('FAIL ' + l);
+  for (const l of infos) say('INFO ' + l);
+  say('doctor: ' + fails.length + ' fail, ' + infos.length + ' info');
+  return fails.length ? 1 : 0;
+}
+await scriptMain(import.meta.url, 'doctor', runDoctor);

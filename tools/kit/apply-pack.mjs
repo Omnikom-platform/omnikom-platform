@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join, dirname, resolve, sep } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
-import { Usage, Blocked, Refused, parseFlags } from './lib/kit-errors.mjs';
+import { scriptMain, Usage, Blocked, Refused, parseFlags } from './lib/kit-errors.mjs';
 import { wsKey } from './lib/pack-list.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -68,3 +68,4 @@ export async function runApplyPack(argv, env = process.env, say = l => process.s
   say('written ' + todo.length + ', same ' + sameCount + ', replaced ' + diff.length);
   return 0;
 }
+await scriptMain(import.meta.url, 'apply-pack', runApplyPack);

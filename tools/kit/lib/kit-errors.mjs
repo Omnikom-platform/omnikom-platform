@@ -14,6 +14,16 @@ export function exitOf(e, verb) {
   return { code: 1, line: 'FAIL ' + verb + ': ' + (e && e.message || e) };
 }
 
+// the entry of a verb file run as a script (the registry rows "kit <verb>" run the file): errors become the verb's exit code and line
+export async function scriptMain(metaUrl, verb, run) {
+  const { realpathSync } = await import('node:fs'); const { fileURLToPath } = await import('node:url');
+  let isMain = false; try { isMain = realpathSync(process.argv[1]) === realpathSync(fileURLToPath(metaUrl)); } catch { isMain = false; }
+  if (!isMain) return;
+  let code = 0;
+  try { code = await run(process.argv.slice(2), process.env); } catch (e) { const x = exitOf(e, verb); process.stderr.write(x.line + '\n'); code = x.code; }
+  process.exit(code);
+}
+
 // the flags of one verb: values = flags that take a value, switches = flags that do not
 export function parseFlags(argv, values, switches) {
   const out = {};

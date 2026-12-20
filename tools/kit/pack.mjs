@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { machinePath } from '../omnikom-cli/lib/machine.mjs';
-import { Usage, Blocked, Failed, parseFlags } from './lib/kit-errors.mjs';
+import { scriptMain, Usage, Blocked, Failed, parseFlags } from './lib/kit-errors.mjs';
 import { listPackFiles, REQUIRED, MAX_FILE, MAX_TOTAL } from './lib/pack-list.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
@@ -90,3 +90,4 @@ export async function runPack(argv, env = process.env, say = l => process.stdout
   }
 }
 function wsKeyOf(ws) { return String(ws).replace(/[^A-Za-z0-9]/g, '-'); }
+await scriptMain(import.meta.url, 'pack', runPack);
