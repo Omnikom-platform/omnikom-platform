@@ -77,12 +77,14 @@ const runRaw = (argv, o = {}) => new Promise((resolve) => {
 const J = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 // ---- G9: the machine-load scenarios; run against the real script and again against each mutant ----
 async function g9(scriptPath, tag) {
-  const out = [];
+  const out = [], crashed = [];
   const ck = (name, ok, detail = "") => out.push({ name, ok: !!ok, detail });
   const go = async (n, cpu, extra = []) => {
     const o = path.join(tmp, `g9-${tag}-${n}`);
     const r = await runRaw([base, o, "--gap-ms", "0", "--retry-wait-ms", "300", "--runs", "1", "--max-pages", "1", ...extra], { script: scriptPath, env: { PEWP_TEST_CPU_PCT: String(cpu) } });
     const sj = fs.existsSync(path.join(o, "_site.json")) ? J(path.join(o, "_site.json")) : { pages: [] };
+    // a run that ended with no _site.json (ERR_MODULE_NOT_FOUND, any crash) gave no result: "crashed", which a mutant check counts as survived, never as caught
+    if (!fs.existsSync(path.join(o, "_site.json")) || /ERR_MODULE_NOT_FOUND/.test(r.se)) crashed.push(`${n}: exit ${r.code} ${r.se.slice(-200)}`);
     return { r, sj, measured: sj.pages.filter((p) => p.mobile && !p.mobile.failed) };
   };
   const line = (r) => r.so.split("\n").filter((l) => /machine load/.test(l)).join(" | ") || "no summary line";
@@ -95,6 +97,7 @@ async function g9(scriptPath, tag) {
   ck("G9 idle machine: every measured page is speedTrust \"trusted\"", idle.r.code === 0 && idle.measured.length >= 1 && idle.measured.every((p) => p.speedTrust === "trusted"), `exit ${idle.r.code} ${JSON.stringify(idle.measured.map((p) => p.speedTrust))}`);
   ck("G9 idle machine: summary line says trusted and machineLoad avg 10", /machine load during speed runs: avg 10% max 10% -> speed trusted/.test(idle.r.so) && idle.sj.machineLoad?.cpuPctAvg === 10, line(idle.r));
   const thr = await go("thr", 50, ["--busy-threshold", "60"]);
+  if (crashed.length) ck("crashed: a G9 run ended with no result", false, crashed.join(" | "));
   ck("G9 --busy-threshold 60 with load 50: trusted, thresholdPct 60 recorded, summary trusted", thr.measured.length >= 1 && thr.measured.every((p) => p.speedTrust === "trusted") && thr.sj.machineLoad?.thresholdPct === 60 && /-> speed trusted/.test(thr.r.so), `${JSON.stringify(thr.measured.map((p) => p.speedTrust))} ${JSON.stringify(thr.sj.machineLoad)}`);
   return out;
 }
@@ -218,12 +221,14 @@ try {
       for (const mu of MUTANTS.filter((m) => !opt("--mutant") || m.name.includes(opt("--mutant")))) {
         const mdir = fs.mkdtempSync(path.join(tmp, "mutant-")), sdir = path.join(mdir, "scripts");
         fs.cpSync(path.dirname(script), sdir, { recursive: true, filter: (p) => !/[\\/]test-[^\\/]*$/.test(p) });
+        // lib-position.mjs imports ../schemas/engine-parts.json (d2548e63): the copy carries schemas/ beside scripts/, as the skill does
+        { const ssrc = path.join(path.dirname(script), "..", "schemas"); if (fs.existsSync(ssrc)) fs.cpSync(ssrc, path.join(mdir, "schemas"), { recursive: true }); }
         const target = path.join(sdir, path.basename(script)), src = fs.readFileSync(target, "utf8"), count = src.split(mu.from).length - 1;
         if (count !== 1) { check(`mutant "${mu.name}": the patch applied (target found once)`, false, `found ${count} times`); continue; }
         fs.writeFileSync(target, src.replace(mu.from, () => mu.to));
         let res; try { res = await g9(target, `m${n++}`); } catch (e) { res = [{ name: `crashed: ${e.message}`, ok: false }]; }
         const red = res.filter((r) => !r.ok), missing = mu.expect.filter((re) => !red.some((r) => re.test(r.name)));
-        check(`mutant "${mu.name}" is caught: ${red.length} G9 assertion(s) red, the expected ones among them`, red.length > 0 && !missing.length, `red: ${red.map((r) => r.name.slice(0, 60)).join(" | ") || "none (survived)"}; expected red but green: ${missing.map(String).join(" ")}`);
+        check(`mutant "${mu.name}" is caught: ${red.length} G9 assertion(s) red, the expected ones among them`, red.length > 0 && !missing.length && !red.some((r) => /^crashed/.test(r.name)), `red: ${red.map((r) => r.name.slice(0, 60)).join(" | ") || "none (survived)"}; expected red but green: ${missing.map(String).join(" ")}`);
       }
     }
   }
