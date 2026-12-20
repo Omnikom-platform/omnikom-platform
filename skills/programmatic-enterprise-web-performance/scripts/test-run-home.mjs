@@ -190,9 +190,12 @@ const main = async () => {
   console.log(failed ? "RUN-HOME TEST FAIL: " + failed + " of " + res.length : "RUN-HOME TEST PASS: " + res.length + " of " + res.length);
   if (!failed && A.includes("--mutants") && !A.includes("--no-mutants")) {
     let caught = 0;
-    for (const mu of MUTANTS) {
+    const only = opt("--only"), picked = only ? MUTANTS.filter((m) => m.name.includes(only)) : MUTANTS;   // --only <part of a name>: run just that mutant
+    if (only && !picked.length) { console.log("FAIL --only " + only + ": no mutant has that name"); failed++; }
+    for (const mu of picked) {
       const mdir = newTmp(), sdir = path.join(mdir, "scripts");
       fs.cpSync(scriptsDir, sdir, { recursive: true });
+      fs.mkdirSync(path.join(mdir, "schemas"), { recursive: true }); fs.copyFileSync(path.join(here, "..", "schemas", "engine-parts.json"), path.join(mdir, "schemas", "engine-parts.json"));   // lib-position.mjs imports ../schemas/engine-parts.json (d2548e63): every mutant copy carries it
       let target = path.join(sdir, mu.file), cliCopy = null;
       if (mu.file.startsWith("../")) {   // a CLI file: patch a copy of tools/omnikom-cli under the temp folder; the repository stays untouched
         const rel = path.relative(REPO_ROOT, path.resolve(here, mu.file));
@@ -210,7 +213,7 @@ const main = async () => {
       if (ok) caught++; else failed++;
       console.log((ok ? "RED (caught) " : "FAIL (survived) ") + mu.name + ": " + red.length + " red" + (red[0] ? " e.g. " + red[0].name.slice(0, 70) : ""));
     }
-    console.log(failed ? "MUTANTS FAIL: " + caught + " of " + MUTANTS.length + " caught" : "MUTANTS PASS: " + caught + " of " + MUTANTS.length + " caught");
+    console.log(failed ? "MUTANTS FAIL: " + caught + " of " + picked.length + " caught" : "MUTANTS PASS: " + caught + " of " + picked.length + " caught");
   }
   process.exit(failed ? 1 : 0);
 };
@@ -218,6 +221,8 @@ const main = async () => {
 async function runChecksCopy(sdir, cliCopy) {
   const env = cliCopy ? { ...process.env, RUN_HOME_CLI: cliCopy, OMNIKOM_REPO_ROOT: REPO_ROOT } : process.env;
   const r = spawnSync(node, [path.join(here, "test-run-home.mjs"), "--scripts", sdir, "--no-mutants"], { env, encoding: "utf8", timeout: 600_000, windowsHide: true });
-  return String(r.stdout).split(/\r?\n/).filter((l) => /^(ok   |FAIL )/.test(l)).map((l) => ({ ok: l.startsWith("ok   "), name: l.slice(5) }));
+  const out = String(r.stdout).split(/\r?\n/).filter((l) => /^(ok   |FAIL )/.test(l)).map((l) => ({ ok: l.startsWith("ok   "), name: l.slice(5) }));
+  // a copy that gives no check lines did not run: a harness fault, never a survived mutant
+  return out.length ? out : [{ name: "crashed", ok: false, detail: String(r.stderr || r.error || "").slice(-400) }];
 }
 await main();
