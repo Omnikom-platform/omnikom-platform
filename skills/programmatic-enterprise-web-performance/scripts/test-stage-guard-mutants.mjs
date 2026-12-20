@@ -27,6 +27,8 @@ for (const [name, file, find, repl] of ROWS) {
       assert.equal(text.split(find).length - 1, 1, 'target text occurs exactly once in ' + file);
       fs.writeFileSync(p, text.split(find).join(repl));
       const r = spawnSync(process.execPath, ['--test', 'test/stage-guard.test.mjs'], { cwd: dir, encoding: 'utf8', timeout: 20000 });
+      // a copy that cannot load (a module not found, a syntax error) crashed: counted as survived, never as caught
+      assert.doesNotMatch((r.stdout || '') + (r.stderr || ''), /ERR_MODULE_NOT_FOUND|Cannot find (module|package)|SyntaxError/, 'the copy crashed (survived, not caught): ' + name);
       assert.notEqual(r.status, 0, 'the test stayed green with this fault: ' + name);
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
