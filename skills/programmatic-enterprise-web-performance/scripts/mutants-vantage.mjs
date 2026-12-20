@@ -56,7 +56,9 @@ const MUTANTS = [
 ];
 
 const only = process.argv.includes("--only") ? process.argv[process.argv.indexOf("--only") + 1] : null;
-const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vantage-mutant-"));
+// scripts/ with schemas/ beside it: lib-position.mjs imports ../schemas/engine-parts.json at load (260c0c72), so a copy of scripts/ alone fails to load
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "vantage-mutant-")), dir = path.join(root, "scripts");
+fs.cpSync(path.join(here, "..", "schemas"), path.join(root, "schemas"), { recursive: true });
 let bad = 0;
 for (const m of MUTANTS.filter((x) => !only || x.name === only)) {
   const file = m.file || V, testFile = m.test || "test-vantage.mjs";
@@ -65,9 +67,10 @@ for (const m of MUTANTS.filter((x) => !only || x.name === only)) {
   if (count !== 1) { bad++; console.log(`FAIL ${m.name}: patch target found ${count} times (must be exactly 1), the patch did not apply`); continue; }
   // a clean temp folder with the mutated file and its unmodified neighbour, so each test runs the mutant and nothing else
   // a temp folder holding a copy of every scripts/*.mjs (vantage.mjs imports research-lib and its neighbours) with the one mutated file;
-  // the test runs from the copy, so what it imports from its own folder is the mutant too
+  // the test runs from the copy, so what it imports from its own folder is the mutant too; the .json data beside them goes too (vantage.mjs imports
+  // lib-phrase-sheet.mjs, whose lib-ai-intents.mjs reads phrase-templates.json at load)
   fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
-  for (const f of fs.readdirSync(here).filter((x) => x.endsWith(".mjs") || x === "serp-capture.js")) fs.copyFileSync(path.join(here, f), path.join(dir, f));
+  for (const f of fs.readdirSync(here).filter((x) => x.endsWith(".mjs") || x.endsWith(".json") || x === "serp-capture.js")) fs.copyFileSync(path.join(here, f), path.join(dir, f));
   fs.writeFileSync(path.join(dir, file), src.replace(m.from, () => m.to));
   const env = { ...process.env, VANTAGE_UNDER_TEST: path.join(dir, V) };
   const r = spawnSync(process.execPath, [path.join(dir, testFile)], { encoding: "utf8", timeout: 120_000, env });
@@ -76,6 +79,6 @@ for (const m of MUTANTS.filter((x) => !only || x.name === only)) {
   if (r.status === 1 && rightReason) console.log(`ok   caught: ${m.name}  (${failedLines[0].slice(0, 90)})`);
   else { bad++; console.log(`FAIL not caught for the right reason: ${m.name} (exit ${r.status}; wanted a red line containing "${m.red}"; got ${JSON.stringify(failedLines.map((l) => l.slice(0, 60)))})`); }
 }
-fs.rmSync(dir, { recursive: true, force: true });
+fs.rmSync(root, { recursive: true, force: true });
 console.log(bad ? `\n${bad} mutant problem(s)` : "\nall mutants caught");
 process.exit(bad ? 1 : 0);
