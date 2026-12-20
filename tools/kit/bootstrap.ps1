@@ -51,13 +51,13 @@ foreach ($t in $tools) {
   if (-not $v -or $v -lt [version]$t.min) { Stop-Blocked "B1-$($t.n)" "'$v' below $($t.min) after install" "PATH must hold $dest" }
   Say "$($t.n) $v installed" }
 
-# B2 claude: the official native installer, channel stable; never npm -g
+# B2 claude: Anthropic's official native installer, channel latest; never npm -g. Claude Code is EXEMPT from the 7-day rule and its own auto-updater stays on (owner 2026-12-20 10:55 PM: "anthropic team know what they are doing so lets make them an exeption to the rule"; HEAD 10:56 PM, replaces the 10:49 PM pin and the 10:52 PM updater)
 $v = Get-Ver 'claude' '--version'
 if (-not $v -or $v -lt [version]'2.1.341') {
   if ($env:KIT_BOOTSTRAP_OFFLINE) { Stop-Blocked 'B2-claude' 'downloads off (test)' 'network' }
   $inst = Join-Path $env:TEMP 'claude-install.ps1'
   try { Invoke-WebRequest 'https://claude.ai/install.ps1' -OutFile $inst -UseBasicParsing } catch { Stop-Blocked 'B2-claude' $_.Exception.Message 'network' }
-  & powershell -NoProfile -ExecutionPolicy Bypass -File $inst 2.1.341; Assert-Exit 'B2-claude' 'run install.ps1 by hand'   # pinned 2.1.341, not stable (HEAD 10:49 PM, 7-day rule)
+  & powershell -NoProfile -ExecutionPolicy Bypass -File $inst latest; Assert-Exit 'B2-claude' 'run install.ps1 by hand'
   Remove-Item $inst; Add-UserPath (Join-Path $env:USERPROFILE '.local\bin')
   $v = Get-Ver 'claude' '--version'; if (-not $v) { Stop-Blocked 'B2-claude' 'claude not on PATH' '%USERPROFILE%\.local\bin on PATH' } }
 Say "claude $v"
