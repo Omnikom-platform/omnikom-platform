@@ -265,5 +265,71 @@
       "exits": { "0": "every station reached, no built link, no wall, IP class known", "1": "the table holds at least one flagged row", "2": "wrong command line" },
       "output": "one markdown table: station, reached how, typed, built link seen, wall, exit, IP class",
       "example": "omnikom stations check --port 9444 --exit us-exit-1 --query \"emergency plumber\" --name \"Acme Plumbing Example\""
+    },
+    "kit pack": {
+      "script": "tools/kit/pack.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Pack the head working files into one redacted, scanned, sha-checked file",
+      "usage": "omnikom kit pack --out <file> [--json] [--publish]",
+      "args": "none (exit 4, a local file differs, maps to 1 here)",
+      "flags": {
+        "out": { "value": true, "help": "the pack file to write (tmp + rename)" },
+        "json": { "value": false, "help": "print the file, counts, sha256 and the POSITION last line as JSON" },
+        "publish": { "value": false, "help": "also copy the pack and its .sha256 to the work Google Drive folder omnikom-kit" }
+      },
+      "exits": { "0": "pack written", "1": "redaction, gitleaks or a name rule refused it", "2": "wrong command line", "3": "BLOCKED: a required file or the Drive folder is absent, or a file is over the size cap" },
+      "output": "one line with the file, its file count, bytes and sha256 (--json: one JSON line)",
+      "example": "omnikom kit pack --out head-pack.json.gz --json"
+    },
+    "kit apply-pack": {
+      "script": "tools/kit/apply-pack.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Write a head pack onto this machine: compare first, write only when nothing differs",
+      "usage": "omnikom kit apply-pack --file <pack> --workspace <ws> [--force]",
+      "args": "none",
+      "flags": {
+        "file": { "value": true, "help": "the pack file made by kit pack" },
+        "workspace": { "value": true, "help": "the workspace folder of this machine" },
+        "force": { "value": false, "help": "replace files that differ; the old copy goes to .omnikom-kit\\backup first" }
+      },
+      "exits": { "0": "applied, or pack already applied", "1": "failed; a refused run (a local file differs, nothing written) also maps to 1 here", "2": "wrong command line", "3": "BLOCKED: pack damaged or unreadable" },
+      "output": "written n, same m, replaced k",
+      "example": "omnikom kit apply-pack --file head-pack.json.gz --workspace \"C:\\Omnikom Platform\""
+    },
+    "kit machine-keys": {
+      "script": "tools/kit/machine-keys.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Add the missing keys of machine.local.json: workspaceDir, claudeExe, procExe, kitDevice",
+      "usage": "omnikom kit machine-keys --write --workspace <ws>",
+      "args": "none",
+      "flags": {
+        "write": { "value": false, "help": "required: add the missing keys to the machine file" },
+        "workspace": { "value": true, "help": "the workspace folder of this machine" }
+      },
+      "exits": { "0": "keys added, or nothing to add", "1": "failed", "2": "wrong command line", "3": "BLOCKED: no claude.exe found, or proc.exe could not be built" },
+      "output": "added: <keys>, or nothing to add",
+      "example": "omnikom kit machine-keys --write --workspace \"C:\\Omnikom Platform\""
+    },
+    "kit resume": {
+      "script": "tools/kit/resume.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Start a fresh HEAD from the POSITION tail with no transcript",
+      "usage": "omnikom kit resume --workspace <ws> [--no-launch]",
+      "args": "none",
+      "flags": {
+        "workspace": { "value": true, "help": "the workspace folder of this machine" },
+        "no-launch": { "value": false, "help": "write the brief and the launcher, open no window" }
+      },
+      "exits": { "0": "brief and launcher written (window opened unless --no-launch)", "1": "failed", "2": "wrong command line", "3": "BLOCKED: POSITION.md or a machine key is absent" },
+      "output": "the brief path, the launcher path and whether the window opened",
+      "example": "omnikom kit resume --workspace \"C:\\Omnikom Platform\" --no-launch"
+    },
+    "kit doctor": {
+      "script": "tools/kit/doctor.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Check this machine for the kit: tools, profile, machine keys, pack, POSITION",
+      "usage": "omnikom kit doctor --workspace <ws>",
+      "args": "none",
+      "flags": {
+        "workspace": { "value": true, "help": "the workspace folder of this machine" }
+      },
+      "exits": { "0": "no FAIL line (INFO lines allowed)", "1": "at least one FAIL line", "2": "wrong command line" },
+      "output": "one FAIL or INFO line per finding, last line: doctor: <f> fail, <i> info",
+      "example": "omnikom kit doctor --workspace \"C:\\Omnikom Platform\""
     }
   } }
