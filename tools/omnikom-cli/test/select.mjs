@@ -117,7 +117,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T1 select: a changed lib that a skill test reaches picks the same step for that entry (the reach of skillFiles)', !!kStep(kLib) && kStep(kLib).cmd.join(' ') === 'node ' + SKD + 'ci-tests.mjs --mutants --file test-a.mjs', JSON.stringify(kStep(kLib)));
     check('T1 select: two reached entries give one --file each, in list order', !!kStep(kTwo) && kStep(kTwo).cmd.join(' ') === 'node ' + SKD + 'ci-tests.mjs --mutants --file test-a.mjs --file test-c.mjs', JSON.stringify(kStep(kTwo)));
     check('T1 select: a change reached only by an entry with no mutants, and a change no entry reaches, do not pick it', !kStep(kEmpty) && !kStep(kNone), names(kEmpty) + ' | ' + names(kNone));
-    check('T1 select: a change to ci.yml alone (ALL) does not pick the skill changed-parts mutants; the step is in the audit group', !kStep(kAll) && (sel.STEPS.find(s => s.name === kName) || {}).group === 'audit', names(kAll));
+    check('T1 select: a change to ci.yml alone (ALL) does not pick the skill changed-parts mutants; the step is in the audit-mutants group (its own job since CI 50558934514)', !kStep(kAll) && (sel.STEPS.find(s => s.name === kName) || {}).group === 'audit-mutants', names(kAll));
     // CI-DIET-2 item 1: a migration-only reach runs the walls without mutants; the walls' own folder keeps them
     const wallsCmd = r => (r.steps.find(s => s.name === 'database walls') || { cmd: [] }).cmd;
     const own = pick(['supabase/tests/run-local.mjs']), both = pick(['supabase/migrations/0001_a.sql', 'supabase/tests/run-local.mjs']);
@@ -220,6 +220,13 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const lg = await cli(['test', '--changed', '--list', '--group', 'factory'], fenv, { repo: REPO_ROOT });
     check('T12 OMNIKOM_CI_FULL=1 lists every group, every mutant part and every row',
       /every fast step: OMNIKOM_CI_FULL=1/.test(lp.all) && /RUN  CLI changed-parts mutants  node tools\/omnikom-cli\/test\/mutate\.mjs --part 2\/9 /.test(lp.all) && !/--changed /.test(lp.all) && /RUN  Factory tests/.test(lg.all) && !/SKIP factory/.test(lg.all), (lp.all + lg.all).slice(0, 500));
+    // CI 50558934514: the audit job ran 13.6 min of tests, then 16.2 min of test-ci-tests.mjs's 48 seeded faults (a ci-tests.json change) and was cut at its 30-min limit.
+    // The search skill changed-parts mutants run in their own job, audit-mutants (as the CLI ones run in cli-mutants); every mutant kept, no limit raised.
+    const la = await cli(['test', '--changed', '--list', '--group', 'audit'], fenv, { repo: REPO_ROOT });
+    const lm = await cli(['test', '--changed', '--list', '--group', 'audit-mutants'], fenv, { repo: REPO_ROOT });
+    check('T13 groups: the audit job leaves "Search skill changed-parts mutants" to its own job audit-mutants, which runs that step and no other',
+      la.exit === 0 && /RUN  Search skill tests/.test(la.all) && !/Search skill changed-parts mutants/.test(la.all)
+      && lm.exit === 0 && /RUN  Search skill changed-parts mutants  node \S*ci-tests\.mjs --mutants/.test(lm.all) && (lm.all.match(/^RUN  /gm) || []).length === 1, (la.all.slice(0, 300) + ' || ' + lm.all.slice(0, 300)));
   }
 
   // ---- FULL-SWEEP-PART: every mutate.mjs command select emits under OMNIKOM_CI_FULL=1 is one mutate.mjs's own argument check accepts (run 48540434225: 'mutate: --part needs --changed')
@@ -245,10 +252,10 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const wfAll = CI.parseWorkflow(ciText);
   check('T12 ci.yml: the workflow_dispatch input full (boolean, default false) is read by ci.mjs and sets OMNIKOM_CI_FULL for every job',
     !!wfAll.dispatchInputs && JSON.stringify(wfAll.dispatchInputs.full) === '{"type":"boolean","default":"false"}' && wfAll.topKeys.includes('env') && /\nenv:\n  OMNIKOM_CI_FULL: \$\{\{ inputs\.full && '1' \|\| '' \}\}\n/.test(ciText), JSON.stringify(wfAll.dispatchInputs));
-  const wf = { ...wfAll, jobs: wfAll.jobs.filter(j => !j.matrix) };   // the 9 required jobs; the parts matrix has its own checks (T9)
+  const wf = { ...wfAll, jobs: wfAll.jobs.filter(j => !j.matrix) };   // the 9 required jobs and audit-mutants; the parts matrix has its own checks (T9)
   const lastRun = j => String((j.steps[j.steps.length - 1] || {}).run || '').trim();
-  check('T4 ci.yml: 9 jobs, every step in ci.mjs ROWS, no if:, Deno only in gates, each job ends with omnikom test --changed --group <its id>',
-    wf.jobs.length === 9 && wf.jobs.every(j => j.steps.every(s => CI.rowOf && CI.rowOf(s.name) && !s.if) && lastRun(j) === 'node tools/omnikom-cli/omnikom.mjs test --changed --group ' + j.id && j.steps.some(s => s.name === 'Set up Deno') === (j.id === 'gates')) && /concurrency:\n  group: ci-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true/.test(ciText),
+  check('T4 ci.yml: 9 required jobs and audit-mutants, every step in ci.mjs ROWS, no if:, Deno only in gates, each job ends with omnikom test --changed --group <its id>',
+    wf.jobs.length === 10 && wf.jobs.some(j => j.id === 'audit-mutants') && wf.jobs.every(j => j.steps.every(s => CI.rowOf && CI.rowOf(s.name) && !s.if) && lastRun(j) === 'node tools/omnikom-cli/omnikom.mjs test --changed --group ' + j.id && j.steps.some(s => s.name === 'Set up Deno') === (j.id === 'gates')) && /concurrency:\n  group: ci-\$\{\{ github\.ref \}\}\n  cancel-in-progress: true/.test(ciText),
     JSON.stringify(wf.jobs.map(j => [j.id, j.steps.length, lastRun(j).slice(-30)])).slice(0, 400));
   const ciRoot = mkdtempSync(join(tmpdir(), 'omnikom-ciroot-'));
   try {
@@ -269,8 +276,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const gh = makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names) } }));
   const v = await ciVerdict({ gh }, { repo: 'o/r', sha: SHA, jobNames: names });
   const vRed = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names, { [names[0]]: 'failure' }) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
-  check('T5 verdict: a commit whose ci.yml has 9 jobs and the parts matrix is green on all of them, red when one fails; gh is asked for ci.yml only, never full.yml',
-    names.length === 9 + sel0.CHANGED_PARTS && v.state === 'green' && new RegExp(names.length + ' of ' + names.length + ' jobs success').test(v.lines[0]) && vRed.state === 'red' && gh.calls.every(a => !a.includes('full.yml')) && gh.calls.some(a => a.includes('ci.yml')), JSON.stringify({ names: names.length, v: v.lines }));
+  check('T5 verdict: a commit whose ci.yml has 9 required jobs, audit-mutants and the parts matrix is green on all of them, red when one fails; gh is asked for ci.yml only, never full.yml',
+    names.length === 10 + sel0.CHANGED_PARTS && v.state === 'green' && new RegExp(names.length + ' of ' + names.length + ' jobs success').test(v.lines[0]) && vRed.state === 'red' && gh.calls.every(a => !a.includes('full.yml')) && gh.calls.some(a => a.includes('ci.yml')), JSON.stringify({ names: names.length, v: v.lines }));
   const NP = sel0.CHANGED_PARTS, part3 = names.find(n => n.endsWith(' part 3 of ' + NP));
   const vCut = await ciVerdict({ gh: makeFakeGh(() => ({ runs: [runRow(SHA)], jobs: { 1: jobRows(names, { [part3]: 'cancelled' }) } })) }, { repo: 'o/r', sha: SHA, jobNames: names });
   check('T5 verdict: a cut or cancelled part of the matrix is red and the line names the part', vCut.state === 'red' && vCut.lines.some(l => l.includes(part3 + '  cancelled')), JSON.stringify(vCut.lines));
@@ -285,8 +292,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const partNames = names.filter(n => n.includes(' part '));
   const matrixJobs = G.parseJobs(ciText).filter(j => j.name.includes('${{ matrix.part }}'));
   const partList = ((/^ {8}part:\s*\[([^\]]*)\]/m.exec(ciText) || [])[1] || '').split(',').map(x => Number(x.trim()));
-  check('T9 required-checks.txt: header names ruleset 27752725; the 9 required names are ci.yml jobs; the only other job is the parts matrix, whose part list equals CHANGED_PARTS; each required name is in master-ruleset.json',
-    /^# .*27752725/.test(reqLines[0] || '') && req.length === 9 && new Set(req).size === 9 && req.every(n => names.includes(n)) && matrixJobs.length === 1 && G.parseJobs(ciText).length === req.length + 1 && partNames.length === sel0.CHANGED_PARTS && JSON.stringify(partList) === JSON.stringify(Array.from({ length: sel0.CHANGED_PARTS }, (_, k) => k + 1)) && new RegExp('max-parallel: ' + sel0.CHANGED_PARTS + '\\b').test(ciText) && /fail-fast: false/.test(ciText) && req.every(n => ruleset.includes(JSON.stringify(n))), JSON.stringify({ req: req.length, parts: partNames.length, partList }).slice(0, 400));
+  check('T9 required-checks.txt: header names ruleset 27752725; the 9 required names are ci.yml jobs; the only other jobs are the parts matrix and audit-mutants, whose part list equals CHANGED_PARTS; each required name is in master-ruleset.json',
+    /^# .*27752725/.test(reqLines[0] || '') && req.length === 9 && new Set(req).size === 9 && req.every(n => names.includes(n)) && matrixJobs.length === 1 && G.parseJobs(ciText).length === req.length + 2 && G.parseJobs(ciText).some(j => j.name === 'audit engine mutants (changed parts)') && !req.includes('audit engine mutants (changed parts)') && partNames.length === sel0.CHANGED_PARTS && JSON.stringify(partList) === JSON.stringify(Array.from({ length: sel0.CHANGED_PARTS }, (_, k) => k + 1)) && new RegExp('max-parallel: ' + sel0.CHANGED_PARTS + '\\b').test(ciText) && /fail-fast: false/.test(ciText) && req.every(n => ruleset.includes(JSON.stringify(n))), JSON.stringify({ req: req.length, parts: partNames.length, partList }).slice(0, 400));
 
   // ---- T10: every FAST step is in exactly one group; the groups are the ci.yml job ids
   if (!sel.__error) {
