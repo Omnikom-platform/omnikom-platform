@@ -378,7 +378,7 @@ const MUTANTS = [
   ["take collector-deps: an edited lock is accepted", "lib/collector-deps.mjs", "if (!lockIsCommitted(ctx, home)) throw", "if (false) throw", 'unit', ['takeTests']],
   ["take collector-deps: the lock is compared with the index, not HEAD", "lib/collector-deps.mjs", "'HEAD:./package-lock.json'", "':./package-lock.json'", 'unit', ['takeTests']],
   ["setup collector-deps: npm ci has no time limit", "lib/collector-deps.mjs", ", timeout: NPM_TIMEOUT_MS }", " }", 'unit', ['takeTests']],
-  ["ci: the CLI mutants shard step is not mapped [ci-shards]", "commands/ci.mjs", "/^cli-mutants-\\d+: node tools\\/omnikom-cli\\/test\\/ci-heavy\\.mjs --shard \\d+\\/17$/, ", "", 'unit'],
+  ["ci: the CLI mutants shard step is not mapped [ci-shards]", "commands/ci.mjs", "/^cli-mutants-\\d+: node tools\\/omnikom-cli\\/test\\/ci-heavy\\.mjs --shard \\d+\\/30$/, ", "", 'unit'],
   ["ci-heavy: the scope check always says not needed", "test/ci-heavy.mjs", "if (!v.needed) {", "if (true) {", 'unit'],
   ["ci-heavy: the child exit code is ignored", "test/ci-heavy.mjs", "if (code !== 0) {", "if (false) {", 'unit'],
   ["ci-heavy: a file the cli job reads through impact is not counted", "test/ci-heavy.mjs", "reached = a.changed.filter(c => c.gates.includes('job cli')).map(c => c.path);", "reached = [];", 'unit'],
