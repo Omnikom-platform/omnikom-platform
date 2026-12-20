@@ -31,9 +31,11 @@ export function defaultGh(args) {
 }
 
 // the job names GitHub shows for a ci.yml text: a name with ${{ matrix.part }} becomes one name per entry of the matrix's `part: [..]` list (CI-DIET J3: platform CLI mutants part k of 9), so a missing, cut or cancelled part is a missing or red job
+// each matrix job reads its own part list (two matrices since UNIFY fix-auditmutants2: cli-mutants and audit-mutants)
 export function matrixNames(text) {
-  const parts = ((/^ {8}part:\s*\[([^\]]*)\]/m.exec(text) || [])[1] || '').split(',').map(x => x.trim()).filter(Boolean);
-  return parseJobs(text).flatMap(j => (j.name.includes('${{ matrix.part }}') ? parts.map(p => j.name.split('${{ matrix.part }}').join(p)) : [j.name]));
+  const blocks = String(text).split(/^(?=  [A-Za-z0-9_-]+:\s*$)/m);
+  const partsOf = id => { const b = blocks.find(x => x.startsWith('  ' + id + ':')) || ''; return ((/^ {8}part:\s*\[([^\]]*)\]/m.exec(b) || [])[1] || '').split(',').map(x => x.trim()).filter(Boolean); };
+  return parseJobs(text).flatMap(j => (j.name.includes('${{ matrix.part }}') ? partsOf(j.id).map(p => j.name.split('${{ matrix.part }}').join(p)) : [j.name]));
 }
 
 // the `name:` of every job of .github/workflows/ci.yml at that commit (the matrix expanded); a commit with no ci.yml is Blocked

@@ -1,4 +1,4 @@
-// Usage: node test-client-copy.mjs [--scripts <dir>] [--quiet] [--mutants] [--only <id>]
+// Usage: node test-client-copy.mjs [--scripts <dir>] [--quiet] [--mutants] [--only <id>] [--mutant-slice j/s] [--list-mutants]
 // Test of client-copy.mjs (the client's 8-page copy of a finished audit run) on two INVENTED businesses, built in a temporary folder.
 // Every case starts the command as a child process. No network, no browser, no repository file is read except the skill's own
 // client-copy/ folder (the wording that is data) and, for case 13 b, assets/client-copy/.
@@ -164,8 +164,16 @@ if (args.includes("--mutants")) {
   });
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
   const queue = MUT.filter((m) => !only || m.id === only);
+  // --mutant-slice j/s (UNIFY fix-auditmutants2): only the mutants at index x with x mod s = j - 1 (ci-tests.mjs --slice; the ci.yml parts cut a slow file this way); --list-mutants names them and runs none
+  const sliceArg = args.includes("--mutant-slice") ? String(args[args.indexOf("--mutant-slice") + 1]) : null;
+  const sl = sliceArg === null ? null : /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(sliceArg);
+  if (sliceArg !== null && (!sl || Number(sl[1]) > Number(sl[2]))) { console.log(`--mutant-slice takes j/s (1 <= j <= s), got ${sliceArg}`); fs.rmSync(root, { recursive: true, force: true }); process.exit(2); }
+  if (sl) queue.splice(0, queue.length, ...queue.filter((m) => MUT.indexOf(m) % Number(sl[2]) === Number(sl[1]) - 1));
+  const planned = queue.length;
+  if (sl || args.includes("--list-mutants")) console.log(`mutant slice ${sl ? sl[1] + " of " + sl[2] : "1 of 1"}: ${planned} of ${MUT.length} mutants: ${queue.map((m) => m.id).join(" ")}`);
+  if (args.includes("--list-mutants")) { fs.rmSync(root, { recursive: true, force: true }); process.exit(0); }
   await Promise.all(Array.from({ length: 3 }, async () => { while (queue.length) { const r = await runOne(queue.shift()); console.log(r.line); if (r.good) ok++; else process.exitCode = 1; } }));
-  console.log(`mutants: ${ok}/${MUT.length} red for the right reason`);
+  console.log(`mutants: ${ok}/${sl ? planned : MUT.length} red for the right reason`);
   fs.rmSync(root, { recursive: true, force: true });
   process.exit(process.exitCode || 0);
 }

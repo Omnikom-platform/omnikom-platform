@@ -1,4 +1,4 @@
-// Usage: node test-authority-anchors.mjs [--scripts <dir>] [--quiet] [--mutants [--only <id>] [--jobs N]]
+// Usage: node test-authority-anchors.mjs [--scripts <dir>] [--quiet] [--mutants [--only <id>] [--jobs N] [--mutant-slice j/s] [--list-mutants]]
 // Self-test of authority-anchors.mjs on FIXTURES ONLY: a local server plays data.commoncrawl.org (the crawl list, cluster.idx with HEAD and
 // download, gzip CDX blocks by byte range, and WARC records by byte range, each its own gzip member as in a real crawl file), and a network
 // guard refuses any non-local request. The self-tuning pace file (engine commoncrawl) lives in a temp folder (OMNIKOM_PACE_DIR), never in ~/.claude/state; the 24 h stop file was removed (owner 2026-12-02), so nothing writes one.
@@ -79,9 +79,17 @@ if (args.includes("--mutants")) {
   });
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
   const queue = MUT.filter((m) => !only || m.id === only);
+  // --mutant-slice j/s (UNIFY fix-auditmutants2): only the mutants at index x with x mod s = j - 1 (ci-tests.mjs --slice; the ci.yml parts cut a slow file this way); --list-mutants names them and runs none
+  const sliceArg = args.includes("--mutant-slice") ? String(args[args.indexOf("--mutant-slice") + 1]) : null;
+  const sl = sliceArg === null ? null : /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(sliceArg);
+  if (sliceArg !== null && (!sl || Number(sl[1]) > Number(sl[2]))) { console.log(`--mutant-slice takes j/s (1 <= j <= s), got ${sliceArg}`); fs.rmSync(root, { recursive: true, force: true }); process.exit(2); }
+  if (sl) queue.splice(0, queue.length, ...queue.filter((m) => MUT.indexOf(m) % Number(sl[2]) === Number(sl[1]) - 1));
+  const planned = queue.length;
+  if (sl || args.includes("--list-mutants")) console.log(`mutant slice ${sl ? sl[1] + " of " + sl[2] : "1 of 1"}: ${planned} of ${MUT.length} mutants: ${queue.map((m) => m.id).join(" ")}`);
+  if (args.includes("--list-mutants")) { fs.rmSync(root, { recursive: true, force: true }); process.exit(0); }
   const jobs = args.includes("--jobs") ? Math.max(1, parseInt(args[args.indexOf("--jobs") + 1], 10) || 1) : 4;
   await Promise.all(Array.from({ length: jobs }, async () => { while (queue.length) { const r = await runOne(queue.shift()); console.log(r.line); if (r.good) ok++; else process.exitCode = 1; } }));
-  console.log(`mutants: ${ok}/${only ? 1 : MUT.length} red for the right reason`);
+  console.log(`mutants: ${ok}/${sl ? planned : only ? 1 : MUT.length} red for the right reason`);
   fs.rmSync(root, { recursive: true, force: true });
   process.exit(process.exitCode || 0);
 }
