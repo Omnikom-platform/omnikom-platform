@@ -1,0 +1,71 @@
+// T-A0: bootstrap.ps1 offline, on stub tools under the test's own dir (no download, no HKCU write, no task change).
+import { existsSync, readFileSync, mkdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+import { put } from './lib.mjs';
+
+const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'bootstrap.ps1');
+const PS = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const OUT = { node: 'v24.22.1', git: 'git version 2.56.1.windows.2', gh: 'gh version 2.92.0 (2026-11-01)', gitleaks: '8.30.1', claude: '2.1.352 (Claude Code)' };
+
+// one stub .cmd per tool that prints its version; git forwards every other call to the real git
+function stubs(D, which, over = {}) {
+  const dir = join(D, 'stub'); mkdirSync(dir, { recursive: true });
+  const wherever = spawnSync('where', ['git'], { encoding: 'utf8', timeout: 20000 }).stdout.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const realGit = wherever.find(p => existsSync(join(dirname(p), 'git-upload-pack.exe'))) || wherever[0];
+  for (const n of which) {
+    const v = over[n] || OUT[n];
+    if (n === 'git') put(join(D, 'stub', 'git.cmd'), '@echo off\r\nif "%1"=="--version" (echo ' + v + ' & exit /b 0)\r\n"' + realGit + '" %*\r\n');
+    else put(join(D, 'stub', n + '.cmd'), '@echo off\r\necho ' + v + '\r\n');
+  }
+  // the real git's own sh and friends: a local fetch forks sh
+  let root = dirname(realGit);
+  while (root !== dirname(root) && !existsSync(join(root, 'usr', 'bin', 'sh.exe'))) root = dirname(root);
+  if (!which.includes('git')) return dir;   // git absent stays absent
+  const up = wherever.map(p => dirname(p)).find(d => existsSync(join(d, 'git-upload-pack.exe')));   // a local fetch runs it
+  return dir + ';' + join(root, 'usr', 'bin') + ';' + up;
+}
+const ps = (ctx, extra, dir) => {
+  const r = spawnSync(PS, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', SCRIPT, '-Workspace', join(ctx.dir, 'ws'), '-NoSignIn', '-ToolsRoot', join(ctx.dir, 'tools'), ...extra],
+    { encoding: 'utf8', timeout: 180000, env: { ...ctx.env, KIT_BOOTSTRAP_OFFLINE: '1', KIT_BOOTSTRAP_TEST_PATH: dir } });
+  return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
+};
+const hkcu = () => spawnSync('reg', ['query', 'HKCU\\Environment'], { encoding: 'utf8', timeout: 30000 }).stdout;
+const gitq = (cwd, a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...a], { cwd, encoding: 'utf8', timeout: 60000 });
+
+export const tests = [
+  { id: 'T-A0', needs: ['git'], async run(ctx) {
+    const before = hkcu();
+    const text = readFileSync(SCRIPT, 'utf8');
+    // B7b: the task is removed only when the test path is empty, like the HKCU writes
+    ctx.ok(/if \(-not \$env:KIT_BOOTSTRAP_TEST_PATH -and [^\r\n]*\{ Unregister-ScheduledTask/.test(text), 'B7b Unregister-ScheduledTask is not guarded by -not $env:KIT_BOOTSTRAP_TEST_PATH on its line');
+    // B2 installs the pinned claude (the minimum it checks), never a channel (HEAD 10:49 PM, 7-day rule)
+    const pin = (text.match(/\$v -lt \[version\]'(\d+\.\d+\.\d+)'/) || [])[1];
+    ctx.ok(!!pin && text.includes('-File $inst ' + pin + ';'), 'B2 install.ps1 argument is not the pinned claude ' + pin);
+    // node v20 -> blocked at B1-node, whatever else is on the path
+    let r = ps(ctx, [], stubs(ctx.dir, ['node'], { node: 'v20.0.0' }));
+    ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B1-node/.test(r.out), 'v20 node: exit ' + r.status + ' ' + r.out.slice(0, 300));
+    // node current, git absent -> B1-git
+    r = ps(ctx, [], stubs(ctx.dir, ['node']));
+    ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B1-git/.test(r.out), 'git absent: exit ' + r.status + ' ' + r.out.slice(0, 300));
+    // usage
+    r = ps(ctx, ['-Ref', 'abc'], stubs(ctx.dir, ['node']));
+    ctx.ok(r.status === 2 && /usage/.test(r.out), '-Ref abc: exit ' + r.status + ' ' + r.out.slice(0, 300));
+    // every tool current + a fixture profile and a fixture main without tools/kit -> B5-kit
+    const dir = stubs(ctx.dir, ['node', 'git', 'gh', 'gitleaks', 'claude']);
+    const prof = join(ctx.dir, 'prof'), pbare = join(ctx.dir, 'prof.git');
+    put(join(prof, 'README.md'), 'profile\n');
+    gitq(ctx.dir, ['init', '-q', '-b', 'main', prof]); gitq(prof, ['add', '.']); gitq(prof, ['commit', '-q', '-m', 'p']);
+    gitq(ctx.dir, ['clone', '-q', '--bare', prof, pbare]);
+    const main = join(ctx.dir, 'ws', 'code', 'main'), mbare = join(ctx.dir, 'main.git');
+    put(join(main, 'README.md'), 'main\n');
+    gitq(ctx.dir, ['init', '-q', '-b', 'master', main]); gitq(main, ['add', '.']); gitq(main, ['commit', '-q', '-m', 'm']);
+    gitq(ctx.dir, ['clone', '-q', '--bare', main, mbare]);
+    gitq(main, ['remote', 'add', 'backup-gh', mbare]); gitq(main, ['fetch', '-q', 'backup-gh', 'master']);
+    gitq(main, ['branch', '-u', 'backup-gh/master', 'master']);
+    r = ps(ctx, ['-ProfileBundle', pbare], dir);
+    ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B5-kit/.test(r.out), 'no tools/kit: exit ' + r.status + ' ' + r.out.slice(-500));
+    ctx.eq(hkcu(), before, 'HKCU\\Environment changed');
+  } },
+];
