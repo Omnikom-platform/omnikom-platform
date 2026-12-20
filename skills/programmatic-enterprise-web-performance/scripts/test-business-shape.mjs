@@ -33,7 +33,7 @@ const ALLOW = [
   ["intake.mjs",126,"c7a26f4e"],
   ["intake.mjs",208,"9e2b1170"],
   ["intake.mjs",283,"11963e5d"],
-  ["intake.mjs",295,"77dc2a98"],
+  ["intake.mjs",333,"6816f1f5"],
   ["intake.mjs",337,"485ed625"],
   ["lib-board.mjs",158,"7246a369"],
   ["local-centres.mjs",6,"8508ae4a"],

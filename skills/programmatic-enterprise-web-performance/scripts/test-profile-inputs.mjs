@@ -105,6 +105,15 @@ async function scenarios(dir) {
     check("answer rule: with neither there is no answer (value undefined, by null)", p3.value === undefined && p3.by === null, JSON.stringify(p3));
     const p4 = pi.pickAnswer(row("kind") || {}, { person: null, collector: "lender" });
     check("answer rule: a person's answer null (not decided) is still an answer and wins", p4.value === null && p4.by === "person", JSON.stringify(p4));
+    // intake's rule is the truth (HEAD 13:44): which answer counts as empty depends on the field, and only a collector value that is there (truthy) is taken
+    const p5 = pi.pickAnswer(nm, { person: "", collector: "Invented Co" }), p6 = pi.pickAnswer(row("market.country") || {}, { person: null, collector: "US" });
+    check("answer rule: for name, domain, market, locations and launchState an empty answer (\"\", null) lets the collector's value in", p5.value === "Invented Co" && p5.by === "collector" && p6.value === "US" && p6.by === "collector", JSON.stringify([p5, p6]));
+    const p7 = pi.pickAnswer(row("locations") || {}, { person: [], collector: [{ name: "Invented, CA" }] }), p8 = pi.pickAnswer({ id: "existing.socials" }, { person: [], collector: ["https://www.facebook.com/invented"] });
+    check("answer rule: a locations answer [] is an answer; a socials answer [] is empty and the collector's list comes in", Array.isArray(p7.value) && !p7.value.length && p7.by === "person" && p8.by === "collector" && p8.value?.[0] === "https://www.facebook.com/invented", JSON.stringify([p7, p8]));
+    const p9 = pi.pickAnswer(col, { person: null, collector: "https://maps.app.goo.gl/x" }), p10 = pi.pickAnswer(row("existing.site") || {}, { person: null, collector: "https://x.test/" });
+    check("answer rule: for existing.businessProfile and existing.site only no answer at all is empty: null (none) wins over the collector", p9.value === null && p9.by === "person" && p10.value === null && p10.by === "person", JSON.stringify([p9, p10]));
+    const p11 = pi.pickAnswer(nm, { person: undefined, collector: "" }), p12 = pi.pickAnswer(col, { person: undefined, collector: null });
+    check("answer rule: a collector value that is empty (\"\", null) is not taken: no answer", p11.by === null && p11.value === undefined && p12.by === null && p12.value === undefined, JSON.stringify([p11, p12]));
 
     const ind = path.join(tmp, "industries"); fs.mkdirSync(ind);
     fs.writeFileSync(path.join(ind, "invented-bakery.json"), JSON.stringify({ name: "invented-bakery", types: ["bread bakery", "cake studio", "cafe bakery"] }));
@@ -130,7 +139,7 @@ const MUTANTS = [
   { name: "a bad check name is not named", patches: [{ file: "profile-inputs.mjs", from: "if (!(r.check in CHECKS)) errors.push(", to: "if (false) errors.push(" }], expect: [/^load:/] },
   { name: "a required row with no question text is accepted", patches: [{ file: "profile-inputs.mjs", from: "if (asked && !String(r.question?.question || \"\").trim()) errors.push(", to: "if (false) errors.push(" }], expect: [/^text: a required row with no question text/] },
   { name: "a row id twice is accepted", patches: [{ file: "profile-inputs.mjs", from: "if (ids.has(r.id)) errors.push(", to: "if (false) errors.push(" }], expect: [/^floor: a row id twice/] },
-  { name: "the collector's value beats a person's answer", patches: [{ file: "profile-inputs.mjs", from: "if (person !== undefined) return", to: "if (person !== undefined && collector === undefined) return" }], expect: [/^answer rule: for a row the collector fills/, /^answer rule: a person's answer null/] },
+  { name: "the collector's value beats a person's answer", patches: [{ file: "profile-inputs.mjs", from: "if (!isEmpty(person, how)) return", to: "if (!isEmpty(person, how) && !collector) return" }], expect: [/^answer rule: for a row the collector fills/, /^answer rule: a person's answer null/] },
   { name: "an industry with no types list gets a guessed list", patches: [{ file: "profile-inputs.mjs", from: "if (!Array.isArray(types) || !types.length) return { ok: true, options: null, note: \"not decided yet\" };", to: "if (!Array.isArray(types) || !types.length) return { ok: true, options: [\"other\"], note: \"guess\" };" }], expect: [/^type: an industry file with no types list/] },
   { name: "an industry name that is a path is read", patches: [{ file: "profile-inputs.mjs", from: "if (!/^[a-z0-9][a-z0-9-]*$/.test(String(industry)))", to: "if (false)" }], expect: [/^type: an industry name that is a path/] },
   { name: "a missing industry file is read as no list", patches: [{ file: "profile-inputs.mjs", from: "if (!fs.existsSync(f)) return { ok: false, error: \"no rules/", to: "if (!fs.existsSync(f)) return { ok: true, options: null, error: \"no rules/" }], expect: [/^type: an industry with no rules file/] },

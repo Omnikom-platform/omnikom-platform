@@ -27,7 +27,7 @@ import { markStage } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
 import { SKILL_HOME, olderRunNote } from "./state.mjs";
 import { runFolderOf } from "./lib-home.mjs";
-import { loadContract, intakeNeed, CHECKS, rowQuestion } from "./profile-inputs.mjs";
+import { loadContract, intakeNeed, CHECKS, rowQuestion, pickAnswer } from "./profile-inputs.mjs";
 import { J, W, iso, today, domainOf, slug, context, runCli, parseArgs, Usage } from "./research-lib.mjs";
 
 const GOALS = ["leads", "calls", "bookings", "sales"];
@@ -323,19 +323,20 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
   const take = (field, value, why) => { accepted.push({ field, value, source: facts.find((x) => x.field === field)?.source || why }); return value; };
   const cand = { ...answers };
   cand.market = { ...answers.market };
-  if (!cand.name && get("name")) cand.name = take("name", get("name"));
-  if (!cand.domain) cand.domain = loc.kind === "url" ? take("domain", loc.host, `target ${loc.target}`) : null;
-  if (!cand.market.language && get("market.language")) cand.market.language = take("market.language", get("market.language"));
-  if (!cand.market.country && get("market.country")) cand.market.country = take("market.country", get("market.country"));
-  if (!cand.locations && (get("locations.name") || get("locations.serviceArea")) && get("locations.name")) cand.locations = [take("locations", { name: get("locations.name"), address: get("locations.address") ?? null, serviceArea: get("locations.serviceArea") || [] })];
+  // the one answer rule (profile-inputs.mjs pickAnswer): the site's or the target's value is taken only where it beats the person's answer
+  const collected = (id, person, collector) => pickAnswer({ id }, { person, collector }).by === "collector";
+  if (collected("name", cand.name, get("name"))) cand.name = take("name", get("name"));
+  if (collected("domain", cand.domain, loc.kind === "url" ? loc.host : undefined)) cand.domain = take("domain", loc.host, `target ${loc.target}`);
+  else if (!cand.domain) cand.domain = null;
+  if (collected("market.language", cand.market.language, get("market.language"))) cand.market.language = take("market.language", get("market.language"));
+  if (collected("market.country", cand.market.country, get("market.country"))) cand.market.country = take("market.country", get("market.country"));
+  if (collected("locations", cand.locations, get("locations.name"))) cand.locations = [take("locations", { name: get("locations.name"), address: get("locations.address") ?? null, serviceArea: get("locations.serviceArea") || [] })];
   cand.existing = { ...answers.existing };
-  if (cand.existing.site === undefined && loc.kind === "url") cand.existing.site = take("existing.site", loc.target, `target ${loc.target}`);
-  if (!cand.existing.socials?.length && get("existing.socials")) cand.existing.socials = take("existing.socials", get("existing.socials"));
-  if (cand.existing.businessProfile === undefined && get("existing.businessProfile")) cand.existing.businessProfile = take("existing.businessProfile", get("existing.businessProfile"));
-  if (!cand.launchState && loc.kind === "url" && site) {
-    const preview = PREVIEW_HOST.test(loc.host) || get("_noindex") === true;
-    cand.launchState = take("launchState", preview ? "preview" : "live", `${preview ? "preview host or noindex on the crawled pages" : "public host, indexable"}`);
-  }
+  if (collected("existing.site", cand.existing.site, loc.kind === "url" ? loc.target : undefined)) cand.existing.site = take("existing.site", loc.target, `target ${loc.target}`);
+  if (collected("existing.socials", cand.existing.socials, get("existing.socials"))) cand.existing.socials = take("existing.socials", get("existing.socials"));
+  if (collected("existing.businessProfile", cand.existing.businessProfile, get("existing.businessProfile"))) cand.existing.businessProfile = take("existing.businessProfile", get("existing.businessProfile"));
+  const preview = PREVIEW_HOST.test(loc.host) || get("_noindex") === true;
+  if (collected("launchState", cand.launchState, loc.kind === "url" && site ? (preview ? "preview" : "live") : undefined)) cand.launchState = take("launchState", preview ? "preview" : "live", `${preview ? "preview host or noindex on the crawled pages" : "public host, indexable"}`);
   // the site's own contact block as a LABELLED default: phone and the address of the first location, only where the owner gave none (the answers win); nothing is invented
   const cf = (f) => facts.find((x) => x.field === f);
   const ownerSrc = (field) => { const p = answerProvOf(answerProv, field); return p === "site" ? SITE_UNCONFIRMED : p === "default" ? "a default, not confirmed by the owner" : "the owner"; };

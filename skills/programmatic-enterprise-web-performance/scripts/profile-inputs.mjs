@@ -62,11 +62,18 @@ export function loadContract(file = contractFile()) {
 }
 export const intakeNeed = (c) => rowsOf(c).filter((r) => r.requiredAt.includes("intake") && r.check !== "any");
 
-// The one answer rule: a person's answer (even null: "not decided yet") beats the collector's value; with none, the collector's stands; with neither, no answer.
+// The one answer rule (intake.mjs takes each site or target value through it; intake's behaviour is the truth, HEAD 2026-12-20 13:44): a person's answer beats the
+// collector's value unless it is empty; then a collector value that is there (truthy) is taken; else there is no answer (value: the person's empty answer, by null).
+// What counts as empty depends on the field: for name, domain, market, locations and launchState any falsy answer ("", null; [] is an answer for locations);
+// for existing.socials a list with nothing in it; for every other row (existing.site, existing.businessProfile, kind ...) only no answer at all, so null ("none",
+// "not decided yet") is an answer and wins.
+const EMPTY_WHEN = { name: "falsy", domain: "falsy", "market.country": "falsy", "market.language": "falsy", locations: "falsy", launchState: "falsy", "existing.socials": "no-length" };
+const isEmpty = (v, how) => (how === "falsy" ? !v : how === "no-length" ? !v?.length : v === undefined);
 export function pickAnswer(row, { person, collector } = {}) {
-  if (person !== undefined) return { value: person, by: "person" };
-  if (collector !== undefined) return { value: collector, by: "collector" };
-  return { value: undefined, by: null };
+  const how = EMPTY_WHEN[row?.id] || "undefined";
+  if (!isEmpty(person, how)) return { value: person, by: "person" };
+  if (collector) return { value: collector, by: "collector" };
+  return { value: person, by: null };
 }
 
 // The options of "type of business": the "types" list of rules/industries/<industry>.json. No list = "not decided yet" (never a guess). dir = the industries folder.

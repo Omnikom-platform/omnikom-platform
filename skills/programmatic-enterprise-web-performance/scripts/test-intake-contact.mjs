@@ -137,6 +137,46 @@ async function scenarios(dir) {
       x = await withPos({ ...POSITION, answers: POSITION.answers.filter((a) => a.question !== "offer" && a.question !== "audience") });
       check("staff answers: a field neither the position nor the answers file holds is still asked (offer, audience)", x.r.code === 3 && ["offer", "audience"].every((f) => x.facts?.missing?.includes(f)) && !x.facts.missing.includes("kind"), JSON.stringify([x.r.code, x.facts?.missing]));
     }
+    // 6e. the answer rule (UNIFY f-pickanswer, HEAD 13:44 "intake's present behaviour is the truth"): when a person's answer beats the collector's value, field by field.
+    // Each branch is pinned both ways: the person's answer wins, and the answer that counts as empty lets the site's value in. Invented values only (TEST).
+    {
+      const GBP = "https://maps.app.goo.gl/TestPin123", FB = "https://www.facebook.com/contacttest";
+      PAGES.pin = page(LD({ sameAs: [FB, GBP] }), "<h1>Contact Test Lending</h1>");
+      const base = { ...ANSWERS }; delete base.locations; delete base.market;
+      const acc = (x) => (x.facts?.accepted || []).map((a) => a.field);
+      const draft = (folder) => { const f = path.join(folder, ".pewp", "business.draft.json"); return fs.existsSync(f) ? J(f) : null; };
+      const pin = async (answers) => { const k = n; const y = await intake("pin", answers); return { ...y, d: draft(path.join(tmp, "s" + k)) }; };
+      // repo target: name, market.country, market.language, locations, existing.socials, existing.businessProfile
+      x = await pin({ ...base, existing: { searchConsole: false, site: null } });
+      check("answer rule: with no answer for name, market, locations, socials or Business Profile the site's value is taken and listed as accepted", x.d?.name === "Contact Test Lending" && x.d?.market?.country === "US" && x.d?.market?.language === "en" && x.d?.locations?.[0]?.name === "Sacramento, CA" && isDeepStrictEqual(x.d?.existing?.socials, [FB]) && x.d?.existing?.businessProfile === GBP && ["name", "market.country", "market.language", "locations", "existing.socials", "existing.businessProfile"].every((f) => acc(x).includes(f)), JSON.stringify([x.d?.name, x.d?.market, x.d?.locations, x.d?.existing, acc(x)]));
+      x = await pin({ ...base, name: "", market: { country: "", language: "" }, locations: null, existing: { searchConsole: false, site: null, socials: [], businessProfile: null } });
+      check("answer rule: an empty answer (\"\" for name and market, null for locations, [] for socials) lets the site's value in", x.d?.name === "Contact Test Lending" && x.d?.market?.country === "US" && x.d?.market?.language === "en" && x.d?.locations?.[0]?.name === "Sacramento, CA" && isDeepStrictEqual(x.d?.existing?.socials, [FB]) && ["name", "market.country", "market.language", "locations", "existing.socials"].every((f) => acc(x).includes(f)), JSON.stringify([x.d?.name, x.d?.market, x.d?.locations, x.d?.existing, acc(x)]));
+      check("answer rule: a Business Profile answer null (none) stays null against a profile link on the page, and is not accepted from the site", x.d?.existing?.businessProfile === null && !acc(x).includes("existing.businessProfile"), JSON.stringify([x.d?.existing, acc(x)]));
+      x = await pin({ ...base, name: "TEST Owner Name", market: { country: "GB", language: "fr" }, locations: [{ name: "Leeds, GB" }], existing: { searchConsole: false, site: null, socials: ["https://www.instagram.com/owntest"], businessProfile: "https://g.page/owntest" } });
+      check("answer rule: a person's answer wins over the site's value for name, market, locations, socials and Business Profile, and none of them is accepted from the site", x.d?.name === "TEST Owner Name" && x.d?.market?.country === "GB" && x.d?.market?.language === "fr" && x.d?.locations?.[0]?.name === "Leeds, GB" && isDeepStrictEqual(x.d?.existing?.socials, ["https://www.instagram.com/owntest"]) && x.d?.existing?.businessProfile === "https://g.page/owntest" && !["name", "market.country", "market.language", "locations", "existing.socials", "existing.businessProfile"].some((f) => acc(x).includes(f)), JSON.stringify([x.d?.name, x.d?.market, x.d?.locations, x.d?.existing, acc(x)]));
+      x = await pin({ ...base, market: { country: "US", language: "en" }, locations: [], existing: { searchConsole: false, site: null } });
+      check("answer rule: a locations answer [] is an answer (the site's place is not taken), so locations is still asked", !acc(x).includes("locations") && isDeepStrictEqual(x.d?.locations, []) && x.r.code === 3 && x.facts?.missing?.includes("locations"), JSON.stringify([x.r.code, x.d?.locations, acc(x), x.facts?.missing]));
+      x = await pin({ ...base, domain: "", market: { country: "US", language: "en" }, locations: [{ name: "Sacramento, CA" }] });
+      check("answer rule: on a folder target an empty domain answer is no domain (null, nothing accepted) and domain is asked", x.r.code === 3 && x.d?.domain === "" && !acc(x).includes("domain") && x.facts?.missing?.includes("domain"), JSON.stringify([x.r.code, x.d?.domain, acc(x), x.facts?.missing]));
+      // url target from a snapshot: domain, existing.site and launchState come from the target when unanswered
+      const SNAP = (host, html, k) => { const sd = path.join(tmp, "snap" + k); fs.mkdirSync(path.join(sd, "pages", "home"), { recursive: true }); fs.writeFileSync(path.join(sd, "pages", "home", "head.html"), html); W(path.join(sd, "_site.json"), { finishedAt: "2026-12-20T00:00:00Z", pages: [{ url: `https://${host}/`, slug: "home", noindex: false }] }); return sd; };
+      let u = 0;
+      const urlRun = async (host, answers) => {
+        const k = u++, cwd = path.join(tmp, "u" + k); fs.mkdirSync(cwd, { recursive: true });
+        const af = path.join(tmp, "ua" + k + ".json"); W(af, answers);
+        const r = await run("intake.mjs", [`https://${host}/`, "--cwd", cwd, "--snapshot", SNAP(host, PAGES.pin, k), "--answers", af]);
+        const find = (d, name) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { const f = find(p, name); if (f) return f; } else if (e.name === name) return p; } return null; };
+        const df = find(cwd, "business.draft.json"), ff = find(cwd, "intake-facts.json");
+        return { r, d: df ? J(df) : null, facts: ff ? J(ff) : null };
+      };
+      const urlBase = { ...ANSWERS, existing: { searchConsole: false, businessProfile: null } }; delete urlBase.domain; delete urlBase.launchState;
+      x = await urlRun("contact-test.test", urlBase);
+      check("answer rule: on a url target with no answer the domain, existing.site and launchState (live: a public, indexable host) come from the target, each accepted", x.d?.domain === "contact-test.test" && x.d?.existing?.site === "https://contact-test.test/" && x.d?.launchState === "live" && ["domain", "existing.site", "launchState"].every((f) => acc(x).includes(f)), JSON.stringify([x.r.code, x.d?.domain, x.d?.existing, x.d?.launchState, acc(x), x.r.out.slice(-300)]));
+      x = await urlRun("contact-test.pages.dev", { ...urlBase, domain: "", launchState: "", existing: { searchConsole: false, businessProfile: null, site: null } });
+      check("answer rule: on a url target an empty domain and launchState (\"\") let the target in (a preview host gives preview), and an existing.site answer null stays null", x.d?.domain === "contact-test.pages.dev" && x.d?.launchState === "preview" && x.d?.existing?.site === null && acc(x).includes("domain") && acc(x).includes("launchState") && !acc(x).includes("existing.site"), JSON.stringify([x.d?.domain, x.d?.existing, x.d?.launchState, acc(x)]));
+      x = await urlRun("contact-test.test", { ...urlBase, domain: "own-test.test", launchState: "preview", existing: { searchConsole: false, businessProfile: null, site: "https://own-test.test/" } });
+      check("answer rule: on a url target the person's domain, launchState and existing.site win over the target, none accepted", x.d?.domain === "own-test.test" && x.d?.launchState === "preview" && x.d?.existing?.site === "https://own-test.test/" && !["domain", "existing.site", "launchState"].some((f) => acc(x).includes(f)), JSON.stringify([x.d?.domain, x.d?.existing, x.d?.launchState, acc(x)]));
+    }
     // 7. the business still passes its own shape check
     const tvLib = await import(pathToFileURL(path.join(dir, "targets-validate.mjs")).href + "?" + Math.random());
     const vb = tvLib.validateBusiness(firstB || {});
@@ -163,6 +203,7 @@ const MUTANTS = [
   { name: "the domain answer not decided yet is refused", patches: [{ file: "profile-inputs.mjs", from: 'domainOrNotDecided: (v) => v === "not decided yet" || !!v,', to: "domainOrNotDecided: (v) => !!v && v !== \"not decided yet\"," }], expect: [/^domain: "not decided yet" is a valid answer/] },
   { name: "business.json has no position pointer", patches: [{ file: IN, from: 'b.position = "position.json";', to: "" }], expect: [/^position: business.json holds the pointer/] },
   { name: "staff answers in position.json are not read", patches: [{ file: IN, from: "export function answersFromPosition(pos) {", to: "export function answersFromPosition(pos) { return {};" }], expect: [/^staff answers: each plain answer/, /^staff answers: market\.country/, /^staff answers: locations come/, /^staff answers: existing\.businessProfile/, /^staff answers: the name comes/] },
+  { name: "pickAnswer: the collector's value beats a person's answer", patches: [{ file: "profile-inputs.mjs", from: "if (!isEmpty(person, how)) return", to: "if (!isEmpty(person, how) && !collector) return" }], expect: [/^answer rule: a person's answer wins over the site's value/, /^answer rule: a Business Profile answer null/, /^answer rule: on a url target the person's domain/] },
   { name: "a question text is kept in the table of intake.mjs", patches: [{ file: IN, from: "q = rowQuestion(row, { facts, cand });", to: 'q = { ...rowQuestion(row, { facts, cand }), question: "What is the business called (the name customers know)?" };' }], expect: [/^contract: a row added to the JSON/, /^questions: bare/] },
 ];
 
