@@ -330,10 +330,10 @@ async function scenarios(dir) {
 
     // ---- j0, j: the places of the business reach the model (the writer saves them in locations[].serviceArea, never at the top level)
     {
-      let SHAPED = null; try { const { assemble } = await imp(path.join(dir, "intake.mjs")); SHAPED = assemble({ name: "Harbor Lane Plumbing", domain: "harborlane.test", kind: "plumber", offer: "drain and boiler repair", market: { country: "US", language: "en" }, locations: [{ name: "Marlow, OR", address: "1 Dock St, Marlow, OR 97000", serviceArea: ["Marlow, OR"] }, { name: "Fennick, OR", address: "2 Mill Rd, Fennick, OR 97001", serviceArea: ["Fennick, OR", "Marlow, OR"] }] }).business; } catch { /* j0 reports it */ }
+      let SHAPED = null; try { const { assemble } = await imp(path.join(dir, "intake.mjs")); SHAPED = assemble({ name: "Harbor Lane Plumbing", domain: "harborlane.test", kind: "plumber", offer: "drain and boiler repair", market: { country: "US", language: "en" }, locations: [{ name: "Marlow, OR", address: "1 Dock St, Marlow, OR 97000", serviceArea: ["Marlow, OR"] }, { name: "Fennick, OR", address: "2 Mill Rd, Fennick, OR 97001", serviceArea: ["Fennick, OR", "Marlow, OR", "Dunmore, OR"] }] }).business; } catch { /* j0 reports it */ }
       check("j0: the fixture from intake's assemble() has no top-level serviceArea and a serviceArea list on every location", !!SHAPED && !("serviceArea" in SHAPED) && SHAPED.locations.length === 2 && SHAPED.locations.every((l) => Array.isArray(l.serviceArea) && l.serviceArea.length), JSON.stringify(SHAPED).slice(0, 160));
       const sentOf = (f) => { const s = rd(f, "stdin.txt"), a = s.indexOf("{", s.indexOf("<<<BUSINESS-DATA")), z = s.lastIndexOf(FENCE_END); return JSON.parse(s.slice(a, z)); };
-      const bad = [], want = ["Marlow, OR", "Fennick, OR"];
+      const bad = [], want = ["Marlow, OR", "Fennick, OR", "Dunmore, OR"];   // Dunmore is no location name, so the fallback to the locations' own names (3b0294a1) cannot pass for the service area
       const f = fixture(tmp, "j"); businessFiles(f.pewp, SHAPED); await run(f, "ok", { STUB_RESULT: okAnswer });
       let got = null; try { got = sentOf(f).serviceArea; } catch (e) { got = "unreadable: " + e.message; }
       if (JSON.stringify(got) !== JSON.stringify(want)) bad.push("serviceArea sent " + JSON.stringify(got) + "; want " + JSON.stringify(want));
