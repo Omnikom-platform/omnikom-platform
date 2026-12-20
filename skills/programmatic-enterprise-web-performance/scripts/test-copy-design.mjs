@@ -187,7 +187,9 @@ if (args.includes("--mutants")) {
       clearTimeout(t);
       const failed = (out.match(/^FAIL .*$/gm) || []).map((l) => l.slice(5).split(" :: ")[0]);
       const hit = failed.some((n) => n.startsWith(m.red));
-      resolve({ good: code !== 0 && hit, line: `MUTANT ${m.id}: ${code === 0 ? "STAYED GREEN (case measures nothing)" : hit ? "red for the right reason" : "red, but NOT the expected case"} | expected "${m.red}" | failed: ${failed.join(" ; ").slice(0, 160) || "(none)"}` });
+      // a crash is never a catch (UNIFY m-sweep2, as test-run-home): a missing module (since d2548e63 lib-position.mjs imports ../schemas/engine-parts.json) or a kill at the time limit counts as survived
+      const crash = code === null ? "killed (no exit code)" : ((out.match(/ERR_MODULE_NOT_FOUND[^\n]*|Cannot find (?:module|package)[^\n]*/) || [])[0] || "");
+      resolve({ good: code !== 0 && hit && !crash, line: `MUTANT ${m.id}: ${crash ? `CRASHED, counted as survived (${crash.slice(0, 160)})` : code === 0 ? "STAYED GREEN (case measures nothing)" : hit ? "red for the right reason" : "red, but NOT the expected case"} | expected "${m.red}" | failed: ${failed.join(" ; ").slice(0, 160) || "(none)"}` });
     });
   });
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
@@ -403,8 +405,8 @@ const branches = Object.fromEntries(((readW("other-branches.json") || {}).senten
 const ctxOf = (col, client) => ({ D: col.D, S: col.S, fmt: col.fmt, w: { ...W0, ...(client.words || {}) }, std, client, draft: true, contact: null, notRead: [], fixes: plan, branches, logoUrl: "file:///logo.png", fontsUrl: "file:///fonts.css" });
 const { collect } = await import(pathToFileURL(path.join(dir, "client-copy-data.mjs")).href + "?" + Math.random());
 let DM = null;
-let LN = {}; try { LN = await import(pathToFileURL(path.join(dir, "lib-next-step.mjs")).href); } catch {}
-try { DM = await import(pathToFileURL(path.join(dir, "client-copy-design.mjs")).href + "?" + Math.random()); } catch {}
+let LN = {}; try { LN = await import(pathToFileURL(path.join(dir, "lib-next-step.mjs")).href); } catch (e) { console.error(String(e)); }   // printed: a mutant run reads a missing module as a crash, never a catch
+try { DM = await import(pathToFileURL(path.join(dir, "client-copy-design.mjs")).href + "?" + Math.random()); } catch (e) { console.error(String(e)); }
 const bp = (col, client, over = {}) => DM.buildPages({ ...ctxOf(col, client), ...over });
 const wantDrop = (bad, name, fn, section, text) => { let c; try { c = fn(); } catch (e) { bad.push(`${name}: threw ${e.message}`); return; } const d = (c.dropped || []).find((x) => x.section === section); if (!d || !d.reason.includes(text)) bad.push(`${name}: not dropped as ${section} with "${text}": ${JSON.stringify(c.dropped)}`); };
 const stopOf = (fn) => { try { fn(); return ""; } catch (e) { return e.isStop ? e.message : "NOT A STOP: " + e.message; } };

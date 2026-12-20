@@ -63,7 +63,9 @@ if (args.includes("--mutants")) {
       clearTimeout(t);
       const failed = (out.match(/^FAIL .*$/gm) || []).map((l) => l.slice(5));
       const hit = failed.some((n) => n.startsWith(m.red));
-      resolve({ good: code !== 0 && hit, line: `MUTANT ${m.id}: ${code === 0 ? "STAYED GREEN (the check measures nothing)" : hit ? "red for the right reason" : "red, but NOT the expected check"} | expected "${m.red}" | failed: ${failed.map((x) => x.slice(0, 70)).join(" ; ").slice(0, 200) || "(none)"}` });
+      // a crash is never a catch (UNIFY m-sweep2, as test-run-home): a missing module (since d2548e63 lib-position.mjs imports ../schemas/engine-parts.json) or a kill at the time limit counts as survived
+      const crash = code === null ? "killed (no exit code)" : ((out.match(/ERR_MODULE_NOT_FOUND[^\n]*|Cannot find (?:module|package)[^\n]*/) || [])[0] || "");
+      resolve({ good: code !== 0 && hit && !crash, line: `MUTANT ${m.id}: ${crash ? `CRASHED, counted as survived (${crash.slice(0, 160)})` : code === 0 ? "STAYED GREEN (the check measures nothing)" : hit ? "red for the right reason" : "red, but NOT the expected check"} | expected "${m.red}" | failed: ${failed.map((x) => x.slice(0, 70)).join(" ; ").slice(0, 200) || "(none)"}` });
     });
   });
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
