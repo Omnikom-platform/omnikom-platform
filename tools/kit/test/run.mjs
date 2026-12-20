@@ -3,7 +3,7 @@
 // Every test runs in a fresh dir D under os.tmpdir() with USERPROFILE, HOME, LOCALAPPDATA, TEMP, TMP, OMNIKOM_MACHINE_FILE,
 // KIT_DRIVE_DIR, KIT_BOOTSTRAP_TEST_PATH pointed into D and CLAUDE_SYNC_SKIP=1. A value equal to the real one stops the run.
 // --override NAME=VALUE is the guard test's seam (T-G1).
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,9 +21,9 @@ const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',
 const overrides = {};
 args.forEach((a, i) => { if (a === '--override') { const [k, ...v] = args[i + 1].split('='); overrides[k] = v.join('='); } });
 
-const { tests: guardTests } = await import('./guard.test.mjs');
-const { tests: packTests } = await import('./pack.test.mjs');
-const all = [...guardTests, ...packTests];
+// every test/*.test.mjs in name order: a slice adds its own file and never edits this list
+const all = [];
+for (const f of readdirSync(HERE).filter(n => n.endsWith('.test.mjs')).sort()) all.push(...(await import('./' + f)).tests);
 const picked = all.filter(t => !only || only.includes(t.id));
 if (only) for (const id of only) if (!all.some(t => t.id === id)) { console.error('usage: unknown test ' + id); process.exit(2); }
 
