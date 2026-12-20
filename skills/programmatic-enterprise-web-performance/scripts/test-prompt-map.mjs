@@ -1,4 +1,4 @@
-// Usage: node test-prompt-map.mjs [--scripts <dir>] [--json] [--no-mutants] [--verbose]
+// Usage: node test-prompt-map.mjs [--scripts <dir>] [--json] [--no-mutants | --copy-check] [--verbose]
 // Self-test of the prompt map (DECISIONS 35, slice 5a): lib-prompt-map.mjs (row, validator, personal-data rules, engines) and research-prompts.mjs
 // (candidates from leads, reviews, forums, existing; --check; --engines) on SYNTHETIC input only: an invented tea shop, temp folders, no network,
 // no model API, no client file. Every refusal has its own check, and the M part breaks the scripts one rule at a time (the patch asserts its
@@ -225,7 +225,7 @@ async function suite(scriptsDir) {
 // ---------- child mode: one mutant's suite in its own process ----------
 if (args.includes("--suite-json")) {
   const rs = await suite(path.resolve(opt("--suite-json")));
-  process.stdout.write("\n" + JSON.stringify(rs.map((r) => ({ name: r.name, ok: r.ok }))));
+  process.stdout.write("\n" + JSON.stringify(rs.map((r) => ({ name: r.name, ok: r.ok, detail: r.detail }))));
   process.exit(0);
 }
 
@@ -306,43 +306,70 @@ if (!args.includes("--no-mutants") && !opt("--scripts")) {
     ["research-prompts.mjs", 'pc?.status === "ok" && Array.isArray(pc.candidates)', "Array.isArray(pc?.candidates)", /^K: --check says when lead wording was not checked/, "a blocked private file is read as candidates"],
     ["research-prompts.mjs", "for (const e of validateUnsourced(u, rows))", "for (const e of [])", /^K: --check also refuses an unsourced entry/, "the unsourced file is not checked"],
   ];
-  const copyFiles = (to) => { // the import closure of research-prompts.mjs, computed (a hand list goes stale)
-    const need = new Set(), q = ["research-prompts.mjs", "lib-prompt-map.mjs", "test-prompt-map.mjs"];
+  // the copy is a skill tree (root/scripts, root/schemas, ...): the import closure of research-prompts.mjs, computed (a hand list goes stale),
+  // following "./" AND "../" imports, JSON included: lib-position.mjs imports ../schemas/engine-parts.json (d2548e63), so a flat copy crashed
+  // every mutant on case C with ERR_MODULE_NOT_FOUND (CI 50621086829: 49/62, the rest "RED (other reason only)").
+  const copyFiles = (to) => {
+    const need = new Set(), q = ["scripts/research-prompts.mjs", "scripts/lib-prompt-map.mjs", "scripts/test-prompt-map.mjs"];
     while (q.length) {
       const f = q.shift(); if (need.has(f)) continue; need.add(f);
-      const src = fs.readFileSync(path.join(SCRIPTS, f), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
-      for (const m of src.matchAll(/(?:^|[\s;])(?:import|export)\s[^"'`;]*?\bfrom\s*["'](\.\/[^"']+)["']|(?:^|[\s;])import\s*["'](\.\/[^"']+)["']|\bimport\(\s*["'](\.\/[^"']+)["']\s*\)/gm)) q.push(path.basename(m[1] || m[2] || m[3]));
+      if (!f.endsWith(".mjs")) continue;
+      const src = fs.readFileSync(path.join(SCRIPTS, "..", f), "utf8").split("\n").filter((l) => !/^\s*\/\//.test(l)).join("\n");
+      for (const m of src.matchAll(/(?:^|[\s;])(?:import|export)\s[^"'`;]*?\bfrom\s*["'](\.\.?\/[^"']+)["']|(?:^|[\s;])import\s*["'](\.\.?\/[^"']+)["']|\bimport\(\s*["'](\.\.?\/[^"']+)["']\s*\)/gm)) {
+        const rel = path.posix.normalize(path.posix.join(path.posix.dirname(f), m[1] || m[2] || m[3]));
+        if (rel.startsWith("../")) throw new Error(`copyFiles: ${f} imports ${rel}, outside the skill (the copy cannot carry it)`);
+        q.push(rel);
+      }
     }
-    for (const f of need) fs.copyFileSync(path.join(SCRIPTS, f), path.join(to, f));
+    for (const f of need) { fs.mkdirSync(path.dirname(path.join(to, f)), { recursive: true }); fs.copyFileSync(path.join(SCRIPTS, "..", f), path.join(to, f)); }
+    return path.join(to, "scripts");
   };
+  // a crash is never a catch (HEAD 13:00, as c5a37c79): a copy that cannot load a module, or a script with a syntax error, counts as survived
+  const CRASH = /ERR_MODULE_NOT_FOUND|Cannot find (?:module|package)|^SyntaxError: (?!.*JSON)/m;
+  const runSuite = (sdir) => new Promise((resolve) => {
+    const c = spawn(process.execPath, [path.join(sdir, "test-prompt-map.mjs"), "--suite-json", sdir], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NODE_OPTIONS: "", PEWP_RULES_DIR: path.join(SKILL, "rules"), PEWP_FIXTURES_DIR: path.join(SKILL, "fixtures") } });
+    let out = "", err = ""; c.stdout.on("data", (d) => (out += d)); c.stderr.on("data", (d) => (err += d));
+    const t = setTimeout(() => c.kill(), 10 * 60_000);
+    c.on("close", (code) => {
+      clearTimeout(t);
+      let rs; try { rs = JSON.parse(out.slice(out.lastIndexOf("\n") + 1)); } catch { rs = [{ name: "mutant suite did not finish", ok: false, detail: err.slice(-900) }]; }
+      const fromDetail = rs.filter((r) => !r.ok).map((r) => (String(r.detail || "").match(CRASH) || [])[0]).find(Boolean);
+      const crash = code === null ? "killed (no exit code)" : (err.match(CRASH) || [])[0] || fromDetail || "";
+      resolve({ rs, crash });
+    });
+  });
+  // an unchanged copy must be green before any mutant runs: a copy that misses a file the code reaches makes every mutant red for the wrong reason
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-pmm-"));
+  const baseRun = await runSuite(copyFiles(base));
+  try { fs.rmSync(base, { recursive: true, force: true }); } catch {}
+  const baseRed = baseRun.rs.filter((r) => !r.ok);
+  if (baseRed.length || baseRun.crash) {
+    console.log(`FAIL mutants: the unchanged copy is not green (${baseRed.length} failing${baseRun.crash ? ", crashed: " + baseRun.crash.slice(0, 200) : ""}; e.g. ${(baseRed[0] || {}).name || "-"}): no mutant ran`);
+    mutantsBad = MUTANTS.length;
+  } else console.log("M the unchanged copy is green: " + baseRun.rs.length + "/" + baseRun.rs.length);
+  if (!mutantsBad && !args.includes("--copy-check")) { // --copy-check: only the unchanged-copy check (a plain run, no mutant)
   const results = new Array(MUTANTS.length), jobs = [];
   for (const [i, [file, from, to, expectRe, why]] of MUTANTS.entries()) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-pmm-"));
-    copyFiles(root);
-    const f = path.join(root, file), src = fs.readFileSync(f, "utf8"), n = src.split(from).length - 1;
+    const sdir = copyFiles(root);
+    const f = path.join(sdir, file), src = fs.readFileSync(f, "utf8"), n = src.split(from).length - 1;
     if (n !== 1) { results[i] = { i, file, why, status: "PATCH-NOT-APPLIED", detail: `target text found ${n}x` }; fs.rmSync(root, { recursive: true, force: true }); continue; }
     fs.writeFileSync(f, src.replace(from, () => to));
-    jobs.push({ i, file, why, expectRe, root });
+    jobs.push({ i, file, why, expectRe, root, sdir });
   }
-  const runJob = (j) => new Promise((resolve) => {
-    const c = spawn(process.execPath, [path.join(j.root, "test-prompt-map.mjs"), "--suite-json", j.root], { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, NODE_OPTIONS: "", PEWP_RULES_DIR: path.join(SKILL, "rules"), PEWP_FIXTURES_DIR: path.join(SKILL, "fixtures") } });
-    let out = ""; c.stdout.on("data", (d) => (out += d));
-    const t = setTimeout(() => c.kill(), 10 * 60_000);
-    c.on("close", () => {
-      clearTimeout(t);
-      let rs; try { rs = JSON.parse(out.slice(out.lastIndexOf("\n") + 1)); } catch { rs = [{ name: "mutant suite did not finish", ok: false }]; }
-      const red = rs.filter((r) => !r.ok), right = red.filter((r) => j.expectRe.test(r.name));
-      results[j.i] = { i: j.i, file: j.file, why: j.why, status: right.length ? "RED (right reason)" : red.length ? "RED (other reason only)" : "GREEN (survived)", red: red.length, detail: (right[0] || red[0] || {}).name };
-      try { fs.rmSync(j.root, { recursive: true, force: true }); } catch {}
-      resolve();
-    });
-  });
+  const runJob = async (j) => {
+    const { rs, crash } = await runSuite(j.sdir);
+    const red = rs.filter((r) => !r.ok), right = red.filter((r) => j.expectRe.test(r.name));
+    results[j.i] = { i: j.i, file: j.file, why: j.why, status: crash ? "CRASHED (survived)" : right.length ? "RED (right reason)" : red.length ? "RED (other reason only)" : "GREEN (survived)", red: red.length, detail: crash ? crash.slice(0, 200) : (right[0] || red[0] || {}).name };
+    try { fs.rmSync(j.root, { recursive: true, force: true }); } catch {}
+  };
   const queue = [...jobs];
   await Promise.all(Array.from({ length: Math.min(4, os.cpus().length) }, async () => { while (queue.length) await runJob(queue.shift()); }));
   for (const r of results) console.log(`M mutant ${String(r.i + 1).padStart(2)} ${r.file}: ${r.why} -> ${r.status}${r.red ? ` (${r.red} failing; e.g. ${r.detail})` : r.detail ? ` ${r.detail}` : ""}`);
   const ok = results.filter((r) => r.status === "RED (right reason)").length;
   console.log(`${ok === results.length ? "PASS" : "FAIL"} mutants ${ok}/${results.length} went red for the right reason`);
   mutantsBad = results.length - ok;
+  }
 }
 if (args.includes("--json")) console.log(JSON.stringify({ passed: main.length - failed.length, total: main.length, failed: failed.map((r) => r.name) }));
 process.exit(failed.length || mutantsBad ? 1 : 0);
