@@ -123,7 +123,7 @@ async function scenarios(dir) {
     W(path.join(sk, "site-checks", "empty.example", ".pewp", "business.json"), { name: "Empty Co", locations: [] });
     fs.mkdirSync(path.join(cl, "empty"), { recursive: true }); W(path.join(cl, "empty", "board.json"), { host: "empty.example", rows: {} }); fs.writeFileSync(path.join(cl, "empty", "profile.md"), "# Empty Co\n");
     const app = await import(pathToFileURL(path.join(dir, "board-app.mjs")).href + "?" + Math.random());
-    const html = app.renderApp({ skillDir: sk, clientsDir: cl, host: "empty.example" }) ?? "", sec = (html.split('<section class="fpm"')[1] ?? "").split("</section>")[0];
+    const html = app.renderApp({ skillDir: sk, clientsDir: cl, host: "empty.example", now: NOW }) ?? "", sec = (html.split('<section class="fpm"')[1] ?? "").split("</section>")[0];
     const firstLine = (sec.split(/<p class="fpm-/)[1] ?? "");
     check("FP18: the client page has a 'First page map' section whose first line is the open gap count per department, shown even when every cell is MISSING 'step not run', then one line naming the run steps that fill them", sec.includes("First page map") && /^dept"/.test(firstLine) && ["OMNIFRAME", "AUDIT", "WEBSITES", "PLATFORM", "OWNER DECISION"].every((d) => firstLine.split("</p>")[0].includes(d)) && /fpm-steps/.test(sec) && /capture-collect/.test(sec) && /step not run/.test(sec), sec.slice(0, 700));
     const iH = html.indexOf('<h1>'), iM = html.indexOf('class="meta"'), iF = html.indexOf('class="fpm"'), iHero = html.indexOf('class="hero"');
@@ -131,7 +131,7 @@ async function scenarios(dir) {
     const css = (html.match(/<style>([\s\S]*?)<\/style>/) ?? [])[1] ?? "", fpmCss = css.split("}").filter((r) => /\.fpm/.test(r)).join("}");
     check("FP21: the phrase table fits 1440 with no sideways scroll: headers are set vertical (no nowrap id text), cells are narrow, and nothing in the section is under 14px", /\.fpm-t th\{[^}]*writing-mode:vertical-rl/.test(css) && !/\.fpm-t th\{[^}]*white-space:nowrap/.test(css) && !/font-size:1[0-3]px/.test(fpmCss), fpmCss.slice(0, 600));
     check("FP22: with 0 phrases there is no counts line at all (no orphan 'cells, 0 phrases' text); the one 'no phrase file' line carries the fact", !/fpm-counts/.test(sec) && !/cells,/.test(sec) && /fpm-none/.test(sec), sec.slice(0, 700));
-    const html2 = app.renderApp({ skillDir: sk, clientsDir: cl, host: "cli.example" }) ?? "", sec2 = (html2.split('<section class="fpm"')[1] ?? "").split("</section>")[0];
+    const html2 = app.renderApp({ skillDir: sk, clientsDir: cl, host: "cli.example", now: NOW }) ?? "", sec2 = (html2.split('<section class="fpm"')[1] ?? "").split("</section>")[0];
     check("FP19: with phrases the section lists them, the money phrases first, each with a cell per contract item (status, capturedAt, device)", (sec2.match(/data-phrase=/g) ?? []).length >= 4 && sec2.indexOf("data-phrase=") < sec2.indexOf("alpha loans") && (sec2.match(/data-item="google-top10"/g) ?? []).length >= 4 && /INHERITED/.test(sec2), sec2.slice(0, 600));
   } finally { rmTmp(tmp); }
   return results;
@@ -157,13 +157,13 @@ const MUTANTS = [
   one("the age limit is ignored", "lib-phrase-map.mjs", "c.capturedAt && d > item.maxAgeDays", "false", /^FP12:/),
   one("Search Console is never an owner decision", "lib-phrase-map.mjs", "business?.ownerDecision?.[item.id]) return cellOf(\"OWNER DECISION\"", "false) return cellOf(\"OWNER DECISION\"", /^FP13:/),
   one("the join does not fold case", "lib-phrase-map.mjs", "normQuery(typeof q === \"string\" ? q : q?.query)", "String(typeof q === \"string\" ? q : q?.query).trim()", /^FP2:/),
-  one("the board page has no first page map", "board-app.mjs", "fpmHtml(c, skillDir, clientsDir) +", "", /^FP18:/),
+  one("the board page has no first page map", "board-app.mjs", "fpmHtml(c, skillDir, clientsDir, now) +", "", /^FP18:/),
   one("the run steps line is empty", "board-app.mjs", "pm.steps.length ? \"Run steps", "false ? \"Run steps", /^FP18:/),
   one("the CLI writes without --write", "phrase-map.mjs", "if (A.includes(\"--write\")) {", "if (true) {", /^FP16:/),
   one("a free-download word does not block a money phrase", "lib-phrase-map.mjs", "has(k, mr.notWords ?? []) || ", "", /^FP10b:/),
   one("another company's brand does not block a money phrase", "lib-phrase-map.mjs", " || has(k, brands)", "", /^FP10b:/),
   one("the client's own brand is dropped from the brand list too", "lib-phrase-map.mjs", ".filter((b) => !ownName.includes(b))", "", /^FP10b:/),
-  one("the section is after the scores", "board-app.mjs", "    fpmHtml(c, skillDir, clientsDir) +\n    '<section class=\"hero\">", "    '<section class=\"hero\">", /^FP20:/),
+  one("the section is after the scores", "board-app.mjs", "    fpmHtml(c, skillDir, clientsDir, now) +\n    '<section class=\"hero\">", "    '<section class=\"hero\">", /^FP20:/),
   one("headers are not vertical", "board-app.mjs", ".fpm-t th{font-size:14px;font-weight:400;padding:8px 4px;writing-mode:vertical-rl;", ".fpm-t th{font-size:14px;font-weight:400;padding:8px 4px;white-space:nowrap;", /^FP21:/),
   one("a small font in the section", "board-app.mjs", ".fpm .rk{color:var(--mute);font-size:14px}", ".fpm .rk{color:var(--mute);font-size:12px}", /^FP21:/),
   one("0 phrases still prints a counts line", "board-app.mjs", "phrases</p>\" : \"\";", "phrases</p>\" : '<p class=\"fpm-counts\">0 phrases</p>';", /^FP22:/),

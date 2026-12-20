@@ -22,10 +22,10 @@ export const hostsOf = (skillDir, clientsDir) => clientHostsOf(skillDir, clients
 export const contractOf = (skillDir) => readJson(path.join(skillDir, "client-board-contract.json")) ?? readJson(path.join(here, "client-board-contract.json"));
 // the "First page map" section (FIRST-PAGE-MAP): the open gaps per department first, the run steps that fill the empty cells, the gap list, then every phrase with one cell per contract item
 const FPM = { HAVE: ["H", "Have"], INHERITED: ["I", "Inherited"], MISSING: ["M", "Missing"], PARTIAL: ["P", "Partial"], BLOCKED: ["B", "Blocked"], "NOT AVAILABLE FREE": ["N", "Not available free"], "OWNER DECISION": ["O", "Owner decision"] };
-export function fpmHtml(c, skillDir, clientsDir) {
+export function fpmHtml(c, skillDir, clientsDir, now = new Date().toISOString()) {
   const contract = readFpContract(skillDir) ?? readFpContract(here);
   if (!contract) return "";
-  const pm = readPhraseMap({ pewp: c.pewp, contract, business: c.business, client: { host: c.host, national: isNationalClient(clientRulesOf(clientsDir, c.folder)) }, now: new Date().toISOString() });
+  const pm = readPhraseMap({ pewp: c.pewp, contract, business: c.business, client: { host: c.host, national: isNationalClient(clientRulesOf(clientsDir, c.folder)) }, now });
   const dept = '<p class="fpm-dept">' + DEPTS.map((d) => '<span data-dept="' + esc(d) + '"><b>' + pm.byDept[d].gaps + "</b> " + esc(d) + "</span>").join("") + "</p>";
   const steps = '<p class="fpm-steps">' + (pm.steps.length ? "Run steps that fill the cells marked step not run: " + esc(pm.steps.join(", ")) : "No cell is waiting on a run step.") + "</p>";
   const counts = pm.phrases.length ? '<p class="fpm-counts">' + STATUSES.filter((s) => pm.counts[s]).map((s) => esc(FPM[s][1]) + " <b>" + pm.counts[s] + "</b>").join(" / ") + " cells, " + pm.phrases.length + " phrases</p>" : "";
@@ -100,7 +100,7 @@ const JS = "document.addEventListener('input',function(e){var i=e.target;if(!i.m
   "document.addEventListener('click',function(e){var b=e.target.closest('.gather[data-gather]');if(!b||b.disabled)return;var a=b.closest('.tile');b.disabled=true;fetch('/gather',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token:T,client:H,family:b.getAttribute('data-gather')})}).then(function(r){if(r.status===202||r.status===409)poll(a);else{paint(a,{status:'blocked',reason:'press refused ('+r.status+')'});b.disabled=false}})});" +
   "document.querySelectorAll('.tile .gstate[data-gstate=running]').forEach(function(g){poll(g.closest('.tile'))})})();";
 
-export function renderApp({ skillDir, clientsDir, host = null, query = {}, token = "" }) {
+export function renderApp({ skillDir, clientsDir, host = null, query = {}, token = "", now = new Date().toISOString() }) {
   const contract = contractOf(skillDir), rail = railOf({ skillDir, clientsDir });
   const cur = host ?? rail[0]?.host;
   if (!cur || !rail.some((r) => r.host === cur)) return null;
@@ -121,7 +121,7 @@ export function renderApp({ skillDir, clientsDir, host = null, query = {}, token
   const body = '<div class="app"><nav class="rail" aria-label="Clients"><h2>Clients, lowest score first</h2>' + railHtml + "</nav><main>" +
     '<select class="picker" aria-label="Client">' + rail.map((r) => opt(pageOf(r.host, ""), r.name + " " + r.pct + "%", r.host === cur)).join("") + "</select>" +
     "<h1>" + esc(name) + '</h1><p class="meta"><span>' + esc(cur) + '</span><span data-head="stage">Stage: ' + (lastRun ? esc(lastRun.station) + ", last step run " + esc(lastRun.id) : "no run yet") + '</span><span data-head="read">Data read ' + esc(c.readOn ?? "date not recorded") + "</span></p>" +
-    fpmHtml(c, skillDir, clientsDir) +
+    fpmHtml(c, skillDir, clientsDir, now) +
     '<section class="hero"><div class="meter" data-meter="data"><span class="lab">Data score</span><b class="big">' + sc.pct + '%</b><span class="sub">' + sc.atFloor + " of " + sc.of + (sc.na ? " that apply; " + sc.na + " not applicable" : " at floor") + "</span>" + bar(sc.value) + "</div>" +
     '<div class="meter" data-meter="steps"><span class="lab">Audit steps run</span><b class="big">' + (sr.n == null ? "no run yet" : sr.n + " of " + sr.N) + '</b><span class="sub">' + (sr.n == null ? "no run record for this client" : pct(sr.n / sr.N) + "% of the audit steps ran, " + sr.partial + " partial") + "</span>" + bar(sr.n == null ? 0 : sr.n / sr.N) + "</div></section>" +
     '<p class="strip">' + strip + "</p>" +
