@@ -40,9 +40,9 @@ export const tests = [
     const text = readFileSync(SCRIPT, 'utf8');
     // B7b: the task is removed only when the test path is empty, like the HKCU writes
     ctx.ok(/if \(-not \$env:KIT_BOOTSTRAP_TEST_PATH -and [^\r\n]*\{ Unregister-ScheduledTask/.test(text), 'B7b Unregister-ScheduledTask is not guarded by -not $env:KIT_BOOTSTRAP_TEST_PATH on its line');
-    // B2 installs the pinned claude (the minimum it checks), never a channel (HEAD 10:49 PM, 7-day rule)
-    const pin = (text.match(/\$v -lt \[version\]'(\d+\.\d+\.\d+)'/) || [])[1];
-    ctx.ok(!!pin && text.includes('-File $inst ' + pin + ';'), 'B2 install.ps1 argument is not the pinned claude ' + pin);
+    // B2 installs claude with Anthropic's official installer on the latest channel (owner 2026-12-20 10:55 PM, HEAD 10:56 PM)
+    ctx.ok(text.includes("Invoke-WebRequest 'https://claude.ai/install.ps1'"), 'B2 does not fetch https://claude.ai/install.ps1');
+    ctx.ok(/-File \$inst latest;/.test(text), 'B2 install.ps1 argument is not latest');
     // node v20 -> blocked at B1-node, whatever else is on the path
     let r = ps(ctx, [], stubs(ctx.dir, ['node'], { node: 'v20.0.0' }));
     ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B1-node/.test(r.out), 'v20 node: exit ' + r.status + ' ' + r.out.slice(0, 300));
