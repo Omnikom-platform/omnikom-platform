@@ -503,7 +503,7 @@ if (isMain(import.meta.url)) { // lib-main.mjs: real paths (started through a ju
     for (const mu of MUTANTS.filter((m, i) => i % sn === sk).filter((m) => !opt("--mutant") || m.name.includes(opt("--mutant")))) {
       ran++;
       const mdir = tmp("pewp-mutant-"); const sdir = path.join(mdir, "scripts");
-      for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
+      for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); if (fs.existsSync(path.join(scriptsDir, "..", "schemas"))) fs.cpSync(path.join(scriptsDir, "..", "schemas"), path.join(mdir, "schemas"), { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
       for (const f of ["fix-worker-prompt.md"]) if (fs.existsSync(path.join(scriptsDir, "..", f))) fs.copyFileSync(path.join(scriptsDir, "..", f), path.join(mdir, f));
       const target = path.join(sdir, mu.file); const src = fs.readFileSync(target, "utf8"); const count = src.split(mu.from).length - 1;
       if (count !== 1) { console.log(`FAIL mutant "${mu.name}": patch target found ${count} times in ${mu.file} (the patch did not apply)`); failed++; fs.rmSync(mdir, { recursive: true, force: true }); continue; }

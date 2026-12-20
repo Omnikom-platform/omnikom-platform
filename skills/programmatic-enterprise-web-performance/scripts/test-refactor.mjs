@@ -769,7 +769,7 @@ if (!failed && !A.includes("--no-mutants") && (!onlyWhat || opt("--mutant"))) {
   for (const mu of MUTANTS.filter((m) => !opt("--mutant") || opt("--mutant").split("|").some((p) => m.name.includes(p)))) {
     const mdir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-mutant-"));
     const sdir = path.join(mdir, "scripts");
-    for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
+    for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); if (fs.existsSync(path.join(scriptsDir, "..", "schemas"))) fs.cpSync(path.join(scriptsDir, "..", "schemas"), path.join(mdir, "schemas"), { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
     for (const f of ["fix-worker-prompt.md"]) if (fs.existsSync(path.join(scriptsDir, "..", f))) fs.copyFileSync(path.join(scriptsDir, "..", f), path.join(mdir, f));
     for (const d of ["stages", "checklist", "checks-builtin"]) if (fs.existsSync(path.join(scriptsDir, "..", d))) fs.cpSync(path.join(scriptsDir, "..", d), path.join(mdir, d), { recursive: true });
     const target = path.join(sdir, mu.file);
