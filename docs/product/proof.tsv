@@ -177,3 +177,6 @@ B2	test	apps/dashboard/tests/sign-out.spec.ts	B2 Sign out ends the session
 B4	test	apps/dashboard/tests/business-switch.spec.ts	B4 the switcher changes business
 B26	test	apps/dashboard/src/pages/staff/ClientList.test.tsx	each row links to its parts screen
 B28	test	apps/dashboard/src/pages/staff/PartsBoard.test.tsx	has one Apply the plan button
+B29	test	apps/dashboard/src/pages/staff/Run.test.tsx	seeded fault: Run enabled while a run is active
+B29	test	apps/dashboard/src/pages/staff/run-calls.test.ts	sends the stored sha under approval.<kind>, then confirms that answer, then resumes the run
+B29	test	apps/dashboard/src/pages/staff/run-data.test.ts	reads at once, then every 5 s while the run is going
