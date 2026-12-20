@@ -385,7 +385,7 @@ if (isMain(import.meta.url)) {
       ran++;
       const mdir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-capmut-"));
       const sdir = path.join(mdir, "scripts");
-      for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
+      for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); if (fs.existsSync(path.join(scriptsDir, "..", "schemas"))) fs.cpSync(path.join(scriptsDir, "..", "schemas"), path.join(mdir, "schemas"), { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
       const target = path.join(sdir, mu.file), src = fs.readFileSync(target, "utf8"), count = src.split(mu.from).length - 1;
       if (count !== 1) { console.log(`FAIL mutant "${mu.name}": patch target found ${count} times in ${mu.file} (the patch did not apply)`); failed++; fs.rmSync(mdir, { recursive: true, force: true }); continue; }
       fs.writeFileSync(target, src.replace(mu.from, () => mu.to));

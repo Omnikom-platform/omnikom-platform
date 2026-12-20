@@ -293,6 +293,8 @@ if (!args.includes("--no-mutants") && !opt("--scripts")) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-mpm-"));
     fs.cpSync(SCRIPTS, path.join(root, "scripts"), { recursive: true });
     fs.cpSync(path.join(SCRIPTS, "..", "rules"), path.join(root, "rules"), { recursive: true });
+    fs.cpSync(path.join(SCRIPTS, "..", "schemas"), path.join(root, "schemas"), { recursive: true }); // lib-position.mjs imports ../schemas/engine-parts.json
+    fs.cpSync(path.join(SCRIPTS, "..", "collector", "src"), path.join(root, "collector", "src"), { recursive: true }); // local-grid.mjs imports ../collector/src/mapsList.mjs
     const f = path.join(root, "scripts", file), src = fs.readFileSync(f, "utf8"), n = src.split(from).length - 1;
     if (n !== 1) { results[i] = { i, file, why, status: n ? "PATCH-AMBIGUOUS" : "PATCH-NEVER-APPLIED", detail: `${n} x ${from}` }; continue; }
     fs.writeFileSync(f, src.split(from).join(to));
