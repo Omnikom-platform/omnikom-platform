@@ -284,7 +284,7 @@ if (!failed && !A.includes("--no-mutants")) {
   const list = MUTANTS.filter((m) => !opt("--mutant") || m.name.includes(opt("--mutant")));
   for (const mu of list) {
     const mdir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-fresh-mut-"));
-    for (const d of ["scripts", "checks-builtin", "fixtures", "checklist", "rules"]) if (fs.existsSync(path.join(SKILL, d))) fs.cpSync(path.join(SKILL, d), path.join(mdir, d), { recursive: true, filter: (s) => !/[\\/]fixtures[\\/](site|site-clean|measure|pewp)([\\/]|$)/.test(s) });
+    for (const d of ["scripts", "schemas", "checks-builtin", "fixtures", "checklist", "rules"]) if (fs.existsSync(path.join(SKILL, d))) fs.cpSync(path.join(SKILL, d), path.join(mdir, d), { recursive: true, filter: (s) => !/[\\/]fixtures[\\/](site|site-clean|measure|pewp)([\\/]|$)/.test(s) });
     const target = path.join(mdir, mu.file);
     const src = fs.readFileSync(target, "utf8");
     const count = src.split(mu.from).length - 1;
