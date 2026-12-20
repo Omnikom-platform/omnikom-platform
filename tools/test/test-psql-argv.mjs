@@ -16,9 +16,9 @@ const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.l
 
 // file:line of the spawn (line of the spawn call) -> why its argv may hold a connection or a value. Local throwaway databases only.
 export const ALLOW = [
-  { at: 'tools/omnikom-cli/test/take-db.mjs:28', reason: 'a local throwaway cluster started by the test itself (db.url is 127.0.0.1, a generated password); never a real database' },
+  { at: 'tools/omnikom-cli/test/take-db.mjs:29', reason: 'a local throwaway cluster started by the test itself (db.url is 127.0.0.1, a generated password); never a real database' },
   { at: 'tools/migration-lint/test/pg-facts.mjs:11', reason: 'a local throwaway cluster: argv is -h 127.0.0.1 -p <port> -U postgres (no password) plus the caller\'s own flags (args is a parameter, not a const array)' },
-  { at: 'tools/omnikom-cli/test/harness.mjs:136', reason: 'a local throwaway cluster: argv is -h 127.0.0.1 -p <port> -U postgres (no password) plus the caller\'s own flags (args is a parameter, not a const array)' },
+  { at: 'tools/omnikom-cli/test/harness.mjs:134', reason: 'a local throwaway cluster: argv is -h 127.0.0.1 -p <port> -U postgres (no password) plus the caller\'s own flags (args is a parameter, not a const array)' },
 ];
 
 // a call whose first argument is 'psql' (spawnSync, spawn, ctx.spawn, a sh() wrapper, any callee): the argv that follows must be readable

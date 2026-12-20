@@ -41,7 +41,9 @@ export async function stagingGroup(ctx) {
   const scrub = t => cuts.reduce((s, c) => s.split(c).join('<db>'), String(t || '')).split(url).join('<db url>');
   const env = { ...ctx.env, ...pgEnv(url), PGOPTIONS: READ_ONLY };   // the URL goes by PG* variables, never argv (CLI-HARDEN H3)
   const q = (sql, stop) => {
-    const r = ctx.spawn('psql', ['-X', '-q', '-t', '-A', ...(stop ? ['-v', 'ON_ERROR_STOP=1'] : []), '-c', sql], { encoding: 'utf8', timeout: 60000, windowsHide: true, env });
+    const argv = ['-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-c', sql];   // every argument in one const array the psql argv gate reads
+    if (!stop) argv.splice(argv.indexOf('-v'), 2);   // no ON_ERROR_STOP when the caller does not stop on an error
+    const r = ctx.spawn('psql', argv, { encoding: 'utf8', timeout: 60000, windowsHide: true, env });
     if (r.error) return { ok: false, text: 'could not run psql: ' + scrub(r.error.code || r.error.message).slice(0, 200) };
     return r.status === 0 ? { ok: true, text: scrub(r.stdout).trim() } : { ok: false, text: scrub(r.stderr || r.stdout).trim().slice(0, 300) };
   };

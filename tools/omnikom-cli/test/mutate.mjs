@@ -1337,7 +1337,7 @@ const MUTANTS = [
   ["[push] an unchecked seeded-fault list is not named", "commands/check-targets.mjs", "(t.loose.length ? '; NOT CHECKED: ' + t.loose.length + ' lists' : '')", "''", 'unit', ['pushTests']],
   ["[check-targets] an unchecked seeded-fault list is not named", "commands/check-targets.mjs", "(t.loose.length ? '; NOT CHECKED: ' + t.loose.length + ' lists' : '')", "''", 'unit', ['checkTargetsTests']],
   ["[staging] the read-only option is dropped", "commands/staging.mjs", "const env = { ...ctx.env, ...pgEnv(url), PGOPTIONS: READ_ONLY };", "const env = { ...ctx.env, ...pgEnv(url) };", 'unit', ['stagingProbeTests']],
-  ["[staging] the URL goes to psql by argv again (CLI-HARDEN H3)", "commands/staging.mjs", "ctx.spawn('psql', ['-X',", "ctx.spawn('psql', [url, '-X',", 'unit', ['stagingProbeTests']],
+  ["[staging] the URL goes to psql by argv again (CLI-HARDEN H3)", "commands/staging.mjs", "const argv = ['-X', '-q', '-t', '-A',", "const argv = [url, '-X', '-q', '-t', '-A',", 'unit', ['stagingProbeTests']],
   ["[staging] the connection is not passed by PG* variables", "commands/staging.mjs", "const env = { ...ctx.env, ...pgEnv(url), PGOPTIONS: READ_ONLY };", "const env = { ...ctx.env, PGOPTIONS: READ_ONLY };", 'unit', ['stagingProbeTests']],
   ["[staging] the function name pattern is dropped", "commands/staging.mjs", "if (extra.length || !NAME_PATTERN.test(name || '')) throw", "if (extra.length || !name) throw", 'unit', ['stagingProbeTests']],
   ["[staging] the URL is not scrubbed from the output", "commands/staging.mjs", "const scrub = t => cuts.reduce((s, c) => s.split(c).join('<db>'), String(t || '')).split(url).join('<db url>');", "const scrub = t => String(t || '');", 'unit', ['stagingProbeTests']],
