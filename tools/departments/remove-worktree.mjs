@@ -12,6 +12,7 @@
 //     PATH must be departments/NAME/builders/SLUG, not held by git worktree list, and NAME's tip must be an ancestor of backup-gh/master; else REFUSED, exit 2,
 //     nothing removed. Client run data: exit 3 as in the normal mode. Removal is retried on EBUSY/EPERM/ENOTEMPTY up to 120 s; never a kill, never a force.
 //     Still held: exit 4, "left: PATH ...; holder pid N image (matched by command line)" (a process whose command line names the folder) or "holder unknown".
+//   --leftover PATH --orphan [--repo DIR ...] [--dry-run]: deletes ONE builders/ entry no branch owns, file by file; see orphanMain for the refusals.
 //   4  git unregistered the tree but the folder is left (a real file, a part we cannot read, or Windows holds it): branch and sha named, nothing deleted by us
 //      but links and empty folders. Nothing is deleted in bulk; a link is removed by itself, never its target.
 import { readdirSync, statSync, existsSync, lstatSync, readFileSync, rmdirSync, unlinkSync, realpathSync } from 'node:fs';
@@ -145,6 +146,71 @@ const merged = (repo, branch) => git(repo, ['rev-parse', '--verify', '--quiet', 
   git(repo, ['merge-base', '--is-ancestor', 'refs/heads/' + branch, 'refs/remotes/backup-gh/master']).status === 0;
 const BUILDERS = /\/departments\/[^/]+\/builders\/[^/]+$/;
 
+// --leftover PATH --orphan [--repo DIR ...] [--dry-run]: a builders/ entry that no branch owns (logs, outputs, scratch), a folder or one file.
+// Deleted file by file (never a bulk delete, never through a link) only when: it is under departments/NAME/builders/; no --repo's worktree list
+// holds it or a folder inside it (an unreadable list refuses); no .git at any depth; no untracked client run data (exit 3, KEEP lines); no browser
+// profile ("Local State", exit 3). Refusals: exit 2, nothing removed. A part still held at the end: exit 4.
+const heldUnder = (repo, root) => {
+  const r = git(repo, ['worktree', 'list', '--porcelain']);
+  if (r.status !== 0) return true; // cannot read the list: refuse
+  const norm = (p) => resolve(p).split(sep).join('/').toLowerCase();
+  const n = norm(root);
+  return r.stdout.split(/\r?\n/).some((l) => l.startsWith('worktree ') && (norm(l.slice(9)) === n || norm(l.slice(9)).startsWith(n + '/')));
+};
+// read-only: every file, link and folder under root at any depth, never entering a link
+export function readAll(root) {
+  const out = { files: [], links: [], dirs: [], gits: [], profiles: [], unreadable: null };
+  const go = (dir) => {
+    let names; try { names = readdirSync(dir); } catch (e) { out.unreadable = out.unreadable || { code: (e && e.code) || 'ERR', path: dir }; return; }
+    for (const e of names) {
+      const p = join(dir, e);
+      let st; try { st = lstatSync(p); } catch (x) { out.unreadable = out.unreadable || { code: (x && x.code) || 'ERR', path: p }; continue; }
+      if (e === '.git') out.gits.push(p);
+      if (st.isSymbolicLink()) { out.links.push(p); continue; }
+      if (st.isDirectory()) { out.dirs.push(p); go(p); continue; }
+      if (e === 'Local State') out.profiles.push(p);
+      out.files.push(p);
+    }
+  };
+  go(root);
+  return out;
+}
+function orphanMain(args) {
+  const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
+  const num = (n, d) => { const v = opt(n); return v === undefined ? d : Number(v); };
+  const path = opt('--leftover');
+  if (!path || path.startsWith('--')) { console.error('usage: remove-worktree.mjs --leftover <entry> --orphan [--repo DIR ...] [--dry-run]'); process.exit(2); }
+  const repos = args.flatMap((a, i) => (a === '--repo' && args[i + 1] ? [resolve(args[i + 1])] : []));
+  if (!repos.length) repos.push(resolve(process.cwd()));
+  const root = resolve(path);
+  const refuse = (why) => { console.error('REFUSED: ' + why + '; nothing removed.'); process.exit(2); };
+  if (!BUILDERS.test(slash(root))) refuse(root + ' is not under departments/NAME/builders/');
+  let st = null; try { st = lstatSync(root); } catch { /* gone */ }
+  if (!st) { console.log('already gone: ' + root); process.exit(0); }
+  if (st.isSymbolicLink()) refuse(root + ' is a link');
+  for (const repo of repos) if (heldUnder(repo, root)) refuse(root + ' is or holds a registered worktree of ' + repo + ', or that list cannot be read');
+  if (!st.isDirectory()) {
+    if (args.includes('--dry-run')) { console.log('DRY RUN: would remove the file ' + root); process.exit(0); }
+    unlinkSync(root); console.log('removed ' + root); process.exit(0);
+  }
+  const all = readAll(root);
+  if (all.unreadable) refuse('cannot read ' + all.unreadable.path + ' (' + all.unreadable.code + ')');
+  if (all.gits.length) refuse(root + ' holds a .git at ' + slash(relative(root, all.gits[0])));
+  const groups = scanKeep(root, new Set());
+  if (groups.size) { console.log('REFUSED: ' + groups.size + ' place(s) hold untracked client run data; nothing removed. Copy it out or into the store first.'); process.exit(3); }
+  if (all.profiles.length) { console.log('REFUSED: a browser profile (Local State) at ' + slash(relative(root, dirname(all.profiles[0]))) + '; nothing removed. Move it whole to the archive.'); process.exit(3); }
+  if (args.includes('--dry-run')) { console.log('DRY RUN: no client data, no profile, no .git; would remove ' + root + ' (' + all.files.length + ' files)'); process.exit(0); }
+  const opts = { limitMs: num('--limit-ms', LEFTOVER_LIMIT_MS), waitMs: num('--wait-ms', LEFTOVER_WAIT_MS) };
+  const left = (what) => { console.error('left: ' + root + ' (' + what + '); nothing forced, nothing killed'); process.exit(4); };
+  for (const l of all.links) { try { rmLink(l); } catch { left('a link is held: ' + slash(relative(root, l))); } }
+  for (const f of all.files) { try { unlinkSync(f); } catch (e) { left('a file is held: ' + slash(relative(root, f)) + ' ' + ((e && e.code) || 'ERR')); } }
+  for (const d of all.dirs.slice().reverse()) { const x = removeWithRetry(d, opts); if (!x.gone) left('a sub-folder is held: ' + slash(relative(root, d))); }
+  const x = removeWithRetry(root, opts);
+  if (!x.gone) left('still held after ' + x.tries + ' tries: ' + x.code);
+  console.log('removed ' + root + ' (' + all.files.length + ' files)');
+  process.exit(0);
+}
+
 function leftoverMain(args) {
   const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
   const num = (n, d) => { const v = opt(n); return v === undefined ? d : Number(v); };
@@ -196,6 +262,7 @@ function deleteBranch(common, branch) {
 
 function main() {
 const args = process.argv.slice(2);
+if (args.includes('--leftover') && args.includes('--orphan')) orphanMain(args);
 if (args.includes('--leftover')) leftoverMain(args);
 const dry = args.includes('--dry-run');
 const delBranch = args.includes('--delete-branch');

@@ -213,6 +213,36 @@ try {
   p = leftDir('gone'); rmdirSync(p);
   r = lf(p, 'lm');
   check('(r6b) a folder that is already gone: exit 0 "already gone"', r.status === 0 && /already gone/.test(r.out), r.out);
+  // ---- --leftover --orphan (WORKTREE-ORPHAN): a builders/ entry with no branch (logs, outputs, scratch); deleted file by file only when no repo lists it, it holds no .git, no client run data and no browser profile
+  const oc = (p, ...more) => run(['--leftover', p, '--orphan', '--repo', main, ...more]);
+  p = leftDir('o1'); const outsideO = join(tmp, 'outside-orphan'); put(outsideO, 'keep.txt'); mklink(outsideO, join(p, 'lnk'));
+  put(p, 'log.txt'); put(p, 'a/b/c/d/e/f/g/h/i/j/deep.json', '{}'); put(p, 'run/result.json', '{}');
+  r = oc(p);
+  check('(o1) an orphan entry with files 10 deep and a link: removed, exit 0; the link target stays', r.status === 0 && /removed /.test(r.out) && !existsSync(p) && existsSync(join(outsideO, 'keep.txt')), r.out);
+  p = leftDir('o2'); put(p, 'x/site-checks/x.com/run1.json', 'data');
+  r = oc(p);
+  check('(o2) an orphan entry holding client run data: exit 3, KEEP line, the file stays', r.status === 3 && /KEEP .*site-checks[\\/]x\.com/.test(r.out) && existsSync(join(p, 'x/site-checks/x.com/run1.json')), r.out);
+  p = leftDir('o3'); put(p, 'sub/.git', 'gitdir: nowhere'); put(p, 'sub/f.txt');
+  r = oc(p);
+  check('(o3) an orphan entry holding a .git at depth: refused, exit 2, nothing removed', r.status === 2 && /REFUSED: .*\.git/.test(r.out) && existsSync(join(p, 'sub/f.txt')), r.out);
+  p = leftDir('o4'); const wIn = treeAt(join(p, 'inner'), 'check/dx/inner'); put(p, 'note.txt');
+  r = oc(p);
+  check('(o4) an orphan entry with a registered worktree inside it: refused, exit 2, nothing removed', r.status === 2 && /REFUSED: .*registered worktree/.test(r.out) && existsSync(join(p, 'note.txt')) && existsSync(wIn), r.out);
+  p = join(tmp, 'elsewhere', 'o5'); put(p, 'f.txt');
+  r = oc(p);
+  check('(o5) --orphan on a path not under departments/NAME/builders/ is refused, exit 2, nothing removed', r.status === 2 && /REFUSED: .* is not under departments\/NAME\/builders\//.test(r.out) && existsSync(join(p, 'f.txt')), r.out);
+  p = join(tmp, 'departments', 'dx', 'builders', 'o6.log'); put(join(tmp, 'departments', 'dx', 'builders'), 'o6.log', 'log');
+  r = oc(p);
+  check('(o6) a lone file under builders/: removed, exit 0', r.status === 0 && /removed /.test(r.out) && !existsSync(p), r.out);
+  p = leftDir('o7'); put(p, 'profiles/p1/Local State', '{}'); put(p, 'profiles/p1/Default/Prefs', '{}');
+  r = oc(p);
+  check('(o7) an orphan entry holding a browser profile (Local State): exit 3, nothing removed', r.status === 3 && /browser profile/.test(r.out) && existsSync(join(p, 'profiles/p1/Local State')), r.out);
+  p = leftDir('o8'); put(p, 'f.txt');
+  r = oc(p, '--dry-run');
+  check('(o8) --orphan --dry-run: exit 0 "DRY RUN", the entry stays', r.status === 0 && /DRY RUN/.test(r.out) && existsSync(join(p, 'f.txt')), r.out);
+  p = leftDir('o9'); put(p, 'f.txt'); const notRepo = join(tmp, 'not-a-repo'); mkdirSync(notRepo, { recursive: true });
+  r = oc(p, '--repo', notRepo);
+  check('(o9) every --repo is read: a second repo whose worktree list cannot be read refuses, exit 2, nothing removed', r.status === 2 && /REFUSED/.test(r.out) && existsSync(join(p, 'f.txt')), r.out);
   // ---- WORKTREE-BRANCH-GUARD: --branch must be check/<dept>/<folder name>, compared as text (split on "/"), never as a pattern
   const guard = (id, slug, branch, wantRefused) => {
     git(main, 'branch', branch, 'lm');
