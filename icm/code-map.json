@@ -1,7 +1,7 @@
 {
   "version": 1,
   "counts": {
-    "sources": 1844,
+    "sources": 1847,
     "unowned": 0
   },
   "files": [
@@ -1514,11 +1514,14 @@
     {"path":"tools/kit/apply-pack.mjs","owner":"cli-and-testing","exports":["runApplyPack"],"tests":[],"feature":""},
     {"path":"tools/kit/cli.mjs","owner":"cli-and-testing","exports":["main"],"tests":["tools/audit/test/metrics.mjs","tools/audit/test/mutants-metrics.mjs","tools/kit/test/run.mjs","tools/proc-guard/test/run.mjs"],"feature":""},
     {"path":"tools/kit/doctor.mjs","owner":"cli-and-testing","exports":["MIN","runDoctor"],"tests":[],"feature":""},
+    {"path":"tools/kit/e2e/e2e.mjs","owner":"cli-and-testing","exports":["isSandboxProc","judgeSandbox","realDeps","renderWsb","run","sandboxStartArgs"],"tests":["tools/kit/test/e2e.test.mjs"],"feature":""},
+    {"path":"tools/kit/e2e/host-snap.mjs","owner":"cli-and-testing","exports":["PROBE_FILE","PROBE_REG","compare","snap"],"tests":["tools/kit/test/e2e.test.mjs"],"feature":""},
     {"path":"tools/kit/lib/kit-errors.mjs","owner":"cli-and-testing","exports":["Blocked","Failed","Refused","Usage","exitOf","parseFlags","scriptMain"],"tests":[],"feature":""},
     {"path":"tools/kit/lib/pack-list.mjs","owner":"cli-and-testing","exports":["ACTIVE_DAYS","MAX_FILE","MAX_TOTAL","NAME_RULES","NEVER","REQUIRED","listPackFiles","refusedName","wsKey"],"tests":[],"feature":""},
     {"path":"tools/kit/machine-keys.mjs","owner":"cli-and-testing","exports":["runMachineKeys"],"tests":[],"feature":""},
     {"path":"tools/kit/pack.mjs","owner":"cli-and-testing","exports":["leftovers","redact","runPack"],"tests":[],"feature":""},
     {"path":"tools/kit/resume.mjs","owner":"cli-and-testing","exports":["runResume"],"tests":[],"feature":""},
+    {"path":"tools/kit/test/e2e.test.mjs","owner":"cli-and-testing","exports":["lintWsb","tests"],"tests":[],"feature":""},
     {"path":"tools/kit/test/guard.test.mjs","owner":"cli-and-testing","exports":["tests"],"tests":[],"feature":""},
     {"path":"tools/kit/test/keys-resume-doctor.test.mjs","owner":"cli-and-testing","exports":["tests"],"tests":[],"feature":""},
     {"path":"tools/kit/test/lib.mjs","owner":"cli-and-testing","exports":["GUARDED","age","delimiter","existsSync","ghStub","hostSnap","isolation","makeSource","norm","packText","put","readPack","realPaths","sha256","wsKeyOf"],"tests":[],"feature":""},
