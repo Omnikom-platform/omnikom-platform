@@ -181,10 +181,27 @@ function extractReputation() {
   return { rating, reviewCount };
 }
 const REP_SITES = ['google', 'bbb', 'trustpilot', 'yelp'];   // each is reached by its name and the query typed in its own box (lib-reach-engine.mjs), never by a search link
-// the aggregate rating and count from the text of a results page: a DECIMAL rating next to a review count (a bare integer is a histogram label)
-export function reputationFromText(text) {
-  const m = String(text || '').match(/\b([0-5]\.\d)\s*(?:out of 5|stars?|\u2605)?\s*(?:\u00b7|\|)?\s*\(?([\d,]+)\)?\s*(reviews|ratings)/i);
-  return m ? { rating: +m[1], reviewCount: +m[2].replace(/,/g, '') } : { rating: null, reviewCount: null };
+// the aggregate rating and count of ONE business from the text of a results page: a DECIMAL rating next to a review count (a bare integer is a
+// histogram label), tied to the business by its name. A results page holds rivals too, so the page's first rating is never taken: each rating is
+// given to the nearest name hit before it (within 300 chars), and the rating closest after a hit of the name wins. The name is the query, or the
+// query with its last words (the city) dropped, at least 2 words. No hit of the name before a rating = null (never a rival's figure).
+const REP_RE = /\b([0-5]\.\d)\s*(?:out of 5|stars?|\u2605)?\s*(?:\u00b7|\|)?\s*\(?([\d,]+)\)?\s*(?:Google\s+)?(?:reviews|ratings)/gi;
+export function reputationFromText(text, name) {
+  const t = String(text || ''), low = t.toLowerCase();
+  const words = String(name || '').toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const hits = [];
+  for (let n = words.length; n >= Math.min(2, words.length) && n > 0; n--) {
+    const needle = words.slice(0, n).join(' ');
+    for (let i = low.indexOf(needle); i !== -1; i = low.indexOf(needle, i + 1)) hits.push(i + needle.length);
+  }
+  let best = null;
+  for (const m of t.matchAll(REP_RE)) {
+    const ends = hits.filter((e) => e <= m.index);
+    if (!ends.length) continue;
+    const dist = m.index - Math.max(...ends);
+    if (dist <= 300 && (!best || dist < best.dist)) best = { dist, rating: +m[1], reviewCount: +m[2].replace(/,/g, '') };
+  }
+  return best ? { rating: best.rating, reviewCount: best.reviewCount } : { rating: null, reviewCount: null };
 }
 export async function reputation(subject, site, query, { egress = 'us', read = readPage, warmRead = usBrowserRead, pace: paceFn = pace } = {}) {   // read = test seam of the headless reader (not Google); warmRead = the warm US Edge reader
   if (!REP_SITES.includes(site)) return null;
@@ -192,7 +209,7 @@ export async function reputation(subject, site, query, { egress = 'us', read = r
   if (site === 'google') {   // PROFILE-WARM: Google is read by typing the query in the warm US Edge, never by the headless reader
     const { portForExit } = await import('./exits.mjs');   // lazy: test-gather-filter copies this file into a folder without exits.mjs
     const r = await warmRead({ which: 'serp', query: query + ' reviews', pages: 1, withText: true, socksPort: portForExit(egress) ?? undefined }).catch(() => null);
-    const ex = r && r.text ? reputationFromText(r.text) : null;
+    const ex = r && r.text ? reputationFromText(r.text, query) : null;
     if (!ex || ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: null, at: Date.now() };
     return { subject, site, listed: true, rating: ex.rating, reviewCount: ex.reviewCount, ratingScale: 5, url: null, at: Date.now() };
   }

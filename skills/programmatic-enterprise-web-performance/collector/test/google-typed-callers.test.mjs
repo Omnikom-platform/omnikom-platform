@@ -45,6 +45,24 @@ test('C3 reputation google: the query plus " reviews" is typed through the warm 
   assert.equal(warmCalls.length, 1);
 });
 
+test('C3b reputation google: a rival rated first on the page is not the client; the rating nearest after the client\'s name is taken', async () => {
+  const warmRead = async () => ({ text: 'Acme Plumbing Denver reviews All Maps Rival Plumbing 3.9 (55) reviews Sponsored Denver plumbers open now Acme Plumbing 4.5 (10) reviews Plumber in Denver' });
+  const g = await reputation('client', 'google', 'Acme Plumbing Denver', { read: async () => ({}), warmRead, pace: async () => {} });
+  assert.ok(g && g.listed === true && g.rating === 4.5 && g.reviewCount === 10, JSON.stringify(g));
+});
+
+test('C3c reputation google: the "4.8 (1,234) Google reviews" form reads 4.8 from 1234 reviews', async () => {
+  const warmRead = async () => ({ text: 'Acme Plumbing 4.8 (1,234) Google reviews Plumber in Denver' });
+  const g = await reputation('client', 'google', 'Acme Plumbing Denver', { read: async () => ({}), warmRead, pace: async () => {} });
+  assert.ok(g && g.listed === true && g.rating === 4.8 && g.reviewCount === 1234, JSON.stringify(g));
+});
+
+test('C3d reputation google: a page that never names the client gives no rating (never a rival\'s figure)', async () => {
+  const warmRead = async () => ({ text: 'Rival Plumbing 3.9 (55) reviews Other Pipes 4.2 (80) reviews' });
+  const g = await reputation('client', 'google', 'Acme Plumbing Denver', { read: async () => ({}), warmRead, pace: async () => {} });
+  assert.ok(g && g.listed === false && g.rating === undefined, JSON.stringify(g));
+});
+
 test('C4 typeIntoPage types through the page\'s own CDP session and never navigates', async () => {
   const log = []; let atPath = '/'; let chars = '';
   const cdp = { async send(m, p = {}) {
