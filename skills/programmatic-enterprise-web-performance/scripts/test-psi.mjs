@@ -278,6 +278,7 @@ if (isMain(import.meta.url)) {
       const mdir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-psi-mutant-"));
       const sdir = path.join(mdir, "scripts");
       for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
+      fs.mkdirSync(path.join(mdir, "schemas"), { recursive: true }); fs.copyFileSync(path.join(scriptsDir, "..", "schemas", "engine-parts.json"), path.join(mdir, "schemas", "engine-parts.json")); // lib-position.mjs (via research-lib.mjs) imports ../schemas/engine-parts.json since d2548e63: every mutant copy carries it
       let applied = true;
       for (const p of mu.patches) {
         const target = path.join(sdir, p.file), src = fs.readFileSync(target, "utf8"), count = src.split(p.from).length - 1;
