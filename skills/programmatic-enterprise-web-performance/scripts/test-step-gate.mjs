@@ -169,6 +169,7 @@ async function mutants() {
   try {
     fs.cpSync(here, sdir, { recursive: true });
     fs.copyFileSync(path.join(here, "..", "sources.json"), path.join(dir, "sources.json"));
+    if (fs.existsSync(path.join(here, "..", "schemas"))) fs.cpSync(path.join(here, "..", "schemas"), path.join(dir, "schemas"), { recursive: true }); // parts-no-disk 260c0c72: lib-position.mjs imports ../schemas/engine-parts.json
     const text = fs.readFileSync(path.join(here, "lib-step-gate.mjs"), "utf8");
     const run = (src) => {
       fs.writeFileSync(path.join(sdir, "lib-step-gate.mjs"), src);
