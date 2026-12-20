@@ -357,6 +357,8 @@ if (!process.argv.includes("--no-mutants")) {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-itmut-"));
     fs.cpSync(HERE, path.join(root, "scripts"), { recursive: true });
     fs.cpSync(path.join(HERE, "..", "rules"), path.join(root, "rules"), { recursive: true });
+    fs.mkdirSync(path.join(root, "schemas"));
+    fs.copyFileSync(path.join(HERE, "..", "schemas", "engine-parts.json"), path.join(root, "schemas", "engine-parts.json")); // lib-position.mjs imports ../schemas/engine-parts.json (merge d2548e63)
     const f = path.join(root, "scripts", file), src = fs.readFileSync(f, "utf8");
     if (!src.includes(from)) { results[i] = { i, file, why, status: "PATCH-NEVER-APPLIED", detail: from.slice(0, 70) }; continue; }
     fs.writeFileSync(f, src.replace(from, to));
