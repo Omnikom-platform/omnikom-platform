@@ -21,6 +21,8 @@ if (args.includes("--mutants")) {
     { id: "long-reads-short-list", from: 'listName = "ci-tests-long.json"; i++;', to: 'listName = "ci-tests.json"; i++;' },
   ];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ci-list-mut-"));
+  // the runner starts each test with --import <its own folder>/netguard-import.mjs: every copy needs it beside it, or no test starts (case 1 red)
+  fs.copyFileSync(path.join(here, "netguard-import.mjs"), path.join(tmp, "netguard-import.mjs"));
   // a crash is never a catch (HEAD 13:00, as test-run-home.mjs): a run that does not end on its own summary line "test-ci-tests-list: ok/n"
   // with a FAIL line crashed (no result) and counts as survived. A copy of the runner with no change must be green first.
   const ranTo = (r) => { const out = String(r.stdout || ""); return r.status !== null && /^test-ci-tests-list: \d+\/\d+$/m.test(out) ? out : null; };
