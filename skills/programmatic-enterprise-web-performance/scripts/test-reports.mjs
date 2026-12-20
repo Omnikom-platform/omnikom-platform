@@ -675,6 +675,10 @@ if (isMain(import.meta.url) && !new URL(import.meta.url).search) {
   if (!failed && !A.includes("--no-mutants")) {
     console.log("\nWatched-fail mutants (each must turn the named assertions red; the unmutated tree is green above):");
     let caught = 0, ran = 0, notMeasured = 0;
+    // A mutant tree keeps its scripts/netguard-import.mjs until the loop ends: the G scenario imports the tree's own test-reports.mjs in this
+    // process, which loads the tree's guard; that guard then adds "--import <its file>" to every later node child, so deleting the whole tree
+    // made every later node child (the --check below and the scenario runs) die with ERR_MODULE_NOT_FOUND on Windows (UNIFY fix-wincheck).
+    const kept = [], dropTree = (d) => { const g = path.join(d, "scripts", "netguard-import.mjs"), keep = fs.existsSync(g) ? fs.readFileSync(g) : null; fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 }); if (keep) { fs.mkdirSync(path.dirname(g), { recursive: true }); fs.writeFileSync(g, keep); } kept.push(d); };
     const cdp0 = await import(pathToFileURL(path.join(scriptsDir0, "cdp-measure.mjs")).href);
     for (const mu of mutantsIn(groups).filter((m) => !opt("--mutant") || m.name.includes(opt("--mutant")))) {
       if (mu.needsChrome && !cdp0.CHROME_PATH) { console.log(`SKIP (no Chrome on this machine) ${mu.name}`); continue; }
@@ -682,16 +686,17 @@ if (isMain(import.meta.url) && !new URL(import.meta.url).search) {
       const mdir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-reports-mutant-"));
       for (const d of ["scripts", "rules", "checklist", "schemas", "fixtures", "stages"]) fs.cpSync(path.join(skill0, d), path.join(mdir, d), { recursive: true });
       const target = path.join(mdir, mu.file), src = fs.readFileSync(target, "utf8"), count = src.split(mu.from).length - 1;
-      if (count !== 1) { console.log(`FAIL mutant "${mu.name}": patch target found ${count} times in ${mu.file} (the patch did not apply)`); failed++; fs.rmSync(mdir, { recursive: true, force: true }); continue; }
+      if (count !== 1) { console.log(`FAIL mutant "${mu.name}": patch target found ${count} times in ${mu.file} (the patch did not apply)`); failed++; dropTree(mdir); continue; }
       fs.writeFileSync(target, src.replace(mu.from, () => mu.to));
-      if (target.endsWith(".mjs")) { const chk = spawnSync(nodeBin, ["--check", target], { encoding: "utf8", timeout: 60_000 }); if (chk.status) { console.log(`FAIL mutant "${mu.name}": mutated file does not parse: ${chk.stderr.slice(0, 200)}`); failed++; fs.rmSync(mdir, { recursive: true, force: true }); continue; } }
+      if (target.endsWith(".mjs")) { const chk = spawnSync(nodeBin, ["--check", target], { encoding: "utf8", timeout: 60_000 }); if (chk.status) { console.log(`FAIL mutant "${mu.name}": mutated file does not parse: ${chk.stderr.slice(0, 200)}`); failed++; dropTree(mdir); continue; } }
       const v = await judgeMutant(mu, () => runScenarios(mdir, mu.sc.split("+")), base.baselineRefused);
-      if (v.state === "not measured") { notMeasured++; failed++; console.log(`NOT MEASURED (Chrome found but it did not start: ${v.reason}) ${mu.name}`); fs.rmSync(mdir, { recursive: true, force: true, maxRetries: 5 }); continue; }
+      if (v.state === "not measured") { notMeasured++; failed++; console.log(`NOT MEASURED (Chrome found but it did not start: ${v.reason}) ${mu.name}`); dropTree(mdir); continue; }
       const { red, missing } = v, ok = v.state === "caught";
       if (ok) caught++; else failed++;
       console.log(`${ok ? "RED (caught)" : "FAIL (survived)"} ${mu.name}: ${red.length} assertion(s) red${red.length ? ` e.g. "${red[0].name.slice(0, 80)}"` : ""}${missing.length ? `; expected red but green: ${missing.map(String).join(" ")}` : ""}`);
-      fs.rmSync(mdir, { recursive: true, force: true, maxRetries: 5 });
+      dropTree(mdir);
     }
+    for (const d of kept) fs.rmSync(d, { recursive: true, force: true, maxRetries: 5 });
     console.log(failed ? `MUTANTS FAIL: ${caught} of ${ran} caught${notMeasured ? `, ${notMeasured} NOT MEASURED` : ""}` : `MUTANTS PASS: ${caught} of ${ran} caught`);
   }
   process.exit(failed ? 1 : 0);
