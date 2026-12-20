@@ -74,6 +74,8 @@ export const STEPS = [
   S('Function changed-parts mutants', 'tools/omnikom-cli/test/ci-functions.mjs', { args: ['--changed-parts'], fnParts: true, postgres: true, deno: true }),
   S('Search skill changed-parts mutants', SKILL + 'ci-tests.mjs', { skillMutants: true }),
   S('Team kit hook tests', 'tools/omnikom-cli/test/ci-team-kit.mjs'),
+  // reads: the runner lists the *.test.mjs of tools/kit/test at run time and the tests run the .ps1 files; a change anywhere under tools/kit runs it
+  S('New-machine kit tests', 'tools/kit/test/run.mjs', { reads: ['tools/kit/'], group: 'departments' }),
   S('Dashboard tests', 'apps/dashboard/scripts/ci.mjs', { owns: 'dashboard' }),
   // rows: the rows of apps/dashboard/tests/unit-mutants.json whose file or test a change touches (--files); every row under full=true and in full.yml; no all-trigger runs them
   S('Dashboard unit mutants', 'apps/dashboard/tests/unit-mutants.mjs', { owns: 'dashmut', rows: true }),

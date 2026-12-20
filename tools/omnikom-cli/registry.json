@@ -331,5 +331,48 @@
       "exits": { "0": "no FAIL line (INFO lines allowed)", "1": "at least one FAIL line", "2": "wrong command line" },
       "output": "one FAIL or INFO line per finding, last line: doctor: <f> fail, <i> info",
       "example": "omnikom kit doctor --workspace \"C:\\Omnikom Platform\""
+    },
+    "kit": {
+      "script": "tools/kit/cli.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "The kit's own command line: pack, apply-pack, machine-keys, resume, doctor",
+      "usage": "omnikom kit <verb> [flags]",
+      "args": "the verb: pack, apply-pack, machine-keys, resume or doctor",
+      "flags": {
+        "out": { "value": true, "help": "pack: the pack file to write" },
+        "file": { "value": true, "help": "apply-pack: the pack file made by pack" },
+        "workspace": { "value": true, "help": "the workspace folder of this machine" },
+        "json": { "value": false, "help": "pack: print JSON" },
+        "publish": { "value": false, "help": "pack: also copy to the work Google Drive folder omnikom-kit" },
+        "force": { "value": false, "help": "apply-pack: replace files that differ, after a backup" },
+        "write": { "value": false, "help": "machine-keys: add the missing keys" },
+        "no-launch": { "value": false, "help": "resume: open no window" }
+      },
+      "exits": { "0": "ok", "1": "failed", "2": "wrong command line", "3": "BLOCKED: a required file, tool or folder is absent" },
+      "output": "what the verb prints",
+      "example": "omnikom kit doctor --workspace \"C:\\Omnikom Platform\""
+    },
+    "kit e2e": {
+      "script": "tools/kit/e2e/e2e.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Run the kit end to end in Windows Sandbox and compare the host before and after",
+      "usage": "omnikom kit e2e run --ref <master|40-hex> --kit <KIT> [--mutate C0,C2]",
+      "args": "run",
+      "flags": {
+        "ref": { "value": true, "help": "master or a 40-character commit" },
+        "kit": { "value": true, "help": "the kit folder that holds the e2e in and out folders" },
+        "mutate": { "value": true, "help": "comma list of planted checks, for the mutant run" }
+      },
+      "exits": { "0": "SANDBOX PASS and HOST PASS", "1": "a check failed", "2": "wrong command line", "3": "BLOCKED: a sandbox is already open" },
+      "output": "one verdict line for the sandbox and one for the host",
+      "example": "omnikom kit e2e run --ref master --kit \"C:\\kit\""
+    },
+    "kit host-snap": {
+      "script": "tools/kit/e2e/host-snap.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Print what the kit could change on this host as JSON (read only)",
+      "usage": "omnikom kit host-snap",
+      "args": "none",
+      "flags": {},
+      "exits": { "0": "snapshot printed", "1": "failed" },
+      "output": "one JSON object on stdout",
+      "example": "omnikom kit host-snap"
     }
   } }
