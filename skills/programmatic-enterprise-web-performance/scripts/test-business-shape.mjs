@@ -106,7 +106,7 @@ const ALLOW = [
   ["test-oneshot-country.mjs",38,"38ee1331"],
   ["test-phrases-from-prep.mjs",20,"3972b6c5"],
   ["test-phrases.mjs",328,"b8a8f2a6"],
-  ["test-phrases.mjs",330,"0a0eeca0"],
+  ["test-phrases.mjs",333,"933e6f64"],
   ["test-phrases.mjs",331,"fbe0d1e4"],
   ["test-phrases.mjs",335,"a7e9cb7b"],
   ["test-phrases.mjs",336,"d880fdf8"],
