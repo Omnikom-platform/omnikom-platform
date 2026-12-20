@@ -21,14 +21,21 @@ if (args.includes("--mutants")) {
     { id: "long-reads-short-list", from: 'listName = "ci-tests-long.json"; i++;', to: 'listName = "ci-tests.json"; i++;' },
   ];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ci-list-mut-"));
+  // a crash is never a catch (HEAD 13:00, as test-run-home.mjs): a run that does not end on its own summary line "test-ci-tests-list: ok/n"
+  // with a FAIL line crashed (no result) and counts as survived. A copy of the runner with no change must be green first.
+  const ranTo = (r) => { const out = String(r.stdout || ""); return r.status !== null && /^test-ci-tests-list: \d+\/\d+$/m.test(out) ? out : null; };
+  { const cp = path.join(tmp, "ci-tests-unchanged.mjs"); fs.writeFileSync(cp, src);
+    const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--runner", cp], { encoding: "utf8", timeout: 300000 });
+    if (r.status !== 0 || !ranTo(r)) { console.log("test-ci-tests-list: the unchanged copy of the runner is not green (exit " + r.status + "): " + String((r.stdout || "") + (r.stderr || "")).trim().split("\n").slice(-3).join(" | ")); fs.rmSync(tmp, { recursive: true, force: true }); process.exit(1); } }
   let bad = 0;
   for (const m of MUT) {
     if (src.split(m.from).length !== 2) { console.log("MUTANT NOT APPLIED " + m.id + " (from text found " + (src.split(m.from).length - 1) + " times)"); bad++; continue; }
     const cp = path.join(tmp, "ci-tests-" + m.id + ".mjs");
     fs.writeFileSync(cp, src.replace(m.from, () => m.to));
     const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url), "--runner", cp], { encoding: "utf8", timeout: 300000 });
-    const caught = r.status !== 0;
-    console.log((caught ? "MUTANT KILLED " : "MUTANT SURVIVED ") + m.id);
+    const out = ranTo(r), crashed = !out;
+    const caught = r.status !== 0 && !crashed && /^FAIL /m.test(out);
+    console.log((caught ? "MUTANT KILLED " : "MUTANT SURVIVED ") + m.id + (crashed ? " (CRASHED: no result, exit " + r.status + ")" : ""));
     if (!caught) bad++;
   }
   fs.rmSync(tmp, { recursive: true, force: true });

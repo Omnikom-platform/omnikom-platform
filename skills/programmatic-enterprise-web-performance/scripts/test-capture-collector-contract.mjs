@@ -125,15 +125,24 @@ function mutantList() {
 async function runMutants() {
   const run = (root, env = {}) => spawnSync(process.execPath, ['--test-reporter=tap', fileURLToPath(import.meta.url)], { encoding: 'utf8', timeout: 5 * 60000, windowsHide: true, env: { ...process.env, NODE_OPTIONS: '', CONTRACT_SKILL_ROOT: root, ...env } });
   const redOf = (r) => [...String(r.stdout).matchAll(/^not ok \d+ - (.+)$/gm)].map((m) => m[1].trim());
+  // a crash is never a catch (HEAD 13:00, as test-run-home.mjs): a run with no TAP plan (the process ended with no result, a timeout or a
+  // signal) or one that names a file module missing from the copy (Cannot find module, e.g. ../schemas/engine-parts.json, which lib-position.mjs
+  // imports since d2548e63) crashed. The collector packages the hook hides fail as "Cannot find package", which stays a real red.
+  const crashOf = (r) => r.status === null || r.error ? 'no exit (' + (r.signal || r.error) + ')' : !/^1\.\.\d+$/m.test(String(r.stdout)) ? 'no TAP plan (exit ' + r.status + ')' : /Cannot find module '/.test(String(r.stdout) + String(r.stderr)) ? 'a module missing from the copy: ' + ((String(r.stdout) + String(r.stderr)).match(/Cannot find module '[^']*'/) || [''])[0] : '';
+  // the copy: collector/src, scripts and schemas (lib-position.mjs imports ../schemas/engine-parts.json)
+  const copyTree = (dir) => { for (const p of [['collector', 'src'], ['scripts'], ['schemas']]) fs.cpSync(path.join(ROOT, ...p), path.join(dir, ...p), { recursive: true }); };
   const base = run(ROOT);
   if (base.status !== 0) { console.log('MUTANTS FAIL: the unmutated tree is not green (exit ' + base.status + '): ' + redOf(base).join('; ')); return 1; }
+  // a copy with no change must be green first: a copy that misses a folder the code reaches would make every mutant red for the wrong reason
+  { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dir-no-browser-mut-')); try { copyTree(dir); const r = run(dir), c = crashOf(r);
+    if (r.status !== 0 || c) { console.log('MUTANTS FAIL: the unmutated copy is not green (exit ' + r.status + (c ? ', crashed: ' + c : '') + '): ' + redOf(r).join('; ')); return 1; } }
+    finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } }
   let caught = 0, ran = 0;
   for (const mu of mutantList()) {
     ran++;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dir-no-browser-mut-'));
     try {
-      fs.cpSync(path.join(ROOT, 'collector', 'src'), path.join(dir, 'collector', 'src'), { recursive: true });
-      fs.cpSync(path.join(ROOT, 'scripts'), path.join(dir, 'scripts'), { recursive: true });
+      copyTree(dir);
       let applied = true;
       for (const p of mu.patches) {
         const target = path.join(dir, p.file), src = fs.readFileSync(target, 'utf8'), n = src.split(p.from).length - 1;
@@ -141,11 +150,11 @@ async function runMutants() {
         fs.writeFileSync(target, src.replace(p.from, () => p.to));
       }
       if (!applied) continue;
-      const red = redOf(run(dir));
+      const res = run(dir), red = redOf(res), crash = crashOf(res);
       const missing = mu.expect.filter((re) => !red.some((n) => re.test(n)));
-      const ok = red.length > 0 && !missing.length;
+      const ok = red.length > 0 && !missing.length && !crash;
       if (ok) caught++;
-      console.log((ok ? 'RED (caught) ' : 'FAIL (survived) ') + mu.name + ': ' + red.length + ' case(s) red' + (missing.length ? '; expected red but green: ' + missing.join(' ') : ''));
+      console.log((ok ? 'RED (caught) ' : 'FAIL (survived) ') + mu.name + ': ' + red.length + ' case(s) red' + (missing.length ? '; expected red but green: ' + missing.join(' ') : '') + (crash ? '; CRASHED: ' + crash : ''));
     } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); }
   }
   console.log((caught === ran ? 'MUTANTS PASS: ' : 'MUTANTS FAIL: ') + caught + ' of ' + ran + ' caught');
