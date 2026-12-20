@@ -1,5 +1,6 @@
 # CI, the land run (CI-DIET, owner M424 "I want a test to take a few seconds"). The master ruleset 27752725 requires these 9 job names
-# (tools/omnikom-cli/required-checks.txt), so there are 9 required jobs plus the parts matrix (platform CLI mutants part k of 21, one runner each, lib/select.mjs CHANGED_PARTS); each runs one group of the fast steps for what this push touches:
+# (tools/omnikom-cli/required-checks.txt), so there are 9 required jobs plus the parts matrix (platform CLI mutants part k of 21, one runner each, lib/select.mjs CHANGED_PARTS)
+# and audit-mutants (the search skill changed-parts mutants, out of the audit job since CI 50558934514); each runs one group of the fast steps for what this push touches:
 # node tools/omnikom-cli/omnikom.mjs test --changed --group <id>   (lib/select.mjs: the changed files since the merge base, mapped through the
 # impact graph). A group no change reaches prints SKIP and passes. gitleaks and actionlint always run. Mutants, the CLI full suite, the
 # industry run and order proof run in full.yml (nightly at 02:17 UTC, on demand, and on check/*/*-fullproof). omnikom land and the pre-push hook wait for these 9 jobs
@@ -122,11 +123,31 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
-      # this step also runs "Search skill changed-parts mutants": the seeded faults of the search skill tests the push reaches (ci-tests.mjs --mutants --file NAME)
+      # "Search skill changed-parts mutants" run in the job audit-mutants, not here (CI 50558934514: tests 13.6 min + those mutants 16.2 min passed the 30-min limit)
       - name: Test what this push touches
         env:
           CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}
         run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit
+
+  audit-mutants:
+    name: audit engine mutants (changed parts)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the repository with its whole history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      # this job runs "Search skill changed-parts mutants": the seeded faults of the search skill tests the push reaches (ci-tests.mjs --mutants --file NAME); a push that reaches none prints SKIP and passes
+      - name: Test what this push touches
+        env:
+          CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit-mutants
 
   cli:
     name: platform CLI (unit tests; full suite when the change reaches it)
