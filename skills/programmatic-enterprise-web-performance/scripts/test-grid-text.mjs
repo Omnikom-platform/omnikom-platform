@@ -47,7 +47,9 @@ if (args.includes("--mutants")) {
       clearTimeout(t);
       const failed = (out.match(/^FAIL .*$/gm) || []).map((l) => l.slice(5).split(" :: ")[0]);
       const hit = failed.some((n) => n.startsWith(m.red));
-      resolve({ good: code !== 0 && hit, line: `MUTANT ${m.id}: ${code === 0 ? "STAYED GREEN (case measures nothing)" : hit ? "red for the right reason" : "red, but NOT the expected case"} | expected "${m.red}" | failed: ${failed.join(" ; ").slice(0, 160) || "(none)"}` });
+      // a crash is never a catch (UNIFY m-sweep2, as test-run-home): a missing module (since d2548e63 lib-position.mjs imports ../schemas/engine-parts.json) or a kill at the time limit counts as survived
+      const crash = code === null ? "killed (no exit code)" : ((out.match(/ERR_MODULE_NOT_FOUND[^\n]*|Cannot find (?:module|package)[^\n]*/) || [])[0] || "");
+      resolve({ good: code !== 0 && hit && !crash, line: `MUTANT ${m.id}: ${crash ? `CRASHED, counted as survived (${crash.slice(0, 160)})` : code === 0 ? "STAYED GREEN (case measures nothing)" : hit ? "red for the right reason" : "red, but NOT the expected case"} | expected "${m.red}" | failed: ${failed.join(" ; ").slice(0, 160) || "(none)"}` });
     });
   });
   const only = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
@@ -154,7 +156,7 @@ const refuseList = (label, text, o = {}, runOpts = {}) => { const r = mkRun(text
 const refuseCard = (label, text, o = {}) => { const r = mkRun(text, o); return refusedProblems(label, run(r, "card"), r); };
 
 const KEYS = ["id", "query", "city", "location", "method", "viewport", "locationShown", "device", "language", "point", "capturedAt", "capturedIn", "robotCheck", "firstListOnly", "humanIdleBeforePage", "ourPosition", "pack", "notes", "rawFile"];
-const gridMod = await import(pathToFileURL(path.join(dir, "local-grid.mjs")).href).catch(() => null);
+const gridMod = await import(pathToFileURL(path.join(dir, "local-grid.mjs")).href).catch((e) => (console.error(String(e)), null));   // printed: a mutant run reads a missing module as a crash, never a catch
 const taken = (cap, r, packSize) => {
   if (!gridMod) return ["local-grid.mjs could not be imported"];
   const g = gridMod.importGrid([{ ...cap, _file: path.basename(r.capFile) }], { name: BIZ });

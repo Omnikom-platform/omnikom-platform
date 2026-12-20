@@ -274,6 +274,7 @@ if (isMain(import.meta.url)) {
       const mdir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-gauth-mutant-"));
       const sdir = path.join(mdir, "scripts");
       for (let t = 0; ; t++) { try { fs.mkdirSync(sdir, { recursive: true }); fs.cpSync(scriptsDir, sdir, { recursive: true }); break; } catch (e) { if (t >= 4) throw e; } }
+      fs.mkdirSync(path.join(mdir, "schemas"), { recursive: true }); fs.copyFileSync(path.join(scriptsDir, "..", "schemas", "engine-parts.json"), path.join(mdir, "schemas", "engine-parts.json")); // lib-position.mjs imports ../schemas/engine-parts.json (d2548e63): every mutant copy carries it
       const target = path.join(sdir, mu.file); const src = fs.readFileSync(target, "utf8"); const count = src.split(mu.from).length - 1;
       if (count !== 1) { console.log(`FAIL mutant "${mu.name}": patch target found ${count} times in ${mu.file} (the patch did not apply)`); failed++; fs.rmSync(mdir, { recursive: true, force: true }); continue; }
       fs.writeFileSync(target, src.replace(mu.from, () => mu.to));
@@ -281,9 +282,11 @@ if (isMain(import.meta.url)) {
       try { res = await scenarios(sdir); } catch (e) { res = [{ name: `crashed: ${e.message}`, ok: false }]; }
       const red = res.filter((r) => !r.ok);
       const missing = mu.expect.filter((re) => !red.some((r) => re.test(r.name)));
-      const ok = red.length > 0 && !missing.length;
+      // a crash is never a catch (UNIFY m-sweep2, as test-run-home): the scenarios throwing, or a missing module read inside an assertion, counts as survived
+      const crash = red.find((r) => /^crashed: /.test(r.name) || /ERR_MODULE_NOT_FOUND|Cannot find (?:module|package)/.test(r.name + " " + (r.detail || "")));
+      const ok = red.length > 0 && !missing.length && !crash;
       if (ok) caught++; else failed++;
-      console.log(`${ok ? "RED (caught)" : "FAIL (survived)"} ${mu.name}: ${red.length} assertion(s) red${red.length ? ` e.g. "${red[0].name.slice(0, 80)}"` : ""}${missing.length ? `; expected red but green: ${missing.map(String).join(" ")}` : ""}`);
+      console.log(`${ok ? "RED (caught)" : "FAIL (survived)"} ${mu.name}: ${red.length} assertion(s) red${red.length ? ` e.g. "${red[0].name.slice(0, 80)}"` : ""}${missing.length ? `; expected red but green: ${missing.map(String).join(" ")}` : ""}${crash ? `; CRASH: ${(crash.name + " " + (crash.detail || "")).replace(/\s+/g, " ").slice(0, 300)}` : ""}`);
       fs.rmSync(mdir, { recursive: true, force: true, maxRetries: 5 });
     }
     console.log(failed ? `MUTANTS FAIL: ${caught} of ${ran} caught` : `MUTANTS PASS: ${caught} of ${ran} caught`);

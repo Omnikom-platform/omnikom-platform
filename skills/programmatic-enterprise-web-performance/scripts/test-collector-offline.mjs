@@ -141,6 +141,9 @@ if (!ARGV.includes('--no-mutants')) {
         }
         const r = spawnSync(process.execPath, ['--test', TEST], { cwd: path.join(tmp, 'collector'), encoding: 'utf8', timeout: 90000, env: { ...process.env, PEWP_SCRIPTS: path.join(skill, 'scripts') + path.sep } });
         const out = (r.stdout || '') + (r.stderr || '');
+        // a crash is never a catch (UNIFY m-sweep2, as test-run-home): a missing module in the copy (the import walk carries ../schemas/engine-parts.json of lib-position.mjs since d2548e63) or a kill at the time limit counts as survived
+        const crash = r.status === null ? 'killed (no exit code)' : ((out.match(/ERR_MODULE_NOT_FOUND[^\n]*|Cannot find (?:module|package)[^\n]*/) || [])[0] || '');
+        assert.equal(crash, '', 'CRASHED, counted as survived: mutant ' + mu.name + ': ' + crash.slice(0, 300));
         assert.notEqual(r.status, 0, 'SURVIVED: the lanes test stayed green on mutant ' + mu.name);
         assert.match(out, mu.expect, 'red, but not for the expected reason; the run said: ' + out.slice(0, 1500));
         console.log('RED (caught) ' + mu.name + ': ' + (out.match(/AssertionError[^\n]*/) || [''])[0]);
