@@ -37,16 +37,16 @@ if (args.includes("--mutants")) {
     { id: "blocked-bad-url-accepted", file: "import-ads.mjs", from: '!isHttp(j.url)) e.push("url is not an http(s) address (blocked)");', to: '!isHttp(j.url) && false) e.push("url is not an http(s) address (blocked)");', red: "case 4:" },
     { id: "unknown-libraries-uncounted", file: "import-ads.mjs", from: "librariesNotKnown: nk,", to: "librariesNotKnown: 0,", red: "case 3:" },
     { id: "unknown-advertisers-uncounted", file: "import-ads.mjs", from: "advertisersNotKnown: advertisers.filter((x) => x.running === null).length,", to: "advertisersNotKnown: 0,", red: "case 3:" },
-    { id: "report-unknown-client-as-not-running", file: "report-live.mjs", from: '${y.clientRunning == null ? "whether', to: '${false ? "whether', red: "case 6:" },
-    { id: "report-unknown-not-counted-apart", file: "report-live.mjs", from: "...(nk ? [`- Not known:", to: "...(false ? [`- Not known:", red: "case 6:" },
+    { id: "report-unknown-client-as-not-running", file: "lib-board.mjs", from: '${y.clientRunning == null ? "whether', to: '${false ? "whether', red: "case 6:" },
+    { id: "report-unknown-not-counted-apart", file: "lib-board.mjs", from: "...(nk ? [`- Not known:", to: "...(false ? [`- Not known:", red: "case 6:" },
     { id: "not-read-counts-as-no-ads", file: "import-ads.mjs", from: "running: on ? true : nk || nr.length ? null : false,", to: "running: on ? true : nk ? null : false,", red: "case 7:" },
     { id: "not-read-ad-count-zero", file: "import-ads.mjs", from: "on || (!nk && !nr.length) ?", to: "on || !nk ?", red: "case 7:" },
     { id: "not-read-list-empty", file: "import-ads.mjs", from: "librariesNotRead: nr,", to: "librariesNotRead: [],", red: "case 7:" },
     { id: "expected-set-is-only-google", file: "import-ads.mjs", from: "nr = LIBRARIES.filter(", to: "nr = LIBRARIES.slice(0, 1).filter(", red: "case 7:" },
     { id: "ads-and-not-read-becomes-unknown", file: "import-ads.mjs", from: "running: on ? true : nk || nr.length ? null : false,", to: "running: nr.length ? null : on ? true : nk ? null : false,", red: "case 9:" },
     { id: "rejected-meta-file-accepted", file: "import-ads.mjs", from: 'if (typeof j.running !== "boolean") e.push(', to: 'if (false) e.push(', red: "case 10:" },
-    { id: "report-half-sentence-dropped", file: "report-live.mjs", from: "return [half ? `", to: "return [false ? `", red: "case 11:" },
-    { id: "report-both-read-sentence-lost", file: "report-live.mjs", from: '${y.clientRunning ? "" : "not "}running ads', to: '${""}running ads', red: "case 12:" },
+    { id: "report-half-sentence-dropped", file: "lib-board.mjs", from: "return [half ? `", to: "return [false ? `", red: "case 11:" },
+    { id: "report-both-read-sentence-lost", file: "lib-board.mjs", from: '${y.clientRunning ? "" : "not "}running ads', to: '${""}running ads', red: "case 12:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "adsuntied-mut-"));
   let ok = 0;
