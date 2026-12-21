@@ -229,7 +229,7 @@ async function scenarios(dir) {
     check("G8: DNS of a non-local name is refused (lookup, resolve4, promises); localhost passes", /dns-lookup threw: TEST GUARD: refused dns example\.com/.test(g8.out) && /dns-resolve threw: TEST GUARD: refused dns example\.com/.test(g8.out) && /dns-promises threw: TEST GUARD: refused dns example\.com/.test(g8.out) && /dns-local no throw/.test(g8.out) && !/TRIPWIRE/.test(g8.out), g8.out);
 
     // G9: each Chrome test's own PEWP_GUARD_ALLOW lets the runner's Chrome through on Windows and on Linux (the guard passes it on to the tripwire)
-    for (const f of ["test-reports.mjs", "test-browser-leftovers.mjs", "test-read-bing-browser.mjs"]) {
+    for (const f of ["test-reports.mjs", "test-browser-leftovers.mjs", "test-read-bing-browser.mjs", "test-ref.mjs", "test-snapshot.mjs"]) {
       const allow = /process\.env\.PEWP_GUARD_ALLOW = "([^"]*)"/.exec(fs.readFileSync(path.join(dir, f), "utf8"))?.[1] ?? "";
       const g9 = run(files.G9, { env: { PEWP_GUARD_ALLOW: allow } });
       check("G9: " + f + " names the runner's Chrome on Windows (chrome.exe) and on Linux (google-chrome)", /TRIPWIRE: real spawnSync reached C:\/x\/chrome\.exe/.test(g9.out) && /TRIPWIRE: real spawnSync reached \/usr\/bin\/google-chrome/.test(g9.out) && !/TEST GUARD/.test(g9.out), allow + " | " + g9.out);

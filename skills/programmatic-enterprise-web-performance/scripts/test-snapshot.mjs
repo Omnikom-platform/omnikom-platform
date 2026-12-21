@@ -15,6 +15,8 @@ import path from "node:path";
 import http from "node:http";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD, UNIFY fix-sl 2026-12-21): the browser cases (and G9) drives one real headless Chrome on a temp profile (cdp-measure; never Edge, no network): chrome.exe here, google-chrome on the GitHub runner; powershell, pwsh and ps list and start processes for it (read-only listing)
+process.env.PEWP_GUARD_ALLOW = "chrome,google-chrome,powershell,pwsh,ps";
 
 const args = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
