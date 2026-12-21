@@ -15,8 +15,10 @@ import http from "node:http";
 import zlib from "node:zlib";
 import { spawnSync, spawn } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
-// PEWP_GUARD_ALLOW (TEST-PRELOAD, UNIFY fix-sl 2026-12-21): the REF-009/REF-013 Chrome groups (V, S, R) drives one real headless Chrome on a temp profile (cdp-measure; never Edge, no network): chrome.exe here, google-chrome on the GitHub runner; powershell, pwsh and ps list and start processes for it (read-only listing)
-process.env.PEWP_GUARD_ALLOW = "chrome,google-chrome,powershell,pwsh,ps";
+import { chromeState, chromeLeftover } from "./lib-test-kit.mjs";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD, UNIFY fix-sl 2026-12-21): exactly the programs this test's runs start, read from a spy log of every allowed child (G9b in test-test-guard.mjs pins the list):
+// google-chrome = the Chrome the V, S and R groups drives on the GitHub runner (headless, temp profile, never Edge, no network); powershell = on Windows the Chrome job holder (lib-browser-job.mjs) and the leftover listing (lib-test-kit chromeState); pwsh = the freshness supervisor that refactor.mjs starts on Windows
+process.env.PEWP_GUARD_ALLOW = "google-chrome,powershell,pwsh";
 
 const A = process.argv.slice(2);
 const opt = (k, d = null) => (A.includes(k) ? A[A.indexOf(k) + 1] : d);
@@ -493,7 +495,9 @@ if (isMain(import.meta.url)) { // lib-main.mjs: real paths (started through a ju
   // --help: the usage path test-main.mjs runs through a junction (inside the guard, so a broken guard prints nothing and goes red)
   if (A.includes("--help")) { console.log("usage: node test-ref.mjs [--scripts <dir>] [--only png|V|S|I|M|R] [--no-mutants] [--mutant <name part>] [--keep]"); process.exit(0); }
   const which = onlyWhat ? onlyWhat.split(",") : ["png", "S", "I", "M", "V", "R"];
+  const chromeBefore = chromeState();
   const main = A.includes("--mutants-only") ? [] : await runGroups(scriptsDir, which);
+  if (!A.includes("--mutants-only")) { const left = await chromeLeftover(chromeBefore); main.push({ name: "no Chrome process or pewp-chrome profile folder is left after the run", ok: !left.pids.length && !left.dirs.length, detail: `pids left: ${left.pids.join(", ") || "none"}; folders left: ${left.dirs.join(", ") || "none"}` }); }
   for (const r of main) console.log(`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.ok ? "" : `\n     ${r.detail.slice(0, 700)}`}`);
   let failed = main.filter((r) => !r.ok).length;
   console.log(failed ? `REF TEST FAIL: ${failed} of ${main.length}` : `REF TEST PASS: ${main.length} of ${main.length}`);
