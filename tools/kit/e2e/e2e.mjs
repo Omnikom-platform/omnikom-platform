@@ -21,6 +21,7 @@ export function renderWsb(template, kit) { return template.split('<KIT>').join(S
 
 // the sandbox verdict from result-<stamp>.log: -> { pass, text }
 export function judgeSandbox(log, mutate = []) {
+  log = String(log).replace(/^\uFEFF/, ''); // PowerShell writes the log with a BOM: without this C0 (line 1) was never counted
   const rows = log.split(/\r?\n/).map(l => /^(PASS|FAIL) (C\d+)\b/.exec(l)).filter(Boolean);
   const failed = rows.filter(r => r[1] === 'FAIL').map(r => r[2]).sort(), passed = rows.length - failed.length;
   if (mutate.length) {

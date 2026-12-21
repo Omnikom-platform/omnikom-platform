@@ -3,7 +3,7 @@
 # after, so plants never meet. Writes C:\kit-out\result-<stamp>.log ("PASS|FAIL Cn <evidence>" lines, then the summary line),
 # copies it to done-<stamp>.txt, then shuts the sandbox down.
 $ErrorActionPreference = 'Continue'
-$p = Get-Content -Raw C:\kit-in\params.json | ConvertFrom-Json
+$p = Get-Content -Raw -Encoding UTF8 C:\kit-in\params.json | ConvertFrom-Json  # 5.1 reads a BOM-less file as ANSI without -Encoding
 $stamp = $p.stamp; $mut = @($p.mutate)
 $log = "C:\kit-out\result-$stamp.log"
 Start-Transcript -Path "C:\kit-out\transcript-$stamp.txt" | Out-Null

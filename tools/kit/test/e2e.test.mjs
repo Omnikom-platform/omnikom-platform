@@ -200,4 +200,44 @@ export const tests = [
     const j = judgeSandbox([...rest, crash.rows[0] || 'FAIL C6 boom'].join('\n'), mutate);
     ctx.ok(j.pass === false, 'judgeSandbox counted a failed plant as caught: ' + j.text);
   } },
+  // T-W5: the real run 2 log (2026-12-21) starts with a BOM; the judge must still count C0 (13 of 13)
+  { id: 'T-W5', async run(ctx) {
+    const { judgeSandbox } = await import('../e2e/e2e.mjs');
+    const lines = [
+  "FAIL C0 write to C:\\kit-out\\w.txt succeeded",
+  "PASS C1 bootstrap exit 0",
+  "FAIL C2 node 20.0.0 below 24.22.1 (line: v20.0.0)",
+  "FAIL C3 1 dirty line(s): M CLAUDE.md",
+  "FAIL C4 HEAD 81e6a4b7f44344686cae4e0b13d49c3dcd925c4a != ref d26f5488ace1aed3725d6e02d76b13d336ffee11",
+  "FAIL C5 D:/ value in key(s) x",
+  "FAIL C6 sha differs: memory MEMORY.md",
+  "FAIL C7 brief lacks the position last line: - 2026-12-21T02:12Z KIT CI run 50710478454 on d26f5488: completed success X",
+  "FAIL C8 doctor exit 1: FAIL machine-key procExe | doctor: 1 fail, 3 info",
+  "FAIL C9 set: GH_TOKEN",
+  "FAIL C10 position-session-start.mjs exit 1",
+  "FAIL C11 second bootstrap exit 4",
+  "FAIL C12 listing cortex-os.bundle,head-pack.json.gz,params.json,run-e2e.ps1 != cortex-os.bundle,head-pack.json.gz,params.json,run-e2e.ps1,extra-name",
+  "FAIL C13 push url C:\\kit-in\\cortex-os.bundle"
+];
+    const mutate = Array.from({ length: 14 }, (_, i) => 'C' + i).filter(c => c !== 'C1');
+    const real = '\uFEFF' + lines.join('\r\n') + '\r\nSANDBOX FAIL 1/14\r\n';
+    const r = judgeSandbox(real, mutate);
+    ctx.ok(r.pass === true && /13 of 13/.test(r.text), 'run 2 log with BOM: ' + r.text);
+    const noC0 = judgeSandbox(real.replace('FAIL C0', 'PASS C0'), mutate);
+    ctx.ok(noC0.pass === false, 'C0 passing must not count as caught: ' + noC0.text);
+  } },
+  // T-W6: run-e2e.ps1 reads params.json (node writes it as UTF-8 with no BOM) in Windows PowerShell 5.1, which reads a
+  // BOM-less file as ANSI: a POSITION.md last line with a non-ASCII character (an em dash) reached C7 garbled, so C7 failed unplanted.
+  { id: 'T-W6', async run(ctx) {
+    const line = readFileSync(join(E2E, 'run-e2e.ps1'), 'utf8').split(/\r?\n/).find(l => l.startsWith('$p = '));
+    ctx.ok(line && line.includes('C:\\kit-in\\params.json'), 'run-e2e.ps1 has no $p = ... params.json line');
+    const want = '- 2026-12-21 HEAD: run 2 \u2014 C0 \u2192 PASS \u00fc';
+    const pj = join(ctx.dir, 'params.json');
+    writeFileSync(pj, JSON.stringify({ positionLastLine: want, stamp: 'x', mutate: [] }, null, 2) + '\n');
+    const script = line.replace('C:\\kit-in\\params.json', "'" + pj.replace(/'/g, "''") + "'") + "\n($p.positionLastLine.ToCharArray() | ForEach-Object { [int]$_ }) -join ','";
+    const env = { ...ctx.env }; for (const k of Object.keys(env)) if (k.toLowerCase() === 'psmodulepath') delete env[k];
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', env, timeout: 120000 });
+    const got = String(r.stdout || '').trim().split(',').filter(Boolean).map(Number);
+    ctx.eq(got, [...want].map(c => c.charCodeAt(0)), 'params.json positionLastLine as PowerShell 5.1 reads it (' + String(r.stderr || '').slice(0, 200) + ')');
+  } },
 ];
