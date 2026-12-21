@@ -33,6 +33,14 @@ const guard = env => { for (const name of GUARDED) if (norm(env[name]) !== null 
 guard(isolation(join(tmpdir(), 'kit-guard-probe'), overrides));
 
 const has = tool => { const r = spawnSync(tool, ['--version'], { encoding: 'utf8', timeout: 20000 }); return !r.error; };
+// gitleaks: never a second download step in the workflows (tools.json pins the one copy, the guards count 4). Missing on PATH -> the repo's own pinned,
+// sha256-checked `tools ensure --only gitleaks` puts it in <repo>/.tools/bin, which then leads PATH for this run and every child (pack, guard).
+const BIN = join(HERE, '..', '..', '..', '.tools', 'bin');
+const needsGitleaks = picked.some(t => !(WINDOWS_ONLY.has(t.id) && process.platform !== 'win32') && (t.needs || []).includes('gitleaks'));
+if (needsGitleaks && spawnSync('gitleaks', ['--version'], { encoding: 'utf8', timeout: 20000 }).error) {
+  spawnSync(process.execPath, [join(HERE, '..', '..', 'omnikom-cli', 'omnikom.mjs'), 'tools', 'ensure', '--only', 'gitleaks'], { encoding: 'utf8', timeout: 300000, cwd: join(HERE, '..', '..', '..') });
+  process.env.PATH = BIN + delimiter + (process.env.PATH || '');
+}
 for (const need of ['git', 'gitleaks']) {
   if (picked.some(t => !(WINDOWS_ONLY.has(t.id) && process.platform !== 'win32') && (t.needs || []).includes(need)) && !has(need)) {
     console.error('BLOCKED ' + need + ' not on PATH; unblocks: install ' + need + (need === 'gitleaks' ? ' 8.30.1' : '') + ' and put it on PATH');
