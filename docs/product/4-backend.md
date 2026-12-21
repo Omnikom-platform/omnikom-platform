@@ -156,8 +156,8 @@ a Vault name. A script reads a key by its variable name from the git-ignored `.e
 | Resend key, alert sender | function environment | lead alert, sign-in mail through Supabase Auth SMTP |
 | Mail outbox key | function environment and Vault `mail_outbox_key` | pg_cron to `mail-outbox` |
 | Resend webhook signing secret | function environment | `mail-events` |
-| Backup bucket key (`R2_API_TOKEN`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`; bucket `omnikom-backups`, private, location WNAM, on the work Cloudflare account; Object Read and Write on that bucket only, no expiry, 2026-11-20) | the master env file; the workflows read `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` as repository secrets (set 2026-11-21) and build the endpoint from `CLOUDFLARE_ACCOUNT_ID` | `backup.yml`; no second provider (`BACKUP2_*` unset) |
-| Cloudflare admin token (`CLOUDFLARE_ADMIN_TOKEN`, with `CLOUDFLARE_ADMIN_R2_ACCESS_KEY_ID` and `CLOUDFLARE_ADMIN_R2_SECRET_ACCESS_KEY`; the work account, full account and zone access, no expiry) | the head's laptop only; never a CI secret, never a function secret (CI keeps `CLOUDFLARE_PAGES_TOKEN` and `CLOUDFLARE_DNS_TOKEN`, both the work account's; the legacy DNS token is dead) | the head, for Omnikom platform V2 and omnikom.ai work |
+| Backup bucket key (`R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_ENDPOINT`, `R2_BUCKET`; bucket `omnikom-backups`, private, location WNAM, on the work Cloudflare account; Object Read and Write on that bucket only, no expiry, 2026-11-20) | the master env file; the workflows read `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` as repository secrets (set 2026-11-21) and build the endpoint from `CLOUDFLARE_ACCOUNT_ID` | `backup.yml`; no second provider (`BACKUP2_*` unset) |
+| Cloudflare admin token (`CLOUDFLARE_ADMIN_TOKEN`; the work account, full account and zone access, no expiry) | the head's laptop only; never a CI secret, never a function secret (CI keeps `CLOUDFLARE_PAGES_TOKEN` and `CLOUDFLARE_DNS_TOKEN`, both the work account's; the legacy DNS token is dead) | the head, for Omnikom platform V2 and omnikom.ai work |
 | Flows report key (`FLOWS_REPORT_KEY`) | the master env file and, with the owner's yes, a GitHub secret | `flows.yml` seals its output with it (no artifact without it); the head opens it on the laptop |
 
 Variable names a script expects: per environment with the prefix `STAGING_` or `PROD_` (`tools/omnikom-cli/lib/target.mjs`),
@@ -182,6 +182,44 @@ from the laptop use `PROD_DB_URL` or `PROD_DB_POOLER_URL`.
 Owner rules: CI never runs on the private production repository (Actions off, no minutes; the public CI is the proof); it gets a push
 only of a tree that already passed the public CI, and its keys are filled in then (M177). Production is the real one and staging
 tests: every production value is banked by name, and what staging proved is what is implemented on production (M181).
+
+### Optional
+
+Names the code or a workflow reads that may stay unset. `omnikom truth` counts them and lists none.
+
+- `ALERTS_RED`: Actions variable, off by default; set to true it makes a firing alert fail the job (comment in `.github/workflows/alerts.yml`) (2026-12-21)
+- `BACKUP2_ENDPOINT`: second backup provider, owner 2026-11-20 "none for now"; `backup.yml` skips it while `BACKUP2_BUCKET` is empty (2026-11-20)
+- `BACKUP2_BUCKET`: same second provider, the switch that turns it on (2026-11-20)
+- `BACKUP2_ACCESS_KEY_ID`: same second provider (2026-11-20)
+- `BACKUP2_SECRET_ACCESS_KEY`: same second provider (2026-11-20)
+- `CLOUDFLARE_API_TOKEN`: fallback behind `CLOUDFLARE_DNS_TOKEN_LEGACY` in `tools/client-infra/live.mjs`; Cloudflare work goes through `cf.mjs` with `CLOUDFLARE_ADMIN_TOKEN` (2026-12-21)
+- `SITE_BACKUP_GUARD`: one of two sources of the guard, the other is `.secrets/site-backup-guard.txt` (`tools/site-backup/guard.mjs`) (2026-12-21)
+
+### Banked for the production port
+
+Stored on 2026-11-20 in the master env file for the production repository, which does not exist yet; no code here reads them (M177, M181).
+
+- `PROD_GITHUB_DISPATCH_TOKEN`: banked for the production port (2026-11-20)
+- `PROD_GITHUB_DISPATCH_TOKEN_V2`: banked for the production port (2026-11-20)
+- `PROD_SUPABASE_URL`: banked for the production port (2026-11-20)
+- `PROD_SUPABASE_REGION`: banked for the production port (2026-11-20)
+- `PROD_DB_PASSWORD`: banked for the production port (2026-11-20)
+- `PROD_DB_POOLER_URL`: banked for the production port (2026-11-20)
+- `PROD_DB_URL_DIRECT`: banked for the production port (2026-11-20)
+- `PROD_SUPABASE_PUBLISHABLE_KEY`: banked for the production port (2026-11-20)
+- `PROD_SUPABASE_ANON_KEY`: banked for the production port (2026-11-20)
+- `PROD_SUPABASE_SERVICE_ROLE_KEY`: banked for the production port (2026-11-20)
+- `PROD_CRON_KEY`: banked for the production port (2026-11-20)
+- `PROD_MAIL_OUTBOX_KEY`: banked for the production port (2026-11-20)
+- `PROD_RESEND_WEBHOOK_SECRET`: banked for the production port (2026-11-20)
+
+### Read outside the repo or by a computed name
+
+Set in a local env file and read where the scan of tracked code cannot see it.
+
+- `CLOUDFLARE_IO_ADMIN_TOKEN`: read by `cf.mjs` of the head's tools (`--account io`), outside the repository (2026-12-21)
+- `GCP_UNIVERSAL_SA_JSON`: read by name by the head's run-book for the exit machines (outside the repository) to start, stop and make them; the tunnel keeper only passes the environment on (2026-12-21)
+- `SITE_SIGNING_KEY_TEST_DEMO_B`: read through the computed name `SITE_SIGNING_KEY_<SLUG>` (`tools/omnikom-cli/lib/identity.mjs` siteVar) (2026-12-21)
 
 ## Deploying the backend
 

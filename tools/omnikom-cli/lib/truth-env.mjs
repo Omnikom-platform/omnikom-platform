@@ -88,21 +88,37 @@ export async function readNamesByCode(repo, git) {
 // the names of the section "Secrets" of the book: backticked tokens from its heading to the next heading of the same or a higher level
 // -> Map name -> first line (1-based) of the book
 export const BOOK_FILE = 'docs/product/4-backend.md';
-export function readBookSecrets(repo) {
+// The section also holds three lists kept apart, each a heading of a lower level with rows "- `NAME`: reason (YYYY-MM-DD)":
+//   Optional (a name that may stay unset), Banked for the production port (kept for a repository that does not exist yet), Read outside the repo
+//   (read by a tool or a computed name that this scan cannot see). A row with no reason or no date is BLOCKED, never a name.
+const LISTS = [['optional', /^Optional$/i], ['banked', /^Banked for the production port$/i], ['outside', /^Read outside the repo\b/i]];
+const LIST_ROW = /^-\s+`([A-Z][A-Z0-9_]*)`:\s+(\S.*?)\s+\((\d{4}-\d{2}-\d{2})\)\s*$/;
+// -> { required: Map name -> line, optional | banked | outside: Map name -> { line, reason, date } }
+export function readBookKinds(repo) {
   let text;
   try { text = readFileSync(join(repo, BOOK_FILE), 'utf8'); } catch { throw new Blocked(`${BOOK_FILE} is not readable`, `restore ${BOOK_FILE} from git`); }
   const lines = text.split(/\r?\n/);
   const start = lines.findIndex(l => /^#{1,6}\s+Secrets\s*$/.test(l));
   if (start < 0) throw new Blocked(`${BOOK_FILE} has no Secrets section`, `restore the section "Secrets" of ${BOOK_FILE}`);
   const level = /^#+/.exec(lines[start])[0].length;
-  const names = new Map();
+  const kinds = { required: new Map(), optional: new Map(), banked: new Map(), outside: new Map() };
+  let list = null;
   for (let i = start + 1; i < lines.length; i++) {
-    const h = /^(#{1,6})\s/.exec(lines[i]);
+    const h = /^(#{1,6})\s+(.*?)\s*$/.exec(lines[i]);
     if (h && h[1].length <= level) break;
-    for (const m of lines[i].matchAll(BACKTICKED)) if (!names.has(m[1])) names.set(m[1], i + 1);
+    if (h) { const hit = LISTS.find(([, re]) => re.test(h[2])); list = hit ? hit[0] : null; continue; }
+    if (!list) {
+      for (const m of lines[i].matchAll(BACKTICKED)) if (!kinds.required.has(m[1])) kinds.required.set(m[1], i + 1);
+      continue;
+    }
+    if (!/^-\s+`/.test(lines[i])) continue;
+    const row = LIST_ROW.exec(lines[i]);
+    if (!row) throw new Blocked(`${BOOK_FILE}:${i + 1} a row of the list "${list}" has no reason and date`, 'write the row as - `NAME`: reason (YYYY-MM-DD)');
+    if (!kinds[list].has(row[1])) kinds[list].set(row[1], { line: i + 1, reason: row[2], date: row[3] });
   }
-  return names;
+  return kinds;
 }
+export const readBookSecrets = repo => readBookKinds(repo).required;
 
 // ---- where a name is set
 
@@ -181,13 +197,16 @@ export async function readActionsNames(ctx, repoName, kind) {
 // -> { items: [{ what, where }], unset: <reads with no home>, unread: <names set and read nowhere> }
 // book: Map name -> line of the book's Secrets section; mentioned: Set of every word of the tracked code (comments cut)
 // -> { items, unset, unread, optional: <script names set nowhere, not in the book>, production: <names of .github/production>, bookOnly: <book names no code mentions> }
-export function compareEnv({ reads, stores, provided, book, mentioned }) {
+// kinds: { optional, banked, outside } Maps from readBookKinds (default: none)
+export function compareEnv({ reads, stores, provided, book, mentioned, kinds = {} }) {
   const items = [];
-  let unset = 0, unread = 0, optional = 0, bookOnly = 0;
+  const none = new Map();
+  const { optional: optionalList = none, banked = none, outside = none } = kinds;
+  let unset = 0, unread = 0, optional = 0, bookOnly = 0, designed = 0;
   const fnSet = stores.staging;      // a name read in supabase/functions must be a staging function secret
   const wfSecrets = stores.secrets;  // secrets.X in a workflow must be an Actions secret
   const wfVars = stores.vars;        // vars.X in a workflow must be an Actions variable
-  const problem = r => {
+  const problemOf = r => {
     if (r.surface === 'production') return '';   // a template of a repository that does not exist yet: counted, never an item
     if (r.surface === 'functions') return fnSet.has(r.name) || provided.functions.has(r.name) || provided.optionalFunctions.has(r.name) ? '' : `${r.name} read in supabase/functions, not a staging function secret`;
     if (r.surface === 'workflows') {
@@ -200,18 +219,24 @@ export function compareEnv({ reads, stores, provided, book, mentioned }) {
     optional++;
     return '';
   };
+  const problem = r => {   // a name the book lists as Optional may stay unset; it is counted
+    const what = problemOf(r);
+    if (what && optionalList.has(r.name)) { designed++; return ''; }
+    return what;
+  };
   const order = { functions: 0, workflows: 1, scripts: 2, production: 3 };
   for (const r of [...reads].sort((a, b) => order[a.surface] - order[b.surface] || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     const what = problem(r);
     if (what) { items.push({ what, where: r.where }); unset++; }
   }
   for (const [n, line] of book) {
+    if (banked.has(n) || outside.has(n)) continue;   // banked or read outside the scan: no code here need mention it
     if (!mentioned.has(n)) {
       items.push({ what: `${n} is in ${BOOK_FILE} Secrets, mentioned by no code`, where: `${BOOK_FILE}:${line}` });
       bookOnly++;
     }
   }
-  const excused = n => provided.functions.has(n) || provided.workflows.has(n) || provided.scripts.has(n);
+  const excused = n => provided.functions.has(n) || provided.workflows.has(n) || provided.scripts.has(n) || banked.has(n) || outside.has(n);
   const homes = [
     [stores.env, 'in the master env file', 'OMNIKOM_ENV_FILE'],
     [stores.staging, 'as a staging function secret', 'staging function secrets'],
@@ -228,5 +253,5 @@ export function compareEnv({ reads, stores, provided, book, mentioned }) {
     }
   }
   const production = new Set(reads.filter(r => r.surface === 'production').map(r => r.name)).size;
-  return { items, unset, unread, optional, production, bookOnly };
+  return { items, unset, unread, optional, production, bookOnly, designed };
 }

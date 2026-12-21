@@ -14,7 +14,7 @@ import { redact } from '../lib/redact.mjs';
 import { makeGit } from '../lib/git.mjs';
 import { CLI_DIR } from '../lib/repo.mjs';
 import { mainCheckoutOf } from './skill.mjs';
-import { readNamesByCode, readApiKeyNames, readBookSecrets, readEnvFileNames, readStagingSecrets, actionsRepoOf, readActionsNames, compareEnv } from '../lib/truth-env.mjs';
+import { readNamesByCode, readApiKeyNames, readBookKinds, readEnvFileNames, readStagingSecrets, actionsRepoOf, readActionsNames, compareEnv } from '../lib/truth-env.mjs';
 import { readWorktrees } from '../lib/truth-worktrees.mjs';
 import { status } from './status.mjs';
 
@@ -82,11 +82,12 @@ async function envIndicator(ctx) {
     const secrets = await readActionsNames(ctx, repoName, 'secret');
     const vars = await readActionsNames(ctx, repoName, 'variable');
     const keys = readApiKeyNames(mainCheckoutOf(ctx.repo));
-    const book = readBookSecrets(ctx.repo);
+    const kinds = readBookKinds(ctx.repo), book = kinds.required;
     const { reads, computed, mentioned } = await readNamesByCode(ctx.repo, git);
-    const r = compareEnv({ reads, stores: { env, staging, secrets, vars, apiKeys: keys.names }, provided, book, mentioned });
+    const r = compareEnv({ reads, stores: { env, staging, secrets, vars, apiKeys: keys.names }, provided, book, mentioned, kinds });
     let summary = `${r.unset} read and not set, ${r.unread} set and not read (${computed} computed reads not checked)`;
     if (r.bookOnly) summary += `, ${r.bookOnly} in the book's Secrets and mentioned by no code`;
+    if (r.designed) summary += `, ${r.designed} names unset by design (the book's Optional list)`;
     if (r.optional) summary += `, ${r.optional} optional names read by scripts not in the book's Secrets list`;
     if (r.production) summary += `, ${r.production} names of .github/production not checked (no production repository yet)`;
     if (!keys.present) summary += ', no API keys file';
