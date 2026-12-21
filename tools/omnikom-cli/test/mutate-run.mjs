@@ -363,6 +363,25 @@ export async function mutateRunTests({ check, CLI_ROOT, REPO_ROOT }) {
   const fyReal = fullYmlProblems(ciReal, slugs);
   check('full.yml: the department slugs read from docs/departments/README.md include platform-build, cli-and-testing and seo-and-audits', ['platform-build', 'cli-and-testing', 'seo-and-audits', 'clients', 'head-of-operations'].every(s => slugs.includes(s)), slugs.join());
   check('full.yml: every job runs on ubuntu-24.04, the workflow sets OMNIKOM_CI_FULL \'1\', and every entry and the alert job names an owner that is a department slug', fyReal.length === 0, fyReal.slice(0, 3).join(' | '));
+  // the Windows job: group G mutants of test-reports.mjs (UNIFY fix-win, HEAD 2026-12-21 6:08 AM: they ran in no CI job, only on the Windows laptop)
+  const wjReal = windowsReportsJobProblems(ciReal);
+  check('full.yml: the job ' + WINDOWS_REPORTS_JOB + ' exists, runs on windows-2025, checks out the whole history, uses the same Node pin, runs test-reports.mjs --group G with the mutants on, has no if:, and the alert job needs it', wjReal.length === 0, wjReal.join(' | '));
+  check('full.yml: the job ' + WINDOWS_REPORTS_JOB + ' has an owner that is a department slug and is the only job not on ubuntu-24.04', fullYmlProblems(ciReal, slugs).length === 0 && [...ciReal.matchAll(/^ {4}runs-on:\s*(\S+)\s*$/gm)].filter(m => m[1] !== 'ubuntu-24.04').length === 1 && /^ {2}reports-g-mutants:\n {4}# owner: (\S+)/m.test(ciReal));
+  const wjBroken = {
+    'windows-latest': ciReal.replace('runs-on: windows-2025', 'runs-on: windows-latest'),
+    'ubuntu': ciReal.replace('runs-on: windows-2025', 'runs-on: ubuntu-24.04'),
+    'no mutants': ciReal.replace('test-reports.mjs --group G', 'test-reports.mjs --group G --no-mutants'),
+    'another group': ciReal.replace('test-reports.mjs --group G', 'test-reports.mjs --group A'),
+    'no group': ciReal.replace('test-reports.mjs --group G', 'test-reports.mjs'),
+    'no history': ciReal.replace(/(  reports-g-mutants:\n(?:.*\n)*?) {10}fetch-depth: 0\n/, '$1'),
+    'no timeout': ciReal.replace(/(  reports-g-mutants:\n(?:.*\n)*?) {4}timeout-minutes: \d+\n/, '$1'),
+    'an if on the step': ciReal.replace('      - name: The group G scenarios', "      - if: always()\n        name: The group G scenarios"),
+    'the job missing': ciReal.replace(/  reports-g-mutants:\n(?:.*\n)*?(?=  alert:)/, ''),
+    'alert does not wait': ciReal.replace('needs: [checks, mutants, reports-g-mutants]', 'needs: [checks, mutants]'),
+  };
+  const wjMissed = Object.entries(wjBroken).filter(([k, t]) => t === ciReal || windowsReportsJobProblems(t).length === 0).map(([k]) => k);
+  check('full.yml: the Windows job check goes red on each broken copy (windows-latest, ubuntu, --no-mutants, another group, no group, no history, no timeout, an if, the job missing, the alert not waiting)', wjMissed.length === 0, wjMissed.join(' | '));
+  check('full.yml: the sweep check refuses windows-latest on that job and windows-2025 on any other job', fullYmlProblems(wjBroken['windows-latest'], slugs).length > 0 && fullYmlProblems(ciReal.replace('runs-on: ubuntu-24.04', 'runs-on: windows-2025'), slugs).length > 0);
   const fyWrong = {
     'a job back on ubuntu-latest': ciReal.replace('runs-on: ubuntu-24.04', 'runs-on: ubuntu-latest'),
     'the sweep flag removed': ciReal.replace(/^env:\n {2}OMNIKOM_CI_FULL: '1'\n/m, ''),
@@ -837,6 +856,28 @@ export function departmentSlugs(readme) {
 // -> problems named by job (the matrix entry id, or the job key): every job on ubuntu-24.04 (ubuntu-latest moved under the nightly: run 48596654659 had no postgresql
 // package), the workflow-level env OMNIKOM_CI_FULL '1' (the deciders then run their whole share), an owner comment "# owner: <slug>" on every matrix entry and on every
 // job without a matrix (full-alert.mjs opens one issue per owning department)
+export const WINDOWS_REPORTS_JOB = 'reports-g-mutants';
+// the one job of full.yml that runs on Windows: the group G mutants of the search skill's test-reports.mjs (node ... test-reports.mjs --group G, mutants on) run in no other job
+// (ci-tests.json lists the file --no-mutants). -> problems, [] when right: the job exists, runs on windows-2025 (never windows-latest), has a timeout, checks out the whole
+// history, sets up the same Node as the other jobs, runs exactly the G command with no --no-mutants and no if:, and the alert job waits for it.
+export function windowsReportsJobProblems(text) {
+  const t = String(text), at = t.search(new RegExp('^ {2}' + WINDOWS_REPORTS_JOB + ':\\s*$', 'm'));
+  if (at < 0) return ['full.yml has no job ' + WINDOWS_REPORTS_JOB];
+  const rest = t.slice(at + 1), nx = rest.search(/^ {2}[A-Za-z0-9_-]+:\s*$/m), job = nx < 0 ? rest : rest.slice(0, nx), problems = [];
+  const ro = /^ {4}runs-on:\s*(\S+)\s*$/m.exec(job);
+  if (!ro || ro[1] !== 'windows-2025') problems.push('runs-on is ' + (ro ? ro[1] : 'missing') + ', not windows-2025');
+  if (!/^ {4}timeout-minutes:\s*\d+\s*$/m.test(job)) problems.push('no timeout-minutes');
+  if (!/^ {10}fetch-depth: 0\s*$/m.test(job)) problems.push('the checkout has no fetch-depth: 0 (the whole history)');
+  const nodeOf = x => (/^ {10}node-version:\s*(\S+)\s*$/m.exec(x) || [])[1], pin = nodeOf(t.slice(0, at));
+  if (!nodeOf(job) || nodeOf(job) !== pin) problems.push('node-version is ' + nodeOf(job) + ', the other jobs use ' + pin);
+  const runs = [...job.matchAll(/^ {8}run:\s*(.*)$/gm)].map(m => m[1].trim());
+  if (!runs.includes('node skills/programmatic-enterprise-web-performance/scripts/test-reports.mjs --group G')) problems.push('no step runs: node skills/programmatic-enterprise-web-performance/scripts/test-reports.mjs --group G (got ' + JSON.stringify(runs) + ')');
+  if (runs.some(r => /--no-mutants/.test(r))) problems.push('the job passes --no-mutants: the mutants would not run');
+  if (/^ {4,8}(?:- )?if:/m.test(job)) problems.push('the job or a step has an if: (it could be skipped)');
+  const al = /^ {2}alert:\n(?:.*\n)*?^ {4}needs: \[([^\]]*)\]/m.exec(t);
+  if (!al || !al[1].split(',').map(x => x.trim()).includes(WINDOWS_REPORTS_JOB)) problems.push('the alert job does not wait for ' + WINDOWS_REPORTS_JOB + ' (a red run would send no mail)');
+  return problems;
+}
 export function fullYmlProblems(text, slugs) {
   const t = String(text), problems = [];
   if (!/^env:\n(?: {2}\S.*\n)*? {2}OMNIKOM_CI_FULL: '1'\s*$/m.test(t)) problems.push("the workflow sets no env OMNIKOM_CI_FULL: '1' at its top level");
@@ -847,7 +888,8 @@ export function fullYmlProblems(text, slugs) {
   keys.forEach((m, k) => {
     const text = body.slice(m.index, k + 1 < keys.length ? keys[k + 1].index : body.length);
     const ro = /^ {4}runs-on:\s*(\S+)\s*$/m.exec(text);
-    if (!ro || ro[1] !== 'ubuntu-24.04') problems.push(m[1] + ': runs-on is ' + (ro ? ro[1] : 'missing') + ', not ubuntu-24.04');
+    // one job runs on Windows, pinned: the group G mutants of test-reports.mjs need the real job holder seam (windowsReportsJobProblems); every other job is ubuntu-24.04
+    if (!ro || ro[1] !== (m[1] === WINDOWS_REPORTS_JOB ? 'windows-2025' : 'ubuntu-24.04')) problems.push(m[1] + ': runs-on is ' + (ro ? ro[1] : 'missing') + ', not ' + (m[1] === WINDOWS_REPORTS_JOB ? 'windows-2025' : 'ubuntu-24.04'));
     if (!/^ {6}matrix:/m.test(text)) {
       const o = /^ {4}# owner: (\S+)\s*$/m.exec(text);
       if (!o) problems.push(m[1] + ': no owner (a "# owner: <slug>" line)');

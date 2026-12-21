@@ -395,9 +395,9 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   check('T6 full.yml: every CLI shard i/30, function shard i/4 and search shard i/5 once', shardsOk(/ci-heavy\.mjs --shard (\d+\/\d+)/, 30) && shardsOk(/ci-functions\.mjs --shard (\d+\/\d+)/, 4) && shardsOk(/ci-tests\.mjs --mutants --shard (\d+\/\d+)/, 5), inMatrix('mutants').map(j => j.id).join());
   check('T6 full.yml: the CLI entry runs ci-heavy.mjs --suite (units and database()) with postgres: true',
     /^ {10}- id: cli\n(?: {12}.*\n)*? {12}postgres: true\n(?: {12}.*\n)*? {14}node tools\/omnikom-cli\/test\/ci-heavy\.mjs --suite\n/m.test(fullText), 'full.yml');
-  check('T6 full.yml: triggers (master, 02:17 nightly, dispatch, *-fullproof), concurrency group full without cancel, alert needs both on failure()',
+  check('T6 full.yml: triggers (master, 02:17 nightly, dispatch, *-fullproof), concurrency group full without cancel, alert needs all three jobs (checks, mutants, reports-g-mutants) on failure()',
     /concurrency:\n  group: full\n  cancel-in-progress: false/.test(fullText) && /cron: '17 2 \* \* \*'/.test(fullText) && /workflow_dispatch:/.test(fullText) && /check\/\*\/\*-fullproof/.test(fullText) && /branches: \['check\/\*\/\*-fullproof'\]/.test(fullText) &&
-    /\n  alert:\n(?:.*\n)*?    needs: \[checks, mutants\]\n    if: failure\(\)/.test(fullText), 'full.yml');
+    /\n  alert:\n(?:.*\n)*?    needs: \[checks, mutants, reports-g-mutants\]\n    if: failure\(\)/.test(fullText), 'full.yml');
 
   // ---- T12: the book says what the land run proves and what the nightly proves (rule 25), and the workflows agree
   const rulesText = (() => { try { return readFileSync(join(REPO_ROOT, 'docs', 'product', '11-rules.md'), 'utf8'); } catch { return ''; } })();
