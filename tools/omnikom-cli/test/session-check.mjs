@@ -26,14 +26,14 @@ export async function sessionCheckTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }
   };
   const KINDS = 'kinds.json';
   // the head and the lane are the same kind of session but for the name form
-  const interactive = nameForm => ({ model: 'claude-fable-5-2', effort: 'xhigh', window: 600000, remoteControl: true, permissionMode: 'bypassPermissions', nameForm });
+  const interactive = nameForm => ({ model: 'claude-opus-5-5', effort: 'xhigh', window: 600000, remoteControl: true, permissionMode: 'bypassPermissions', nameForm });
 
   sc('K1 kinds.json: its keys are head, helper, lane and note, nothing else (D3)', () => {
     const keys = Object.keys(readJson(KINDS)).sort();
     return [same(keys, ['head', 'helper', 'lane', 'note']), keys];
   });
 
-  sc('K2 kinds.json: the head is Fable 5.2 at xhigh, window 600000, Remote Control on, bypassPermissions, its name form (D1, D3)', () => {
+  sc('K2 kinds.json: the head is Opus 5.5 at xhigh, window 600000, Remote Control on, bypassPermissions, its name form (D1, D3)', () => {
     const head = readJson(KINDS).head;
     return [same(head, interactive('HEAD-OF-OPERATIONS_<Model>_<date>')), head];
   });

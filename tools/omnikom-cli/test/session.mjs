@@ -77,7 +77,7 @@ export async function sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     // the ten markers a child must not inherit, in the launcher's order (written out here, not read from the code)
     const TEN = ['CLAUDE_CODE_BRIDGE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CODE_ENABLE_CFC', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_MESSAGING_SOCKET',
       'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_CODE_SESSION_ATTENDED', 'CLAUDE_CODE_SESSION_ID', 'CLAUDE_PID', 'CLAUDECODE'];
-    const HEAD_NAME = 'HEAD-OF-OPERATIONS_Fable_2026-11-12';
+    const HEAD_NAME = 'HEAD-OF-OPERATIONS_Opus_2026-11-12';
     const HEAD_TEXT = [
       '@echo off',
       `rem Written by omnikom session start: ${HEAD_NAME}`,
@@ -85,7 +85,7 @@ export async function sessionTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       'set OMNIKOM_SESSION_KIND=head',
       `title ${HEAD_NAME}`,
       `cd /d "${ws}"`,
-      `"${exe}" --name ${HEAD_NAME} --model claude-fable-5-2 --effort xhigh --autocompact 600000 --remote-control --permission-mode bypassPermissions "/goal node code/main/tools/omnikom-cli/omnikom.mjs work status exits 0 in this session"`,
+      `"${exe}" --name ${HEAD_NAME} --model claude-opus-5-5 --effort xhigh --autocompact 600000 --remote-control --permission-mode bypassPermissions "/goal node code/main/tools/omnikom-cli/omnikom.mjs work status exits 0 in this session"`,
       '',
     ].join('\r\n');
     const U = '11111111-2222-3333-4444-555555555555';
