@@ -48,7 +48,7 @@ export async function startBuilder(opts, deps = {}) {
 }
 
 /** Writes the launcher, opens it, waits until a session with that name registers; returns its registry entry. Shared with start-all.mjs.
- *  keep: the proc keep name of the window (default session-<name>). deps: { open(name, path), spawn(cmd, args, opts), wait(ms), now(), waitMs }. */
+ *  keep: the proc keep name of the window (default session-<name>). deps: { open(name, path), spawn(cmd, args, opts), wait(ms), now(), waitMs, list(), kill(pid) } (list and kill: the cleanup after a timeout). */
 export async function launchSession({ name, path, text, twinHint = '', keep = `session-${name}` }, deps = {}) {
   const twin = readSessions().find(s => s.name === name && pidAlive(s.pid));
   if (twin) throw new BuilderError(`a session named ${name} is already running (pid ${twin.pid}); stop it with stop-builder.mjs --pid ${twin.pid}${twinHint}`);
@@ -67,11 +67,11 @@ export async function launchSession({ name, path, text, twinHint = '', keep = `s
   // Not listed in time: do not leave a half-started window behind.
   let note = 'no process found';
   try {
-    const procs = listProcesses();
+    const procs = (deps.list || listProcesses)();
     const mine = procs.filter(x => x.name.toLowerCase() === 'claude.exe' && x.cmd.includes(`--name ${name}`));
     const victims = mine.flatMap(m => treeOf(m.pid, procs));
     const wrapper = procs.filter(x => x.name.toLowerCase() === 'cmd.exe' && x.cmd.includes(`${name}.cmd`));
-    if (victims.length || wrapper.length) { const r = killProcs([...victims, ...wrapper]); note = `stopped ${r.stopped.length} process(es)`; }
+    if (victims.length || wrapper.length) { const r = killProcs([...victims, ...wrapper], { list: deps.list, kill: deps.kill }); note = `stopped ${r.stopped.length} process(es)`; }
   } catch (e) { note = `cleanup failed: ${e.message}`; }
   rmSync(path, { force: true });
   throw new BuilderError(`BLOCKED: no session named ${name} was registered within ${waitMs / 1000} s (${note}); the launcher was ${path}`);
