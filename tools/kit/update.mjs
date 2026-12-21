@@ -20,6 +20,13 @@ export const KEEP_SLOTS = 3;
 const HEX40 = /^[0-9a-f]{40}$/;
 const kitDirOf = env => join(env.USERPROFILE || env.HOME || homedir(), '.omnikom-kit');
 const readText = p => { try { return readFileSync(p, 'utf8').replace(/^\uFEFF/, '').trim(); } catch { return ''; } };
+// KIT2-S15b: does backup-gh itself hold <sha>? A fetch in the workspace clone succeeds for a commit it already has, so ask from an empty scratch repo.
+function remoteHas(main, sha) {
+  const url = git(main, ['remote', 'get-url', 'backup-gh']).stdout.trim(); if (!url) return false;
+  const scratch = join(tmpdir(), 'kit-ref-' + process.pid + '-' + Date.now());
+  try { mkdirSync(scratch, { recursive: true }); if (spawnSync('git', ['-C', scratch, 'init', '-q', '--bare'], { timeout: 60000 }).status !== 0) return false; return spawnSync('git', ['-C', scratch, 'fetch', '-q', url, sha], { timeout: 120000 }).status === 0; }
+  finally { rmSync(scratch, { recursive: true, force: true }); }
+}
 const git = (cwd, args) => spawnSync('git', ['-C', cwd, ...args], { encoding: 'utf8', timeout: 120000, maxBuffer: 64 * 1024 * 1024 });
 const tarExe = process.platform === 'win32' ? join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar';
 
@@ -75,7 +82,7 @@ export async function runUpdate(argv, env = process.env, say = l => process.stdo
   if (fe.status !== 0) throw new Blocked('update: git fetch backup-gh master failed: ' + (fe.stderr || '').trim().split(/\r?\n/)[0], 'network; run again');
   let sha = f.ref;
   if (!sha) { const r = git(main, ['rev-parse', 'refs/remotes/backup-gh/master']); sha = r.status === 0 ? r.stdout.trim() : ''; if (!HEX40.test(sha)) throw new Failed('update: backup-gh/master not found'); }
-  else if (git(main, ['cat-file', '-e', sha + '^{commit}']).status !== 0 && (git(main, ['fetch', 'backup-gh', sha]).status !== 0 || git(main, ['cat-file', '-e', sha + '^{commit}']).status !== 0)) throw new Failed('update: commit ' + sha + ' not on GitHub');
+  else if (!remoteHas(main, sha) || (git(main, ['cat-file', '-e', sha + '^{commit}']).status !== 0 && (git(main, ['fetch', 'backup-gh', sha]).status !== 0 || git(main, ['cat-file', '-e', sha + '^{commit}']).status !== 0))) throw new Failed('update: commit ' + sha + ' not on GitHub');
   const slotPaths = slotPathsFor(main, sha, env);   // usage check first: a path outside the list is exit 2 whatever else holds
   const holdFile = join(kitDir, 'hold.txt'), held = readText(holdFile);
   if (held && held === sha) { say('held ' + sha); return 0; }

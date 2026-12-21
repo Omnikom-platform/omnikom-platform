@@ -188,6 +188,15 @@ export const tests = [
     ctx.ok(spawnSync('git', ['-C', fx.main, 'cat-file', '-e', S + '^{commit}'], { timeout: 60000 }).status !== 0, 'the workspace clone already had S');
     r = ctx.kit(['update', '--ref', S]);
     ctx.ok(r.status === 0 && names(ctx, S) && existsSync(join(kd, 'bin', S)), '--ref S fetched by sha: ' + r.status + ' ' + r.out.slice(0, 300));
+    // L: a commit made only in the workspace clone; backup-gh does not have it, so --ref L is refused with nothing written (KIT2-S15b)
+    put(join(fx.main, 'tools', 'kit', 'NOTE.txt'), 'local only\n'); git(fx.main, ['add', '-A']); git(fx.main, ['commit', '-q', '-m', 'L']);
+    const L = git(fx.main, ['rev-parse', 'HEAD']), kept = hashes(kd);
+    r = ctx.kit(['update', '--ref', L]);
+    ctx.ok(r.status === 1 && /not on GitHub/.test(r.out), 'a local-only sha: exit ' + r.status + ' ' + r.out.slice(0, 200));
+    ctx.eq(hashes(kd), kept, 'the kit dir changed after a refused local-only --ref');
+    ctx.ok(!existsSync(join(kd, 'bin', L)), 'a slot was made for the local-only sha');
+    r = ctx.kit(['update', '--ref', S]);
+    ctx.ok(r.status === 0, '--ref S again (the remote has it): ' + r.status + ' ' + r.out.slice(0, 200));
   } },
 
   // selftest lists the pack of the live workspace (nothing written): a pack the type rule refuses is a selftest FAIL
