@@ -365,6 +365,20 @@
       "output": "one verdict line for the sandbox and one for the host",
       "example": "omnikom kit e2e run --ref master --kit \"C:\\kit\""
     },
+    "kit icm-red-list": {
+      "script": "tools/kit/icm/red-list.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "List every reader of icm/ and work/NN- with its kind and CI red mark",
+      "usage": "omnikom kit icm-red-list --out <file.tsv> [--root <repo>] [--ci-red <file>]",
+      "args": "none",
+      "flags": {
+        "out": { "value": true, "help": "the tsv file to write" },
+        "root": { "value": true, "help": "the repo to read (default: the current folder)" },
+        "ci-red": { "value": true, "help": "a file of red CI commands, one per line; marks the ci rows ci-red yes" }
+      },
+      "exits": { "0": "list written", "1": "failed", "2": "wrong command line" },
+      "output": "one line: rows and the count of each kind",
+      "example": "omnikom kit icm-red-list --out icm-red-list.tsv"
+    },
     "kit host-snap": {
       "script": "tools/kit/e2e/host-snap.mjs", "test": "tools/kit/test/run.mjs",
       "summary": "Print what the kit could change on this host as JSON (read only)",
