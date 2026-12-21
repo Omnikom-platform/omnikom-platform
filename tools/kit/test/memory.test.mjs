@@ -69,8 +69,7 @@ export const tests = [
     ctx.eq(r.status, 1, 'drift exit');
   } },
 
-  { id: 'T-M8', async run(ctx) {
-    if (process.platform !== 'win32') { console.log('SKIP windows-only T-M8 (robocopy)'); return; }
+  { id: 'T-M8', windowsOnly: true, async run(ctx) {
     const live = join(ctx.dir, 'live', 'memory'), extra = join(ctx.dir, 'live', 'f.md');
     put(join(live, 'MEMORY.md'), '- one\n'); put(join(live, 'a.md'), note('a', 'first', 'user')); put(join(live, 'sub', 'b.md'), 'bee\n'); put(extra, 'solo\n');
     const before = tree(live), beforeF = sha(readFileSync(extra));

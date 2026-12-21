@@ -38,7 +38,7 @@ export const tests = [
     const orig = mkBody(n, heads);
     put(pos, orig);
     ctx.ok(orig.length > 4000000, 'big fixture ' + orig.length);
-    r = ctx.kit(['position', 'rotate', '--workspace', ws, '--dry']);
+    r = ctx.kit(['position', 'rotate', '--workspace', ws, '--dry-run']);
     ctx.ok(r.status === 0 && /rotate: kept/.test(r.out), 'dry exit ' + r.status + ': ' + r.out.slice(0, 200));
     ctx.ok(rd(pos).equals(Buffer.from(orig)) && !existsSync(arc), 'dry writes nothing');
     r = ctx.kit(['position', 'rotate', '--workspace', ws]);

@@ -336,27 +336,31 @@
     "kit position": {
       "script": "tools/kit/position.mjs", "test": "tools/kit/test/run.mjs",
       "summary": "Move all but the tail of POSITION.md to the monthly archive, no line lost",
-      "usage": "omnikom kit position rotate --workspace <ws> [--dry]",
+      "usage": "omnikom kit position rotate --workspace <ws> [--dry-run]",
       "args": "none",
       "flags": {
         "workspace": { "value": true, "help": "the workspace folder of this machine" },
-        "dry": { "value": false, "help": "print what would move, write nothing" }
+        "dry-run": { "value": false, "help": "print what would move, write nothing" }
       },
       "exits": { "0": "rotated, or not needed under 80,000 B", "1": "failed (nothing lost) or a leftover kit file", "2": "wrong command line" },
       "output": "the kept and moved line counts and the integrity sha256 line",
-      "example": "omnikom kit position rotate --workspace \"E:/Omnikom Platform\" --dry"
+      "example": "omnikom kit position rotate --workspace \"E:/Omnikom Platform\" --dry-run"
+    },
     "kit memory": {
       "script": "tools/kit/memory.mjs", "test": "tools/kit/test/run.mjs",
       "summary": "Snapshot and restore the memory folders with robocopy, and check them against the memory schema",
       "usage": "omnikom kit memory snapshot --dir <d> [--file <f>] | restore --snapshot <s> [--into <root>] | check [--dir <d>]",
       "args": "the sub-verb: snapshot, restore or check",
+      "flags": {
         "dir": { "value": true, "help": "snapshot and check: a memory folder (snapshot: may repeat)" },
         "file": { "value": true, "help": "snapshot: a single file to keep (may repeat)" },
         "snapshot": { "value": true, "help": "restore: the folder snapshot printed" },
         "into": { "value": true, "help": "restore: restore into this root only; the live folders stay untouched" }
+      },
       "exits": { "0": "ok", "1": "a fault found, or a restored file differs", "2": "wrong command line", "3": "BLOCKED: a folder is absent, or robocopy is not on this machine" },
       "output": "snapshot: <folder>; restore: pre-restore, removed and restored lines; check: one line per fault",
-      "example": "omnikom kit memory check --dir \"C:\\Users\\me\\.claude\\projects\\x\\memory\""    },
+      "example": "omnikom kit memory check --dir \"C:\\Users\\me\\.claude\\projects\\x\\memory\""
+    },
     "kit doctor": {
       "script": "tools/kit/doctor.mjs", "test": "tools/kit/test/run.mjs",
       "summary": "Check this machine for the kit: tools, profile, machine keys, pack, POSITION",
@@ -371,7 +375,7 @@
     },
     "kit secrets": {
       "script": "tools/kit/secrets.mjs", "test": "tools/kit/test/run.mjs",
-      "summary": "Export the two D8 secret files, encrypted, to one named device on a removable drive; import them there",
+      "summary": "Export the two D8 secret files, encrypted, to one device on a removable drive; import them there",
       "usage": "omnikom kit secrets export --to <dir> --device <kitDevice> | import --file <f> [--force]",
       "args": "none",
       "flags": {
@@ -380,7 +384,7 @@
         "file": { "value": true, "help": "import: the secrets .enc file" },
         "force": { "value": false, "help": "import: replace a file that exists and differs" }
       },
-      "exits": { "0": "exported or imported (names and counts only)", "1": "failed", "2": "wrong command line", "3": "BLOCKED: no TTY, not a removable drive, wrong passphrase, changed file, expired, other device", "4": "refused: a local file exists and differs" },
+      "exits": { "0": "exported or imported (names and counts only)", "1": "failed", "2": "wrong command line", "3": "BLOCKED: no TTY, not a removable drive, wrong passphrase, changed file, expired, other device; or refused: a local file exists and differs" },
       "output": "names and counts, never a value",
       "example": "omnikom kit secrets export --to F:\\kit --device BOX-1"
     },

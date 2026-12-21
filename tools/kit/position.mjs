@@ -1,4 +1,4 @@
-// kit position rotate --workspace <ws> [--dry]: moves all but the tail of head-of-operations/.claude/POSITION.md to
+// kit position rotate --workspace <ws> [--dry-run]: moves all but the tail of head-of-operations/.claude/POSITION.md to
 // head-of-operations/.claude/position-archive/POSITION-YYYY-MM.md, no line lost or reordered (plan 3.7, order of steps 1-7).
 // Hook points (deps.hook(name)) are an injected dep of the exported rotate(); nothing in the environment can reach them.
 import { readFileSync, writeFileSync, mkdirSync, existsSync, renameSync, linkSync, unlinkSync, readdirSync, statSync, openSync, writeSync, fsyncSync, closeSync, truncateSync, appendFileSync } from 'node:fs';
@@ -106,9 +106,9 @@ export async function rotate(ws, deps = {}) {
 
 export async function runPosition(argv, env = process.env, say = l => process.stdout.write(l + '\n')) {
   const rest = argv[0] === 'rotate' ? argv.slice(1) : argv;
-  const f = parseFlags(rest, ['workspace'], ['dry']);
-  if (!f.workspace) throw new Usage('position rotate --workspace <ws> [--dry]');
-  return rotate(f.workspace, { say, dry: !!f.dry });
+  const f = parseFlags(rest, ['workspace'], ['dry-run']);
+  if (!f.workspace) throw new Usage('position rotate --workspace <ws> [--dry-run]');
+  return rotate(f.workspace, { say, dry: !!f['dry-run'] });
 }
 
 await scriptMain(import.meta.url, 'position', runPosition);

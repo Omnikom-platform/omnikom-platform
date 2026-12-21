@@ -38,7 +38,8 @@ export async function runDoctor(argv, env = process.env, say = l => process.stdo
   // memory-lint-drift: the cortex-os hook copy must be a byte copy of this repo's schema (absent copy = no line; S11 adds it)
   const lintCopy = join(prof, 'hooks', 'lib', 'memory-lint.mjs'), lintHome = join(dirname(fileURLToPath(import.meta.url)), 'lib', 'memory-lint.mjs');
   if (isFile(lintCopy) && !readFileSync(lintCopy).equals(readFileSync(lintHome))) fail('memory-lint-drift', lintCopy);
-  { const c = conflictPaths(home); if (c.length) fail('profile-conflict', c.join(', ')); }  if (!existsSync(join(ws, 'code', 'main', '.git'))) fail('main-missing', join(ws, 'code', 'main'));
+  { const c = conflictPaths(home); if (c.length) fail('profile-conflict', c.join(', ')); }
+  if (!existsSync(join(ws, 'code', 'main', '.git'))) fail('main-missing', join(ws, 'code', 'main'));
   for (const key of ['workspaceDir', 'claudeExe', 'procExe', 'kitDevice']) {
     const v = mk[key];
     const ok = typeof v === 'string' && v !== '' && (key === 'kitDevice' || (key === 'workspaceDir' ? isDir(v) : isFile(v)));
