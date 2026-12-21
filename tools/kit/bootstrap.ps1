@@ -108,6 +108,23 @@ if (-not $env:KIT_BOOTSTRAP_TEST_PATH -and (Get-ScheduledTask -TaskName 'cortex-
 git -C $claudeDir remote set-url --push origin 'no-push-kit-slice1'; Assert-Exit 'B7b-pull-only' 'git remote set-url failed'
 if (-not $env:KIT_BOOTSTRAP_TEST_PATH) { [Environment]::SetEnvironmentVariable('CLAUDE_SYNC_SKIP', '1', 'User') }; $env:CLAUDE_SYNC_SKIP = '1'   # sync-push.mjs:77 skips
 
+# B7c npm deps of the profile (S12b): locked install, no scripts; skipped only when every package the lock names (transformers and all the
+# others, e.g. an S12a bump of sharp) is in node_modules at its locked version; an absent "optional" entry is another OS's (second run prints no "installed")
+$lockFile = Join-Path $claudeDir 'package-lock.json'; $stale = 'no package-lock.json'
+if (Test-Path $lockFile) {
+  $lock = $null; try { $lock = (Get-Content $lockFile -Raw) -replace '"packages"\s*:\s*\{\s*""\s*:', '"packages":{"(root)":' | ConvertFrom-Json } catch { }   # PS 5.1 ConvertFrom-Json refuses the "" key
+  $stale = if ($lock -and $lock.packages) { $null } else { 'package-lock.json unreadable' }
+  if ($lock -and $lock.packages) { foreach ($e in $lock.packages.PSObject.Properties) {
+    if ($e.Name -notlike 'node_modules/*' -or -not $e.Value.version) { continue }
+    $pj = Join-Path $claudeDir ($e.Name + '/package.json'); $have = $null
+    if (Test-Path $pj) { try { $have = (Get-Content $pj -Raw | ConvertFrom-Json).version } catch { } }
+    elseif ($e.Value.optional -or $e.Value.devOptional) { continue }
+    if ($have -ne $e.Value.version) { $stale = $e.Name; break } } } }
+if (-not $stale) { Say 'npm deps present' }
+else {
+  if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Stop-Blocked 'B7c-npm' 'npm not on PATH' 'node install must bring npm; run again' }
+  npm ci --prefix "$claudeDir" --ignore-scripts --no-audit --no-fund; Assert-Exit 'B7c-npm' 'read the npm lines above; run again' }
+
 # B8 the head pack (real: the work Google Drive; never GitHub)
 if (-not $HeadPack) {
   $drive = if ($env:KIT_DRIVE_DIR) { $env:KIT_DRIVE_DIR } else { 'G:\My Drive' }
