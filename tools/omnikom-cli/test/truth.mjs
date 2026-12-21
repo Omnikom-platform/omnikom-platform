@@ -291,6 +291,38 @@ export async function truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       const ok = [a, b].every(g => g.r.exit === 3 && g.ind('env').state === 'BLOCKED' && g.ind('env').summary.includes(BOOK) && g.ind('env').unblock) && a.ind('env').summary.includes('Secrets');
       return [ok, [shown(a), shown(b)]];
     });
+    // ---------------- T4 round 3 (UNIFY-R3): the book's three kept-apart lists under Secrets: Optional, Banked for the production port, Read outside the repo
+    const subBook = (...subs) => FILES[BOOK].replace('\n## Next', `\n${subs.join('\n')}\n## Next`);
+    const OPT_HEAD = '### Optional\n\n- `GH_SEC`: the second backup provider is not used (2026-11-20)\n- `GH_VAR`: off by default, a toggle (2026-12-21)\n';
+    await tc('T4 R5 an Optional row excuses its unset name and the summary counts it; the same names without the list are two items; one row never hides another name', async () => {
+      const a = await go({ repo: makeRepo({ files: { [BOOK]: subBook(OPT_HEAD) } }), secrets: [], vars: [] });
+      const b = await go({ secrets: [], vars: [] });
+      const c = await go({ repo: makeRepo({ files: { [BOOK]: subBook('### Optional\n\n- `GH_SEC`: a toggle (2026-12-21)\n') } }), secrets: [], vars: [] });
+      const ok = a.r.exit === 0 && a.ind('env').state === 'OK' && a.ind('env').summary.includes(', 2 names unset by design')
+        && b.ind('env').state === 'DRIFT' && b.ind('env').items.length === 2
+        && c.ind('env').state === 'DRIFT' && same(c.ind('env').items, [{ what: 'GH_VAR read as vars.GH_VAR, not an Actions variable', where: wfLine('vars.GH_VAR') }]);
+      return [ok, [a.ind('env'), b.ind('env'), c.ind('env')]];
+    });
+    const BANK = '### Banked for the production port\n\n- `BANKED_ONE`: stored for production, no code reads it yet (2026-11-20)\n';
+    const OUTSIDE = '### Read outside the repo\n\n- `OUTSIDE_ONE`: read by a tool of the head, outside the repository (2026-12-21)\n';
+    await tc('T4 R6 a banked name and a name read outside the repo: in the book and set in the env file, mentioned by no code, no item (also when the Secrets text above the lists names them); without their lists, two items each', async () => {
+      const env = { ...ENV_DEFAULT, BANKED_ONE: 'VALUE-ENV-6', OUTSIDE_ONE: 'VALUE-ENV-7' };
+      const withLists = await go({ repo: makeRepo({ files: { [BOOK]: subBook(BANK, OUTSIDE) } }), env });
+      const noLists = await go({ repo: makeRepo({ files: { [BOOK]: subBook('### Names\n\n- `BANKED_ONE`\n- `OUTSIDE_ONE`\n') } }), env });
+      const both = await go({ repo: makeRepo({ files: { [BOOK]: subBook('- `BANKED_ONE` and `OUTSIDE_ONE`, in the lists below\n', BANK, OUTSIDE) } }), env });   // the real book names PROD_* in its text and again in the banked list
+      const ok = withLists.r.exit === 0 && withLists.ind('env').state === 'OK' && both.r.exit === 0 && both.ind('env').state === 'OK'
+        && noLists.ind('env').state === 'DRIFT' && noLists.ind('env').items.length === 4;
+      return [ok, [withLists.ind('env'), noLists.ind('env'), both.ind('env')]];
+    });
+    await tc('T4 R7 a list row with no reason or no date is BLOCKED for env and names its line; a name set and read nowhere is not excused by the Optional list', async () => {
+      const bad = ['### Optional\n\n- `GH_SEC`: no date here\n', '### Banked for the production port\n\n- `BANKED_ONE` (2026-11-20)\n', '### Read outside the repo\n\n- `OUTSIDE_ONE`: reason (20 Nov)\n'];
+      const got = [];
+      for (const s of bad) got.push(await go({ repo: makeRepo({ files: { [BOOK]: subBook(s) } }) }));
+      const noSet = await go({ repo: makeRepo({ files: { [BOOK]: subBook('### Optional\n\n- `NOBODY`: a toggle (2026-12-21)\n') } }), env: { ...ENV_DEFAULT, NOBODY: '1' } });
+      const ok = got.every((g, i) => g.r.exit === 3 && g.ind('env').state === 'BLOCKED' && g.ind('env').summary.includes(`${BOOK}:${lineOf(subBook(bad[i]), bad[i].split('\n')[2])}`))
+        && noSet.ind('env').state === 'DRIFT' && same(noSet.ind('env').items, [{ what: 'NOBODY set in the master env file, read nowhere', where: 'OMNIKOM_ENV_FILE' }]);
+      return [ok, [...got.map(g => g.ind('env')), noSet.ind('env')]];
+    });
     await tc('T4 R4 a name of .github/production is not an item and the summary counts it', async () => {
       const a = await go({});
       const b = await go({ repo: makeRepo({ files: { '.github/production/p.yml': 'jobs:\n  j:\n    steps:\n      - run: echo ${{ secrets.PROD_SEC }} ${{ vars.PROD_VAR }}\n' } }) });
