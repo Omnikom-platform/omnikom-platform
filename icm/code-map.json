@@ -1529,7 +1529,7 @@
     {"path":"tools/kit/resume.mjs","owner":"cli-and-testing","exports":["runResume"],"tests":[],"feature":""},
     {"path":"tools/kit/secrets.mjs","owner":"cli-and-testing","exports":["D8_NAMES","HELP","exportSecrets","importSecrets","readHidden","runSecrets"],"tests":["tools/kit/test/secrets.test.mjs"],"feature":""},
     {"path":"tools/kit/test/bootstrap.test.mjs","owner":"cli-and-testing","exports":["tests"],"tests":[],"feature":""},
-    {"path":"tools/kit/test/e2e.test.mjs","owner":"cli-and-testing","exports":["lintWsb","tests"],"tests":[],"feature":""},
+    {"path":"tools/kit/test/e2e.test.mjs","owner":"cli-and-testing","exports":["hostLock","lintWsb","tests"],"tests":[],"feature":""},
     {"path":"tools/kit/test/guard.test.mjs","owner":"cli-and-testing","exports":["tests"],"tests":[],"feature":""},
     {"path":"tools/kit/test/icm.test.mjs","owner":"cli-and-testing","exports":["tests"],"tests":[],"feature":""},
     {"path":"tools/kit/test/keys-resume-doctor.test.mjs","owner":"cli-and-testing","exports":["tests"],"tests":[],"feature":""},
