@@ -47,9 +47,9 @@ async function scenarios(dir) {
     const s = await up();
     check("3a: the server listens on 127.0.0.1 and on no other address", s.server?.address?.().address === "127.0.0.1" && s.url === "http://127.0.0.1:" + s.port + "/", JSON.stringify([s.server?.address?.(), s.url]));
     const refused = await mod.startBoardServer({ ...opts, port: 0, host: "0.0.0.0" }).then((x) => { closers.push(x); return "bound"; }, (e) => "refused: " + e.message);
-    check("3b: asking for 0.0.0.0 is refused, nothing listens", /^refused/.test(refused), refused);
-    const refused2 = await mod.startBoardServer({ ...opts, port: 0, host: "::" }).then((x) => { closers.push(x); return "bound"; }, () => "refused");
-    check("3c: asking for :: is refused too", refused2 === "refused", refused2);
+    check("3b: asking for 0.0.0.0 is refused by the board's own loopback guard, nothing listens", /^refused: .*binds 127\.0\.0\.1 only/.test(refused), refused);
+    const refused2 = await mod.startBoardServer({ ...opts, port: 0, host: "::" }).then((x) => { closers.push(x); return "bound"; }, (e) => "refused: " + e.message);
+    check("3c: asking for :: is refused too, by the same loopback guard", /^refused: .*binds 127\.0\.0\.1 only/.test(refused2), refused2);
     const lan = Object.values((await import("node:os")).networkInterfaces()).flat().find((i) => i && i.family === "IPv4" && !i.internal);
     if (lan) { process.env.PEWP_GUARD_ALLOW = "socket:" + lan.address; /* TEST-PRELOAD: this probe asks the machine's own network address and must see it refuse; only that address is named */ const x = await new Promise((res) => { const c = net.connect({ host: lan.address, port: s.port, timeout: 2000 }, () => { c.destroy(); res("connected"); }); c.on("error", (e) => res(e.code)); c.on("timeout", () => { c.destroy(); res("timeout"); }); }); check("3d: the laptop's own network address does not answer", x !== "connected", x); }
 
