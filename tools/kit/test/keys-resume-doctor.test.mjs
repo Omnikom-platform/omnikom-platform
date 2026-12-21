@@ -133,6 +133,13 @@ export const tests = [
     ctx.eq(b3[1], big[9], 'byte cap: line 2 = the last "## " line');
     ctx.eq(b3.length - 3, 40, 'byte cap: 40 tail lines of 1,000 B');
     ctx.ok(JSON.stringify(b3.slice(3)) === JSON.stringify(big.slice(60)), 'byte cap: the tail is the last 40 whole lines');
+    // after a rotation: no "## " line left, a KIT-ROTATED pointer carries the heading -> brief line 2 = that heading
+    const ws4 = join(ctx.dir, 'ws4'), pos4 = join(ws4, 'head-of-operations', '.claude', 'POSITION.md');
+    put(pos4, 'HISTORY: x\n# Position\nKIT-ROTATED 2026-12-21T00:00:00.000Z: older lines, including those line 1 describes, are in .claude/position-archive/POSITION-2026-12.md; last heading: ## 2026-12-20 the rotated block\nplain tail line\n');
+    r = ctx.kit(['resume', '--workspace', ws4, '--no-launch']);
+    ctx.ok(r.status === 0, 'rotated exit ' + r.status + ': ' + r.out.slice(0, 200));
+    const b4 = read(join(ws4, 'head-of-operations', '.claude', 'RESUME-BRIEF.md')).split('\n');
+    ctx.eq(b4[1], '## 2026-12-20 the rotated block', 'rotated: line 2 = the pointer heading');
   } },
 
   { id: 'T-D1', needs: ['git'], async run(ctx) {
