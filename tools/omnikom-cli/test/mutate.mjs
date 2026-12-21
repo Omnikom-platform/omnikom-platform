@@ -1215,6 +1215,7 @@ const MUTANTS = [
   ["train: icm/ is kept in the patch-id compare", "lib/trainpid.mjs", "export const NOT_ICM = ['--', '.', ':(exclude)icm'];", "export const NOT_ICM = ['--', '.'];", 'unit'],
   ["train: the icm generator runs from the master tree", "commands/train.mjs", "{ cwd: tree, encoding: 'utf8', timeout: 600000", "{ cwd: ctx.repo, encoding: 'utf8', timeout: 600000", 'unit'],
   ["train: the icm generator's exit is not read", "commands/train.mjs", "if (bad.status) {", "if (false) {", 'unit'],
+  ["train: the icm --out check's exit is not read", "commands/train.mjs", "if (bad2.status) return refuse(", "if (false) return refuse(", 'unit'],
   ["land: a train is landed on the slices' runs (its own run is not read)", "commands/land.mjs", "v = await ciVerdict(ctx, { repo, sha, jobNames });", "v = { state: 'green', runs: [], lines: ['ci green (slices)'] };", 'unit'],
   ["land: any land/ branch is taken, not only land/train-<stamp>", "lib/trainpid.mjs", "export const TRAIN_BRANCH = /^land\\/train-\\d{8}-\\d{6}$/;", "export const TRAIN_BRANCH = /^land\\/.*$/;", 'unit'],
   ["hooks: any land/ branch is allowed, not only land/train-STAMP", "commands/hooks.mjs", "if (ref.startsWith('refs/heads/') && TRAIN_BRANCH.test(ref.slice(11))) return", "if (ref.startsWith('refs/heads/land/')) return", 'unit'],
