@@ -1,7 +1,7 @@
 {
  "industry": "real-estate",
  "readAt": "2026-11-09",
- "source": "work/29-lead-types/real-estate.json and statuses.json (perIndustry.real-estate); copied by this script, never edited by hand",
+ "source": "archive/work-icm-2026-11/29-lead-types/real-estate.json and statuses.json (perIndustry.real-estate); copied by this script, never edited by hand",
  "crm": {
   "lead_types": [
    {
@@ -506,7 +506,7 @@
     ],
     "sources": [
      {
-      "url": "owner:2026-11-09 20:40 through the head of operations (work/29-lead-types/CONTEXT.md, Why and Steps 1)",
+      "url": "owner:2026-11-09 20:40 through the head of operations (archive/work-icm-2026-11/29-lead-types/CONTEXT.md, Why and Steps 1)",
       "readAt": "2026-11-09",
       "says": "plus \"Enquiry\" (a visitor only asking; source: the owner, 2026-11-09 20:40, through the head of operations)"
      },

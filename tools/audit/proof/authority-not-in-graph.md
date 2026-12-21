@@ -1,6 +1,6 @@
 # Work order 27: "not found in the link data" is not zero (2026-11-09)
 
-Brief: `work/27-authority-not-in-graph/CONTEXT.md`. Builder: Sonnet 5.5, branch `check/seo/authority-not-in-graph` at master `03464ae`. Nothing committed or pushed in this
+Brief: `archive/work-icm-2026-11/27-authority-not-in-graph/CONTEXT.md`. Builder: Sonnet 5.5, branch `check/seo/authority-not-in-graph` at master `03464ae`. Nothing committed or pushed in this
 repository. The skill SOURCE is committed (not pushed): `c41d767` (parent `3cbe331`).
 
 SOURCE sha: `c41d7674f56fa256c78ea447e5fda4624d64eae4`

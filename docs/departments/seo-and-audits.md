@@ -448,12 +448,12 @@ options, never a fix made here.
   - THEN: the LOW finding, mutate.mjs progress line every 25 mutants.
   - CHARTER: this block goes into docs/departments/seo-and-audits.md (position log, last) in the first commit of work order 06.
 - 2026-11-04 19:40: head HEAD_SEO-and-audits_2026-11-04b (opus) took over from the 17:06 block; reports to HEAD-OF-OPERATIONS_Omnikom_Platform.
-  Work order 06 (`work/06-plain-names/CONTEXT.md`): `tools/audit/names.json` (11 topics, one plain sentence per rule), `names.mjs`, the
+  Work order 06 (`archive/work-icm-2026-11/06-plain-names/CONTEXT.md`): `tools/audit/names.json` (11 topics, one plain sentence per rule), `names.mjs`, the
   summary's `byTopic`; builder BUILDER_seo-and-audits_plain-names (pid 35820, sonnet, effort high). Head re-run: test/run.mjs "OK: 599 of
   599 checks passed"; bad-MET-003 `--summary` pass false, byTopic.headings.FAIL 1, titles.FAIL 0. Factory, CLI and full mutants on CI.
 - 2026-11-04 22:10: WORK ORDER 06 LANDED: master c17af7b (run 41896948937, 9 of 9), after two rebases (2d0f909, 4bfaac7); branch, worktree
   and builder removed. RULE (head of operations, 22:16): take the next free work order number from `work/` (all branches' folders)
-  before writing one; 06-plain-names keeps its number. Slice 4 first part started as work order 09 (`work/09-six-question-report`):
+  before writing one; 06-plain-names keeps its number. Slice 4 first part started as work order 09 (`archive/work-icm-2026-11/09-six-question-report`):
   BUILDER_seo-and-audits_six-question-report (pid 15836, sonnet high). Stop all work at 95% weekly usage.
 - 2026-11-04 22:19: LAND HOLD (head of operations): platform's work order 07 (CRM screens) lands next; no SEO land until platform
   says 07 is on master. Work order 09 may be built, pushed and run on CI meanwhile, then rebased on master after 07.
@@ -479,14 +479,14 @@ options, never a fix made here.
     icm/ and regenerate it, and compare the non-icm diff with the old commit before pushing. A topic with no checks reads "not
     checked this time", never "0 pass, 0 problems".
 - 2026-11-09 04:20: head HEAD_SEO-and-audits_2026-11-09 (opus) took over from the 2026-11-05 01:20 block; reports to
-  HEAD-OF-OPERATIONS_Omnikom_Platform. This week's SEO work order numbers: 25 to 29. Work order 25 (`work/25-report-questions-2-5`,
+  HEAD-OF-OPERATIONS_Omnikom_Platform. This week's SEO work order numbers: 25 to 29. Work order 25 (`archive/work-icm-2026-11/25-report-questions-2-5`,
   slice 4b of the report: `report.mjs` renders questions 2 to 5 from the skill's report.json, every number a fact):
   BUILDER_seo-and-audits_report-questions-2-5 (pid 1688, sonnet high). Work order 26 part 1 (`work/26-omnikom-ai-plan`, the
   omnikom.ai intake pack: pickable options for the owner's seven intake answers, each sourced; research waits on those answers,
   since `approve.mjs business` needs them answered by the owner): BUILDER_seo-and-audits_omnikom-ai-intake (pid 26060, sonnet high).
 - 2026-11-09 10:20: work order 25 landed as `03464ae` (CI run 42577278854, 9 of 9); its worktree and branch removed. Work order
   26 part 1 done, part 2 waits on the owner's four answers and his `approve.mjs business`. Work order 27
-  (`work/27-authority-not-in-graph`, a site not in the link graph reads "not found in the link data", never 0; skill SOURCE then
+  (`archive/work-icm-2026-11/27-authority-not-in-graph`, a site not in the link graph reads "not found in the link data", never 0; skill SOURCE then
   `report.mjs`): BUILDER_seo-and-audits_authority-not-in-graph (pid 43940, sonnet high). Week at 31%.
 - 2026-11-09 21:20: HANDOVER (head HEAD_SEO-and-audits_2026-11-09, Opus 5.5; week at 87%, stop at 95%; reports to
   HEAD-OF-OPERATIONS_Omnikom_Platform). No builder is running.
@@ -511,7 +511,7 @@ options, never a fix made here.
   - Master `cbffa6e` (CI run 42726087866 success). SEO landed this week: 25 `03464ae` (run 42577278854), 27 `5cef4f1`
     (run 42609772456, skill SOURCE `c41d767`), 28 `6972b1e` plus HANDOVER `0d382f5` and icm `8e00339` (branch run 42693457902,
     skill SOURCE `78d8b3d`), 29 `478a129` (branch run 42705233177); 28 and 29 landed in the head of operations' chain.
-  - Pushed, NOT landed: 31 `check/seo/gap-line-and-mutant` (`work/31-gap-line-and-mutant`: the Q4 gap line when the site is
+  - Pushed, NOT landed: 31 `check/seo/gap-line-and-mutant` (`archive/work-icm-2026-11/31-gap-line-and-mutant`: the Q4 gap line when the site is
     not found in the link data; `main-check-exact-path` patches `lib-main.mjs`; skill SOURCE `a15be7a`). This block rides on
     it. Head re-ran: audit run.mjs 678 of 678, new mutant caught, compare 38 of 38, authority 137/137. Its CI run 42726462724 on
     9b8cefd was in progress at 02:35; this commit starts a new one. Land order: after CLI's J13; fetch, rebase onto master, take
@@ -542,7 +542,7 @@ options, never a fix made here.
     `builders/handover-1110` (this block; remove after its land).
 - 2026-11-10 11:00: the HANDOVER above landed as `5468198`; its worktree and branch are removed. Platform's 16 had already
   landed before 10:27 (`7cab0bb`), so that ping was stale; platform was told to ignore it.
-  - 32 (`work/32-lead-types-second-read`, number from the head of operations 10:32) rides on this commit: every quote in the
+  - 32 (`archive/work-icm-2026-11/32-lead-types-second-read`, number from the head of operations 10:32) rides on this commit: every quote in the
     29 lists re-read by `check-quotes.mjs`, which fetches each page itself (40 URLs, one request each): 97 of 104 rows EXACT,
     3 NOT-FOUND (mortgage-protection fixed and one dropped, appointment-set's agencybloc quote dropped), 4 agencyheight.com rows
     BLOCKED (403, left in place unchecked; each of those types keeps another exact source). policy-review now rests on
@@ -551,7 +551,7 @@ options, never a fix made here.
     UNPROVEN: 24 exact quotes are under 30 characters (a label on the page, not proof it is used as a lead type or status).
   - Open after 32 lands: 26 part 2 only (owner's four answers and `approve.mjs business`). Worktrees: `omnikom-ai-intake` (keep),
     `lead-types-second-read` (remove after 32 lands).
-- 2026-11-10 17:35: 32 landed as `d7572f2`. 33 (`work/33-metrics-collectors`, B21 and C16) is committed on
+- 2026-11-10 17:35: 32 landed as `d7572f2`. 33 (`archive/work-icm-2026-11/33-metrics-collectors`, B21 and C16) is committed on
   `check/seo/metrics-collectors` and landing after clients' 35: `tools/audit/metrics/` collectors for search-console (with the
   sitemap submit), pagespeed (CrUX inside), bing (IndexNow inside) and ai-answers (5-P4 shape), validators, the monthly report,
   a README of every row shape. Head re-ran: `OK: 812 of 812 checks passed`; `MUTATE_ONLY="^metrics"`: 218 of 218 caught.
@@ -567,7 +567,7 @@ options, never a fix made here.
     `node docs/blueprint/specs/check-no-model.mjs` before a land.
 - 2026-11-10 20:50: 33 landed `30f0dcb` (after the D38 fix); the skill sync for the dead Gemini default landed `788f1a4` (skill repo
   `98cca19`, not pushed to its own GitHub). 38 (E7 dashboard hardening) building, builder `dashboard-hardening`, brief
-  `work/38-dashboard-hardening/CONTEXT.md`; platform OK'd plan rows DP-1.2s-12/13 (landing on our branch with `src/ErrorScreen.tsx`;
+  `archive/work-icm-2026-11/38-dashboard-hardening/CONTEXT.md`; platform OK'd plan rows DP-1.2s-12/13 (landing on our branch with `src/ErrorScreen.tsx`;
   text at least 14 px and an h1, for `styles.spec.ts`). **Rule from the head of operations, 20:49:** locally run only the tests of
   the files changed plus gitleaks; full suites and mutant runs go to CI by pushing the branch; the heavy lock only for what CI cannot
   do (a staging proof). The head's own re-check is then the CI run on the exact tip plus a read of the diff.

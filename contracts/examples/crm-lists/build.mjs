@@ -8,8 +8,9 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const SEO = join(HERE, '..', '..', '..', 'work', '29-lead-types');
-const read = f => JSON.parse(readFileSync(join(SEO, f), 'utf8'));
+const SEO = join(HERE, '..', '..', '..', 'archive', 'work-icm-2026-11', '29-lead-types');
+// SEO's files cite their own folder by the path it had before it moved to archive/work-icm-2026-11/ (2026-12-21): the copy cites where it lives now.
+const read = f => JSON.parse(readFileSync(join(SEO, f), 'utf8').replace(/\bwork\/(?=29-lead-types\/)/g, 'archive/work-icm-2026-11/'));
 const statuses = read('statuses.json');
 const byId = Object.fromEntries(statuses.statuses.map(s => [s.id, s]));
 
@@ -32,7 +33,7 @@ for (const industry of ['real-estate', 'insurance-financial']) {
   const frag = {
     industry,
     readAt: types.readAt,
-    source: `work/29-lead-types/${industry}.json and statuses.json (perIndustry.${industry}); copied by this script, never edited by hand`,
+    source: `archive/work-icm-2026-11/29-lead-types/${industry}.json and statuses.json (perIndustry.${industry}); copied by this script, never edited by hand`,
     crm: {
       lead_types: types.types.map(t => ({ key: t.id, label: t.name })),
       statuses: order.map(id => {

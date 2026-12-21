@@ -1,6 +1,6 @@
 # Proof: work order 05, audit results (2026-11-04, builder BUILDER_seo-and-audits_audit-results)
 
-Branch `check/seo/audit-results`, built on master `bb60318`. Order: `work/05-audit-results/CONTEXT.md`. Every block below is pasted output.
+Branch `check/seo/audit-results`, built on master `bb60318`. Order: `archive/work-icm-2026-11/05-audit-results/CONTEXT.md`. Every block below is pasted output.
 
 ## Gate status (read this first)
 | Gate | State |
