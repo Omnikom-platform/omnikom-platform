@@ -348,17 +348,21 @@
     },
     "kit memory": {
       "script": "tools/kit/memory.mjs", "test": "tools/kit/test/run.mjs",
-      "summary": "Snapshot and restore the memory folders with robocopy, and check them against the memory schema",
-      "usage": "omnikom kit memory snapshot --dir <d> [--file <f>] | restore --snapshot <s> [--into <root>] | check [--dir <d>]",
-      "args": "the sub-verb: snapshot, restore or check",
+      "summary": "Snapshot and restore the memory folders, check them against the schema, list near-duplicate notes",
+      "usage": "omnikom kit memory snapshot --dir <d> [--file <f>] | restore --snapshot <s> [--into <root>] | check [--dir <d>] | dupes [--dir <d>] [--new] [--threshold <t>] [--list <f> | --workspace <ws>]",
+      "args": "the sub-verb: snapshot, restore, check or dupes",
       "flags": {
         "dir": { "value": true, "help": "snapshot and check: a memory folder (snapshot: may repeat)" },
         "file": { "value": true, "help": "snapshot: a single file to keep (may repeat)" },
         "snapshot": { "value": true, "help": "restore: the folder snapshot printed" },
-        "into": { "value": true, "help": "restore: restore into this root only; the live folders stay untouched" }
+        "into": { "value": true, "help": "restore: restore into this root only; the live folders stay untouched" },
+        "new": { "value": false, "help": "dupes: only notes changed since the last run" },
+        "threshold": { "value": true, "help": "dupes: the cosine at which two notes are a pair (default 0.92, or line 1 of the cleanup list)" },
+        "list": { "value": true, "help": "dupes: the cleanup list file that receives the rows" },
+        "workspace": { "value": true, "help": "dupes: the workspace; rows go to head-of-operations/memory-cleanup-list.md in it" }
       },
-      "exits": { "0": "ok", "1": "a fault found, or a restored file differs", "2": "wrong command line", "3": "BLOCKED: a folder is absent, or robocopy is not on this machine" },
-      "output": "snapshot: <folder>; restore: pre-restore, removed and restored lines; check: one line per fault",
+      "exits": { "0": "ok", "1": "a fault found, or a restored file differs", "2": "wrong command line", "3": "BLOCKED: a folder is absent, robocopy is not on this machine, or the embedder is not installed (dupes)" },
+      "output": "snapshot: <folder>; restore: pre-restore, removed and restored lines; check: one line per fault; dupes: one line per near pair",
       "example": "omnikom kit memory check --dir \"C:\\Users\\me\\.claude\\projects\\x\\memory\""
     },
     "kit doctor": {
@@ -440,7 +444,11 @@
         "no-launch": { "value": false, "help": "resume: open no window" },
         "dir": { "value": true, "help": "memory: a memory folder" },
         "snapshot": { "value": true, "help": "memory restore: the snapshot folder" },
-        "into": { "value": true, "help": "memory restore: restore into this root only" }
+        "into": { "value": true, "help": "memory restore: restore into this root only" },
+        "new": { "value": false, "help": "memory dupes: only notes changed since the last run" },
+        "threshold": { "value": true, "help": "memory dupes: the cosine at which two notes are a pair" },
+        "list": { "value": true, "help": "memory dupes: the cleanup list file that receives the rows" },
+        "workspace": { "value": true, "help": "memory dupes: the workspace; rows go to head-of-operations/memory-cleanup-list.md in it" }
       },
       "exits": { "0": "ok", "1": "failed", "2": "wrong command line", "3": "BLOCKED: a required file, tool or folder is absent" },
       "output": "what the verb prints",

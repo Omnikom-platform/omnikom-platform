@@ -1,3 +1,4 @@
+// kit memory dupes [--dir d] [--new] [--threshold t] [--list f | --workspace ws]   near-duplicate note pairs (cortex embedder), rows to memory-cleanup-list.md
 // kit memory snapshot --dir <d>... [--file <f>...]   kit memory restore --snapshot <s> [--into <root>]   kit memory check [--dir <d>]
 // snapshot: robocopy every dir and copy every file into %USERPROFILE%\.omnikom-kit\backup\memory-<UTC stamp>\, sha256.tsv (rel, sha256, size), counts both sides.
 // restore: FIRST the live dirs go to backup\pre-restore-<stamp>\, then the snapshot is mirrored back and re-hashed; --into <root> restores into <root> only.
@@ -5,6 +6,7 @@ import { readFileSync, writeFileSync, mkdirSync, readdirSync, existsSync, statSy
 import { homedir } from 'node:os';
 import { join, resolve, basename, dirname } from 'node:path';
 import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { scriptMain, Usage, Blocked, Failed } from './lib/kit-errors.mjs';
 import { lintMemory } from './lib/memory-lint.mjs';
@@ -115,11 +117,70 @@ function check(f, say) {
   return faults.length ? 1 : 0;
 }
 
-export async function runMemory(argv, env = process.env, say = l => process.stdout.write(l + '\n')) {
+// dupes: embed name + description + first 500 chars of the body of every note; cosine >= threshold = a pair (rows in the cleanup list, nothing moved)
+const homeOf = env => env.USERPROFILE || env.HOME || homedir();
+async function loadEmbedder(home) {
+  const dir = join(home, '.claude', 'node_modules', '@huggingface', 'transformers', 'dist', 'transformers.node.mjs');
+  if (!existsSync(dir)) throw new Blocked('memory dupes: the embedder (transformers) is absent under ' + home, 'bootstrap B7c (npm ci)');
+  const { pipeline, env } = await import(pathToFileURL(dir).href);
+  env.cacheDir = join(home, '.claude', 'cortex', '.models');
+  const pipe = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2', { dtype: 'q8' });
+  return async texts => { const out = []; for (const t of texts) out.push(Array.from((await pipe(t, { pooling: 'mean', normalize: true })).data)); return out; };
+}
+const cosine = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+const field = (text, k) => { const m = new RegExp('^' + k + ':\\s*(.*)$', 'm').exec(text); return m ? m[1].trim() : ''; };
+async function dupes(f, say, env, deps) {
+  const dir = resolve(f.dir || '.');
+  if (!existsSync(dir)) throw new Blocked('memory: ' + dir + ' is absent', 'give an existing --dir');
+  const home = homeOf(env);
+  const list = f.list ? resolve(f.list) : f.workspace ? join(resolve(f.workspace), 'head-of-operations', 'memory-cleanup-list.md') : null;
+  const listText = list && existsSync(list) ? readFileSync(list, 'utf8') : '';
+  let t = 0.92;
+  const m1 = /^dupes threshold:\s*([0-9.]+)/.exec(listText.split('\n')[0] || '');
+  if (m1) t = Number(m1[1]);
+  if (f.threshold !== undefined) { t = Number(f.threshold); if (!(t > 0 && t <= 1)) throw new Usage('--threshold is a number above 0 and up to 1'); }
+  const embed = deps.embed || await loadEmbedder(home);
+  const notes = {};
+  for (const e of readdirSync(dir, { withFileTypes: true })) if (e.isFile() && e.name.endsWith('.md') && e.name !== 'MEMORY.md') notes[e.name] = readFileSync(join(dir, e.name), 'utf8');
+  const names = Object.keys(notes).sort();
+  const statePath = join(home, '.claude', 'state', 'memory-dupes.json');
+  let old = {}; if (f.new && existsSync(statePath)) { try { old = JSON.parse(readFileSync(statePath, 'utf8')); } catch { old = {}; } }
+  const now = {}; for (const n of names) now[n] = sha(notes[n]);
+  const changed = new Set(f.new ? names.filter(n => old[n] !== now[n]) : names);
+  const vecs = names.length ? await embed(names.map(n => [field(notes[n], 'name'), field(notes[n], 'description'), notes[n].replace(/^---[\s\S]*?\n---\s*/, '').slice(0, 500)].join('. '))) : [];
+  const pairs = [];
+  for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+    if (!changed.has(names[i]) && !changed.has(names[j])) continue;
+    const c = cosine(vecs[i], vecs[j]);
+    if (c >= t) pairs.push({ a: names[i], b: names[j], c });
+  }
+  const day = new Date().toISOString().slice(0, 10); const add = [];
+  for (const p of pairs) {
+    const pair = p.a + ' ~ ' + p.b;
+    say(pair + ' ' + p.c.toFixed(2));
+    if (list && !listText.includes('| ' + pair + ' |')) add.push('| ' + day + ' | ' + pair + ' | near-duplicate (cosine ' + p.c.toFixed(2) + ' >= ' + t + ') | dupes |');
+  }
+  if (add.length) { mkdirSync(dirname(list), { recursive: true }); writeFileSync(list, listText + (listText && !listText.endsWith('\n') ? '\n' : '') + add.join('\n') + '\n'); }
+  mkdirSync(dirname(statePath), { recursive: true }); writeFileSync(statePath, JSON.stringify(now, null, 2) + '\n');
+  say('memory dupes: ' + pairs.length + ' pair(s) at ' + t + ', ' + add.length + ' new row(s)' + (list ? '' : ' (no --list or --workspace: no rows written)'));
+  return 0;
+}
+
+export async function runMemory(argv, env = process.env, say = l => process.stdout.write(l + '\n'), deps = {}) {
   const [sub, ...rest] = argv;
   if (sub === 'snapshot') { snapshot(parse(rest, ['dir', 'file'], []), say); return 0; }
   if (sub === 'restore') { restore(parse(rest, [], ['snapshot', 'into']), say); return 0; }
   if (sub === 'check') return check(parse(rest, [], ['dir']), say);
-  throw new Usage('memory <snapshot|restore|check> [flags]');
+  if (sub === 'dupes') {
+    const f = {}; for (let i = 0; i < rest.length; i++) {
+      const a = rest[i]; if (!a.startsWith('--')) throw new Usage('unexpected argument ' + a);
+      const n = a.slice(2);
+      if (n === 'new') f.new = true;
+      else if (['dir', 'list', 'workspace', 'threshold'].includes(n)) { if (i + 1 >= rest.length) throw new Usage('--' + n + ' needs a value'); f[n] = rest[++i]; }
+      else throw new Usage('unknown flag ' + a);
+    }
+    return dupes(f, say, env, deps);
+  }
+  throw new Usage('memory <snapshot|restore|check|dupes> [flags]');
 }
 await scriptMain(import.meta.url, 'memory', runMemory);
