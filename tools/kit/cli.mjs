@@ -1,4 +1,4 @@
-// kit <verb> [flags]   verbs: pack, apply-pack, machine-keys, resume, doctor.   Exit: 0 ok | 1 check failed | 2 usage | 3 BLOCKED | 4 refused
+// kit <verb> [flags]   verbs: pack, apply-pack, machine-keys, resume, doctor, secrets.   Exit: 0 ok | 1 check failed | 2 usage | 3 BLOCKED | 4 refused
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { exitOf, Usage } from './lib/kit-errors.mjs';
@@ -9,6 +9,7 @@ const VERBS = {
   'machine-keys': async (argv, env) => (await import('./machine-keys.mjs')).runMachineKeys(argv, env),
   'resume': async (argv, env) => (await import('./resume.mjs')).runResume(argv, env),
   'doctor': async (argv, env) => (await import('./doctor.mjs')).runDoctor(argv, env),
+  'secrets': async (argv, env) => (await import('./secrets.mjs')).runSecrets(argv, env),
 };
 
 export async function main(argv, env = process.env) {

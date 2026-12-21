@@ -332,6 +332,21 @@
       "output": "one FAIL or INFO line per finding, last line: doctor: <f> fail, <i> info",
       "example": "omnikom kit doctor --workspace \"C:\\Omnikom Platform\""
     },
+    "kit secrets": {
+      "script": "tools/kit/secrets.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Export the two D8 secret files, encrypted, to one named device on a removable drive; import them there",
+      "usage": "omnikom kit secrets export --to <dir> --device <kitDevice> | import --file <f> [--force]",
+      "args": "none",
+      "flags": {
+        "to": { "value": true, "help": "export: a folder on a removable drive" },
+        "device": { "value": true, "help": "export: the kitDevice of the machine that will import" },
+        "file": { "value": true, "help": "import: the secrets .enc file" },
+        "force": { "value": false, "help": "import: replace a file that exists and differs" }
+      },
+      "exits": { "0": "exported or imported (names and counts only)", "1": "failed", "2": "wrong command line", "3": "BLOCKED: no TTY, not a removable drive, wrong passphrase, changed file, expired, other device", "4": "refused: a local file exists and differs" },
+      "output": "names and counts, never a value",
+      "example": "omnikom kit secrets export --to F:\\kit --device BOX-1"
+    },
     "kit": {
       "script": "tools/kit/cli.mjs", "test": "tools/kit/test/run.mjs",
       "summary": "The kit's own command line: pack, apply-pack, machine-keys, resume, doctor",
