@@ -43,6 +43,7 @@ export const tests = [
     const lock = await hostLock(join(tmpdir(), HOST_LOCK));
     try { await a0(ctx); } finally { lock.release(); }
   } },
+  // T-A0b runs Assert-Exit under powershell.exe (CI's Linux runner: exit null), so it is Windows only
   { id: 'T-A0b', needs: [], windowsOnly: true, async run(ctx) { await a0b(ctx); } },
 ];
 
