@@ -8,6 +8,7 @@ const VERBS = {
   'apply-pack': async (argv, env) => (await import('./apply-pack.mjs')).runApplyPack(argv, env),
   'machine-keys': async (argv, env) => (await import('./machine-keys.mjs')).runMachineKeys(argv, env),
   'resume': async (argv, env) => (await import('./resume.mjs')).runResume(argv, env),
+  'position': async (argv, env) => (await import('./position.mjs')).runPosition(argv, env),
   'doctor': async (argv, env) => (await import('./doctor.mjs')).runDoctor(argv, env),
   'secrets': async (argv, env) => (await import('./secrets.mjs')).runSecrets(argv, env),
 };

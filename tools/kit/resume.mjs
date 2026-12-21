@@ -38,7 +38,8 @@ export async function runResume(argv, env = process.env, say = l => process.stdo
   const buf = readFileSync(pos);
   const text = buf.toString('utf8');
   const all = text.split('\n'); if (all[all.length - 1] === '') all.pop();
-  const heading = [...all].reverse().find(l => l.startsWith('## ')) || '(no ## line in POSITION.md)';
+  const rotated = [...all].reverse().find(l => l.startsWith('KIT-ROTATED ') && l.includes('last heading: '));
+  const heading = [...all].reverse().find(l => l.startsWith('## ')) || (rotated ? rotated.slice(rotated.lastIndexOf('last heading: ') + 14) : '(no ## line in POSITION.md)');
   const tail = []; let bytes = 0;
   for (let i = all.length - 1; i >= 0 && tail.length < MAX_LINES; i--) {
     const b = Buffer.byteLength(all[i]) + 1;
