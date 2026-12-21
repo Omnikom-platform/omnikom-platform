@@ -1,9 +1,11 @@
 // T-A0: bootstrap.ps1 offline, on stub tools under the test's own dir (no download, no HKCU write, no task change).
 import { existsSync, readFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { put } from './lib.mjs';
+import { hostLock, HOST_LOCK } from './e2e.test.mjs';
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), '..', 'bootstrap.ps1');
 const PS = join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
@@ -35,7 +37,15 @@ const hkcu = () => spawnSync('reg', ['query', 'HKCU\\Environment'], { encoding: 
 const gitq = (cwd, a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.test', ...a], { cwd, encoding: 'utf8', timeout: 60000 });
 
 export const tests = [
+  // T-A0 compares all of HKCU\Environment before and after: a T-H1 of another kit run adds then removes its probe value there, so T-A0
+  // holds T-H1's host-probe lock (red 5 of 7 times with T-H1 started 3-7 s apart, 2026-12-21)
   { id: 'T-A0', needs: ['git'], async run(ctx) {
+    const lock = await hostLock(join(tmpdir(), HOST_LOCK));
+    try { await a0(ctx); } finally { lock.release(); }
+  } },
+];
+
+async function a0(ctx) {
     const before = hkcu();
     const text = readFileSync(SCRIPT, 'utf8');
     // B7b: the task is removed only when the test path is empty, like the HKCU writes
@@ -67,5 +77,4 @@ export const tests = [
     r = ps(ctx, ['-ProfileBundle', pbare], dir);
     ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B5-kit/.test(r.out), 'no tools/kit: exit ' + r.status + ' ' + r.out.slice(-500));
     ctx.eq(hkcu(), before, 'HKCU\\Environment changed');
-  } },
-];
+}

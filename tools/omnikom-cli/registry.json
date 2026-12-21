@@ -384,7 +384,7 @@
         "file": { "value": true, "help": "import: the secrets .enc file" },
         "force": { "value": false, "help": "import: replace a file that exists and differs" }
       },
-      "exits": { "0": "exported or imported (names and counts only)", "1": "failed", "2": "wrong command line", "3": "BLOCKED: no TTY, not a removable drive, wrong passphrase, changed file, expired, other device; or refused: a local file exists and differs" },
+      "exits": { "0": "exported or imported (names and counts only)", "1": "failed; a refused import (a local file exists and differs, --force replaces it) also maps to 1 here", "2": "wrong command line", "3": "BLOCKED: no TTY, not a removable drive, wrong passphrase, changed file, expired, other device" },
       "output": "names and counts, never a value",
       "example": "omnikom kit secrets export --to F:\\kit --device BOX-1"
     },

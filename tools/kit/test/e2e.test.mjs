@@ -88,7 +88,7 @@ export const tests = [
   // the same at once saw the other run's probe in its snap (red 4 times on 2026-12-21). One lock directory in the real temp dir lets one run
   // through at a time; a lock of a dead pid or older than 10 minutes is taken over.
   { id: 'T-H1', async run(ctx) {
-    const lock = await hostLock(join(tmpdir(), 'kit-th1.lock'));
+    const lock = await hostLock(join(tmpdir(), HOST_LOCK));
     try { await hostProbe(ctx, lock.tookOver); } finally { lock.release(); }
   } },
 
@@ -332,6 +332,8 @@ export const tests = [
 // T-H1's lock: one holder at a time across processes (mkdir is atomic). A lock whose pid is dead or older than staleMs, or that has no pid
 // 30 s after it was made (a run killed between mkdir and its pid write), is stale; a stale lock is taken over only under a second mkdir
 // (lock + '.takeover') that re-reads the same pid, so two waiters never both remove a lock and both go through.
+// T-A0 holds the same lock: it compares all of HKCU\Environment, where T-H1 adds then removes its probe value
+export const HOST_LOCK = 'kit-th1.lock';
 export async function hostLock(lock, { staleMs = 600000, waitMs = 540000, pollMs = 500 } = {}) {
     const alive = p => { try { process.kill(p, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
     const pidOf = () => { try { return Number(readFileSync(join(lock, 'pid'), 'utf8')) || 0; } catch { return 0; } };

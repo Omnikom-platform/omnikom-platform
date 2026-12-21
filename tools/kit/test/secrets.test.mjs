@@ -65,8 +65,15 @@ export const tests = [
     // an existing different file: refused (4) unless force
     const r = exportTo(ctx.dir, ws); const tgt = join(ctx.dir, 'ws-diff');
     put(join(tgt, D8_NAMES[0]), 'other\n');
-    try { importSecrets({ ws: tgt, file: r.file }, deps()); throw new Error('no refusal'); } catch (e) { ctx.eq(e.name, 'Refused', 'differs -> Refused'); }
+    let refused = null;
+    try { importSecrets({ ws: tgt, file: r.file }, deps()); throw new Error('no refusal'); } catch (e) { ctx.eq(e.name, 'Refused', 'differs -> Refused'); refused = e; }
     ctx.eq(readFileSync(join(tgt, D8_NAMES[0]), 'utf8'), 'other\n', 'untouched');
+    // the registry row names this refusal under the exit omnikom returns for it (wrap.mjs mapExit of the kit's own code), and under no other
+    const { mapExit, loadRegistry } = await import('../../omnikom-cli/lib/wrap.mjs');
+    const { exitOf } = await import('../lib/kit-errors.mjs');
+    const code = String(mapExit(exitOf(refused, 'secrets').code, ''));
+    const exits = loadRegistry().commands['kit secrets'].exits;
+    ctx.eq(Object.keys(exits).filter(k => /differs/.test(exits[k])), [code], 'kit secrets row: the exit whose text names the refusal (differs)');
     importSecrets({ ws: tgt, file: r.file, force: true }, deps());
     ctx.ok(readFileSync(join(tgt, D8_NAMES[0])).equals(readFileSync(join(ws, D8_NAMES[0]))), 'force replaces');
   } },

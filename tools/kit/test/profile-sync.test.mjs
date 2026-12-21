@@ -1,5 +1,7 @@
 // T-Y2: kit profile-sync --enable / --status, and doctor FAIL profile-conflict. Fixture HOME only; the User env write and tasks.ps1 are recording stubs.
-import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { put } from './lib.mjs';
 
@@ -55,5 +57,10 @@ export const tests = [
     ctx.ok(!/profile-conflict/.test(r.out), 'absent file: no line');
     r = ctx.kit(['profile-sync', '--status']);
     ctx.ok(/conflict none/.test(r.out), 'absent: conflict none');
+    // the first line of cli.mjs lists every verb its VERBS table dispatches, in table order (the S13b review: profile-sync was missing)
+    const cliText = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'cli.mjs'), 'utf8');
+    const listed = ((cliText.split(/\r?\n/)[0].match(/verbs: ([^.]*)\./) || [])[1] || '').split(', ');
+    const table = [...cliText.slice(cliText.indexOf('const VERBS = {')).split('};')[0].matchAll(/^\s+'([a-z-]+)': async/gm)].map(m => m[1]);
+    ctx.eq(listed, table, 'cli.mjs first-line verbs = the VERBS keys');
   } },
 ];
