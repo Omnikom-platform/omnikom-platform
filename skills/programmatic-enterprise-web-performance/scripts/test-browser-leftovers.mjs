@@ -20,6 +20,10 @@
 //   h  seam off   without PEWP_TEST_EXIT_WAIT_PID exitWaitPids() adds nothing; with it, it adds that pid.
 //   i  exit code  (Windows) waitTreeDead() reports a live pid (exit code 259), nothing for a killed pid or a pid that cannot be opened.
 //   k  budget     (Windows) a live pid waited on with an 8 s limit: the whole wait, powershell's own start included, ends within 9 s (HEAD 23:05).
+//   m  ended      a browser that ends at once (node given as CHROME_PATH refuses the Chrome flags): launchBrowser fails with "Chrome did not open its DevTools port" without waiting out the clock
+//                 (POSIX: within 9 s, the old fixed wait was 10 s) and says on stderr that the browser had ended, with its exit code.
+//   m2 not started a CHROME_PATH that is a file but no program (EACCES): the spawn error ends the wait at once too, and stderr says the browser did not start.
+//   n  port wait  a browser that is running gets DEVTOOLS_PORT_WAIT_MS (60000) to write its port, not the fixed 10 s that failed case a on GitHub's runner (UNIFY fix sm, 2026-12-21); the cap stays under the case limit of 90 s.
 //   l  left lines the filter of e, g and j counts "profile folder left:" and "browser process left:" lines, never the phase line's "pids left:".
 // Each line of b, c, e, g and j also holds the child's "exit phases" line (phase times; per pid left: in the kill list or not, and taskkill's line); a missing line is a FAIL.
 // Each line of a, b, c, e, g and j (ok or FAIL) ends with the child's time, the signal line from its stderr and the pids left. b is limited to 84 s from process.exit (64 + 10 + 10), like e; its work time before the exit is printed too.
@@ -112,6 +116,31 @@ const phaseLine = (stderr) => { const l = String(stderr || "").split(/\r?\n/).fi
 const hasPhase = (stderr) => /^phase line: "/.test(phaseLine(stderr));
 // The exit path's "left" lines on the child's stderr (never the phase line, whose end reads "pids left: ...").
 const leftLines = (stderr) => String(stderr || "").split(/\r?\n/).filter((x) => /^(profile folder|browser process) left: /.test(x));
+
+// m: node itself as the browser refuses the Chrome flags and ends at once; launchBrowser must say so now, not after the port wait.
+const ENDED_CHILD = `import { pathToFileURL } from "node:url";
+const m = await import(pathToFileURL(process.argv[2]).href);
+const t0 = Date.now();
+try { await m.launchBrowser(); console.log("RESULT launched"); } catch (e) { console.log("RESULT " + (Date.now() - t0) + " " + e.message); }
+process.exit(0);
+`;
+// notstart: an existing file that is not a program (EACCES on POSIX): the spawn fails, the child never runs and never ends, and the wait must not run its 60 s.
+function endedCase(target, work, kind = "ended") {
+  const root = fs.mkdtempSync(path.join(work, "case-" + kind + "-"));
+  const exe = kind === "notstart" ? path.join(work, "not-a-browser.txt") : process.execPath;
+  if (kind === "notstart") fs.writeFileSync(exe, "not a program\n");
+  const f = path.join(work, "ended-child.mjs");
+  fs.writeFileSync(f, ENDED_CHILD);
+  const r = spawnSync(process.execPath, [f, target], { encoding: "utf8", timeout: 90000, windowsHide: true,
+    env: { ...process.env, TEMP: root, TMP: root, TMPDIR: root, NODE_OPTIONS: "", CHROME_PATH: exe, PEWP_TEST_EXIT_WAIT_PID: "", PEWP_GUARD_ALLOW: kind === "notstart" ? exe : "" /* TEST-PRELOAD: the spawn of this one file must really fail (EACCES); the guard must not stand in for that failure, and only this exact path is named */ } });
+  const m = /RESULT (\d+) (.*)/.exec(r.stdout || "");
+  const ms = m ? Number(m[1]) : null, said = m ? m[2] : "";
+  const named = /^(Chrome did not open its DevTools port|the job holder ended before the browser opened its DevTools port)/.test(said);
+  const fast = WIN || (ms !== null && ms < 9000);
+  const stderrSays = WIN || (kind === "notstart" ? /browser start: no DevTools port after \d+ ms; the browser did not start \(EACCES\)/ : /browser start: no DevTools port after \d+ ms; the browser had ended \(exit \d+\)/).test(r.stderr || "");
+  return { name: kind === "notstart" ? "m2: a browser that did not start (a file that is no program) fails at once, naming the DevTools port, and says on stderr that it did not start (POSIX: within 9 s)" : "m: a browser that ended without a port fails at once, naming the DevTools port, and says on stderr that it had ended (POSIX: within 9 s)", ok: named && fast && stderrSays,
+    info: `failed after ${ms} ms: ${said}`, detail: `failed after ${ms} ms (POSIX limit 9000): "${said}"; named ${named}, fast ${fast}, stderr says ${stderrSays}; stderr: ${String(r.stderr || "").slice(0, 300)}` };
+}
 
 function runCase(label, mode, target, work) {
   const root = fs.mkdtempSync(path.join(work, `case-${mode}-`)); // the child's private temp root
@@ -296,6 +325,13 @@ async function main() {
         "profile folder left: C:\\t\\pewp-chrome-x (EPERM)", "browser process left: PID 7 chrome.exe (exit code 1, not signalled after 64 s)", "browser tree signalled: slowest pid 5 ms after the kill"].join("\n"));
       results.push({ name: "l: the left-line filter of e, g and j counts the profile folder and browser process left lines, never the phase line", ok: got.length === 2 && got.every((x) => !x.startsWith(PHASE_PREFIX)), detail: `counted ${JSON.stringify(got)}` });
     }
+    if (want("m")) {
+      try { results.push(endedCase(target, work)); }
+      catch (e) { results.push({ name: "m: a browser that ended is not waited for", ok: false, detail: `test error: ${e.message}` }); }
+      try { results.push(endedCase(target, work, "notstart")); }
+      catch (e) { results.push({ name: "m2: a browser that did not start is not waited for", ok: false, detail: `test error: ${e.message}` }); }
+    }
+    results.push({ name: "n: a running browser gets 60 s to write its DevTools port (not the fixed 10 s that failed case a on GitHub's runner), and less than the 90 s case limit", ok: mod.DEVTOOLS_PORT_WAIT_MS === 60000, detail: `DEVTOOLS_PORT_WAIT_MS is ${mod.DEVTOOLS_PORT_WAIT_MS}` });
     results.push({ name: "f: the close removal limit is 120000 ms, the exit removal limit 10000 ms and the exit wait limit 64000 ms", ok: mod.PROFILE_REMOVE_LIMIT_MS === 120000 && mod.PROFILE_EXIT_REMOVE_LIMIT_MS === 10000 && mod.PROFILE_EXIT_WAIT_LIMIT_MS === 64000, detail: `close ${mod.PROFILE_REMOVE_LIMIT_MS}, exit ${mod.PROFILE_EXIT_REMOVE_LIMIT_MS}, wait ${mod.PROFILE_EXIT_WAIT_LIMIT_MS}` });
     {
       const saved = process.env.PEWP_TEST_EXIT_WAIT_PID;

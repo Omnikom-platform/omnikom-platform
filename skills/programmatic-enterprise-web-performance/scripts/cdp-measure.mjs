@@ -32,6 +32,9 @@ export const PROFILE_EXIT_REMOVE_LIMIT_MS = 10000;
 // (WaitForSingleObject on a SYNCHRONIZE handle; the kernel releases the file handles only at the signal), both inside ONE budget of at most 64 s
 // (HEAD 21:41; HEAD 18:33: the longest measured exit code 42699 ms x 1.5). Only then it removes the folder.
 export const PROFILE_EXIT_WAIT_LIMIT_MS = 64000;
+// How long a RUNNING browser has to write DevToolsActivePort (UNIFY fix "sm", 2026-12-21: GitHub's runner failed case a of test-browser-leftovers at exactly 10 s,
+// "Chrome did not open its DevTools port", a cold Chrome on a busy runner; the wait was a fixed 10 s). A browser that has ENDED is not waited for: it fails at once with its exit code.
+export const DEVTOOLS_PORT_WAIT_MS = 60000;
 // The ONE test seam (set by test-browser-leftovers.mjs only): PEWP_TEST_EXIT_WAIT_PID=<pid[,pid]> adds pids to what the exit path waits for;
 // an entry <pid>:<ms> also holds that pid's signal for <ms> after the wait starts (a pid with an exit code that has not signalled yet). Off when unset.
 function seamEntries() {
@@ -101,7 +104,8 @@ export async function launchBrowser() {
     options: { stdio: "ignore", windowsHide: true, detached: process.platform !== "win32" }, job: true }); // Windows: inside a kill-on-close job object (lib-browser-job.mjs), so an orphan the tree kill cannot reach ends too. POSIX: its own process group, as run-group.mjs does, so killTree can stop every helper
   // Chrome may hold its profile files after it exits: removeProfileDir retries up to 120 s (10 s on the exit path), then names the folder.
   const removeDir = () => { removeProfileDir(dir); };
-  proc.on("error", () => {}); // a start failure shows as "no DevTools port" below, never as an unhandled error event
+  let startError = null;
+  proc.on("error", (e) => { startError = e; }); // a start failure (ENOENT, EACCES) shows as "no DevTools port" below, never as an unhandled error event; it ends the wait at once
   // The whole browser tree goes on every path (2026-11-01: 149 pewp-chrome-* profiles were left in %TEMP%; proc.kill()
   // stops only the browser process on Windows, its children keep the profile locked, so removeDir failed silently).
   // A process.on("exit") guard stops the tree and removes the profile if this process ends without close() (an error,
@@ -152,16 +156,22 @@ export async function launchBrowser() {
   const unguard = () => { process.off("exit", onExit); process.off("SIGINT", onSignal); process.off("SIGTERM", onSignal); };
   const giveUp = async (msg) => { killTree(); await sleep(300); removeDir(); unguard(); throw new Error(msg); };
   let port;
-  // 10 s for the browser to write its port; while the job holder is still starting (powershell, 2 to 10 s under load) the 10 s have not begun, at most 120 s in all.
+  // DEVTOOLS_PORT_WAIT_MS (60 s) for the browser to write its port; while the job holder is still starting (powershell, 2 to 10 s under load) the wait has not begun, at most 120 s in all.
+  // A browser that ENDED without a port fails at once (no waiting out the clock), naming its exit code; one that is still running at the limit says so.
   const inJob = proc.job !== undefined, startedAt = Date.now();
-  let until = Date.now() + 10000;
+  let until = Date.now() + DEVTOOLS_PORT_WAIT_MS;
   while (!port && Date.now() < until) {
     await sleep(100);
     try { port = fs.readFileSync(path.join(dir, "DevToolsActivePort"), "utf8").split("\n")[0].trim(); } catch {}
-    if (!port && inJob && !proc.job && proc.exitCode === null) until = Math.min(Date.now() + 10000, startedAt + 120000);
+    if (!port && inJob && !proc.job && proc.exitCode === null) until = Math.min(Date.now() + DEVTOOLS_PORT_WAIT_MS, startedAt + 120000);
     if (!port && inJob && proc.exitCode !== null) await giveUp(`the job holder ended before the browser opened its DevTools port (exit ${proc.exitCode}${proc.holderErr ? ", " + proc.holderErr.trim().slice(0, 200) : ""})`);
+    if (!port && !inJob && (proc.exitCode !== null || proc.signalCode !== null || startError)) break;
   }
-  if (!port) await giveUp("Chrome did not open its DevTools port");
+  if (!port) {
+    // the message stays one fixed text (test-reports.mjs reads it whole); what happened goes to stderr
+    process.stderr.write(`browser start: no DevTools port after ${Date.now() - startedAt} ms; ${startError ? "the browser did not start (" + (startError.code ?? startError.message) + ")" : proc.exitCode !== null || proc.signalCode !== null ? "the browser had ended (" + (proc.signalCode ? "signal " + proc.signalCode : "exit " + proc.exitCode) + ")" : "the browser was still running"}\n`);
+    await giveUp("Chrome did not open its DevTools port");
+  }
   // The handshake is bounded too (every Chrome command has a time limit; so does opening the connection).
   let ver;
   try { ver = await (await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(15000) })).json(); }
