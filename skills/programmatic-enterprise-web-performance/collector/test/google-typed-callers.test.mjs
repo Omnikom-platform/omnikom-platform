@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { browserJob, serpViaUsBrowser } from '../src/sources.mjs';
-import { reputation } from '../src/sources-extra.mjs';
+import { reputation, reputationFromText } from '../src/sources-extra.mjs';
 import { typeIntoPage } from '../src/read.mjs';
 import { EXPR_BOX, EXPR_RESULTS, EXPR_NEXT, EXPR_HTML } from '../../scripts/lib-google-typed.mjs';
 const noJitter = async () => {};   // browserJob's real 6-14 s desync wait is injected away (seams.jitter)
@@ -61,6 +61,13 @@ test('C3d reputation google: a page that never names the client gives no rating 
   const warmRead = async () => ({ text: 'Rival Plumbing 3.9 (55) reviews Other Pipes 4.2 (80) reviews' });
   const g = await reputation('client', 'google', 'Acme Plumbing Denver', { read: async () => ({}), warmRead, pace: async () => {} });
   assert.ok(g && g.listed === false && g.rating === undefined, JSON.stringify(g));
+});
+
+test('C3e reputationFromText: the client is named with no rating and a rival\'s rating is within 300 chars -> null, never the rival\'s figure', () => {
+  const text = 'Acme Plumbing Denver reviews All Maps Rival Plumbing 3.9 (55) reviews Sponsored Denver plumbers open now';
+  const ex = reputationFromText(text, 'Acme Plumbing Denver');
+  assert.deepEqual(ex, { rating: null, reviewCount: null }, JSON.stringify(ex));
+  assert.deepEqual(reputationFromText('Acme Plumbing 4.8 (1,234) Google reviews Rival Plumbing 3.9 (55) reviews', 'Acme Plumbing Denver'), { rating: 4.8, reviewCount: 1234 });   // the client's own rating still wins
 });
 
 test('C4 typeIntoPage types through the page\'s own CDP session and never navigates', async () => {
