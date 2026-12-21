@@ -229,6 +229,15 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
       && lm.exit === 0 && /RUN  Search skill changed-parts mutants  node \S*ci-tests\.mjs --mutants/.test(lm.all) && (lm.all.match(/^RUN  /gm) || []).length === 1, (la.all.slice(0, 300) + ' || ' + lm.all.slice(0, 300)));
   }
 
+  // ---- T14 speed (UNIFY fix-t14): buildGraph scans each distinct text once per process; the memo must key on the text and the extension, never on the path alone
+  {
+    const gt = { 'd/b.mjs': 'export {};\n', 'd/c.mjs': 'export {};\n' };
+    const imp = (path, text) => { const g = G.buildGraph(memSource({ ...gt, [path]: text })); return [...(g.imports.get(path) || [])].join(); };
+    const t1 = "import './b.mjs';\n", t2 = "import './c.mjs';\n";
+    const r = [imp('d/a.mjs', t1), imp('d/a.mjs', t2), imp('d/a.mjs', t1), imp('d/a.json', t1)];
+    check('T14 speed: the graph scan memo keys on text and extension: one path with two texts gives each its own imports, the same text again the same, a .json holds none', r.join('|') === 'd/b.mjs|d/c.mjs|d/b.mjs|', JSON.stringify(r));
+  }
+
   // ---- T14 (UNIFY fix-auditmutants2; CI 50566871148: the one audit-mutants job ran every reached file and hit its 30-min limit, test-ci-tests.mjs alone 22.8 min):
   // the search skill changed-parts mutants run as SKILL_PARTS parts; the parts together run every reached mutant exactly once and no part is planned over its budget
   if (!sel.planSkillParts || !sel.readSkillSeconds || !(sel.SKILL_PARTS > 0)) check('T14 skill parts: lib/select.mjs exports SKILL_PARTS, readSkillSeconds and planSkillParts', false, sel.__error || 'not exported');

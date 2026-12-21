@@ -14,6 +14,7 @@
 // path read out of a data file and used later, a command run through a shell string, a glob built in code.
 import { readFileSync, statSync } from 'node:fs';
 import { join, extname } from 'node:path';
+import { createHash } from 'node:crypto';
 
 export const SCAN_EXT = new Set(['.mjs', '.js', '.cjs', '.ts', '.sql', '.yml', '.yaml', '.json', '.sh', '.ps1', '.toml']);
 const JS_EXT = new Set(['.mjs', '.js', '.cjs', '.ts']);
@@ -258,6 +259,14 @@ export function scanFile(path, text) {
 }
 
 // ------------------------------------------------------------------------------------------------ the graph
+// scanFile is a pure function of the extension and the text, so one process scans each distinct text once (omnikom test T14 builds the graph 19 times over one tree, ~5 s of tokenizing each); the key is a hash, no text is kept
+const scanMemo = new Map();
+function scanMemoized(path, text) {
+  const key = extOf(path) + '\0' + createHash('sha1').update(text).digest('hex');
+  let r = scanMemo.get(key);
+  if (!r) scanMemo.set(key, r = scanFile(path, text));
+  return r;
+}
 const globRe = g => new RegExp('^' + g.split('**').map(p => p.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('.*') + '$');
 
 // source: { files, readMany }. extraPaths: files that are not in the tree any more (deleted by the change) but are still named by others.
@@ -304,7 +313,7 @@ export function buildGraph(source, { extraPaths = [], noScan = [] } = {}) {
   for (const f of scannable) {
     const text = texts.get(f);
     if (!text) continue;
-    const s = scanFile(f, text);
+    const s = scanMemoized(f, text);
     for (const spec of s.imports) { const to = resolveImport(f, spec); if (to) add(imports, f, to); }
     for (const p of s.paths) {
       let r;
