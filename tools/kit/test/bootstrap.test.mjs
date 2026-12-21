@@ -1,5 +1,5 @@
 // T-A0: bootstrap.ps1 offline, on stub tools under the test's own dir (no download, no HKCU write, no task change).
-import { existsSync, readFileSync, mkdirSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, cpSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -66,6 +66,47 @@ export const tests = [
     gitq(main, ['branch', '-u', 'backup-gh/master', 'master']);
     r = ps(ctx, ['-ProfileBundle', pbare], dir);
     ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B5-kit/.test(r.out), 'no tools/kit: exit ' + r.status + ' ' + r.out.slice(-500));
+    // B7c: the fixture main gets the worktree's tools/kit (and the lib it imports), the profile a stub setup.ps1 + a lock; npm is a recording stub
+    const toolsDir = join(dirname(SCRIPT), '..');
+    cpSync(join(toolsDir, 'kit'), join(main, 'tools', 'kit'), { recursive: true, filter: s => !/[\\/]kit[\\/]test([\\/]|$)/.test(s) });
+    cpSync(join(toolsDir, 'omnikom-cli', 'lib'), join(main, 'tools', 'omnikom-cli', 'lib'), { recursive: true });
+    gitq(main, ['add', '.']); gitq(main, ['commit', '-q', '-m', 'kit']); gitq(main, ['push', '-q', 'backup-gh', 'master']);
+    const LOCKED = '3.7.5';
+    const ran = join(ctx.dir, 'setup-ran.txt');   // B7 runs the profile's setup.ps1: the stub leaves a mark
+    put(join(prof, 'bootstrap', 'setup.ps1'), "Set-Content -Path '" + ran + "' -Value ran\r\nexit 0\r\n");
+    put(join(prof, 'package.json'), '{"name":"fx","version":"1.0.0"}\n');
+    put(join(prof, 'package-lock.json'), '{"name":"fx","lockfileVersion":3,"packages":{"":{"name":"fx"},"node_modules/@huggingface/transformers":{"version":"' + LOCKED + '"}}}\n');
+    gitq(prof, ['add', '.']); gitq(prof, ['commit', '-q', '-m', 'deps']); gitq(prof, ['push', '-q', pbare, 'main']);
+    put(join(ctx.dir, 'stub', 'powershell.cmd'), '@"' + PS + '" %*\r\n');   // the stub PATH has no System32: B7's powershell is the real one
+    const rec = join(ctx.dir, 'npm-calls.txt');
+    put(join(ctx.dir, 'stub', 'npm.cmd'), '@echo off\r\necho %*>> "' + rec + '"\r\nexit /b 0\r\n');
+    const calls = () => (existsSync(rec) ? readFileSync(rec, 'utf8') : '').split(/\r?\n/).map(s => s.replace(/"/g, '').trim()).filter(Boolean);
+    r = ps(ctx, ['-ProfileBundle', pbare], dir);
+    ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B8-pack/.test(r.out), 'B7c run: exit ' + r.status + ' ' + r.out.slice(-600));
+    ctx.ok(existsSync(ran), 'B7 never ran the profile setup.ps1: ' + r.out.slice(-600));
+    ctx.eq(calls().map(s => s.toLowerCase()), [('ci --prefix ' + join(ctx.dir, '.claude') + ' --ignore-scripts --no-audit --no-fund').toLowerCase()], 'npm calls on the first run');
+    // second run, the locked version already in node_modules: no npm call, no "installed" (C11, Y8)
+    put(join(ctx.dir, '.claude', 'node_modules', '@huggingface', 'transformers', 'package.json'), '{"version":"' + LOCKED + '"}\n');
+    r = ps(ctx, ['-ProfileBundle', pbare], dir);
+    ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B8-pack/.test(r.out), 'second run: exit ' + r.status + ' ' + r.out.slice(-600));
+    ctx.ok(/npm deps present/.test(r.out), 'second run lacks "npm deps present": ' + r.out.slice(-600));
+    ctx.ok(!/installed/.test(r.out), 'second run prints "installed": ' + r.out.slice(-600));
+    ctx.eq(calls().length, 1, 'npm was called again on the second run');
+    // third run: the lock bumps another package (S12a: sharp, protobufjs, semver) and keeps transformers: npm ci runs again; a lock entry
+    // for another OS ("optional": true) that npm never installs does not count as missing
+    const lock2 = { name: 'fx', lockfileVersion: 3, packages: { '': { name: 'fx' }, 'node_modules/@huggingface/transformers': { version: LOCKED },
+      'node_modules/@img/sharp-linux-x64': { version: '0.35.6', optional: true, os: ['linux'] }, 'node_modules/sharp': { version: '0.35.6' } } };
+    put(join(prof, 'package-lock.json'), JSON.stringify(lock2, null, 2) + '\n');
+    gitq(prof, ['add', '.']); gitq(prof, ['commit', '-q', '-m', 'bump sharp']); gitq(prof, ['push', '-q', pbare, 'main']);
+    put(join(ctx.dir, '.claude', 'node_modules', 'sharp', 'package.json'), '{"name":"sharp","version":"0.34.5"}\n');
+    r = ps(ctx, ['-ProfileBundle', pbare], dir);
+    ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B8-pack/.test(r.out), 'third run: exit ' + r.status + ' ' + r.out.slice(-600));
+    ctx.eq(calls().length, 2, 'npm ci not run again when the lock bumped sharp but kept transformers');
+    // fourth run, every locked package present at its version: skipped again
+    put(join(ctx.dir, '.claude', 'node_modules', 'sharp', 'package.json'), '{"name":"sharp","version":"0.35.6"}\n');
+    r = ps(ctx, ['-ProfileBundle', pbare], dir);
+    ctx.ok(r.status === 3 && /npm deps present/.test(r.out), 'fourth run lacks "npm deps present": exit ' + r.status + ' ' + r.out.slice(-600));
+    ctx.eq(calls().length, 2, 'npm called on the fourth run (all locked versions present)');
     ctx.eq(hkcu(), before, 'HKCU\\Environment changed');
   } },
 ];
