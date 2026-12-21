@@ -342,6 +342,30 @@ try {
   check('T-arch-drop-alone: --drop-untracked without --archived is a usage error, exit 2, nothing removed', r.status === 2 && kept(ac), r.out);
   r = run([ac.wta, '--archived']);
   check('T-arch-no-tag: --archived without a tag is a usage error, exit 2, nothing removed', r.status === 2 && kept(ac), r.out);
+  // ---- --archived <tag> --branch <name>: a branch no worktree holds is deleted when its tip is archive-tagged (local + backup-gh); no path
+  const bRun = (c, ...more) => run(['--archived', c.tag, '--branch', c.bn, '--repo', main, ...more]);
+  const freed = (c) => { git(c.wta, 'checkout', '-q', '--detach'); git(main, 'worktree', 'remove', '--force', c.wta); }; // the branch stays, no worktree holds it
+  const bKept = (c) => branches().includes(c.bn);
+  let bc = arch('c1'); tagAt(bc); freed(bc);
+  r = bRun(bc, '--dry-run');
+  check('T-archbr-dry: --dry-run names the branch and the tag and deletes nothing', r.status === 0 && /DRY RUN: would delete branch b\d+ \(archived, tag archive\/c1\)/.test(r.out) && bKept(bc), r.out);
+  r = bRun(bc);
+  check('T-archbr-ok: a branch no worktree holds, tag local + on backup-gh at its tip, NOT merged: branch deleted, the line names the tag', r.status === 0 && !bKept(bc) && r.out.includes('DELETED branch ' + bc.bn + ' (archived, tag archive/c1)'), r.out + branches());
+  bc = arch('c2'); tagAt(bc, { remote: false }); freed(bc);
+  r = bRun(bc);
+  check('T-archbr-local-only: a tag only local is refused, exit 2, branch stays', r.status === 2 && /REFUSED: tag archive\/c2 is not on backup-gh/.test(r.out) && bKept(bc), r.out);
+  bc = arch('c3'); tagAt(bc, { at: git(main, 'rev-parse', 'master').stdout.trim() }); freed(bc);
+  r = bRun(bc);
+  check('T-archbr-other-sha: a tag at another commit than the tip is refused, exit 2, branch stays', r.status === 2 && /REFUSED: tag archive\/c3 is at /.test(r.out) && bKept(bc), r.out);
+  bc = arch('c4'); bc.tag = 'keep/c4'; tagAt(bc); freed(bc);
+  r = bRun(bc);
+  check('T-archbr-name: a tag not starting with archive/ is refused, exit 2, branch stays', r.status === 2 && /REFUSED: tag keep\/c4 is not an archive\/ tag name/.test(r.out) && bKept(bc), r.out);
+  bc = arch('c5'); tagAt(bc);
+  r = bRun(bc);
+  check('T-archbr-held: a branch checked out in a worktree is refused naming the worktree, exit 2, branch and worktree stay', r.status === 2 && /REFUSED: branch b\d+ is checked out in the worktree /.test(r.out) && r.out.includes(basename(bc.wta)) && kept(bc), r.out);
+  bc = arch('c6'); tagAt(bc); freed(bc);
+  r = run(['--archived', bc.tag, '--branch', 'nosuch-branch', '--repo', main]);
+  check('T-archbr-missing: a branch that does not exist is refused, exit 2, other branches stay', r.status === 2 && /REFUSED: branch nosuch-branch has no tip/.test(r.out) && bKept(bc), r.out);
 } finally {
   for (const c of children) { try { if (c.exitCode === null) c.kill(); await c.exited; } catch {} }
   for (const p of restore) { try { chmodSync(p, 0o755); } catch {} }

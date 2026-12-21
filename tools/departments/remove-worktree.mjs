@@ -9,6 +9,11 @@
 //   is deleted by us (never a git force) and the line names how many. Untracked client run data (site-checks, .datapool) is still exit 3.
 //   After the removal the branch goes by git branch -D, only in this mode, and the line names the tag: DELETED branch <name> (archived, tag <tag>).
 //   --drop-untracked without --archived is a usage error (exit 2). --archived replaces --delete-branch.
+//   node tools/departments/remove-worktree.mjs --archived archive/<name> --branch <name> [--repo DIR] [--dry-run]   (no path)
+//     A local branch that NO worktree holds: git branch -D, only when the tag passes the same checks as above (archive/ name, local AND on backup-gh,
+//     both peel to exactly the branch tip) and the branch is not checked out in any worktree of the repo (git worktree list --porcelain; refused, naming it).
+//     Branch missing, tag missing, a tag at another sha or not archive/, or a held branch: exit 2, nothing deleted. The line names the tag:
+//     DELETED branch <name> (archived, tag <tag>). A remote branch is never touched. --repo defaults to the current folder. Combines with no path or --drop-untracked.
 // Lists every untracked file under a directory named site-checks (grouped by host folder) or .datapool, at any depth, and prints
 //   KEEP <path> <size MB> <newest file date>
 // Exit codes:
@@ -306,15 +311,41 @@ export function worktreeChanges(root) {
 function deleteArchivedBranch(common, branch, sha, tag, dropped) {
   const g = (a) => git(resolve(common, '..'), ['--git-dir=' + common, ...a]);
   const now = g(['rev-parse', '--verify', '-q', 'refs/heads/' + branch]).stdout.trim();
-  if (now !== sha) { console.log('KEPT branch ' + branch + ': its tip is no longer the archived commit'); return; }
+  if (now !== sha) { console.log('KEPT branch ' + branch + ': its tip is no longer the archived commit'); return false; }
   const del = g(['branch', '-D', branch]);
   const extra = dropped ? '; ' + dropped + ' untracked file(s) dropped' : '';
-  if (del.status === 0) console.log('DELETED branch ' + branch + ' (archived, tag ' + tag + extra + ')');
-  else console.log('KEPT branch ' + branch + ': git branch -D refused: ' + (del.stderr || del.stdout).trim().split('\n')[0]);
+  if (del.status === 0) { console.log('DELETED branch ' + branch + ' (archived, tag ' + tag + extra + ')'); return true; }
+  console.log('KEPT branch ' + branch + ': git branch -D refused: ' + (del.stderr || del.stdout).trim().split('\n')[0]);
+  return false;
+}
+
+// --archived <tag> --branch <name>: a branch no worktree holds. Same tag checks as the worktree mode (archivedTag), then git branch -D.
+function archivedBranchMain(args) {
+  const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined; };
+  const tag = opt('--archived'), branch = opt('--branch');
+  const usage = () => { console.error('usage: remove-worktree.mjs --archived archive/<name> --branch <name> [--repo DIR] [--dry-run]  (no path)'); process.exit(2); };
+  const flagged = new Set(['--archived', '--branch', '--repo', '--dry-run']);
+  if (!tag || !branch || tag.startsWith('--') || branch.startsWith('--') || args.some((a, i) => !flagged.has(a) && !flagged.has(args[i - 1]))) usage();
+  const repo = resolve(opt('--repo') || process.cwd());
+  const refuse = (why) => { console.error('REFUSED: ' + why + '; nothing deleted.'); process.exit(2); };
+  const t = archivedTag(repo, tag, branch);
+  if (t.why) refuse(t.why);
+  const wl = git(repo, ['worktree', 'list', '--porcelain']);
+  if (wl.status !== 0) refuse('cannot read git worktree list: ' + (wl.stderr || '').trim().split('\n')[0]);
+  let at = '';
+  for (const l of wl.stdout.split(/\r?\n/)) {
+    if (l.startsWith('worktree ')) at = l.slice(9);
+    else if (l === 'branch refs/heads/' + branch) refuse('branch ' + branch + ' is checked out in the worktree ' + at);
+  }
+  if (args.includes('--dry-run')) { console.log('DRY RUN: would delete branch ' + branch + ' (archived, tag ' + tag + ')'); process.exit(0); }
+  const common = git(repo, ['rev-parse', '--path-format=absolute', '--git-common-dir']).stdout.trim();
+  process.exit(deleteArchivedBranch(common, branch, t.sha, tag, 0) ? 0 : 2);
 }
 
 function main() {
 const args = process.argv.slice(2);
+if (args.includes('--branch') && args.includes('--archived') && !args.includes('--leftover')) archivedBranchMain(args);
+if (args.includes('--branch') && !args.includes('--leftover')) { console.error('usage: --branch goes with --archived <tag> and no path'); process.exit(2); }
 if (args.includes('--leftover') && args.includes('--orphan')) orphanMain(args);
 if (args.includes('--leftover')) leftoverMain(args);
 const dry = args.includes('--dry-run');

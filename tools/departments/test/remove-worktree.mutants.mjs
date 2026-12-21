@@ -50,6 +50,13 @@ const MUTANTS = [
   ["--archived: client run data is not looked for", A, "const groups = scanKeep(root, tracked);", "const groups = archived ? new Map() : scanKeep(root, tracked);", "T-arch-client-data"],
   ["--archived: --drop-untracked alone is accepted", A, "if (dropUntracked && ai < 0) usage();", "", "T-arch-drop-alone"],
   ["--archived: the branch is not deleted", A, "if (archived && d.code === 0) deleteArchivedBranch(", "if (false) deleteArchivedBranch(", "T-arch-ok"],
+  ["--archived --branch: the tag is not required on backup-gh (remote tip taken as the local one)", A, "const remote = refs.get('refs/tags/' + tag + '^{}') || refs.get('refs/tags/' + tag);", "const remote = tip;", "T-archbr-local-only"],
+  ["--archived --branch: the tag may sit at another commit than the tip", A, "if (local !== tip) return", "if (false) return", "T-archbr-other-sha"],
+  ["--archived --branch: the tag name need not start with archive/", A, "if (!TAG_OK.test(tag) || tag.includes('..')) return", "if (false) return", "T-archbr-name"],
+  ["--archived --branch: a branch held by a worktree is deleted anyway", A, "else if (l === 'branch refs/heads/' + branch) refuse(", "else if (false) refuse(", "T-archbr-held"],
+  ["--archived --branch: a missing branch is not refused", A, "if (!tip) return { why: 'branch ' + branch + ' has no tip' };", "", "T-archbr-missing"],
+  ["--archived --branch: --dry-run deletes", A, "if (args.includes('--dry-run')) { console.log('DRY RUN: would delete branch '", "if (false) { console.log('DRY RUN: would delete branch '", "T-archbr-dry"],
+  ["--archived --branch: the branch is not deleted", A, "process.exit(deleteArchivedBranch(common, branch, t.sha, tag, 0) ? 0 : 2);", "process.exit(0);", "T-archbr-ok"],
   ["--archived: the branch goes by -d, not -D (an unmerged branch is kept)", A, "const del = g(['branch', '-D', branch]);", "const del = g(['branch', '-d', branch]);", "T-arch-ok"],
 ];
 const RUN = pickRows(MUTANTS);   // MUTANT_ONLY=<substring of a name>, MUTANT_SHARD=i/N
