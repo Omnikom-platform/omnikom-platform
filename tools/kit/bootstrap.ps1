@@ -7,7 +7,12 @@ $ErrorActionPreference = 'Continue'   # PS 5.1 'Stop' turns native stderr into e
 $ProgressPreference = 'SilentlyContinue'
 function Say($m) { Write-Host "[kit] $m" }
 function Stop-Blocked($step, $what, $unblock) { Write-Host "BLOCKED kit bootstrap $step : $what ; unblocks: $unblock"; exit 3 }
-function Assert-Exit($step, $unblock) { if ($LASTEXITCODE -ne 0) { Stop-Blocked $step "exit $LASTEXITCODE" $unblock } }
+function Assert-Exit($step, $unblock) {
+  # a command that was not found never ran: $LASTEXITCODE is stale then (0 or an older code), so read the error list first
+  $nf = @($Error | Where-Object { $_.FullyQualifiedErrorId -eq 'CommandNotFoundException' })
+  $Error.Clear()
+  if ($nf.Count -gt 0) { Stop-Blocked $step ("$($nf[0].TargetObject) not found") $unblock }
+  if ($LASTEXITCODE -ne 0) { Stop-Blocked $step "exit $LASTEXITCODE" $unblock } }
 function Update-PathNow {
   if ($env:KIT_BOOTSTRAP_TEST_PATH) { $env:Path = $env:KIT_BOOTSTRAP_TEST_PATH; return }   # T-A0 only
   $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User') + ';' + (Join-Path $env:USERPROFILE '.local\bin') }

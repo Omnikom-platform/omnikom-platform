@@ -1,5 +1,5 @@
 // T-A0: bootstrap.ps1 offline, on stub tools under the test's own dir (no download, no HKCU write, no task change).
-import { existsSync, readFileSync, mkdirSync, cpSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, cpSync, renameSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
@@ -112,6 +112,47 @@ export const tests = [
     ctx.ok(!/ONE CLICK: sign in to Google|GoogleDriveSetup|drive present/.test(r.out), 'offline run reached the Drive installer: ' + r.out.slice(-600));
     r = ps(ctx, ['-ProfileBundle', pbare, '-HeadPack', join(ctx.dir, 'none.json.gz')], dir);
     ctx.ok(!/B8a/.test(r.out), 'a B8a line with -HeadPack set: ' + r.out.slice(-600));
+    // S16b: B7's program missing (no powershell on the stub PATH, B6 left exit 0): B7 blocks and names it, never passes on the stale code
+    renameSync(join(ctx.dir, 'stub', 'powershell.cmd'), join(ctx.dir, 'stub', 'powershell.cmd.off'));
+    r = ps(ctx, ['-ProfileBundle', pbare, '-HeadPack', join(ctx.dir, 'none.json.gz')], dir);
+    renameSync(join(ctx.dir, 'stub', 'powershell.cmd.off'), join(ctx.dir, 'stub', 'powershell.cmd'));
+    ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B7-setup : powershell not found/.test(r.out) && !/B8-pack/.test(r.out), 'B7 with powershell missing: exit ' + r.status + ' ' + r.out.slice(-600));
     ctx.eq(hkcu(), before, 'HKCU\\Environment changed');
+  } },
+  // T-A0b (S16b): Assert-Exit blocks when the command never ran (not found); a stale $LASTEXITCODE never counts
+  { id: 'T-A0b', needs: [], async run(ctx) {
+    const text = readFileSync(SCRIPT, 'utf8');
+    const sb = text.split(/\r?\n/).find(l => l.startsWith('function Stop-Blocked'));
+    const all = text.split(/\r?\n/), a0 = all.findIndex(l => l.startsWith('function Assert-Exit')), a1 = all.findIndex(l => l.startsWith('function Update-PathNow'));
+    const ae = a0 >= 0 && a1 > a0 ? all.slice(a0, a1).join('\r\n') : '';   // the whole function, up to the next one
+    ctx.ok(sb && ae, 'bootstrap.ps1 lost Stop-Blocked or Assert-Exit');
+    // every step that uses Assert-Exit goes through the one function (the callers are listed here)
+    const steps = ['B2-claude', 'B3-gh', 'B4-profile', 'B5-main', 'B6-keys', 'B7-setup', 'B7b-pull-only', 'B7c-npm', 'B8a-drive', 'B9-claude', 'B10-doctor'];
+    for (const s of steps) ctx.ok(new RegExp("Assert-Exit '" + s + "'").test(text), 'no Assert-Exit caller for ' + s);
+    ctx.eq(text.split(/\r?\n/).filter(l => /^function Assert-Exit/.test(l)).length, 1, 'Assert-Exit defined more than once');
+    const run = (name, body) => {
+      const f = join(ctx.dir, 'ae-' + name + '.ps1');
+      put(f, "$ErrorActionPreference = 'Continue'\r\n" + sb + '\r\n' + ae + '\r\n' + body + '\r\n');
+      const r = spawnSync(PS, ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', f], { encoding: 'utf8', timeout: 60000, env: ctx.env });
+      return { status: r.status, out: (r.stdout || '') + (r.stderr || '') };
+    };
+    // a missing command after a clean exit 0 (stale $LASTEXITCODE = 0): blocked, never passed
+    let r = run('missing', "cmd /c exit 0\r\nkit-no-such-program-s16b --x\r\nAssert-Exit 'S1' 'install it'\r\nWrite-Host 'PASSED'");
+    ctx.ok(r.status === 3 && /BLOCKED kit bootstrap S1 : kit-no-such-program-s16b not found/.test(r.out) && !/PASSED/.test(r.out), 'missing command after exit 0: exit ' + r.status + ' ' + r.out.slice(0, 400));
+    // the call operator form (B2, B7, B8a)
+    r = run('amp', "cmd /c exit 0\r\n& kit-no-such-program-s16b -File x; Assert-Exit 'S2' 'u'\r\nWrite-Host 'PASSED'");
+    ctx.ok(r.status === 3 && /BLOCKED kit bootstrap S2 : kit-no-such-program-s16b not found/.test(r.out) && !/PASSED/.test(r.out), 'call operator, missing: exit ' + r.status + ' ' + r.out.slice(0, 400));
+    // a stale non-zero code from an earlier command: the block names the missing command, not "exit 7"
+    r = run('stale', "cmd /c exit 7\r\nkit-no-such-program-s16b\r\nAssert-Exit 'S3' 'u'\r\nWrite-Host 'PASSED'");
+    ctx.ok(r.status === 3 && /S3 : kit-no-such-program-s16b not found/.test(r.out), 'stale exit 7 then missing: exit ' + r.status + ' ' + r.out.slice(0, 400));
+    // an earlier missing command that already blocked or was handled never blocks a later real success
+    r = run('old', "kit-no-such-program-s16b 2>$null\r\n$null = $Error.Clear()\r\ncmd /c exit 0\r\nAssert-Exit 'S4' 'u'\r\nWrite-Host 'PASSED'");
+    ctx.ok(r.status === 0 && /PASSED/.test(r.out), 'control, command ran, exit 0: exit ' + r.status + ' ' + r.out.slice(0, 400));
+    // control: a real non-zero exit still blocks with its code
+    r = run('exit7', "cmd /c exit 7\r\nAssert-Exit 'S5' 'u'\r\nWrite-Host 'PASSED'");
+    ctx.ok(r.status === 3 && /S5 : exit 7/.test(r.out) && !/PASSED/.test(r.out), 'control exit 7: exit ' + r.status + ' ' + r.out.slice(0, 400));
+    // a missing command seen at one step is cleared once checked: the next step that ran passes
+    r = run('twice', "cmd /c exit 0\r\nGet-Command kit-no-such-program-s16b -ErrorAction SilentlyContinue | Out-Null\r\nAssert-Exit 'S6' 'u'\r\nWrite-Host 'PASSED'");
+    ctx.ok(r.status === 0 && /PASSED/.test(r.out), 'Get-Command probe with SilentlyContinue must not block: exit ' + r.status + ' ' + r.out.slice(0, 400));
   } },
 ];
