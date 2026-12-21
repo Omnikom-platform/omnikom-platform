@@ -36,6 +36,21 @@ const MUTANTS = [
   ["--delete-branch uses -D, not -d", A, "const del = g(['branch', '-d', branch]);", "const del = g(['branch', '-D', branch]);", "T-remote-only"],
   ["--delete-branch skips the backup-gh/master ancestor check", A, "else if (g(['merge-base', '--is-ancestor', sha, 'backup-gh/master']).status !== 0)", "else if (false)", "T-local-only"],
   ["--delete-branch is always on", A, "const delBranch = args.includes('--delete-branch');", "const delBranch = true;", "T-default"],
+  ["--archived: the tag is not required on backup-gh (remote tip taken as the local one)", A, "const remote = refs.get('refs/tags/' + tag + '^{}') || refs.get('refs/tags/' + tag);", "const remote = tip;", "T-arch-local-only"],
+  ["--archived: a tag missing locally is not refused", A, "if (!local) return { why: 'tag ' + tag + ' does not exist locally' };", "", "T-arch-remote-only"],
+  ["--archived: the local tag may sit at another commit than the tip", A, "if (local !== tip) return", "if (false) return", "T-arch-other-sha"],
+  ["--archived: the tag on backup-gh may sit at another commit than the tip", A, "if (remote !== tip) return", "if (false) return", "T-arch-remote-other-sha"],
+  ["--archived: the local tag is not peeled to its commit", A, "'refs/tags/' + tag + '^{commit}'", "'refs/tags/' + tag", "T-arch-annotated"],
+  ["--archived: the remote tag is not peeled (^{} line ignored)", A, "refs.get('refs/tags/' + tag + '^{}') || refs.get('refs/tags/' + tag);", "refs.get('refs/tags/' + tag);", "T-arch-annotated"],
+  ["--archived: the tag name need not start with archive/", A, "if (!TAG_OK.test(tag) || tag.includes('..')) return", "if (false) return", "T-arch-name"],
+  ["--archived: the tag value is taken for the worktree path", A, "&& args[i - 1] !== '--archived');", ");", "T-arch-annotated"],
+  ["--archived: untracked files are dropped without --drop-untracked", A, "if (!dropUntracked) refuse2(", "if (false) refuse2(", "T-arch-untracked"],
+  ["--archived: the untracked files are not deleted by us", A, "for (const u of dropped) unlinkSync(join(root, u.rel));", "", "T-arch-drop"],
+  ["--archived: a modified tracked file is not refused", A, "if (ch.tracked.length) refuse2(", "if (false) refuse2(", "T-arch-modified"],
+  ["--archived: client run data is not looked for", A, "const groups = scanKeep(root, tracked);", "const groups = archived ? new Map() : scanKeep(root, tracked);", "T-arch-client-data"],
+  ["--archived: --drop-untracked alone is accepted", A, "if (dropUntracked && ai < 0) usage();", "", "T-arch-drop-alone"],
+  ["--archived: the branch is not deleted", A, "if (archived && d.code === 0) deleteArchivedBranch(", "if (false) deleteArchivedBranch(", "T-arch-ok"],
+  ["--archived: the branch goes by -d, not -D (an unmerged branch is kept)", A, "const del = g(['branch', '-D', branch]);", "const del = g(['branch', '-d', branch]);", "T-arch-ok"],
 ];
 const RUN = pickRows(MUTANTS);   // MUTANT_ONLY=<substring of a name>, MUTANT_SHARD=i/N
 const tally = {};

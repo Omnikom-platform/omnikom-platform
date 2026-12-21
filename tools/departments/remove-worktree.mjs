@@ -1,6 +1,14 @@
 // The one sanctioned way to remove a builder worktree (owner M406: removal must not delete client run data).
 //   node tools/departments/remove-worktree.mjs <path> [--dry-run] [--delete-branch]
+//   node tools/departments/remove-worktree.mjs <path> --archived archive/<name> [--drop-untracked] [--dry-run]
 // --delete-branch: after the removal the worktree's branch goes only when its sha is in backup-gh/master, by git branch -d (never -D); else KEPT branch <name>.
+// --archived <tag>: the route for a branch that is archived but NOT merged. Allowed only when the tag name starts with archive/, refs/tags/<tag> exists
+//   locally AND on backup-gh (git ls-remote --tags backup-gh), and both peel (^{commit}) to exactly the branch tip; else exit 2, nothing removed.
+//   The tag holds the commits only: a modified, staged or deleted TRACKED file is refused (exit 2, named; its content is not in the tag), never forced.
+//   Other untracked files are not in the tag either: they are listed by name and size and refused (exit 2) unless --drop-untracked is given; then each
+//   is deleted by us (never a git force) and the line names how many. Untracked client run data (site-checks, .datapool) is still exit 3.
+//   After the removal the branch goes by git branch -D, only in this mode, and the line names the tag: DELETED branch <name> (archived, tag <tag>).
+//   --drop-untracked without --archived is a usage error (exit 2). --archived replaces --delete-branch.
 // Lists every untracked file under a directory named site-checks (grouped by host folder) or .datapool, at any depth, and prints
 //   KEEP <path> <size MB> <newest file date>
 // Exit codes:
@@ -260,15 +268,65 @@ function deleteBranch(common, branch) {
   }
 }
 
+// --archived: the tag must be an archive/ tag at exactly the branch tip, locally and on backup-gh (annotated tags are peeled). -> { sha } or { why }
+const TAG_OK = /^archive\/[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
+export function archivedTag(root, tag, branch) {
+  if (!TAG_OK.test(tag) || tag.includes('..')) return { why: 'tag ' + tag + ' is not an archive/ tag name' };
+  if (!branch || branch === 'HEAD') return { why: 'the worktree is on no branch' };
+  const tip = git(root, ['rev-parse', '--verify', '-q', 'refs/heads/' + branch + '^{commit}']).stdout.trim();
+  if (!tip) return { why: 'branch ' + branch + ' has no tip' };
+  const local = git(root, ['rev-parse', '--verify', '-q', 'refs/tags/' + tag + '^{commit}']).stdout.trim();
+  if (!local) return { why: 'tag ' + tag + ' does not exist locally' };
+  if (local !== tip) return { why: 'tag ' + tag + ' is at ' + local.slice(0, 8) + ', the tip of ' + branch + ' is ' + tip.slice(0, 8) };
+  const ls = git(root, ['ls-remote', '--tags', 'backup-gh', 'refs/tags/' + tag, 'refs/tags/' + tag + '^{}']);
+  if (ls.status !== 0) return { why: 'cannot read the tags of backup-gh: ' + (ls.stderr || '').trim().split('\n')[0] };
+  const refs = new Map(ls.stdout.split('\n').map((l) => l.trim().split(/\s+/)).filter((x) => x.length === 2).map(([s, r]) => [r, s]));
+  const remote = refs.get('refs/tags/' + tag + '^{}') || refs.get('refs/tags/' + tag);
+  if (!remote) return { why: 'tag ' + tag + ' is not on backup-gh' };
+  if (remote !== tip) return { why: 'tag ' + tag + ' on backup-gh is at ' + remote.slice(0, 8) + ', the tip of ' + branch + ' is ' + tip.slice(0, 8) };
+  return { sha: tip };
+}
+// read-only: what git status shows that the tag does not hold -> { tracked: [rel], untracked: [{ rel, size }] }. Ignored files are not listed (git removes them itself).
+export function worktreeChanges(root) {
+  const parts = git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all']).stdout.split('\0').filter(Boolean);
+  const out = { tracked: [], untracked: [] };
+  for (let i = 0; i < parts.length; i++) {
+    const code = parts[i].slice(0, 2), rel = parts[i].slice(3);
+    if (code[0] === 'R' || code[0] === 'C') i++; // the old name of a rename follows as its own entry
+    if (code === '??') {
+      if (rel.endsWith('/')) { out.tracked.push(rel + ' (a nested repository)'); continue; }
+      let size = 0; try { size = lstatSync(join(root, rel)).size; } catch { /* gone */ }
+      out.untracked.push({ rel, size });
+    } else out.tracked.push(rel);
+  }
+  return out;
+}
+
+// --archived: the tip is read again, and only when it is still the sha the tag was checked against does git branch -D (this mode only) delete the branch
+function deleteArchivedBranch(common, branch, sha, tag, dropped) {
+  const g = (a) => git(resolve(common, '..'), ['--git-dir=' + common, ...a]);
+  const now = g(['rev-parse', '--verify', '-q', 'refs/heads/' + branch]).stdout.trim();
+  if (now !== sha) { console.log('KEPT branch ' + branch + ': its tip is no longer the archived commit'); return; }
+  const del = g(['branch', '-D', branch]);
+  const extra = dropped ? '; ' + dropped + ' untracked file(s) dropped' : '';
+  if (del.status === 0) console.log('DELETED branch ' + branch + ' (archived, tag ' + tag + extra + ')');
+  else console.log('KEPT branch ' + branch + ': git branch -D refused: ' + (del.stderr || del.stdout).trim().split('\n')[0]);
+}
+
 function main() {
 const args = process.argv.slice(2);
 if (args.includes('--leftover') && args.includes('--orphan')) orphanMain(args);
 if (args.includes('--leftover')) leftoverMain(args);
 const dry = args.includes('--dry-run');
 const delBranch = args.includes('--delete-branch');
-const target = args.find((a) => !a.startsWith('--'));
-const usage = () => { console.error('usage: remove-worktree.mjs <worktree path> [--dry-run] [--delete-branch]  (the path must be a git worktree)'); process.exit(2); };
+const ai = args.indexOf('--archived');
+const archived = ai >= 0 ? args[ai + 1] : undefined;
+const dropUntracked = args.includes('--drop-untracked');
+const target = args.find((a, i) => !a.startsWith('--') && args[i - 1] !== '--archived');
+const usage = () => { console.error('usage: remove-worktree.mjs <worktree path> [--dry-run] [--delete-branch | --archived archive/<name> [--drop-untracked]]  (the path must be a git worktree)'); process.exit(2); };
 if (!target) usage();
+if (ai >= 0 && (!archived || archived.startsWith('--'))) usage();
+if (dropUntracked && ai < 0) usage();
 const root = resolve(target);
 let gitEntry = null;
 try { gitEntry = lstatSync(join(root, '.git')); } catch { usage(); }
@@ -280,12 +338,26 @@ if (!gd) notLinked('no gitdir line');
 const admin = isAbsolute(gd[1]) ? gd[1] : resolve(root, gd[1]);
 const slash = (p) => p.split(sep).join('/');
 
+const branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
+const refuse2 = (why) => { console.error('REFUSED: ' + why + '; nothing removed.'); process.exit(2); };
+let archivedSha = '';
+if (archived) { const t = archivedTag(root, archived, branch); if (t.why) refuse2(t.why); archivedSha = t.sha; }
 const tracked = new Set(git(root, ['ls-files', '-z']).stdout.split('\0').filter(Boolean));
 const groups = scanKeep(root, tracked);
 if (groups.size) { console.log(`REFUSED: ${groups.size} place(s) hold untracked client run data; nothing removed. Copy it out or into the store first.`); process.exit(3); }
-if (dry) { console.log('DRY RUN: no client data found; would remove ' + root); process.exit(0); }
+let dropped = [];
+if (archived) {
+  const ch = worktreeChanges(root);
+  if (ch.tracked.length) refuse2(ch.tracked.length + ' tracked change(s) the tag does not hold: ' + ch.tracked.slice(0, 5).join(', '));
+  if (ch.untracked.length) {
+    for (const u of ch.untracked) console.log((dropUntracked ? 'DROP ' : 'UNTRACKED ') + u.rel + ' ' + u.size + ' bytes');
+    if (!dropUntracked) refuse2(ch.untracked.length + ' untracked file(s) the tag does not hold (listed above); give --drop-untracked to delete them');
+    dropped = ch.untracked;
+  }
+}
+if (dry) { console.log('DRY RUN: no client data found; would remove ' + root + (archived ? ' and delete branch ' + branch + ' (archived, tag ' + archived + ')' + (dropped.length ? ', dropping ' + dropped.length + ' untracked file(s)' : '') : '')); process.exit(0); }
+for (const u of dropped) unlinkSync(join(root, u.rel)); // each by itself, never a link followed, never a force: git worktree remove below stays plain
 const common = git(root, ['rev-parse', '--path-format=absolute', '--git-common-dir']).stdout.trim();
-const branch = git(root, ['rev-parse', '--abbrev-ref', 'HEAD']).stdout.trim();
 const sha = git(root, ['rev-parse', '--short', 'HEAD']).stdout.trim();
 const rm = git(resolve(common, '..'), ['--git-dir=' + common, 'worktree', 'remove', root]);
 const registered = existsSync(admin);
@@ -310,7 +382,8 @@ if (left) {
 git(resolve(common, '..'), ['--git-dir=' + common, 'worktree', 'prune']);
 const d = decideExit({ registered: false, gone: !existsSync(root), entries, path: root, branch, sha, unreadable });
 (d.code === 0 ? console.log : console.error)(d.line);
-if (delBranch && d.code === 0) deleteBranch(common, branch === 'HEAD' ? '' : branch);
+if (archived && d.code === 0) deleteArchivedBranch(common, branch, archivedSha, archived, dropped.length);
+else if (delBranch && d.code === 0) deleteBranch(common, branch === 'HEAD' ? '' : branch);
 process.exit(d.code);
 }
 

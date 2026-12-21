@@ -288,6 +288,60 @@ try {
     check('(r5e) a folder held by a process that cannot be found: exit 4, "holder unknown"', r.status === 4 && r.out.includes('left: ' + p) && r.out.includes('holder unknown'), r.out);
     hc2.kill(); await hc2.exited; try { rmdirSync(p); } catch {}
   } else skipped('(r5) (r5e)', 'Windows only');
+  // ---- --archived <tag>: remove a worktree AND delete its branch when the branch tip is archive-tagged (local + backup-gh), merged or not
+  const arch = (name, { files = {}, tag = true } = {}) => {
+    const wta = tree(); const bn = 'b' + n; put(wta, name + '.txt'); git(wta, 'add', '-A'); git(wta, 'commit', '-q', '-m', name);
+    const sha = git(wta, 'rev-parse', 'HEAD').stdout.trim();
+    return { wta, bn, sha, tag: 'archive/' + name };
+  };
+  const tagAt = (c, { local = true, remote = true, at = c.sha, annotated = false, name = c.tag } = {}) => {
+    if (local) git(main, ...(annotated ? ['tag', '-a', '-m', 'archived', name, at] : ['tag', name, at]));
+    if (remote) git(main, 'push', '-q', 'backup-gh', 'refs/tags/' + name + ':refs/tags/' + name);
+  };
+  const aRun = (c, ...more) => run([c.wta, '--archived', c.tag, ...more]);
+  const kept = (c) => existsSync(c.wta) && branches().includes(c.bn);
+  let ac = arch('a1'); tagAt(ac);
+  r = aRun(ac);
+  check('T-arch-ok: tag local + on backup-gh at the tip, branch NOT merged: worktree removed, branch deleted, the line names the tag', r.status === 0 && !existsSync(ac.wta) && !branches().includes(ac.bn) && r.out.includes('DELETED branch ' + ac.bn + ' (archived, tag archive/a1'), r.out + branches());
+  ac = arch('a2'); tagAt(ac, { annotated: true });
+  r = run(['--archived', ac.tag, ac.wta]); // the tag before the path: the tag is not taken for the path
+  check('T-arch-annotated: an annotated tag is peeled to its commit, local and remote: removed, branch deleted', r.status === 0 && !existsSync(ac.wta) && !branches().includes(ac.bn), r.out);
+  ac = arch('a3'); tagAt(ac, { remote: false });
+  r = aRun(ac);
+  check('T-arch-local-only: a tag that exists only locally is refused, exit 2, worktree and branch stay', r.status === 2 && /REFUSED: tag archive\/a3 is not on backup-gh/.test(r.out) && kept(ac), r.out);
+  ac = arch('a4'); tagAt(ac, { local: false });
+  r = aRun(ac);
+  check('T-arch-remote-only: a tag that exists only on backup-gh is refused, exit 2, worktree and branch stay', r.status === 2 && /REFUSED: tag archive\/a4 does not exist locally/.test(r.out) && kept(ac), r.out);
+  ac = arch('a5'); tagAt(ac, { at: git(main, 'rev-parse', 'master').stdout.trim() });
+  r = aRun(ac);
+  check('T-arch-other-sha: a tag (local and remote) at another commit than the tip is refused, exit 2, worktree and branch stay', r.status === 2 && /REFUSED: tag archive\/a5 is at /.test(r.out) && kept(ac), r.out);
+  ac = arch('a6'); tagAt(ac); git(main, 'tag', '-f', ac.tag, git(main, 'rev-parse', 'master').stdout.trim()); // local moved off the tip... the remote keeps the tip
+  r = aRun(ac);
+  check('T-arch-local-moved: local tag at another commit (remote at the tip) is refused', r.status === 2 && kept(ac), r.out);
+  ac = arch('a7'); tagAt(ac); git(main, 'push', '-q', '-f', 'backup-gh', git(main, 'rev-parse', 'master').stdout.trim() + ':refs/tags/' + ac.tag);
+  r = aRun(ac);
+  check('T-arch-remote-other-sha: the tag on backup-gh at another commit (local at the tip) is refused, exit 2, worktree and branch stay', r.status === 2 && /REFUSED: tag archive\/a7 on backup-gh is at /.test(r.out) && kept(ac), r.out);
+  ac = arch('a8'); ac.tag = 'keep/a8'; tagAt(ac);
+  r = aRun(ac);
+  check('T-arch-name: a tag whose name does not start with archive/ is refused, exit 2, worktree and branch stay', r.status === 2 && /REFUSED: tag keep\/a8 is not an archive\/ tag name/.test(r.out) && kept(ac), r.out);
+  ac = arch('a9'); tagAt(ac); put(ac.wta, 'scratch/notes.txt', 'not in the tag');
+  r = aRun(ac);
+  check('T-arch-untracked: an untracked non-client file without --drop-untracked is refused, exit 2, named with its size, file and branch stay', r.status === 2 && /UNTRACKED scratch\/notes\.txt 14 bytes/.test(r.out) && /REFUSED: 1 untracked file/.test(r.out) && kept(ac) && existsSync(join(ac.wta, 'scratch/notes.txt')), r.out);
+  r = aRun(ac, '--drop-untracked', '--dry-run');
+  check('T-arch-dry: --drop-untracked --dry-run removes and deletes nothing', r.status === 0 && /DRY RUN/.test(r.out) && kept(ac) && existsSync(join(ac.wta, 'scratch/notes.txt')), r.out);
+  r = aRun(ac, '--drop-untracked');
+  check('T-arch-drop: with --drop-untracked the untracked file goes, the worktree is removed, the branch deleted, the line names how many were dropped', r.status === 0 && !existsSync(ac.wta) && !branches().includes(ac.bn) && /DELETED branch .*1 untracked file\(s\) dropped/.test(r.out), r.out);
+  ac = arch('a10'); tagAt(ac); put(ac.wta, 'skills/pewp/site-checks/x.com/run1.json', 'data');
+  r = aRun(ac, '--drop-untracked');
+  check('T-arch-client-data: untracked site-checks data is still exit 3 with --drop-untracked, KEEP line, nothing removed', r.status === 3 && /KEEP .*site-checks[\\/]x\.com/.test(r.out) && kept(ac) && existsSync(join(ac.wta, 'skills/pewp/site-checks/x.com/run1.json')), r.out);
+  ac = arch('a11'); tagAt(ac); put(ac.wta, 'a.txt', 'changed after the tag');
+  r = aRun(ac, '--drop-untracked');
+  check('T-arch-modified: a modified tracked file (its content is not in the tag) is refused even with --drop-untracked, exit 2, named, file stays', r.status === 2 && /REFUSED: 1 tracked change\(s\) the tag does not hold: a\.txt/.test(r.out) && kept(ac) && readFileSync(join(ac.wta, 'a.txt'), 'utf8') === 'changed after the tag', r.out);
+  ac = arch('a12'); tagAt(ac);
+  r = run([ac.wta, '--drop-untracked']);
+  check('T-arch-drop-alone: --drop-untracked without --archived is a usage error, exit 2, nothing removed', r.status === 2 && kept(ac), r.out);
+  r = run([ac.wta, '--archived']);
+  check('T-arch-no-tag: --archived without a tag is a usage error, exit 2, nothing removed', r.status === 2 && kept(ac), r.out);
 } finally {
   for (const c of children) { try { if (c.exitCode === null) c.kill(); await c.exited; } catch {} }
   for (const p of restore) { try { chmodSync(p, 0o755); } catch {} }
