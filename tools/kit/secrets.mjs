@@ -94,7 +94,14 @@ export function readHidden(prompt) {
 }
 
 // io: { isTTY, readPass, now } only the keyboard side is injectable; the removable check and the device are always real
+export const HELP = [
+  'kit secrets export --to <dir> --device <kitDevice> | import --file <f> [--force]',
+  'the two D8 files travel encrypted to one named device, valid 24 h; the passphrase is read hidden',
+  'the keyboard check is not proof a person is present; the owner word per device is the guard',
+];
+
 export async function runSecrets(argv, env = process.env, io = {}, say = l => process.stdout.write(l + '\n')) {
+  if (argv.includes('--help') || argv[0] === 'help') { for (const l of HELP) say(l); return 0; }
   const [sub, ...rest] = argv;
   if (sub !== 'export' && sub !== 'import') throw new Usage('secrets <export --to <dir> --device <kitDevice> | import --file <f> [--force]>');
   const f = parseFlags(rest, ['to', 'device', 'file'], ['force']);

@@ -92,4 +92,8 @@ export const tests = [
     ctx.eq(code, 3, 'fixed disk with every switch set -> 3: ' + lines.join('|'));
     ctx.eq(tree(to), [], 'nothing written (fixed disk)');
   } },
+  { id: 'T-S4', async run(ctx) {
+    const out = [];
+    for (const a of [['export', '--help'], ['--help'], ['help']]) { out.length = 0; const code = await runSecrets(a, ctx.env, { isTTY: false }, l => out.push(l)); ctx.eq(code, 0, 'help exit 0 ' + a.join(' ')); ctx.ok(out.join('\n').includes('the keyboard check is not proof a person is present; the owner word per device is the guard'), 'help carries the owner sentence: ' + a.join(' ')); }
+  } },
 ];
