@@ -184,7 +184,8 @@ const REP_SITES = ['google', 'bbb', 'trustpilot', 'yelp'];   // each is reached 
 // the aggregate rating and count of ONE business from the text of a results page: a DECIMAL rating next to a review count (a bare integer is a
 // histogram label), tied to the business by its name. A results page holds rivals too, so the page's first rating is never taken: each rating is
 // given to the nearest name hit before it (within 300 chars), and the rating closest after a hit of the name wins. The name is the query, or the
-// query with its last words (the city) dropped, at least 2 words. No hit of the name before a rating = null (never a rival's figure).
+// query with its last words (the city) dropped, at least 2 words. No hit of the name before a rating = null (never a rival's figure). A rival's name
+// standing between the hit and the rating (two or more Capitalised words in a row) means the rating is the rival's: null for the client.
 const REP_RE = /\b([0-5]\.\d)\s*(?:out of 5|stars?|\u2605)?\s*(?:\u00b7|\|)?\s*\(?([\d,]+)\)?\s*(?:Google\s+)?(?:reviews|ratings)/gi;
 export function reputationFromText(text, name) {
   const t = String(text || ''), low = t.toLowerCase();
@@ -198,7 +199,8 @@ export function reputationFromText(text, name) {
   for (const m of t.matchAll(REP_RE)) {
     const ends = hits.filter((e) => e <= m.index);
     if (!ends.length) continue;
-    const dist = m.index - Math.max(...ends);
+    const end = Math.max(...ends), dist = m.index - end;
+    if (/(?:^|[^A-Za-z])[A-Z][a-z]+\s+[A-Z][a-z]+/.test(t.slice(end, m.index))) continue;   // another business's name sits between the client's name and this rating
     if (dist <= 300 && (!best || dist < best.dist)) best = { dist, rating: +m[1], reviewCount: +m[2].replace(/,/g, '') };
   }
   return best ? { rating: best.rating, reviewCount: best.reviewCount } : { rating: null, reviewCount: null };
