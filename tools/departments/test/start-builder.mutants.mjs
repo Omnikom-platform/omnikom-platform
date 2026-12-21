@@ -49,6 +49,7 @@ const MUTANTS = [
   ['a launcher that never registered is left behind', S, "  rmSync(path, { force: true });\n  throw new BuilderError(`BLOCKED", "  throw new BuilderError(`BLOCKED"],
   // the window is a proc keep (the keeper outlives the Claude session), never `cmd /c start`
   ['the window is opened by cmd start again (dies with the session job object)', S, "const r = spawn(proc, ['keep', keep, '--window', '--', 'cmd.exe', '/k', path], {", "const r = spawn('cmd.exe', ['/d', '/s', '/c', `start \"${name}\" \"${path}\"`], {"],
+  ['the cleanup after a timeout kills nothing', S, 'const r = killProcs([...victims, ...wrapper], { list: deps.list, kill: deps.kill });', 'const r = killProcs([], { list: deps.list, kill: deps.kill });'],
   ['the keep is not named builder-<dept>-<slice>', S, "keep: `builder-${p.dept}-${p.slice}` }", "keep: undefined }"],
   ['the keep has no --window', S, "'keep', keep, '--window', '--'", "'keep', keep, '--'"],
   ['the window closes when the launcher ends (/c, not /k)', S, "'--', 'cmd.exe', '/k', path]", "'--', 'cmd.exe', '/c', path]"],

@@ -20,9 +20,14 @@ const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.l
 // (~/.claude/hooks/clean-launch-guard.mjs is not in the repo; builder-lib fails closed without it, so everything that reaches the launcher
 // check needs it). Those checks print one SKIP line by name; the refusals, the launcher text and the fake-process-table stop checks still run.
 const WIN = process.platform === 'win32';
-const NEED_WIN = 'needs Windows', NEED_GUARD = 'needs the clean-launch guard (~/.claude/hooks, not in the repo)';
+const NEED_WIN = 'needs Windows', NEED_GUARD = 'needs the real clean-launch guard (~/.claude/hooks, not in the repo)';
 const gate = (cond, why, name) => { if (cond) return true; skipped++; console.log(`SKIP ${name}: ${why}`); return false; };
 
+// The guard builder-lib loads (OMNIKOM_GUARD_PATH, read at its import): the real one when this machine has it, else the stand-in beside this file,
+// so the launcher checks run on CI too. OMNIKOM_TEST_GUARD=fixture forces the stand-in here (what CI sees).
+const REALGUARD = join(homedir(), '.claude', 'hooks', 'clean-launch-guard.mjs');
+const FORCE_FIXTURE = process.env.OMNIKOM_TEST_GUARD === 'fixture' || !existsSync(REALGUARD);
+if (FORCE_FIXTURE) process.env.OMNIKOM_GUARD_PATH = join(HERE, 'clean-launch-guard.fixture.mjs');
 const root = mkdtempSync(join(tmpdir(), 'omnikom-sb-'));
 const DEPTS = join(root, 'depts'), LAUNCH = join(root, 'launch'), SESSIONS = join(root, 'sessions');
 cpSync(join(REPO, 'docs', 'departments'), DEPTS, { recursive: true });
@@ -44,11 +49,11 @@ delete process.env.OMNIKOM_BUILDER_BASE;
 mkdirSync(SESSIONS);
 
 const cli = (script, args, env = {}) => { const r = spawnSync(process.execPath, [join(TOOLS, script), ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, ...env } }); return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }; };
-const lib = await import(pathToFileURL(join(TOOLS, 'builder-lib.mjs')).href);
+const lib = await import(pathToFileURL(join(TOOLS, 'builder-lib.mjs')).href);   // reads OMNIKOM_GUARD_PATH once, at this import
 const start = await import(pathToFileURL(join(TOOLS, 'start-builder.mjs')).href);
 const stop = await import(pathToFileURL(join(TOOLS, 'stop-builder.mjs')).href);
-const guard = await import(pathToFileURL(join(homedir(), '.claude', 'hooks', 'clean-launch-guard.mjs')).href).catch(() => null);
-const GUARD = guard !== null;
+const guard = await import(pathToFileURL(REALGUARD).href).catch(() => null);
+const GUARD = guard !== null && !FORCE_FIXTURE;   // the REAL guard: only the two checks that call it directly need it; every other launcher check runs on the real guard or the fixture
 const filetime = (ms) => String((BigInt(ms) + 11644473600000n) * 10000n);
 const putSession = (s) => writeFileSync(join(SESSIONS, `${s.pid}.json`), JSON.stringify(s), 'utf8');
 const clearSessions = () => { for (const f of readdirSync(SESSIONS)) rmSync(join(SESSIONS, f), { force: true }); };
@@ -58,13 +63,13 @@ const MARKERS = ['CLAUDE_CODE_BRIDGE_SESSION_ID', 'CLAUDE_CODE_CHILD_SESSION', '
 try {
   // --- dry run: the launcher is printed, nothing is written or started
   let r = cli('start-builder.mjs', ['--dept', 'cli-and-testing', '--slice', 'slice-1', '--dry-run']);
-  if (gate(GUARD, NEED_GUARD, 'start: --dry-run prints the launcher and the JSON, exit 0')) check('start: --dry-run prints the launcher and the JSON, exit 0', r.status === 0 && /DRY RUN/.test(r.out) && r.out.includes('--name BUILDER_cli-and-testing_slice-1') && r.out.includes('"name":"BUILDER_cli-and-testing_slice-1"'), r.out);
+  check('start: --dry-run prints the launcher and the JSON, exit 0', r.status === 0 && /DRY RUN/.test(r.out) && r.out.includes('--name BUILDER_cli-and-testing_slice-1') && r.out.includes('"name":"BUILDER_cli-and-testing_slice-1"'), r.out);
   check('start: --dry-run writes no launcher and creates no folder', !existsSync(LAUNCH), readdirSync(root).join(','));
-  if (gate(GUARD, NEED_GUARD, 'start: the model defaults to the charter builder model (cli-and-testing = sonnet)')) check('start: the model defaults to the charter builder model (cli-and-testing = sonnet)', r.out.includes('--model claude-sonnet-5-5') && r.out.includes('--permission-mode bypassPermissions'), r.out);
-  if (gate(GUARD, NEED_GUARD, 'start: --dry-run names the worktree under <workspace>\\departments\\<dept>\\builders\\<slice>, the launcher cds there, nothing is made')) check('start: --dry-run names the worktree under <workspace>\\departments\\<dept>\\builders\\<slice>, the launcher cds there, nothing is made',
+  check('start: the model defaults to the charter builder model (cli-and-testing = sonnet)', r.out.includes('--model claude-sonnet-5-5') && r.out.includes('--permission-mode bypassPermissions'), r.out);
+  check('start: --dry-run names the worktree under <workspace>\\departments\\<dept>\\builders\\<slice>, the launcher cds there, nothing is made',
     r.out.includes(`worktree would be ${wtOf('cli-and-testing', 'slice-1')} (git worktree add --detach, from backup-gh/master`) && r.out.includes(`cd /d "${wtOf('cli-and-testing', 'slice-1')}"`) && !existsSync(WS), r.out);
   r = cli('start-builder.mjs', ['--dept', 'cli-and-testing', '--slice', 'slice-1', '--model', 'haiku', '--effort', 'high', '--dry-run']);
-  if (gate(GUARD, NEED_GUARD, 'start: --model and --effort reach the claude command line')) check('start: --model and --effort reach the claude command line', r.status === 0 && r.out.includes('--model claude-haiku-5-5 --effort high --permission-mode'), r.out);
+  check('start: --model and --effort reach the claude command line', r.status === 0 && r.out.includes('--model claude-haiku-5-5 --effort high --permission-mode'), r.out);
 
   // --- the launcher text, judged by the real guard (not by builder-lib)
   const p = lib.plan({ dept: 'seo-and-audits', slice: 'audit-4c' });
@@ -75,8 +80,8 @@ try {
   check('launcher: every one of the 10 markers is cleared', missing.length === 0, missing.join(','));
   check('launcher: CRLF lines, a title, a cd, the claude line with a name and no prompt', /\r\n/.test(text) && text.includes('title BUILDER_seo-and-audits_audit-4c') && /cd \/d "/.test(text) && / --name BUILDER_seo-and-audits_audit-4c --model claude-sonnet-5-5 --permission-mode bypassPermissions\r\n$/.test(text), JSON.stringify(text.slice(-200)));
   const stripped = text.replace(/^set CLAUDE_PID=\r?$/m, '');   // a marker the guard does not look at: only our own check can catch it
-  if (gate(GUARD, NEED_GUARD, 'launcher: a launcher that keeps one marker is a problem (the check itself works)')) check('launcher: a launcher that keeps one marker is a problem (the check itself works)', stripped !== text && lib.launcherProblems(stripped).some(x => /CLAUDE_PID/.test(x)), JSON.stringify(lib.launcherProblems(stripped)));
-  if (gate(GUARD, NEED_GUARD, 'launcher: a launcher that carries a prompt is a problem')) check('launcher: a launcher that carries a prompt is a problem', lib.launcherProblems(text.replace('--permission-mode', '"do the task now please" --permission-mode')).length > 0);
+  check('launcher: a launcher that keeps one marker is a problem (the check itself works)', stripped !== text && lib.launcherProblems(stripped).some(x => /CLAUDE_PID/.test(x)), JSON.stringify(lib.launcherProblems(stripped)));
+  check('launcher: a launcher that carries a prompt is a problem', lib.launcherProblems(text.replace('--permission-mode', '"do the task now please" --permission-mode')).length > 0);
 
   // --- refusals
   r = cli('start-builder.mjs', ['--dept', 'no-such-dept', '--slice', 'a', '--dry-run']);
@@ -102,9 +107,10 @@ try {
   check('start: no --dept is a refusal', r.status === 1 && /--dept is required/.test(r.out), r.out);
 
   // --- the builder's worktree (work order 04): where it goes, how the workspace is found, how it is made
-  let pw = lib.plan({ dept: 'platform-build', slice: 'crm-io' });
+  const planOf = (o) => { try { return lib.plan(o); } catch (e) { return { error: e.message }; } };   // a seeded fault that refuses the plan must end as a red check, not as a crash with no FAIL line
+  let pw = planOf({ dept: 'platform-build', slice: 'crm-io' });
   check('worktree: without --cwd the builder\'s cwd is <workspace>\\departments\\<dept>\\builders\\<slice> and it is a worktree (it need not exist yet)', pw.cwd === wtOf('platform-build', 'crm-io') && pw.worktree === true, JSON.stringify(pw));
-  pw = lib.plan({ dept: 'platform-build', slice: 'crm-io', cwd: root });
+  pw = planOf({ dept: 'platform-build', slice: 'crm-io', cwd: root });
   check('worktree: with --cwd the builder starts there and no worktree is made', pw.cwd === resolve(root) && pw.worktree === false, JSON.stringify(pw));
   {
     const ws2 = join(root, 'ws2');
@@ -142,7 +148,7 @@ try {
     twin: 'start: a second session with a live name is refused', dry: 'start: a dry run never opens a window', never: 'start: a session that never registers is BLOCKED and its launcher is removed' };
   const made = [];
   const fakeWt = (dir) => { made.push(dir); return { dir, made: true }; };
-  if (GUARD) {
+  {
     const res = await start.startBuilder({ dept: 'platform-build', slice: 'step-7' }, { open: fakeOpen, wait: async () => {}, worktree: fakeWt });
     check(N.ret, res.name === 'BUILDER_platform-build_step-7' && res.pid === process.pid && res.model === 'claude-sonnet-5-5' && res.cwd === wtOf('platform-build', 'step-7'), JSON.stringify(res));
     check('start: the worktree is made (once, at the builder\'s folder) before the window opens, and the launcher cds into it', made.length === 1 && made[0] === wtOf('platform-build', 'step-7') && opened && readFileSync(opened.path, 'utf8').includes(`cd /d "${wtOf('platform-build', 'step-7')}"`), JSON.stringify(made));
@@ -187,11 +193,20 @@ try {
       check('start: no procExe in the machine file is BLOCKED naming procExe and proc\'s build.cmd; nothing spawned and no launcher written', err && /^BLOCKED:/.test(err.message) && /procExe/.test(err.message) && /build\.cmd/.test(err.message) && seen.length === 0 && !existsSync(join(LAUNCH, 'BUILDER_platform-build_step-10.cmd')), err && err.message);
       check('start: after the starts above no window of this test is open (every start went through the fake spawn; a seeded fault must never open a real window)', sweepWindows() === 0);
     } finally { if (prevMachine === undefined) delete process.env.OMNIKOM_MACHINE_FILE; else process.env.OMNIKOM_MACHINE_FILE = prevMachine; }
-  } else for (const k of ['ret', 'file', 'twin', 'dry']) gate(false, NEED_GUARD, N[k]);
-  if (gate(GUARD && WIN, WIN ? NEED_GUARD : NEED_WIN, N.never)) {   // the cleanup after a timeout lists processes through processes.ps1
+  }
+  {   // the cleanup after a timeout lists and kills through the deps.list / deps.kill seam (a fake table here: nothing real is listed or killed, on any machine)
+    const C0 = Date.UTC(2026, 10, 1, 6, 0, 0), NM = 'BUILDER_platform-build_never';
+    const tbl = [
+      { pid: 7001, ppid: 1, created: C0, name: 'claude.exe', cmd: `claude.exe --name ${NM} --model claude-sonnet-5-5` },
+      { pid: 7002, ppid: 7001, created: C0 + 100, name: 'node.exe', cmd: 'node mcp.mjs' },
+      { pid: 7003, ppid: 1, created: C0, name: 'cmd.exe', cmd: `cmd.exe /k ${join(LAUNCH, NM + '.cmd')}` },
+      { pid: 7004, ppid: 1, created: C0, name: 'claude.exe', cmd: 'claude.exe --name BUILDER_other_slice' },
+    ];
+    const killedNever = [];
     err = null;
-    try { await start.startBuilder({ dept: 'platform-build', slice: 'never' }, { open: () => {}, wait: async () => {}, waitMs: 2000, worktree: fakeWt }); } catch (e) { err = e; }
+    try { await start.startBuilder({ dept: 'platform-build', slice: 'never' }, { open: () => {}, wait: async () => {}, waitMs: 2000, worktree: fakeWt, list: () => tbl.map(x => ({ ...x })), kill: (pid) => killedNever.push(pid) }); } catch (e) { err = e; }
     check(N.never, err && /BLOCKED: no session named BUILDER_platform-build_never/.test(err.message) && !existsSync(join(LAUNCH, 'BUILDER_platform-build_never.cmd')), err && err.message);
+    check('start: the cleanup after a timeout ends that session\'s tree and its window, and no other session', JSON.stringify([...killedNever].sort()) === '[7001,7002,7003]', JSON.stringify(killedNever));
   }
 
   // --- the worktree door: --no-session, --base, --branch and the path rule
@@ -234,7 +249,7 @@ try {
     const onBranch = g(rd, 'symbolic-ref', '--short', 'HEAD').stdout.trim(), at = g(rd, 'rev-parse', 'HEAD').stdout.trim();
     check('door real git: --no-session --base <sha> --branch makes the worktree at departments\\<dept>\\builders\\<slice> on that branch at that sha, exit 0', r.status === 0 && existsSync(rd) && onBranch === 'check/platform-build/real-1' && at === sha, r.out + onBranch + at);
     const rd2 = wtOf('platform-build', 'real-2');
-    if (gate(GUARD, NEED_GUARD, 'door real git: the call without a door flag still reaches git')) {
+    {
       const child = join(root, 'real-old-call.mjs');
       writeFileSync(child, `import { startBuilder } from ${JSON.stringify(pathToFileURL(join(TOOLS, 'start-builder.mjs')).href)};
 try { await startBuilder({ dept: 'platform-build', slice: 'real-2' }, { open: () => { throw new Error('STOPPED AFTER THE WORKTREE'); }, wait: async () => {}, waitMs: 1 }); } catch (e) { console.log(String(e && e.stack || e).split('\\n').slice(0, 2).join(' | ')); }`, 'utf8');
