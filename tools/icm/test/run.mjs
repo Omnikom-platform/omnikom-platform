@@ -151,6 +151,22 @@ try {
   r = index(s6, '--check');
   check('check: --check writes nothing', !/wrote/.test(r.out) && r.status === 0, r.out);
 
+  // --out DIR: the four files go to DIR (named index.json, INDEX.md, code-map.json, CODE-MAP.md) and the tree's icm/ is never touched
+  const o1 = fresh(), od1 = join(o1, '..', 'omnikom-icm-out-' + Date.now()); dirs.push(od1);
+  r = index(o1, '--out', od1);
+  check('out: --out writes the four files into DIR and prints the counts line', r.status === 0 && /wrote 4 file\(s\)/.test(r.out) && ['index.json', 'INDEX.md', 'code-map.json', 'CODE-MAP.md'].every(f => existsSync(join(od1, f))), r.out);
+  check('out: --out writes nothing into the tree icm/ (no index.json, INDEX.md, code-map files there)', ['index.json', 'INDEX.md', 'code-map.json', 'CODE-MAP.md'].every(f => !existsSync(join(o1, 'icm', f))));
+  const o2 = fresh(); index(o2);
+  check('out: the files of --out equal the files the tree would hold', ['index.json', 'INDEX.md', 'code-map.json', 'CODE-MAP.md'].every(f => read(od1, f) === read(o2, 'icm/' + f)));
+  r = index(o1, '--check', '--out', od1);
+  check('out: --check --out on a fresh copy exits 0', r.status === 0 && /^OK: icm index is fresh/.test(r.out), r.out);
+  put(o1, 'docs/new.md', '# New\n\nadded after the index\n');
+  r = index(o1, '--check', '--out', od1);
+  check('out: --check --out on a stale copy exits 1 and names the path', r.status === 1 && /STALE icm\/index\.json: not indexed yet: docs\/new\.md/.test(r.out), r.out);
+  const o3 = fresh();
+  r = index(o3, '--check', '--out', join(o3, '..', 'omnikom-icm-none-' + Date.now()));
+  check('out: --check --out on a missing DIR is MISSING for all four files', r.status === 1 && (r.out.match(/^MISSING /gm) || []).length === 4, r.out);
+
   // check: the 300-line cap, docs/product/ only
   const c1 = fresh();
   put(c1, 'docs/product/exact300.md', lines(300));

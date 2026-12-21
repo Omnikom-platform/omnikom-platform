@@ -23,6 +23,9 @@ const GEN = [
   "const gen = existsSync('tools/icm/GEN') ? readFileSync('tools/icm/GEN', 'utf8').trim() : '1';",
   "if (existsSync('tools/icm/FAIL')) { console.error('generator exploded'); process.exit(1); }",
   "const body = 'gen ' + gen + '\\n' + (existsSync('slices') ? readdirSync('slices').sort().join('\\n') : '') + '\\n';",
+  "const oi = process.argv.indexOf('--out'), od = oi >= 0 ? process.argv[oi + 1] : null;",
+  "if (od && !process.argv.includes('--check')) { mkdirSync(od, { recursive: true }); writeFileSync(od + '/INDEX.md', body); process.exit(0); }",
+  "if (od && process.argv.includes('--check')) { if (existsSync('tools/icm/OUTFAIL') || !existsSync(od + '/INDEX.md') || readFileSync(od + '/INDEX.md', 'utf8') !== body) { console.error('out index is stale'); process.exit(1); } process.exit(0); }",
   "if (process.argv.includes('--check')) {",
   "  if (existsSync('tools/icm/CHECKFAIL') || readFileSync('icm/INDEX.md', 'utf8').replace(/\\r\\n/g, '\\n') !== body) { console.error('index is stale'); process.exit(1); }",
   "  process.exit(0);",
@@ -270,6 +273,14 @@ export async function trainTests({ check, cli, CLI_ROOT }) {
       check('train T-icm-fail: a generator that exits 1 gives exit 1, "REFUSED train: icm regenerate failed (exit 1)", its words pasted, the suspect slice named, nothing pushed, the local train kept',
         r.exit === 1 && /REFUSED train: icm regenerate failed \(exit 1\)/.test(r.text) && /generator exploded/.test(r.text) && /suspect: check\/platform\/x changed tools\/icm\//.test(r.text) && !refs(sc).includes(TB) && gitTry(sc.L, 'branch', '--list', TB) !== '', r.exit + ' ' + r.text);
       check('train T-icm-fail: an index --check that fails after the regenerate is refused the same way and nothing is pushed', r2.exit === 1 && /icm regenerate failed/.test(r2.text) && /index is stale/.test(r2.text) && !refs(sd).includes(TB), r2.exit + ' ' + r2.text);
+    }
+
+    // T-icm-out-fail: the replacement gate (--out then --check --out) refuses a train alone
+    {
+      const sc = scenario();
+      const z = slice(sc, 'z', sc.base, [{ files: { 'tools/icm/OUTFAIL': 'z\n' }, msg: 'slice z' }]);
+      const r = await trun(sc, ['z'], allGreen(z));
+      check('train T-icm-out-fail: an --out index that fails --check refuses the train with "icm --out check failed (exit 1)" and pushes nothing', r.exit === 1 && /REFUSED train: icm --out check failed \(exit 1\)/.test(r.text) && /out index is stale/.test(r.text) && !refs(sc).includes(TB), r.exit + ' ' + r.text);
     }
 
     // a built train, for the land tests

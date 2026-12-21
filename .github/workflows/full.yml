@@ -44,6 +44,8 @@ jobs:
             postgres: true
             command: |
               node tools/icm/index.mjs --check
+              node tools/icm/index.mjs --out "$RUNNER_TEMP/icm"
+              node tools/icm/index.mjs --check --out "$RUNNER_TEMP/icm"
               GATE_PART=rest node docs/blueprint/specs/run-all-gates.mjs
           - id: gates-walls
             # owner: platform-build
