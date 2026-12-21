@@ -15,6 +15,10 @@ import path from "node:path";
 import http from "node:http";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
+import { chromeState, chromeLeftover } from "./lib-test-kit.mjs";
+// PEWP_GUARD_ALLOW (TEST-PRELOAD, UNIFY fix-sl 2026-12-21): exactly the programs this test's runs start, read from a spy log of every allowed child (G9b in test-test-guard.mjs pins the list):
+// google-chrome = the Chrome the browser cases and G9 drives on the GitHub runner (headless, temp profile, never Edge, no network); powershell = on Windows the Chrome job holder (lib-browser-job.mjs) and the leftover listing (lib-test-kit chromeState)
+process.env.PEWP_GUARD_ALLOW = "google-chrome,powershell";
 
 const args = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -62,6 +66,7 @@ const base = `http://127.0.0.1:${port}/`;
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-snap-test-"));
 const results = [];
 const check = (name, ok, detail = "") => results.push({ name, ok: !!ok, detail });
+const chromeBefore = browser ? chromeState() : null;
 const run = (out, extra) => runRaw([base, out, "--gap-ms", "0", "--retry-wait-ms", "300", "--per-group", "5", ...extra]);
 const runRaw = (argv, o = {}) => new Promise((resolve) => {
   // spawnSync would block this process's own server, so run it async.
@@ -236,6 +241,7 @@ try {
   server.close();
   fs.rmSync(tmp, { recursive: true, force: true });
 }
+if (chromeBefore) { const left = await chromeLeftover(chromeBefore); check("no Chrome process or pewp-chrome profile folder is left after the run", !left.pids.length && !left.dirs.length, `pids left: ${left.pids.join(", ") || "none"}; folders left: ${left.dirs.join(", ") || "none"}`); }
 for (const r of results) console.log(`${r.ok ? "PASS" : "FAIL"} ${r.name}${r.ok ? "" : `  ${r.detail}`}`);
 const failed = results.filter((r) => !r.ok).length;
 console.log(failed ? `SNAPSHOT TEST FAIL: ${failed} of ${results.length}` : `SNAPSHOT TEST PASS: ${results.length} of ${results.length}`);

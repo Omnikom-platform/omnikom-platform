@@ -158,3 +158,28 @@ export function writeVerdicts(root) {
   const plan = J(path.join(root, ".checks", "plan.json"));
   for (const s of plan.slices) W(path.join(root, ".checks", "verdicts", s.id + ".tsv"), ids.map((id) => id + "\tN/A\tfixture: no such code").join("\n") + "\n");
 }
+
+// ---- Chrome leftovers (UNIFY fix-sl 2026-12-21): a test that drives a real headless Chrome proves none is left when it ends ----
+// A Chrome of this skill carries --user-data-dir=<tmp>/pewp-chrome-*. chromeState() lists, at the start, the pids whose command line holds that marker and the
+// profile folders already there; chromeLeftover(before) waits up to waitMs for what is NEW to go and returns { pids, dirs } still there (both empty = nothing left).
+// Windows lists through PowerShell (Get-CimInstance; the test names powershell in PEWP_GUARD_ALLOW, the Chrome job holder starts it too); POSIX reads /proc, no child at all.
+const CHROME_MARK = "pewp-chrome-";
+function chromePids() {
+  if (process.platform === "win32") {
+    const ps = "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -and $_.ProcessId -ne $PID -and $_.CommandLine.Contains($env:PEWP_LEFTOVER_MARK) } | Select -Expand ProcessId";
+    const r = spawnSync("powershell", ["-NoProfile", "-NonInteractive", "-Command", ps], { encoding: "utf8", timeout: 60000, windowsHide: true, env: { ...process.env, PEWP_LEFTOVER_MARK: CHROME_MARK } });
+    if (r.error || r.status !== 0) throw new Error("chrome process listing failed: " + (r.error ? r.error.message : "exit " + r.status + " " + String(r.stderr || "").slice(0, 200)));
+    return r.stdout.split(/\r?\n/).map((s) => s.trim()).filter((s) => /^\d+$/.test(s)).map(Number);
+  }
+  return fs.readdirSync("/proc").filter((n) => /^\d+$/.test(n) && Number(n) !== process.pid).filter((n) => { try { return fs.readFileSync("/proc/" + n + "/cmdline", "utf8").includes(CHROME_MARK); } catch { return false; } }).map(Number);
+}
+const chromeDirs = () => fs.readdirSync(os.tmpdir()).filter((n) => n.startsWith(CHROME_MARK));
+export const chromeState = () => ({ pids: chromePids(), dirs: chromeDirs() });
+export async function chromeLeftover(before, waitMs = 20000) {
+  const t0 = Date.now();
+  for (;;) {
+    const pids = chromePids().filter((p) => !before.pids.includes(p)), dirs = chromeDirs().filter((d) => !before.dirs.includes(d));
+    if ((!pids.length && !dirs.length) || Date.now() - t0 > waitMs) return { pids, dirs };
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}

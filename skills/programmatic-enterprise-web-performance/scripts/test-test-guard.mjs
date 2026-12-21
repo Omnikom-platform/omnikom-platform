@@ -234,6 +234,14 @@ async function scenarios(dir) {
       const g9 = run(files.G9, { env: { PEWP_GUARD_ALLOW: allow } });
       check("G9: " + f + " names the runner's Chrome on Windows (chrome.exe) and on Linux (google-chrome)", /TRIPWIRE: real spawnSync reached C:\/x\/chrome\.exe/.test(g9.out) && /TRIPWIRE: real spawnSync reached \/usr\/bin\/google-chrome/.test(g9.out) && !/TEST GUARD/.test(g9.out), allow + " | " + g9.out);
     }
+    // G9b (UNIFY fix-sl, HEAD 2026-12-21 6:33 AM): test-ref and test-snapshot hold EXACTLY the programs their runs start, no more: google-chrome (the GitHub runner starts Chrome itself),
+    // powershell (the Windows Chrome job holder and the leftover listing) and, for test-ref only, pwsh (the freshness supervisor under refactor.mjs). chrome.exe is NOT named: on Windows the holder starts it, never the test.
+    const EXACT = { "test-ref.mjs": "google-chrome,powershell,pwsh", "test-snapshot.mjs": "google-chrome,powershell" };
+    for (const [f, want] of Object.entries(EXACT)) {
+      const allow = /process\.env\.PEWP_GUARD_ALLOW = "([^"]*)"/.exec(fs.readFileSync(path.join(dir, f), "utf8"))?.[1] ?? "";
+      const g9 = run(files.G9, { env: { PEWP_GUARD_ALLOW: allow } });
+      check("G9b: " + f + " names exactly " + want + " (Linux Chrome passes, Windows chrome.exe is not opened)", allow === want && /TRIPWIRE: real spawnSync reached \/usr\/bin\/google-chrome/.test(g9.out) && /TEST GUARD: refused child chrome\.exe/.test(g9.out), allow + " | " + g9.out);
+    }
   } finally { rmTmp(tmp); }
   return results;
 }
