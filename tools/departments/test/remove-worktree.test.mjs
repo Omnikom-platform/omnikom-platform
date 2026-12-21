@@ -177,6 +177,22 @@ try {
   const j11 = linkedTree('wt-k', 'b-k', ['sub/deep/d.txt', 'f.txt']);
   r = run([j11.wt]);
   check('(11) the walk never enters a link: the outside folder, its sub-folder and files all stay', r.status === 0 && existsSync(join(j11.outside, 'sub', 'deep', 'd.txt')) && existsSync(join(j11.outside, 'f.txt')) && !existsSync(j11.wt), r.out);
+  // (9b) (11b) the leftover path on Linux: git exits 0, yet a folder is left holding a link (what git does on Windows with an ignored link). A stand-in git runs the real git, then puts the link back.
+  //   (on Linux real git removes an ignored link itself, so (9) and (11) never reach the folder check or the walk there)
+  if (win) skipped('(9b) (11b)', 'Linux only: the stand-in git is a shell script');
+  else {
+    const realGit = spawnSync('sh', ['-c', 'command -v git'], { encoding: 'utf8', timeout: 10000 }).stdout.trim();
+    const fake = join(tmp, 'fakebin'); mkdirSync(fake);
+    writeFileSync(join(fake, 'git'), "#!/bin/sh\n'" + realGit + "' \"$@\"\nrc=$?\ncase \" $* \" in *' worktree remove '*) if [ -n \"$RW_FAKE_LEFT\" ]; then mkdir -p \"$RW_FAKE_LEFT/apps/dashboard\" && ln -s \"$RW_FAKE_OUTSIDE\" \"$RW_FAKE_LEFT/apps/dashboard/node_modules\"; fi;; esac\nexit $rc\n");
+    chmodSync(join(fake, 'git'), 0o755);
+    const standIn = (wt, outside) => { const e = spawnSync(process.execPath, [join(TOOLS, 'remove-worktree.mjs'), wt], { encoding: 'utf8', timeout: 60000, env: { ...process.env, PATH: fake + ':' + process.env.PATH, RW_FAKE_LEFT: wt, RW_FAKE_OUTSIDE: outside } }); return { status: e.status, out: (e.stdout || '') + (e.stderr || '') }; };
+    const wb = treeAt(join(tmp, 'wt-q'), 'b-q'); const outQ = join(tmp, 'outside-wt-q'); put(outQ, 'pkg/index.js');
+    r = standIn(wb, outQ);
+    check('(9b) git exits 0 but the folder is back with an ignored link in it: the folder is read again, the link goes, exit 0 removed, folder gone, outside file stays', r.status === 0 && /removed /.test(r.out) && !existsSync(wb) && existsSync(join(outQ, 'pkg', 'index.js')), r.out + (existsSync(wb) ? ' [folder left]' : ''));
+    const wn = treeAt(join(tmp, 'wt-s'), 'b-s'); const outS = join(tmp, 'outside-wt-s'); put(outS, 'sub/deep/d.txt'); put(outS, 'f.txt');
+    r = standIn(wn, outS);
+    check('(11b) the walk of that folder lists the link, never enters it: exit 0, the outside folder, its sub-folder and files all stay', r.status === 0 && !existsSync(wn) && existsSync(join(outS, 'sub', 'deep', 'd.txt')) && existsSync(join(outS, 'f.txt')), r.out);
+  }
   const j10 = linkedTree('wt-m', 'b-m', ['pkg/index.js']);
   const realF = join(j10.wt, 'apps', 'node_modules', 'real.txt'); put(j10.wt, 'apps/node_modules/real.txt');
   if (win) await spawnReady('powershell', ['-NoProfile', '-Command', "$f=[IO.File]::Open('" + realF + "','Open','ReadWrite','None'); [Console]::Out.Write('ready'); Start-Sleep -Seconds 120"], tmp);
