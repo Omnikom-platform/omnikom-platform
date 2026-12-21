@@ -117,5 +117,10 @@ async function a0(ctx) {
     r = ps(ctx, ['-ProfileBundle', pbare], dir);
     ctx.ok(r.status === 3 && /npm deps present/.test(r.out), 'fourth run lacks "npm deps present": exit ' + r.status + ' ' + r.out.slice(-600));
     ctx.eq(calls().length, 2, 'npm called on the fourth run (all locked versions present)');
+    // B8a (S16): without -HeadPack the offline run skips the Drive install and starts nothing; with -HeadPack there is no B8a line at all
+    ctx.ok(/SKIP B8a-drive \(offline test\)/.test(r.out), 'fourth run lacks "SKIP B8a-drive (offline test)": ' + r.out.slice(-600));
+    ctx.ok(!/ONE CLICK: sign in to Google|GoogleDriveSetup|drive present/.test(r.out), 'offline run reached the Drive installer: ' + r.out.slice(-600));
+    r = ps(ctx, ['-ProfileBundle', pbare, '-HeadPack', join(ctx.dir, 'none.json.gz')], dir);
+    ctx.ok(!/B8a/.test(r.out), 'a B8a line with -HeadPack set: ' + r.out.slice(-600));
     ctx.eq(hkcu(), before, 'HKCU\\Environment changed');
 }

@@ -62,6 +62,9 @@ export async function runDoctor(argv, env = process.env, say = l => process.stdo
   const clIn = fake ? fake.claudeSignedIn : (typeof mk.claudeExe === 'string' && isFile(mk.claudeExe) && run(mk.claudeExe, ['auth', 'status'], { env }).status === 0);
   if (!clIn) info('claude-signed-out');
   if (!isDir(join(ws, 'code', 'main', 'apps', 'dashboard', 'node_modules'))) info('node-modules-absent', join(ws, 'code', 'main', 'apps', 'dashboard'));
+  // drive-absent: the work Drive folder (KIT_DRIVE_DIR, else the first G:-Z: letter holding "My Drive"; G: when none) is not there
+  { const dirs = env.KIT_DRIVE_DIR ? [env.KIT_DRIVE_DIR] : 'GHIJKLMNOPQRSTUVWXYZ'.split('').map(l => l + ':\\My Drive');
+    if (!dirs.some(isDir)) info('drive-absent', dirs[0]); }
   for (const l of fails) say('FAIL ' + l);
   for (const l of infos) say('INFO ' + l);
   say('doctor: ' + fails.length + ' fail, ' + infos.length + ' info');

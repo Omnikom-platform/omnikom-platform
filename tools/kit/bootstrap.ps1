@@ -125,6 +125,11 @@ else {
   if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Stop-Blocked 'B7c-npm' 'npm not on PATH' 'node install must bring npm; run again' }
   npm ci --prefix "$claudeDir" --ignore-scripts --no-audit --no-fund; Assert-Exit 'B7c-npm' 'read the npm lines above; run again' }
 
+# B8a Google Drive for desktop (S16): only when no pack file is given; offline tests skip it like B1 (no download)
+if (-not $HeadPack) {
+  if ($env:KIT_BOOTSTRAP_OFFLINE) { Say 'SKIP B8a-drive (offline test)' }
+  else { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $main 'tools\kit\drive-install.ps1'); Assert-Exit 'B8a-drive' 'read the BLOCKED drive line above; run again' } }
+
 # B8 the head pack (real: the work Google Drive; never GitHub)
 if (-not $HeadPack) {
   $drive = if ($env:KIT_DRIVE_DIR) { $env:KIT_DRIVE_DIR } else { 'G:\My Drive' }
