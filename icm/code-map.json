@@ -1522,7 +1522,7 @@
     {"path":"tools/kit/pack.mjs","owner":"cli-and-testing","exports":["leftovers","redact","runPack"],"tests":[],"feature":""},
     {"path":"tools/kit/resume.mjs","owner":"cli-and-testing","exports":["runResume"],"tests":[],"feature":""},
     {"path":"tools/kit/test/bootstrap.test.mjs","owner":"cli-and-testing","exports":["tests"],"tests":[],"feature":""},
-    {"path":"tools/kit/test/e2e.test.mjs","owner":"cli-and-testing","exports":["lintWsb","tests"],"tests":[],"feature":""},
+    {"path":"tools/kit/test/e2e.test.mjs","owner":"cli-and-testing","exports":["hostLock","lintWsb","tests"],"tests":[],"feature":""},
     {"path":"tools/kit/test/guard.test.mjs","owner":"cli-and-testing","exports":["tests"],"tests":[],"feature":""},
     {"path":"tools/kit/test/keys-resume-doctor.test.mjs","owner":"cli-and-testing","exports":["tests"],"tests":[],"feature":""},
     {"path":"tools/kit/test/lib.mjs","owner":"cli-and-testing","exports":["GUARDED","age","delimiter","existsSync","ghStub","hostSnap","isolation","makeSource","norm","packText","put","readPack","realPaths","sha256","wsKeyOf"],"tests":[],"feature":""},

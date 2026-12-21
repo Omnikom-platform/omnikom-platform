@@ -1,9 +1,10 @@
-// T-W1, T-W2, T-H1: the sandbox config lint, the "never kill, BLOCKED" wait, and the host-snap compare.
+// T-W1, T-W2, T-H1, T-H2: the sandbox config lint, the "never kill, BLOCKED" wait, the host-snap compare and its one-run-at-a-time lock.
 // Nothing here starts Windows Sandbox: T-W1 reads the template text, T-W2 runs e2e.mjs with fake deps, T-H1 touches only its two probes.
-import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -83,34 +84,42 @@ export const tests = [
     ctx.ok(c2 === 3 && !existsSync(join(kit2, 'e2e', 'out')), 'start with a sandbox open: exit ' + c2);
   } },
 
+  // T-H1 writes two probes at FIXED names on the real host (E:\ file, HKCU value) and compares two whole-host snaps: a second kit run doing
+  // the same at once saw the other run's probe in its snap (red 4 times on 2026-12-21). One lock directory in the real temp dir lets one run
+  // through at a time; a lock of a dead pid or older than 10 minutes is taken over.
   { id: 'T-H1', async run(ctx) {
-    const { snap, compare, PROBE_FILE, PROBE_REG } = await import('../e2e/host-snap.mjs');
-    if (!existsSync('E:\\')) throw new Error('T-H1 needs the E:\\ drive');
-    const reg = (...a) => spawnSync('reg', a, { encoding: 'utf8', timeout: 30000 });
-    const regHas = () => reg('query', 'HKCU\\Environment', '/v', PROBE_REG).status === 0;
-    if (existsSync(PROBE_FILE) || regHas()) throw new Error('a probe from an older run is still there: ' + PROBE_FILE + ' / HKCU ' + PROBE_REG);
-    // no laptop path in host-snap: without a machine file the WS files are not guessed (isolated env, no workspaceDir)
-    const bare = snap(ctx.env);
-    ctx.ok(!Object.keys(bare.hashes).some(k => /Omnikom Platform/i.test(k)), 'host-snap guessed a workspace path: ' + Object.keys(bare.hashes).join(', '));
-    let err = null;
-    const before = snap();
-    try {
-      writeFileSync(PROBE_FILE, 'probe');
-      const add = reg('add', 'HKCU\\Environment', '/v', PROBE_REG, '/t', 'REG_SZ', '/d', '1', '/f');
-      ctx.ok(add.status === 0, 'reg add exit ' + add.status);
-      const changed = compare(before, snap());
-      const text = changed.diffs.join('\n');
-      ctx.ok(changed.pass === false && text.includes('kit-hostcheck-probe.txt') && text.includes(PROBE_REG), 'compare did not name both probes: ' + text.slice(0, 400));
-    } catch (e) { err = e; }
-    finally {
-      try { rmSync(PROBE_FILE, { force: true }); } catch { /* checked below */ }
-      reg('delete', 'HKCU\\Environment', '/v', PROBE_REG, '/f');
+    const lock = await hostLock(join(tmpdir(), 'kit-th1.lock'));
+    try { await hostProbe(ctx, lock.tookOver); } finally { lock.release(); }
+  } },
+
+  // T-H2: the T-H1 lock alone (any OS): one holder at a time when six runs meet a stale lock at the same instant; an empty stale lock dir is
+  // taken over; a live fresh holder is waited for; release leaves no lock dir.
+  { id: 'T-H2', async run(ctx) {
+    const lock = join(ctx.dir, 'h2.lock'), log = join(ctx.dir, 'h2.log');
+    const dead = spawnSync(process.execPath, ['-e', '0'], { timeout: 30000 }).pid;
+    const child = join(ctx.dir, 'h2-child.mjs');
+    writeFileSync(child, "import { hostLock } from " + JSON.stringify(pathToFileURL(join(HERE, 'e2e.test.mjs')).href) + ";\n" +
+      "import { appendFileSync } from 'node:fs';\nconst [lock, log, at] = process.argv.slice(2);\nwhile (Date.now() < Number(at)) { /* meet at one instant */ }\n" +
+      "const l = await hostLock(lock, { pollMs: 20, waitMs: 60000 });\nappendFileSync(log, 'in\\n');\nconst t = Date.now() + 100; while (Date.now() < t) { /* hold */ }\n" +
+      "appendFileSync(log, 'out\\n');\nl.release();\n");
+    for (let round = 0; round < 3; round++) {
+      mkdirSync(lock); writeFileSync(join(lock, 'pid'), String(dead)); writeFileSync(log, '');
+      const at = String(Date.now() + 2500);
+      const errs = [];
+      const kids = Array.from({ length: 6 }, () => new Promise(res => { const p = spawn(process.execPath, [child, lock, log, at], { stdio: ['ignore', 'ignore', 'pipe'] }); let e = ''; p.stderr.on('data', d => { e += d; }); p.on('exit', code => { if (code) errs.push(e.slice(0, 300)); res(code); }); }));
+      const codes = await Promise.all(kids);
+      const seq = readFileSync(log, 'utf8').split('\n').filter(Boolean);
+      ctx.ok(codes.every(c => c === 0) && seq.length === 12 && seq.every((s, i) => s === (i % 2 ? 'out' : 'in')), 'round ' + round + ': two holders at once (or a run failed): exits ' + codes.join(',') + ' log ' + seq.join(',') + ' ' + errs.join(' | '));
+      ctx.ok(!existsSync(lock) && !existsSync(lock + '.takeover'), 'round ' + round + ': a lock dir was left');
     }
-    const left = [existsSync(PROBE_FILE) ? PROBE_FILE : null, regHas() ? 'HKCU ' + PROBE_REG : null].filter(Boolean);
-    if (left.length) throw new Error('PROBES LEFT ON THE HOST: ' + left.join(', ') + (err ? '; first failure: ' + err.message : ''));
-    if (err) throw err;
-    const after = compare(before, snap());
-    ctx.ok(after.pass, 'host differs after the probes were removed: ' + after.diffs.join('; ').slice(0, 400));
+    mkdirSync(lock); utimesSync(lock, new Date(Date.now() - 60000), new Date(Date.now() - 60000));
+    let got = null; try { got = await hostLock(lock, { pollMs: 20, waitMs: 3000 }); } catch (e) { got = e; }
+    ctx.ok(got && got.tookOver === true, 'an empty lock dir 60 s old (a run killed before it wrote its pid) was not taken over: ' + (got && got.message));
+    if (got && got.release) got.release();
+    mkdirSync(lock); writeFileSync(join(lock, 'pid'), String(process.pid));
+    let waited = null; try { await hostLock(lock, { pollMs: 20, waitMs: 300 }); } catch (e) { waited = e.message; }
+    ctx.ok(/waited/.test(String(waited)), 'a live fresh holder was taken over: ' + waited);
+    rmSync(lock, { recursive: true, force: true });
   } },
 
   // run-e2e.ps1 (sandbox side, not run in S4): C2 minima = the kit's pins, one version line per tool (gh --version prints a
@@ -241,3 +250,59 @@ export const tests = [
     ctx.eq(got, [...want].map(c => c.charCodeAt(0)), 'params.json positionLastLine as PowerShell 5.1 reads it (' + String(r.stderr || '').slice(0, 200) + ')');
   } },
 ];
+
+// T-H1's lock: one holder at a time across processes (mkdir is atomic). A lock whose pid is dead or older than staleMs, or that has no pid
+// 30 s after it was made (a run killed between mkdir and its pid write), is stale; a stale lock is taken over only under a second mkdir
+// (lock + '.takeover') that re-reads the same pid, so two waiters never both remove a lock and both go through.
+export async function hostLock(lock, { staleMs = 600000, waitMs = 540000, pollMs = 500 } = {}) {
+    const alive = p => { try { process.kill(p, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+    const pidOf = () => { try { return Number(readFileSync(join(lock, 'pid'), 'utf8')) || 0; } catch { return 0; } };
+    const stale = () => { let age; try { age = Date.now() - statSync(lock).mtimeMs; } catch { return null; } const pid = pidOf(); return (pid ? !alive(pid) || age > staleMs : age > 30000) ? { pid } : null; };
+    const busy = e => ['EEXIST', 'EPERM', 'EACCES', 'EBUSY'].includes(e.code);   // Windows: a dir being deleted refuses mkdir with EPERM for a moment
+    const guard = lock + '.takeover', t0 = Date.now(); let tookOver = false;
+    for (;;) {
+      try { mkdirSync(lock); writeFileSync(join(lock, 'pid'), String(process.pid)); break; } catch (e) { if (!busy(e)) throw e; }
+      const s = stale();
+      if (s) {
+        let mine = false;
+        try { mkdirSync(guard); mine = true; } catch (e) { if (!busy(e)) throw e; try { if (Date.now() - statSync(guard).mtimeMs > 30000) rmSync(guard, { recursive: true, force: true }); } catch { /* gone */ } }
+        if (mine) { try { const s2 = stale(); if (s2 && s2.pid === s.pid) { rmSync(lock, { recursive: true, force: true }); tookOver = true; } } finally { rmSync(guard, { recursive: true, force: true }); } continue; }
+      }
+      if (Date.now() - t0 > waitMs) throw new Error('T-H1 waited ' + Math.round(waitMs / 60000) + ' minutes for the host-probe lock ' + lock + ' (pid ' + pidOf() + ')');
+      await new Promise(r => setTimeout(r, pollMs));
+    }
+    return { tookOver, release: () => { try { if (pidOf() === process.pid) rmSync(lock, { recursive: true, force: true }); } catch { /* a stale lock is taken over */ } } };
+}
+
+// T-H1 body: the probes and the two snaps; the wrapper above holds the lock
+async function hostProbe(ctx, stale) {
+    const { snap, compare, PROBE_FILE, PROBE_REG } = await import('../e2e/host-snap.mjs');
+    if (!existsSync('E:\\')) throw new Error('T-H1 needs the E:\\ drive');
+    const reg = (...a) => spawnSync('reg', a, { encoding: 'utf8', timeout: 30000 });
+    const regHas = () => reg('query', 'HKCU\\Environment', '/v', PROBE_REG).status === 0;
+    // stale = this run took the lock over from a dead holder: probes still there are that run's (killed mid-probe), so they go first
+    if (stale) { rmSync(PROBE_FILE, { force: true }); reg('delete', 'HKCU\\Environment', '/v', PROBE_REG, '/f'); }
+    if (existsSync(PROBE_FILE) || regHas()) throw new Error('a probe from an older run is still there: ' + PROBE_FILE + ' / HKCU ' + PROBE_REG);
+    // no laptop path in host-snap: without a machine file the WS files are not guessed (isolated env, no workspaceDir)
+    const bare = snap(ctx.env);
+    ctx.ok(!Object.keys(bare.hashes).some(k => /Omnikom Platform/i.test(k)), 'host-snap guessed a workspace path: ' + Object.keys(bare.hashes).join(', '));
+    let err = null;
+    const before = snap();
+    try {
+      writeFileSync(PROBE_FILE, 'probe');
+      const add = reg('add', 'HKCU\\Environment', '/v', PROBE_REG, '/t', 'REG_SZ', '/d', '1', '/f');
+      ctx.ok(add.status === 0, 'reg add exit ' + add.status);
+      const changed = compare(before, snap());
+      const text = changed.diffs.join('\n');
+      ctx.ok(changed.pass === false && text.includes('kit-hostcheck-probe.txt') && text.includes(PROBE_REG), 'compare did not name both probes: ' + text.slice(0, 400));
+    } catch (e) { err = e; }
+    finally {
+      try { rmSync(PROBE_FILE, { force: true }); } catch { /* checked below */ }
+      reg('delete', 'HKCU\\Environment', '/v', PROBE_REG, '/f');
+    }
+    const left = [existsSync(PROBE_FILE) ? PROBE_FILE : null, regHas() ? 'HKCU ' + PROBE_REG : null].filter(Boolean);
+    if (left.length) throw new Error('PROBES LEFT ON THE HOST: ' + left.join(', ') + (err ? '; first failure: ' + err.message : ''));
+    if (err) throw err;
+    const after = compare(before, snap());
+    ctx.ok(after.pass, 'host differs after the probes were removed: ' + after.diffs.join('; ').slice(0, 400));
+}
