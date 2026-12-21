@@ -332,7 +332,18 @@
       "exits": { "0": "rotated, or not needed under 80,000 B", "1": "failed (nothing lost) or a leftover kit file", "2": "wrong command line" },
       "output": "the kept and moved line counts and the integrity sha256 line",
       "example": "omnikom kit position rotate --workspace \"E:/Omnikom Platform\" --dry"
-    },
+    "kit memory": {
+      "script": "tools/kit/memory.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Snapshot and restore the memory folders with robocopy, and check them against the memory schema",
+      "usage": "omnikom kit memory snapshot --dir <d> [--file <f>] | restore --snapshot <s> [--into <root>] | check [--dir <d>]",
+      "args": "the sub-verb: snapshot, restore or check",
+        "dir": { "value": true, "help": "snapshot and check: a memory folder (snapshot: may repeat)" },
+        "file": { "value": true, "help": "snapshot: a single file to keep (may repeat)" },
+        "snapshot": { "value": true, "help": "restore: the folder snapshot printed" },
+        "into": { "value": true, "help": "restore: restore into this root only; the live folders stay untouched" }
+      "exits": { "0": "ok", "1": "a fault found, or a restored file differs", "2": "wrong command line", "3": "BLOCKED: a folder is absent, or robocopy is not on this machine" },
+      "output": "snapshot: <folder>; restore: pre-restore, removed and restored lines; check: one line per fault",
+      "example": "omnikom kit memory check --dir \"C:\\Users\\me\\.claude\\projects\\x\\memory\""    },
     "kit doctor": {
       "script": "tools/kit/doctor.mjs", "test": "tools/kit/test/run.mjs",
       "summary": "Check this machine for the kit: tools, profile, machine keys, pack, POSITION",
@@ -362,9 +373,9 @@
     },
     "kit": {
       "script": "tools/kit/cli.mjs", "test": "tools/kit/test/run.mjs",
-      "summary": "The kit's own command line: pack, apply-pack, machine-keys, resume, doctor",
+      "summary": "The kit's own command line: pack, apply-pack, machine-keys, resume, memory, doctor",
       "usage": "omnikom kit <verb> [flags]",
-      "args": "the verb: pack, apply-pack, machine-keys, resume or doctor",
+      "args": "the verb: pack, apply-pack, machine-keys, resume, memory or doctor",
       "flags": {
         "out": { "value": true, "help": "pack: the pack file to write" },
         "file": { "value": true, "help": "apply-pack: the pack file made by pack" },
@@ -373,7 +384,10 @@
         "publish": { "value": false, "help": "pack: also copy to the work Google Drive folder omnikom-kit" },
         "force": { "value": false, "help": "apply-pack: replace files that differ, after a backup" },
         "write": { "value": false, "help": "machine-keys: add the missing keys" },
-        "no-launch": { "value": false, "help": "resume: open no window" }
+        "no-launch": { "value": false, "help": "resume: open no window" },
+        "dir": { "value": true, "help": "memory: a memory folder" },
+        "snapshot": { "value": true, "help": "memory restore: the snapshot folder" },
+        "into": { "value": true, "help": "memory restore: restore into this root only" }
       },
       "exits": { "0": "ok", "1": "failed", "2": "wrong command line", "3": "BLOCKED: a required file, tool or folder is absent" },
       "output": "what the verb prints",

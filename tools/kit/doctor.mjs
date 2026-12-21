@@ -2,7 +2,8 @@
 // KIT_DOCTOR_FAKE = a JSON file {versions, ghSignedIn, claudeSignedIn} replaces the tool probes (tests).
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { machineFilePath } from '../omnikom-cli/lib/machine.mjs';
 import { scriptMain, Usage, parseFlags } from './lib/kit-errors.mjs';
@@ -33,6 +34,9 @@ export async function runDoctor(argv, env = process.env, say = l => process.stdo
   // profile
   if (!existsSync(join(prof, '.git'))) fail('profile-not-clone', prof);
   else if (run('git', ['-C', prof, 'status', '--porcelain']).stdout.trim() !== '') fail('profile-dirty', prof);
+  // memory-lint-drift: the cortex-os hook copy must be a byte copy of this repo's schema (absent copy = no line; S11 adds it)
+  const lintCopy = join(prof, 'hooks', 'lib', 'memory-lint.mjs'), lintHome = join(dirname(fileURLToPath(import.meta.url)), 'lib', 'memory-lint.mjs');
+  if (isFile(lintCopy) && !readFileSync(lintCopy).equals(readFileSync(lintHome))) fail('memory-lint-drift', lintCopy);
   if (!existsSync(join(ws, 'code', 'main', '.git'))) fail('main-missing', join(ws, 'code', 'main'));
   for (const key of ['workspaceDir', 'claudeExe', 'procExe', 'kitDevice']) {
     const v = mk[key];
