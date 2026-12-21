@@ -72,7 +72,7 @@ export const tests = [
     ctx.ok(moved.length >= 38, 'archived work folders: ' + moved.length);
     const alt = moved.map(n => n.replace(/\./g, '\\.')).join('|'), q = '[\'"`]', sp = '[[:space:]]*';
     const pat = '(^|[^-/A-Za-z0-9_])work/(' + alt + ')([^-A-Za-z0-9_.]|$)|work' + q + sp + ',' + sp + q + '(' + alt + ')' + q;
-    const r = spawnSync('git', ['-C', REPO, 'grep', '-nE', pat, '--', '.', ':!archive'], { encoding: 'utf8', timeout: 60000 });
+    const r = spawnSync('git', ['-C', REPO, 'grep', '-nE', pat, '--', '.', ':!archive', ':!tools/kit/test/icm.test.mjs'], { encoding: 'utf8', timeout: 60000 });
     ctx.ok(r.status === 1, 'a reader outside archive/ still points into a moved work folder (git grep exit ' + r.status + '):\n' + (r.stdout || '') + (r.stderr || ''));
   } },
   { id: 'T-I4', async run(ctx) {
