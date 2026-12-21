@@ -1513,7 +1513,7 @@
     {"path":"tools/icm/test/targets.mjs","owner":"head-of-operations","exports":[],"tests":[],"feature":""},
     {"path":"tools/icm/truth-check.mjs","owner":"head-of-operations","exports":["checkTruth","readTsv","stripCode"],"tests":["docs/blueprint/specs/check-specs.test.mjs","tools/icm/test/book.mjs","tools/icm/test/mutate.mjs"],"feature":""},
     {"path":"tools/kit/apply-pack.mjs","owner":"cli-and-testing","exports":["runApplyPack"],"tests":[],"feature":""},
-    {"path":"tools/kit/archive-drafts.mjs","owner":"cli-and-testing","exports":["refusal","runArchiveDrafts"],"tests":["tools/kit/test/icm-work.test.mjs"],"feature":""},
+    {"path":"tools/kit/archive-drafts.mjs","owner":"cli-and-testing","exports":["refusal","runArchiveDrafts","volumeOf"],"tests":["tools/kit/test/icm-work.test.mjs"],"feature":""},
     {"path":"tools/kit/cli.mjs","owner":"cli-and-testing","exports":["main"],"tests":["tools/audit/test/metrics.mjs","tools/audit/test/mutants-metrics.mjs","tools/kit/test/run.mjs","tools/proc-guard/test/run.mjs"],"feature":""},
     {"path":"tools/kit/doctor.mjs","owner":"cli-and-testing","exports":["MIN","runDoctor"],"tests":[],"feature":""},
     {"path":"tools/kit/e2e/e2e.mjs","owner":"cli-and-testing","exports":["isSandboxProc","judgeSandbox","realDeps","renderWsb","run","sandboxStartArgs"],"tests":["tools/kit/test/e2e.test.mjs"],"feature":""},

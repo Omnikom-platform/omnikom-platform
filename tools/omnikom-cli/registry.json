@@ -389,7 +389,7 @@
         "to": { "value": true, "help": "the archive folder; ARCHIVED.txt is written there" },
         "drafts": { "value": true, "help": "the drafts folder the list's paths are relative to" }
       },
-      "exits": { "0": "all moved, count equal", "1": "an entry is missing, or the count is unequal", "2": "wrong command line, or the list names p4/order.tsv, p5/HAND-OVER.md, drafts/hive or a path outside the drafts folder" },
+      "exits": { "0": "all moved, count equal", "1": "an entry is missing, or the count is unequal", "2": "wrong command line, or the list names p4/order.tsv, p5/HAND-OVER.md, drafts/hive or a path outside the drafts folder", "3": "BLOCKED: the drafts folder and the archive folder are on different volumes (nothing moved)" },
       "output": "moved <n> of <m>",
       "example": "omnikom kit archive-drafts --list archive-list.txt --to \"E:\\Omnikom Platform\\head-of-operations\\archive\\ICM-2026-11\" --drafts \"E:\\Omnikom Platform\\head-of-operations\\drafts\""
     },
