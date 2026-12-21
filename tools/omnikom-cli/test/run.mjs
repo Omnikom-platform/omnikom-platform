@@ -904,7 +904,30 @@ async function toolsAndCi() {
       dir = fresh();
       r = await ens({ ...manifestOf(zip, { plat: 'windows-amd64', bin: 'faketool.exe', url: 'https://github.com/acme/faketool/releases/download/v1.0.0/faketool-1.0.0.zip' }) }, server(zip), dir, [], { platform: 'windows-amd64' });
       check('tools ensure: a zip (windows-amd64) is extracted by %SystemRoot%\\System32\\tar.exe and bin/faketool.exe holds the file', r.exit === 0 && r.json.data.tools[0].status === 'downloaded' && readFileSync(join(dir, 'bin', 'faketool.exe')).equals(body), r.all.slice(0, 300));
-    } else console.log('skip  tools ensure: the zip case (GNU tar on this system cannot read zip; the Windows tar.exe can)');
+    } else {
+      // off Windows a zip goes to unzip (deno publishes zip only): the whole ensure path, not only extractCommand (a call site left on tar passed the unit check above)
+      const { crc32 } = await import('node:zlib');
+      const zipOf = files => {   // a stored (uncompressed) zip built here: GNU tar cannot write one and zip may not be installed
+        const parts = [], cen = []; let off = 0;
+        for (const [name, data] of files) {
+          const n = Buffer.from(name), c = crc32(data) >>> 0, lh = Buffer.alloc(30), ch = Buffer.alloc(46);
+          lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt32LE(c, 14); lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(n.length, 26);
+          ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt32LE(c, 16); ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(n.length, 28); ch.writeUInt32LE(off, 42);
+          parts.push(lh, n, data); cen.push(ch, n); off += 30 + n.length + data.length;
+        }
+        const cd = Buffer.concat(cen), end = Buffer.alloc(22);
+        end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+        return Buffer.concat([...parts, cd, end]);
+      };
+      const zip = zipOf([['faketool-1.0.0/faketool', body], ['faketool-1.0.0/README.txt', Buffer.from('docs\n')]]);
+      dir = fresh();
+      r = await ens(manifestOf(zip, { url: 'https://github.com/acme/faketool/releases/download/v1.0.0/faketool-1.0.0.zip' }), server(zip), dir);
+      check('tools ensure: a zip off Windows (linux-amd64) is extracted by unzip and bin/faketool holds the file', r.exit === 0 && r.json.data.tools[0].status === 'downloaded' && readFileSync(join(dir, 'bin', 'faketool')).equals(body), r.all.slice(0, 300));
+      const badZip = Buffer.concat([Buffer.from([0x50, 0x4b, 3, 4]), Buffer.from('not a zip after its first four bytes')]);
+      dir = fresh();
+      r = await ens(manifestOf(badZip), server(badZip), dir);
+      check('tools ensure: a broken zip off Windows is refused naming unzip (not the system tar) and leaves nothing behind', r.exit === 1 && /extraction with unzip failed/.test(r.json.data.tools[0].reason) && tree(dir).length === 0, `${r.all.slice(0, 300)} ${tree(dir).join(' ')}`);
+    }
     // "raw": true (osv-scanner publishes the bare executable): checked against size and sha256, then copied; no tar
     const rawM = manifestOf(body, { url: 'https://github.com/acme/faketool/releases/download/v1.0.0/faketool_linux_amd64' });
     rawM.tools.faketool.raw = true;

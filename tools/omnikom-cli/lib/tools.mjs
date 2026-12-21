@@ -155,7 +155,7 @@ async function ensureOne(ctx, manifest, name) {
     else {
       const ec = extractCommand(ctx, buf, archive, out);
       const x = ctx.spawn(ec.cmd, ec.args, { encoding: 'utf8', env: ctx.env, timeout: 300000, windowsHide: true });
-      if (x.error || x.status !== 0) { rm(tmp); return refuse(`extraction with the system tar failed: ${String((x.error && x.error.message) || x.stderr || `exit ${x.status}`).trim().split(/\r?\n/)[0].slice(0, 160)}`); }
+      if (x.error || x.status !== 0) { rm(tmp); return refuse(`extraction with ${ec.cmd === 'unzip' ? 'unzip' : 'the system tar'} failed: ${String((x.error && x.error.message) || x.stderr || `exit ${x.status}`).trim().split(/\r?\n/)[0].slice(0, 160)}`); }
     }
     const found = findFiles(out, bin);
     if (found.length === 0) { rm(tmp); return refuse(`the archive holds no file named ${bin}`); }

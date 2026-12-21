@@ -227,6 +227,8 @@ const MUTANTS = [
   ["tools ensure: a raw tool (the asset is the executable) is still run through tar", "lib/tools.mjs", "if (entry.raw === true) copyFileSync(archive, join(out, bin));", "if (false) copyFileSync(archive, join(out, bin));", 'unit'],
   ["tools ensure: a raw tool is copied without the size and sha256 check", "lib/tools.mjs", "if (!sizeOk || !shaOk) {", "if (!sizeOk || (!shaOk && entry.raw !== true)) {", 'unit'],
   ["tools ensure: a zip off Windows is handed to tar, which cannot read it", "lib/tools.mjs", "? { cmd: 'unzip',", "? { cmd: 'tar',", 'unit'],
+  ["tools ensure: the download is extracted by the system tar whatever extractCommand says (a zip off Windows fails)", "lib/tools.mjs", "const ec = extractCommand(ctx, buf, archive, out);", "const ec = { cmd: tarPath(ctx), args: ['-xf', archive, '-C', out] };", 'unit'],
+  ["tools ensure: a failed unzip is reported as a failed system tar", "lib/tools.mjs", "extraction with ${ec.cmd === 'unzip' ? 'unzip' : 'the system tar'} failed", "extraction with the system tar failed", 'unit'],
   ["tools ensure: a failed extraction leaves its temp folder", "lib/tools.mjs", "if (x.error || x.status !== 0) { rm(tmp); return refuse(", "if (x.error || x.status !== 0) { return refuse(", 'unit'],
   ["tools ensure: the archive is read by a tar found on PATH, not the system one", "lib/tools.mjs", "(platform === 'win32' ? join(ctx.env.SystemRoot", "(false ? join(ctx.env.SystemRoot", 'unit'],
   ["tools ensure: a .ok without the executable's hash is trusted", "lib/tools.mjs", "if (typeof ok.binSha256 !== 'string' || sha256Of", "if (ok.binSha256 && sha256Of", 'unit'],
