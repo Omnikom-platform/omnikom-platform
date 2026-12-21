@@ -673,7 +673,7 @@ jobs:
 
   reports-g-mutants:
     # owner: seo-and-audits
-    name: search skill report mutants, group G (Windows)
+    name: test-reports mutants, group G (Windows)
     # the one job off ubuntu: the G scenarios and mutants of test-reports.mjs read the real job holder seam (PowerShell, System32 WindowsPowerShell); ci-tests.json lists the file with --no-mutants, so no other job runs them
     runs-on: windows-2025
     timeout-minutes: 45
