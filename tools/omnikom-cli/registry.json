@@ -388,6 +388,42 @@
       "output": "names and counts, never a value",
       "example": "omnikom kit secrets export --to F:\\kit --device BOX-1"
     },
+    "kit update": {
+      "script": "tools/kit/update.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Move the kit to master's code in a new slot, proved by a selftest; --rollback goes back",
+      "usage": "omnikom kit update [--workspace <ws>] [--ref <40-hex sha>] [--rollback]",
+      "args": "none",
+      "flags": {
+        "workspace": { "value": true, "help": "the workspace folder (default: the machine file's workspaceDir)" },
+        "ref": { "value": true, "help": "a 40-hex commit sha instead of backup-gh master" },
+        "rollback": { "value": false, "help": "go back to the previous slot and hold the bad sha" }
+      },
+      "exits": { "0": "updated, kit current, or held", "1": "selftest FAIL (the kit stays as it was) or failed", "2": "wrong command line", "3": "BLOCKED: no workspace, no network" },
+      "output": "kit updated <old> -> <new> | kit current <sha> | held <sha> | selftest FAIL <line>",
+      "example": "omnikom kit update --workspace \"C:\\Omnikom Platform\""
+    },
+    "kit selftest": {
+      "script": "tools/kit/update.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Import every kit module and list the pack of this workspace, writing nothing",
+      "usage": "omnikom kit selftest",
+      "args": "none",
+      "flags": {},
+      "exits": { "0": "selftest PASS", "1": "selftest FAIL <line>", "2": "wrong command line" },
+      "output": "selftest PASS or selftest FAIL <line>",
+      "example": "omnikom kit selftest"
+    },
+    "kit hourly": {
+      "script": "tools/kit/update.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "The hourly task: nothing under a fresh e2e-hold, else kit update; --register makes the task",
+      "usage": "omnikom kit hourly [--register]",
+      "args": "none",
+      "flags": {
+        "register": { "value": false, "help": "make the user task omnikom-kit-hourly (at :20 each hour)" }
+      },
+      "exits": { "0": "ok, held, or a hold in force", "1": "selftest FAIL or failed", "2": "wrong command line", "3": "BLOCKED: no workspace, no network" },
+      "output": "update lines, or task omnikom-kit-hourly present | installed",
+      "example": "omnikom kit hourly --register"
+    },
     "kit": {
       "script": "tools/kit/cli.mjs", "test": "tools/kit/test/run.mjs",
       "summary": "The kit's own command line: pack, apply-pack, machine-keys, resume, memory, doctor",

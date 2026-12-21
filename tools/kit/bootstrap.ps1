@@ -151,5 +151,13 @@ if (-not $NoSignIn) {
 
 # B10 doctor; B11 a fresh HEAD session
 node $kit doctor --workspace $Workspace; Assert-Exit 'B10-doctor' 'read the doctor FAIL lines above'
+
+# B12 kit self-update (S15): the kit moves to a slot and an hourly task keeps it current; skipped under the test path (no network, no task).
+# A second run prints "kit current <sha>" and "task omnikom-kit-hourly present", never "installed" (Y8)
+if (-not $env:KIT_BOOTSTRAP_TEST_PATH) {
+  if ($Ref -match '^[0-9a-f]{40}$') { node $kit update --workspace $Workspace --ref $Ref } else { node $kit update --workspace $Workspace }; Assert-Exit 'B12-update' 'read the update lines above'
+  node $kit hourly --register; Assert-Exit 'B12-task' 'read the task line above' }
+
+# B11 a fresh HEAD session
 if ($NoSignIn) { node $kit resume --workspace $Workspace --no-launch } else { node $kit resume --workspace $Workspace }
 exit $LASTEXITCODE
