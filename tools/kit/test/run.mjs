@@ -14,8 +14,8 @@ import { isolation, realPaths, GUARDED, norm } from './lib.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, '..', 'cli.mjs');
 const REAL = realPaths(process.env);
-// T-W3 runs powershell.exe with .cmd stubs; T-D1's doctor reads hook paths of the drive-letter form only (CI's Linux runner: T-W3 got [], T-D1 no hook-path-missing line)
-const WINDOWS_ONLY = new Set(['T-G1', 'T-A0', 'T-H1', 'T-W3', 'T-D1']);
+// T-W3 runs powershell.exe with .cmd stubs, T-W4 runs the C6 block under powershell.exe; T-D1's doctor reads hook paths of the drive-letter form only (CI's Linux runner: T-W3 got [], T-D1 no hook-path-missing line)
+const WINDOWS_ONLY = new Set(['T-G1', 'T-A0', 'T-H1', 'T-W3', 'T-W4', 'T-D1']);
 
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;

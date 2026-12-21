@@ -14,8 +14,9 @@ function Need($cond, [string]$msg) { if (-not $cond) { throw $msg } }
 function Check([string]$Id, [scriptblock]$Plant, [scriptblock]$Body, [scriptblock]$Undo) {
   $planted = $mut -contains $Id
   try {
-    if ($planted -and $Plant) { & $Plant }
-    try { $ev = & $Body; Add-Line "PASS $Id $ev"; $script:passed++ } catch { Add-Line ("FAIL $Id " + ($_.Exception.Message -replace '\s+', ' ')) }
+    try {
+      if ($planted -and $Plant) { try { & $Plant } catch { throw ('plant failed: ' + $_.Exception.Message) } }
+      $ev = & $Body; Add-Line "PASS $Id $ev"; $script:passed++ } catch { Add-Line ("FAIL $Id " + ($_.Exception.Message -replace '\s+', ' ')) }
   } finally { if ($planted -and $Undo) { try { & $Undo } catch { Add-Line "NOTE undo of $Id failed: $($_.Exception.Message)" } } }
 }
 function Ver([string]$text) { if ($text -match '(\d+)\.(\d+)(?:\.(\d+))?') { $pa = if ($Matches[3]) { $Matches[3] } else { '0' }; return [version]("$($Matches[1]).$($Matches[2]).$pa") } return $null }
@@ -119,7 +120,7 @@ writeFileSync(process.argv[3], Buffer.from(pos.b64, 'base64'));
 $listFile = "C:\kit-out\pack-list-$stamp.txt"; $posFile = "C:\kit-out\pack-position-$stamp.md"
 & $node $packScript $listFile $posFile
 $memKey = ($ws -replace '[^A-Za-z0-9]', '-'); $memMd = Join-Path $claude "projects\$memKey\memory\MEMORY.md"; $memBytes = if (Test-Path $memMd) { [IO.File]::ReadAllBytes($memMd) } else { $null }
-Check 'C6' { $b = [byte[]]$memBytes.Clone(); $b[0] = $b[0] -bxor 1; [IO.File]::WriteAllBytes($memMd, $b) } {
+Check 'C6' { if ($null -ne $memBytes -and $memBytes.Length -gt 0) { $b = [byte[]]$memBytes.Clone(); $b[0] = $b[0] -bxor 1 } else { $b = [byte[]]@(1); New-Item -ItemType Directory -Force (Split-Path $memMd) | Out-Null }; [IO.File]::WriteAllBytes($memMd, $b) } {
   $n = 0
   foreach ($row in (Get-Content $listFile)) {
     $a, $rel, $sha = $row -split '\|'
@@ -133,7 +134,7 @@ Check 'C6' { $b = [byte[]]$memBytes.Clone(); $b[0] = $b[0] -bxor 1; [IO.File]::W
   Need (Test-Path $memMd) 'projects\...\memory\MEMORY.md missing'
   Need (Test-Path (Join-Path $ws '.claude\agents\tools-builder.md')) '.claude\agents\tools-builder.md not readable through the junction'
   "$n entries equal, MEMORY.md and the agents junction present"
-} { [IO.File]::WriteAllBytes($memMd, $memBytes) }
+} { if ($null -ne $memBytes) { [IO.File]::WriteAllBytes($memMd, $memBytes) } else { Remove-Item $memMd -Force -ErrorAction SilentlyContinue } }
 
 # C7: RESUME-BRIEF.md, the launcher, POSITION.md
 $brief = Join-Path $ws 'head-of-operations\.claude\RESUME-BRIEF.md'; $cmdf = Join-Path $ws 'resume\resume-head-new-device.cmd'; $posf = Join-Path $ws 'head-of-operations\.claude\POSITION.md'

@@ -4,6 +4,7 @@ import { readFileSync, writeFileSync, existsSync, readdirSync, mkdirSync, rmSync
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const E2E = join(HERE, '..', 'e2e');
@@ -144,5 +145,59 @@ export const tests = [
     ctx.ok(c1 > 0 && c2 > c1 && lines.slice(c1, c2).some(l => l.trim() === 'Update-PathNow'), 'PATH is not re-read from the registry between C1 (bootstrap installs git, node, gh, claude) and C2');
     const c8 = lines.slice(lines.findIndex(l => l.startsWith("Check 'C8'")), lines.findIndex(l => l.startsWith('# C9'))).join('\n');
     ctx.ok(c8.includes("Join-Path $env:USERPROFILE '.omnikom-kit\\kit.cmd'") && !c8.includes('Get-Command'), 'C8 must run %USERPROFILE%\\.omnikom-kit\\kit.cmd only: ' + c8.slice(0, 300));
+  } },
+  // run-e2e.ps1 C6 (fix3): the plant and undo run on a profile with no MEMORY.md (the sandbox has none before the pack lands):
+  // C6 must still write exactly one PASS/FAIL line with the check's own evidence, the undo must not throw, and the file must be
+  // as before afterwards. A plant that throws writes "FAIL <id> plant failed: ..." and judgeSandbox never counts that as caught.
+  { id: 'T-W4', async run(ctx) {
+    const lines = readFileSync(join(E2E, 'run-e2e.ps1'), 'utf8').split(/\r?\n/);
+    const fn = name => {
+      const i = lines.findIndex(l => l.startsWith('function ' + name + ' ') || l.startsWith('function ' + name + '('));
+      if (i < 0) throw new Error('run-e2e.ps1 has no function ' + name);
+      let depth = 0, j = i;
+      for (; j < lines.length; j++) { depth += (lines[j].match(/{/g) || []).length - (lines[j].match(/}/g) || []).length; if (depth === 0) break; }
+      return lines.slice(i, j + 1).join('\n');
+    };
+    const a = lines.findIndex(l => l.startsWith('$memKey = ')), b = lines.findIndex((l, i) => i > a && l.startsWith('} { '));
+    ctx.ok(a > 0 && b > a, 'run-e2e.ps1 has no C6 block');
+    const c6 = lines.slice(a, b + 1).join('\n');
+    const sha = createHash('sha256').update('hello').digest('hex');
+    // a complete fixture (the pack list names MEMORY.md = "hello", the agents file is there): unplanted, C6 PASSes
+    const run = (name, mut, present, block = c6) => {
+      const root = join(ctx.dir, name); mkdirSync(root, { recursive: true });
+      const claude = join(root, 'home', '.claude'), ws = join(root, 'ws');
+      mkdirSync(join(ws, '.claude', 'agents'), { recursive: true }); writeFileSync(join(ws, '.claude', 'agents', 'tools-builder.md'), 'agent');
+      const memDir = join(claude, 'projects', ws.replace(/[^A-Za-z0-9]/g, '-'), 'memory'); mkdirSync(claude, { recursive: true });
+      const mem = join(memDir, 'MEMORY.md'), list = join(root, 'list.txt'), log = join(root, 'result.log');
+      writeFileSync(list, 'memory|MEMORY.md|' + sha + '\n');
+      if (present) { mkdirSync(memDir, { recursive: true }); writeFileSync(mem, 'hello'); }
+      const q = s => "'" + s.replace(/'/g, "''") + "'";
+      const script = [`$mut = @(${mut}); $log = ${q(log)}; $passed = 0; $claude = ${q(claude)}; $ws = ${q(ws)}; $listFile = ${q(list)}`, fn('Add-Line'), fn('Need'), fn('Check'), block].join('\n');
+      // a PSModulePath inherited from a pwsh 7 parent hides Get-FileHash from Windows PowerShell 5.1: let 5.1 use its own
+      const env = { ...ctx.env }; for (const k of Object.keys(env)) if (k.toLowerCase() === 'psmodulepath') delete env[k];
+      const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', env, timeout: 120000 });
+      const out = existsSync(log) ? readFileSync(log, 'utf8').replace(/^\uFEFF/, '') : '';
+      const rows = out.split(/\r?\n/).filter(l => /^(PASS|FAIL) C6\b/.test(l));
+      return { out, rows, err: String(r.stdout || '') + String(r.stderr || ''), exists: existsSync(mem), text: existsSync(mem) ? readFileSync(mem, 'utf8') : null };
+    };
+    const base = run('w-base', '', true);
+    ctx.ok(base.rows.length === 1 && /^PASS C6 1 entries equal/.test(base.rows[0]), 'unplanted C6 on the complete fixture: ' + base.out + base.err.slice(0, 300));
+    const abs = run('w-absent', "'C6'", false);
+    ctx.eq(abs.rows, ['FAIL C6 sha differs: memory MEMORY.md'], 'C6 planted, MEMORY.md absent: one FAIL line with the check\'s own evidence (' + abs.err.slice(0, 200) + ')');
+    ctx.ok(!/NOTE undo of C6/.test(abs.out), 'C6 undo threw with MEMORY.md absent: ' + abs.out.slice(0, 300));
+    ctx.ok(!abs.exists, 'the plant left a MEMORY.md behind');
+    const pre = run('w-present', "'C6'", true);
+    ctx.eq(pre.rows, ['FAIL C6 sha differs: memory MEMORY.md'], 'C6 planted, MEMORY.md present');
+    ctx.ok(!/NOTE undo of C6/.test(pre.out), 'C6 undo threw with MEMORY.md present: ' + pre.out.slice(0, 300));
+    ctx.eq(pre.text, 'hello', 'undo did not restore MEMORY.md byte for byte');
+    const crash = run('w-crash', "'C6'", true, "Check 'C6' { throw 'boom' } { 'evidence' } $null");
+    ctx.ok(crash.rows.length === 1 && /^FAIL C6 plant failed: boom/.test(crash.rows[0]), 'a plant that throws: ' + crash.out.slice(0, 300));
+    // the mutate verdict: C6's own FAIL counts as caught, a plant that failed never does
+    const { judgeSandbox } = await import('../e2e/e2e.mjs');
+    const mutate = Array.from({ length: 14 }, (_, i) => 'C' + i).filter(c => c !== 'C1');
+    const rest = Array.from({ length: 14 }, (_, i) => 'C' + i).filter(c => c !== 'C6').map(c => (c === 'C1' ? 'PASS ' : 'FAIL ') + c + ' x');
+    ctx.ok(judgeSandbox([...rest, pre.rows[0]].join('\n'), mutate).pass === true, 'judgeSandbox: C6 with its own evidence must count as caught');
+    const j = judgeSandbox([...rest, crash.rows[0] || 'FAIL C6 boom'].join('\n'), mutate);
+    ctx.ok(j.pass === false, 'judgeSandbox counted a failed plant as caught: ' + j.text);
   } },
 ];

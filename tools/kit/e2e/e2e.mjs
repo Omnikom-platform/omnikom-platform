@@ -24,8 +24,10 @@ export function judgeSandbox(log, mutate = []) {
   const rows = log.split(/\r?\n/).map(l => /^(PASS|FAIL) (C\d+)\b/.exec(l)).filter(Boolean);
   const failed = rows.filter(r => r[1] === 'FAIL').map(r => r[2]).sort(), passed = rows.length - failed.length;
   if (mutate.length) {
-    const want = [...mutate].sort(); const ok = rows.length === 14 && JSON.stringify(failed) === JSON.stringify(want);
-    return { pass: ok, text: 'SANDBOX ' + (ok ? 'PASS' : 'FAIL') + ' mutate ' + failed.length + ' of ' + want.length + ' planted checks failed (' + failed.join(',') + ')' };
+    // a plant that threw ("FAIL Cn plant failed: ...") was never caught by its check
+    const crashed = log.split(/\r?\n/).map(l => /^FAIL (C\d+) plant failed:/.exec(l)).filter(Boolean).map(m => m[1]);
+    const want = [...mutate].sort(); const ok = rows.length === 14 && !crashed.length && JSON.stringify(failed) === JSON.stringify(want);
+    return { pass: ok, text: 'SANDBOX ' + (ok ? 'PASS' : 'FAIL') + ' mutate ' + failed.length + ' of ' + want.length + ' planted checks failed (' + failed.join(',') + ')' + (crashed.length ? '; plant failed: ' + crashed.join(',') : '') };
   }
   const ok = rows.length === 14 && failed.length === 0 && /SANDBOX PASS 14\/14/.test(log);
   return { pass: ok, text: 'SANDBOX ' + (ok ? 'PASS 14/14' : 'FAIL ' + passed + '/14') };
