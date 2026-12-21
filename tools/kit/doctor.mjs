@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { machineFilePath } from '../omnikom-cli/lib/machine.mjs';
+import { conflictPaths } from './profile-sync.mjs';
 import { scriptMain, Usage, parseFlags } from './lib/kit-errors.mjs';
 
 export const MIN = { node: '24.22.1', git: '2.56.1', gh: '2.92.0', gitleaks: '8.30.1', claude: '2.1.341' };
@@ -33,6 +34,7 @@ export async function runDoctor(argv, env = process.env, say = l => process.stdo
   // profile
   if (!existsSync(join(prof, '.git'))) fail('profile-not-clone', prof);
   else if (run('git', ['-C', prof, 'status', '--porcelain']).stdout.trim() !== '') fail('profile-dirty', prof);
+  { const c = conflictPaths(home); if (c.length) fail('profile-conflict', c.join(', ')); }
   if (!existsSync(join(ws, 'code', 'main', '.git'))) fail('main-missing', join(ws, 'code', 'main'));
   for (const key of ['workspaceDir', 'claudeExe', 'procExe', 'kitDevice']) {
     const v = mk[key];
