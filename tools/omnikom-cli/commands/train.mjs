@@ -108,6 +108,11 @@ export async function train(ctx) {
         const suspects = boarded.filter(s => git.run(['diff', '--name-only', `${s.base}..${s.tip}`, '--', 'tools/icm']).out).map(s => `suspect: ${s.branch} changed tools/icm/`);
         return refuse('TRAIN-REFUSED', `REFUSED train: icm regenerate failed (exit ${bad.status})`, ...bad.text.trim().split('\n').slice(-40), ...suspects);
       }
+      // the replacement gate (S25c part 1): the same generator writes into a temp dir and --check reads it there; the tracked-index steps above stay until this one has run green on a train
+      const outDir = join(dir, 'icm-out');
+      const bad2 = gen(['--out', outDir]).status ? gen(['--out', outDir]) : gen(['--check', '--out', outDir]);
+      if (bad2.status) return refuse('TRAIN-REFUSED', `REFUSED train: icm --out check failed (exit ${bad2.status})`, ...bad2.text.trim().split('\n').slice(-40));
+      lines.push('icm --out check OK');
       wt.run(['add', '-A', 'icm']);
       if (wt.run(['diff', '--cached', '--quiet']).ok) lines.push('icm unchanged');
       else {

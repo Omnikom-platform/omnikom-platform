@@ -328,11 +328,13 @@ function codeMapMd(files, c) {
 }
 
 // ---- write and check ----
-function writeOutputs(root, outputs) {
+// --out DIR: the files go to DIR under their own names (index.json, INDEX.md, ...) and the tree's icm/ is not touched
+const target = (root, rel, out) => out ? join(out, basename(rel)) : join(root, rel);
+function writeOutputs(root, outputs, out) {
   let wrote = 0;
-  mkdirSync(join(root, 'icm'), { recursive: true });
+  mkdirSync(out ? out : join(root, 'icm'), { recursive: true });
   for (const [rel, text] of Object.entries(outputs)) {
-    const abs = join(root, rel);
+    const abs = target(root, rel, out);
     if (existsSync(abs) && readFileSync(abs, 'utf8') === text) continue;
     writeFileSync(abs, text, 'utf8');
     wrote++;
@@ -356,13 +358,13 @@ function entryDiff(rel, key, oldText, fresh) {
   for (const p of was.keys()) if (!now.has(p)) out.push(`STALE ${rel}: indexed but gone from the tree: ${p}`);
   return out;
 }
-export function check(root) {
+export function check(root, out) {
   root = resolve(root);
   const b = build(root);
   const lines = [...b.problems, ...checkBook(root), ...checkTruth(root), ...checkMap(root)];
   const keys = { 'icm/index.json': ['docs', b.docs], 'icm/code-map.json': ['files', b.files] };
   for (const [rel, text] of Object.entries(b.outputs)) {
-    const abs = join(root, rel);
+    const abs = target(root, rel, out);
     if (!existsSync(abs)) { lines.push(`MISSING ${rel}: run node tools/icm/index.mjs`); continue; }
     const disk = readFileSync(abs, 'utf8');
     if (disk === text) continue;
@@ -378,14 +380,17 @@ function main() {
   const flag = n => argv.includes(n);
   const ri = argv.indexOf('--root');
   const root = ri >= 0 ? resolve(argv[ri + 1]) : resolve(HERE, '..', '..');
+  const oi = argv.indexOf('--out');
+  if (oi >= 0 && !argv[oi + 1]) { console.error('--out needs a folder'); process.exit(2); }
+  const out = oi >= 0 ? resolve(argv[oi + 1]) : undefined;
   if (flag('--check')) {
-    const r = check(root);
+    const r = check(root, out);
     if (r.lines.length) { for (const l of r.lines) console.log(l); process.exit(1); }
     if (!flag('--quiet')) console.log(`OK: icm index is fresh (${r.counts.docs} docs, ${r.counts.sources} source files)`);
     return;
   }
   const b = build(root);
-  const wrote = writeOutputs(root, b.outputs);
+  const wrote = writeOutputs(root, b.outputs, out);
   if (!flag('--quiet')) {
     const c = b.counts;
     console.log(`icm: ${c.docs} docs, ${c.sources} source files, ${c.unownedSources} unowned source, ${c.unplaced} unplaced docs, ${c.over300All} docs over ${PRODUCT_DOC_MAX} lines; wrote ${wrote} file(s)`);

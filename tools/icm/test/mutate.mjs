@@ -35,6 +35,8 @@ const MUTANTS = [
   ['an unowned source file passes the check', 'index.mjs', 'for (const f of realFiles) if (!f.owner) problems.push(', 'for (const f of []) if (!f.owner) problems.push('],
   ['a doc gone from the tree is not stale', 'index.mjs', 'for (const p of was.keys()) if (!now.has(p)) out.push(', 'for (const p of []) if (!now.has(p)) out.push('],
   ['a hand edit of the markdown is not stale', 'index.mjs', "else lines.push(`STALE ${rel}: differs from what the tree generates`);", ''],
+  ['--out is ignored (the four files go to the tree icm/)', 'index.mjs', 'const target = (root, rel, out) => out ? join(out, basename(rel)) : join(root, rel);', 'const target = (root, rel, out) => join(root, rel);'],
+  ['--check reads the tree icm/, not the --out folder', 'index.mjs', 'const abs = target(root, rel, out);\n    if (!existsSync(abs))', 'const abs = join(root, rel);\n    if (!existsSync(abs))'],
   ['a missing icm/ file passes', 'index.mjs', 'if (!existsSync(abs)) { lines.push(`MISSING ${rel}: run node tools/icm/index.mjs`); continue; }', 'if (!existsSync(abs)) continue;'],
   // the book check (H0-6); test/book.mjs
   ['the book check is not called by --check', 'index.mjs', '[...b.problems, ...checkBook(root), ...checkTruth(root), ...checkMap(root)]', '[...b.problems, ...checkTruth(root), ...checkMap(root)]', BOOK],
