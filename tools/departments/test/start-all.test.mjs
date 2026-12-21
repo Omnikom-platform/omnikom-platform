@@ -21,8 +21,14 @@ const check = (name, ok, detail = '') => { total++; if (!ok) failed++; console.l
 // get as far as the launcher print one SKIP line each; the account, refusal and naming checks still run.
 const GUARD = existsSync(join(homedir(), '.claude', 'hooks', 'clean-launch-guard.mjs'));
 const gated = (name, fn) => { if (GUARD) return fn(); console.log(`SKIP ${name}: needs the clean-launch guard (~/.claude/hooks, not in the repo)`); };
+// Where that guard is absent (CI) a stand-in that judges nothing lets the checks of start-all.mjs's own rules run all the same: the takeover
+// brief, the head window, the workspace launcher. Only the check that says "passes the clean-launch guard" stays gated, for it is about the real one.
+// (Without it the mutants that break those rules survived in CI, where those checks were SKIPped: measured 2026-12-21, "the takeover brief is never sent" and "the head window keep is not named session-<name>".)
+const stubGuard = (dir) => { const p = join(dir, 'guard-stand-in.mjs'); writeFileSync(p, 'export const launcherProblems = () => [];\nexport const verdict = () => null;\n', 'utf8'); return p; };
+const always = (name, fn) => fn();
 
 const tmp = mkdtempSync(join(tmpdir(), 'omnikom-sa-'));
+if (!GUARD && !process.env.OMNIKOM_GUARD_PATH) process.env.OMNIKOM_GUARD_PATH = stubGuard(tmp);   // before start-all.mjs (builder-lib) is imported below
 // A seeded fault (the old `cmd /c start`) ignores the fake spawn and really opens a window: cmd.exe /K "<this test's folder>\launch\<name>.cmd".
 // sweepWindows() ends every window of this test's folder and returns how many it found: the finally ends them, one check says there were none.
 const sweepWindows = () => process.platform === 'win32' ? sweepOwn(rec) : 0;   // ends the process trees of the pids recorded above, never a Name or CommandLine select
@@ -104,7 +110,7 @@ try {
   // --- the account: shown, never a token
   auth(GOOD);
   r = cli(['--dry-run']);
-  gated('account: the dry run shows email, organisation and plan, and none of the planted secret fields', () => check('account: the dry run shows email, organisation and plan, and none of the planted secret fields', r.status === 0 && r.out.includes('account: owner@example.com, organisation "Example Org", plan max') && !r.out.includes(PLANT), r.out));
+  always('account: the dry run shows email, organisation and plan, and none of the planted secret fields', () => check('account: the dry run shows email, organisation and plan, and none of the planted secret fields', r.status === 0 && r.out.includes('account: owner@example.com, organisation "Example Org", plan max') && !r.out.includes(PLANT), r.out));
   check('account: a planted secret in another field never reaches the output (whitelist)', !r.out.includes(PLANT) && r.out.includes('owner@example.com'), r.out);
   auth({ ...GOOD, orgName: `Org ${TOKEN}` });
   r = cli(['--dry-run']);
@@ -133,13 +139,13 @@ try {
     delete process.env.OMNIKOM_WORKSPACE;
     clearSessions();
     const want = relative(WSP, join(ROOT, sa.BRIEF)).split(sep).join('/');
-    gated('workspace: the head\'s launcher cds to the workspace top level and the message names the brief as read from there', () => check('workspace: the head\'s launcher cds to the workspace top level and the message names the brief as read from there',
+    always('workspace: the head\'s launcher cds to the workspace top level and the message names the brief as read from there', () => check('workspace: the head\'s launcher cds to the workspace top level and the message names the brief as read from there',
       r.status === 0 && r.out.includes(`cd /d "${WSP}"`) && r.out.includes(`Read ${want} and do what it says`) && want.endsWith(sa.BRIEF) && want !== sa.BRIEF, r.out));
     check('workspace: an unnamed session at the workspace top level is listed as ours (not blocking)', /^ {2}other {3}a chat at the top pid \d+/m.test(r.out), r.out);
   }
 
   // --- the whole run with fakes: window, registration, messenger
-  await gated('run: opens the launcher, waits for the session, sends the takeover brief to the new name, prints one line', async () => {
+  await always('run: opens the launcher, waits for the session, sends the takeover brief to the new name, prints one line', async () => {
     clearSessions();
     const sent = [], lines = [];
     let opened = null;
@@ -163,7 +169,7 @@ try {
   });
 
   // --- the head's window is a proc keep (the machine file's procExe, through deps.spawn), not `cmd /c start`
-  await gated('run: the head window is one proc keep named session-<name>: <procExe> keep session-<name> --window -- cmd.exe /k <launcher>; no cmd start', async () => {
+  await always('run: the head window is one proc keep named session-<name>: <procExe> keep session-<name> --window -- cmd.exe /k <launcher>; no cmd start', async () => {
     clearSessions(); rmSync(LAUNCH, { recursive: true, force: true });
     const fakeProc = join(tmp, 'proc-dummy.exe'), machine = join(tmp, 'machine.json');
     writeFileSync(fakeProc, '', 'utf8'); writeFileSync(machine, JSON.stringify({ procExe: fakeProc }), 'utf8');
