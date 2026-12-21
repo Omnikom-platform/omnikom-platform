@@ -791,6 +791,12 @@ async function toolsAndCi() {
       const win = tarPath({ env: { SystemRoot: 'C:\\Win' } }, 'win32'), lin = tarPath({ env: { SystemRoot: 'C:\\Win' } }, 'linux');
       check('tools ensure: the system tar is %SystemRoot%\\System32\\tar.exe on win32 and tar on linux, whatever OS runs the test',
         win.startsWith('C:\\Win') && /System32[\\/]tar\.exe$/.test(win) && lin === 'tar', JSON.stringify({ win, lin }));
+      // GNU tar (linux, WSL, CI image) cannot read a zip: a zip there goes to unzip (deno publishes zip only); tar.gz and win32 keep the system tar
+      const { extractCommand } = await lib('tools.mjs');
+      const zipHead = Buffer.from([0x50, 0x4b, 3, 4]), gzHead = Buffer.from([0x1f, 0x8b, 8, 0]), cx = { env: { SystemRoot: 'C:\\Win' } };
+      const zl = extractCommand(cx, zipHead, '/a/archive', '/a/out', 'linux'), gl = extractCommand(cx, gzHead, '/a/archive', '/a/out', 'linux'), zw = extractCommand(cx, zipHead, 'C:\\a', 'C:\\o', 'win32');
+      check('tools ensure: a zip on linux is read by unzip (GNU tar cannot), a tar.gz on linux and a zip on win32 by the system tar',
+        zl.cmd === 'unzip' && zl.args.join(' ') === '-q -o /a/archive -d /a/out' && gl.cmd === 'tar' && gl.args[0] === '-xf' && /tar\.exe$/.test(zw.cmd) && zw.args[0] === '-xf', JSON.stringify({ zl, gl, zw }));
     }
     r = await ens(man, f1, dir);
     check('tools ensure: a second run is present and fetches nothing', r.exit === 0 && r.json.data.tools[0].status === 'present' && f1.calls.length === 1, r.all.slice(0, 200));

@@ -29,6 +29,11 @@ export const binDirOf = dir => join(dir, 'bin');
 // the system tar, never one found on PATH: %SystemRoot%\System32\tar.exe on Windows (it reads zip too), tar on linux
 // (platform is a parameter so a unit check on linux also covers the Windows branch: on linux both branches would otherwise give 'tar')
 export const tarPath = (ctx, platform = process.platform) => (platform === 'win32' ? join(ctx.env.SystemRoot || process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe') : 'tar');
+// What reads the archive: GNU tar (linux, WSL, the CI image) cannot read a zip, and deno publishes only zip, so a zip off Windows goes to unzip.
+export const extractCommand = (ctx, buf, archive, out, platform = process.platform) =>
+  (platform !== 'win32' && buf.length > 3 && buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 3 && buf[3] === 4)
+    ? { cmd: 'unzip', args: ['-q', '-o', archive, '-d', out] }
+    : { cmd: tarPath(ctx, platform), args: ['-xf', archive, '-C', out] };
 // A hash printed in full would be masked by lib/redact.mjs (a 64-digit hex is treated as a key), so results carry this short form.
 export const short = h => (typeof h === 'string' && h.length > 30 ? `${h.slice(0, 16)}...${h.slice(-8)}` : String(h));
 const sha256Of = buf => createHash('sha256').update(buf).digest('hex');
@@ -148,7 +153,8 @@ async function ensureOne(ctx, manifest, name) {
     mkdirSync(out);
     if (entry.raw === true) copyFileSync(archive, join(out, bin));   // "raw": the asset is the executable itself (osv-scanner publishes no archive)
     else {
-      const x = ctx.spawn(tarPath(ctx), ['-xf', archive, '-C', out], { encoding: 'utf8', env: ctx.env, timeout: 300000, windowsHide: true });
+      const ec = extractCommand(ctx, buf, archive, out);
+      const x = ctx.spawn(ec.cmd, ec.args, { encoding: 'utf8', env: ctx.env, timeout: 300000, windowsHide: true });
       if (x.error || x.status !== 0) { rm(tmp); return refuse(`extraction with the system tar failed: ${String((x.error && x.error.message) || x.stderr || `exit ${x.status}`).trim().split(/\r?\n/)[0].slice(0, 160)}`); }
     }
     const found = findFiles(out, bin);
