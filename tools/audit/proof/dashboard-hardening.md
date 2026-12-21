@@ -1,6 +1,6 @@
 # Work order 38: dashboard hardening (row E7, SEO's parts): proof
 
-Branch `check/seo/dashboard-hardening` on master `30f0dcb`. Brief: `work/38-dashboard-hardening/CONTEXT.md`. Written by the builder (Sonnet); the head re-runs it.
+Branch `check/seo/dashboard-hardening` on master `30f0dcb`. Brief: `archive/work-icm-2026-11/38-dashboard-hardening/CONTEXT.md`. Written by the builder (Sonnet); the head re-runs it.
 Status words as in CLAUDE.md rule 2: PROVEN (a command ran, its output is pasted), UNPROVEN, NOT DONE, BLOCKED.
 
 ## What was built
@@ -9,7 +9,7 @@ Status words as in CLAUDE.md rule 2: PROVEN (a command ran, its output is pasted
 | Headers and cache rules | `apps/dashboard/public/_headers` | written; reaches `dist/` through Vite's `public/` copy |
 | Error screen | `apps/dashboard/src/ErrorScreen.tsx`, `ErrorScreen.test.tsx` | written, unit tests and plan gate green |
 | Plan rows | `docs/blueprint/16-DESIGN-PARTS.md` DP-1.2s-12, DP-1.2s-13 | added after platform's OK (head's message 2026-11-10 20:50) |
-| Router wiring (platform's file) | `work/38-dashboard-hardening/router-wiring.patch` | written; `git apply --check` OK on this tree; not applied |
+| Router wiring (platform's file) | `archive/work-icm-2026-11/38-dashboard-hardening/router-wiring.patch` | written; `git apply --check` OK on this tree; not applied |
 | Audit rules | `tools/audit/checks/sec-010.mjs`, `sec-075.mjs`, `lib/secheaders.mjs`, `lib/csp-bypass-hosts.json`, `rules/SEC-010.md`, `rules/SEC-075.md` | written; the engine now has 32 rules |
 | Audit tests and mutants | `tools/audit/test/sec.mjs`, `mutants-sec.mjs` (72), `check-mutant-targets.mjs`; 5 fixtures, snapshot fixtures carry the headers | tests run alone; mutants NOT RUN here (rule of 2026-11-10: they run on CI) |
 | Deployed-origin flows | `tools/audit/dashboard-csp/` | written and RUN on the deployed origin (report-only and enforced, below): 43 of 44 passed, 1 skipped, 0 CSP violations |
@@ -50,7 +50,7 @@ is joined with a comma (so `/assets/*` detaches the `/*` Cache-Control with `! C
 (commands and their pasted output are added below as each part runs)
 
 ### The router patch shows the error screen (PROVEN, 2026-11-10 21:33, local build, installed Edge, no network, dummy public values)
-Command: `node ~/.claude/scripts/heavy.mjs --wait-min 60 --label "SEO 38: router patch scratch test ..." -- node work/38-dashboard-hardening/router-scratch.mjs <scratch folder>`. The script copies
+Command: `node ~/.claude/scripts/heavy.mjs --wait-min 60 --label "SEO 38: router patch scratch test ..." -- node archive/work-icm-2026-11/38-dashboard-hardening/router-scratch.mjs <scratch folder>`. The script copies
 `apps/dashboard` twice, adds a route `/boom` that throws an error carrying a marker, applies `router-wiring.patch` to one copy (the other is the control), builds both, and opens `/boom` at
 390x844 and 1536x730. Output (the `ok` lines; exit 0):
 ```
@@ -91,9 +91,9 @@ OK: 1 page(s), 2 rule(s), 0 FAIL, 0 WARN, 0 SKIP
 (The snapshot's speed numbers were marked UNTRUSTED by the tool because the machine was busy; they are not used here.)
 
 ### The flows against the deployed origin with the CSP guard
-- Report-only build at tip `8806ccf` (deploy 1b), the 12 earlier reds by `--grep` (17 tests with the same styles tests at the other viewport): 16 passed, 1 red, **0 CSP violations**; the red (`flows.spec.ts:292`, `tbody tr` expected 1, received 2) passed alone on clean data (2.1 min, CSV export header row `received,name,email,phone,form,page,status,owner,side,budget,timing,beds,area,message`): stale rows from the earlier killed runs on shared staging data. Reports: `work/38-dashboard-hardening/csp-flows-reds-reportonly.json`, `csp-flows-crm-owner-reportonly.json`.
-- First run, deploy 1 (older base `2486091`), killed at test 30 of 44 by the wrapper's own limit: 12 reds, all the Leads list drawing 0 rows because the staging database was on migration 23 (status `not-contacted`) and that build still filtered on `new`: version drift, not CSP. The guard was proven on the origin by one deliberate inline style (`report style-src-elem: blocked inline`, exactly one event); `work/38-dashboard-hardening/leads-probe.mjs`.
-- **Enforced build (deploy 2), the full run, PROVEN 2026-11-11 07:05 to 07:38** (heavy, `run.mjs --base https://omnikom-app-staging.pages.dev --out csp-flows-full-enforced --limit-min 90`, report `work/38-dashboard-hardening/csp-flows-full-enforced.json`): `Running 44 tests using 1 worker`, then `1 skipped`, `43 passed (9.7m)`, exit 0. The one skip is the invite test (`flows.spec.ts:724`, it needs `SETTINGS_INVITE_EMAIL`: a real mail goes out). The guard fails any test on a CSP violation or CSP console line, so 43 passes are **0 violations** (the guard itself proven on this origin above). The live lead appeared 0.0 s after the send; the CSV export header row came out as `received,name,email,phone,form,page,status,owner,side,budget,timing,beds,area,message` (the `blob:` download works under the enforced CSP, which has no `blob:` in `img-src`). Cleanup counts: crm-screens 3 leads, crm-3b 3, flows cleanup "5 removed, 0 failed, 8 lead(s) of the test site left", styles 12.
+- Report-only build at tip `8806ccf` (deploy 1b), the 12 earlier reds by `--grep` (17 tests with the same styles tests at the other viewport): 16 passed, 1 red, **0 CSP violations**; the red (`flows.spec.ts:292`, `tbody tr` expected 1, received 2) passed alone on clean data (2.1 min, CSV export header row `received,name,email,phone,form,page,status,owner,side,budget,timing,beds,area,message`): stale rows from the earlier killed runs on shared staging data. Reports: `archive/work-icm-2026-11/38-dashboard-hardening/csp-flows-reds-reportonly.json`, `csp-flows-crm-owner-reportonly.json`.
+- First run, deploy 1 (older base `2486091`), killed at test 30 of 44 by the wrapper's own limit: 12 reds, all the Leads list drawing 0 rows because the staging database was on migration 23 (status `not-contacted`) and that build still filtered on `new`: version drift, not CSP. The guard was proven on the origin by one deliberate inline style (`report style-src-elem: blocked inline`, exactly one event); `archive/work-icm-2026-11/38-dashboard-hardening/leads-probe.mjs`.
+- **Enforced build (deploy 2), the full run, PROVEN 2026-11-11 07:05 to 07:38** (heavy, `run.mjs --base https://omnikom-app-staging.pages.dev --out csp-flows-full-enforced --limit-min 90`, report `archive/work-icm-2026-11/38-dashboard-hardening/csp-flows-full-enforced.json`): `Running 44 tests using 1 worker`, then `1 skipped`, `43 passed (9.7m)`, exit 0. The one skip is the invite test (`flows.spec.ts:724`, it needs `SETTINGS_INVITE_EMAIL`: a real mail goes out). The guard fails any test on a CSP violation or CSP console line, so 43 passes are **0 violations** (the guard itself proven on this origin above). The live lead appeared 0.0 s after the send; the CSV export header row came out as `received,name,email,phone,form,page,status,owner,side,budget,timing,beds,area,message` (the `blob:` download works under the enforced CSP, which has no `blob:` in `img-src`). Cleanup counts: crm-screens 3 leads, crm-3b 3, flows cleanup "5 removed, 0 failed, 8 lead(s) of the test site left", styles 12.
 - Honest note: the staging test site still carries leftover test leads after these runs ("8 lead(s) of the test site left" in the flows cleanup line); the red of `flows.spec.ts:292` earlier was such leftover rows.
 
 ### CI on the rebased tip
@@ -110,7 +110,7 @@ x-content-type-options: nosniff
 No Content-Security-Policy, HSTS, X-Frame-Options, Permissions-Policy or COOP: master's `apps/dashboard/public/` is empty, so master ships no `_headers`; these two remaining lines are the host's own defaults. Note: master's `App-Cr4lzVM-*.js` and `Poppins-*.woff2` have the same hashes as ours, because the only differences between master and this branch in `apps/dashboard` are `ErrorScreen.tsx` (not wired, so not bundled) and `public/_headers`; the headers, not the bundle names, tell the two deploys apart.
 
 ## NOT DONE yet
-- the router wiring is not applied (`work/38-dashboard-hardening/router-wiring.patch` goes to platform through the head; so the error screen is not on staging or in master's build)
+- the router wiring is not applied (`archive/work-icm-2026-11/38-dashboard-hardening/router-wiring.patch` goes to platform through the head; so the error screen is not on staging or in master's build)
 - the enforced CSP is not on staging now (master's build is back; it goes live when this branch lands and a staging deploy is made from master)
 - the full `tools/audit/test/run.mjs`, the factory tests and the CLI tests were not run locally (CI ran them on the pushed tip: success)
 - flows tests with the invite mail (`flows.spec.ts:724`): skipped by the spec without `SETTINGS_INVITE_EMAIL`

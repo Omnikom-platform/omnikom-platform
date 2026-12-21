@@ -5,7 +5,7 @@ the Claude account this machine is logged in to. The owner switched accounts bec
 (DECISIONS 49 (e)). `start-all.mjs` refused to start you while any session of ours was still live, so nothing of ours runs now.
 You report to the owner, and to nobody else.
 
-You opened at the workspace top level, `E:\Omnikom Platform` (work order 04, `work/04-workspace-home/CONTEXT.md`). The repository
+You opened at the workspace top level, `E:\Omnikom Platform` (work order 04, `archive/work-icm-2026-11/04-workspace-home/CONTEXT.md`). The repository
 is `code\main` in it (a clone of GitHub master); builders work in one worktree per slice, `departments\<slug>\builders\<folder>`.
 Every path below is relative to `code\main`; run the tools from the top level as `node code/main/tools/...`.
 

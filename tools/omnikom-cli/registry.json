@@ -438,6 +438,34 @@
       "output": "one line: rows and the count of each kind",
       "example": "omnikom kit icm-red-list --out icm-red-list.tsv"
     },
+    "kit icm-clutter": {
+      "script": "tools/kit/icm-clutter.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Count old work/NN- folders and unarchived drafts; exit 1 while any is left",
+      "usage": "omnikom kit icm-clutter [--root <repo>] [--list <archive-list.txt> --drafts <dir>]",
+      "args": "none",
+      "flags": {
+        "root": { "value": true, "help": "the repo to read (default: the current folder)" },
+        "list": { "value": true, "help": "the signed list of drafts, one path under the drafts folder per line" },
+        "drafts": { "value": true, "help": "the drafts folder the list's paths are relative to (needed with --list)" }
+      },
+      "exits": { "0": "no work folder and no listed draft is left", "1": "at least one is left", "2": "wrong command line" },
+      "output": "two lines: work-folders <n> and drafts <n>",
+      "example": "omnikom kit icm-clutter --list archive-list.txt --drafts \"E:\\Omnikom Platform\\head-of-operations\\drafts\""
+    },
+    "kit archive-drafts": {
+      "script": "tools/kit/archive-drafts.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Move the drafts of a HEAD-signed list into an archive folder (rename, never delete)",
+      "usage": "omnikom kit archive-drafts --list <file> --to <dir> --drafts <dir>",
+      "args": "none",
+      "flags": {
+        "list": { "value": true, "help": "the signed list, one path under the drafts folder per line" },
+        "to": { "value": true, "help": "the archive folder; ARCHIVED.txt is written there" },
+        "drafts": { "value": true, "help": "the drafts folder the list's paths are relative to" }
+      },
+      "exits": { "0": "all moved, count equal", "1": "an entry is missing, or the count is unequal", "2": "wrong command line, or the list names p4/order.tsv, p5/HAND-OVER.md, drafts/hive or a path outside the drafts folder" },
+      "output": "moved <n> of <m>",
+      "example": "omnikom kit archive-drafts --list archive-list.txt --to \"E:\\Omnikom Platform\\head-of-operations\\archive\\ICM-2026-11\" --drafts \"E:\\Omnikom Platform\\head-of-operations\\drafts\""
+    },
     "kit host-snap": {
       "script": "tools/kit/e2e/host-snap.mjs", "test": "tools/kit/test/run.mjs",
       "summary": "Print what the kit could change on this host as JSON (read only)",

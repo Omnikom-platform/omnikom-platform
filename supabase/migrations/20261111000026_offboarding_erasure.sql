@@ -8,7 +8,7 @@
 --     - messages: to_text that is the lead's email (any case) or holds its number (the last 10 digits, any layout, an optional leading 1,
 --       and no other digit next to them, so another person's longer number is never taken: platform review 2026-11-10) becomes
 --       'erased:<sha256 of the old text>', and its error is emptied (a provider error can quote the address). messages.lead_id is ON DELETE SET NULL, so these rows
---       outlived the lead with the address in them (found by work order 37's scan, `work/37-offboard/CONTEXT.md` finding 2).
+--       outlived the lead with the address in them (found by work order 37's scan, `archive/work-icm-2026-11/37-offboard/CONTEXT.md` finding 2).
 --     - webhook_events of the workspace whose payload holds the email (as a whole address: no address character next to it) or the
 --       number (as above): payload becomes {"erased": true}, error emptied. The
 --       kind, the provider's event id and the times stay (they hold no address and keep a retried webhook recognisable).

@@ -1,5 +1,5 @@
 // The staging proof of work order 37 (E14), on the test client test-wo37 only (made first with
-// onboard.mjs --intake work/37-offboard/test-wo37.intake.json --no-invite).
+// onboard.mjs --intake archive/work-icm-2026-11/37-offboard/test-wo37.intake.json --no-invite).
 //   node tools/with-env.mjs "creds and accounts login/omnikom.env" -- node tools/client-infra/proof-offboard.mjs --seed
 //        gives test-wo37 what an offboarding has to deal with, each only when missing (twice = no change):
 //        two leads (erase-me-wo37@example.com with a note, keep-me-wo37@example.com) through service.add_lead as staff; one

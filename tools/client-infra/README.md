@@ -36,7 +36,7 @@ omnikom.io; `CLOUDFLARE_API_TOKEN` lists zones but is refused on records), `STAG
 **Staging proof.** `proof-staging.mjs --seed` makes the test client (workspace `test-wo35`, site `test-site-wo35`);
 `proof-staging.mjs --run --out <dir>` snapshots the omnikom.io records, provisions with `wo35-test.omnikom.io`, checks HTTPS, runs
 again (must change nothing), and in a `finally` deletes the CNAME, the custom domain and `sites.domain`, then diffs the zone
-(must be empty). Result: `work/35-client-infra/proof.md`.
+(must be empty). Result: `archive/work-icm-2026-11/35-client-infra/proof.md`.
 
 The older one-off scripts stay for their own jobs: `tools/pages-project.mjs` (our own `omnikom-*` pages), `tools/dns-upsert.mjs`
 (records from a file), `tools/mint-site-key.mjs` (the runner key; site keys now come from this command or `omnikom key mint`).

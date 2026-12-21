@@ -76,7 +76,7 @@ job runs"); departments remain as the owners of paths and the prefixes of branch
      green train with `omnikom land <branch>` from `code\main` (BOOT step 3, THE BUILD METHOD, owner 2026-12-07 18:29). One
      landing per train, product
      before support work and before a lane: one CI run is 25 jobs and GitHub runs about 20 of ours at a time (the measured
-     week: `work/49-framework-review/CONTEXT.md`). At a landing the head runs `omnikom truth`, `omnikom map progress` and
+     week: `archive/work-icm-2026-11/49-framework-review/CONTEXT.md`). At a landing the head runs `omnikom truth`, `omnikom map progress` and
      `omnikom map page` and publishes the page with one tool call.
    - A product row moves to WORKS only on proof seen on staging by the head's own run sheet, with its fault watched red;
      until then its cell says what is UNPROVEN (CI's mocked units passed the CRM screens while the staging flows showed 5

@@ -70,13 +70,13 @@ by a helper.
 
 ## Decisions that shape this department
 - The owner's orders of 2026-10-30 (departments), 2026-11-10 (every department builds product rows; full suites on CI) and
-  2026-11-11 (Fable head of operations; one toolkit; clean up; the framework reviewed: `work/49-framework-review/`).
+  2026-11-11 (Fable head of operations; one toolkit; clean up; the framework reviewed: `archive/work-icm-2026-11/49-framework-review/`).
 - The numbered decision log of October is history: `archive/2026-11-02-blueprint/planning/DECISIONS.md`. A settled choice
   now lives in the book or in the departments README, in place.
 
 ## Open items
 - Work orders this department owes its own tools (each needs a builder; listed with their evidence in
-  `work/49-framework-review/CONTEXT.md`): stacking a landing inside `omnikom land`, a short CI path for commits that change
+  `archive/work-icm-2026-11/49-framework-review/CONTEXT.md`): stacking a landing inside `omnikom land`, a short CI path for commits that change
   only documents, the generated half of `work/STATE.md`, builders started without Remote Control, the Fable 5.2 model id
   and price row.
 - The position logs of the four department charters still hold their history; no session logs its work in a charter now

@@ -150,7 +150,7 @@ What unblocks it: connect Gemini with Google Search grounding (free tier), and C
 ~~~~
 
 Em dashes: `String.fromCharCode(0x2014)` counted in `tools/audit/report.mjs`, `test/run.mjs`, `test/mutate.mjs`, `README.md`,
-`work/09-six-question-report/CONTEXT.md` and this report text: 0 in each.
+`archive/work-icm-2026-11/09-six-question-report/CONTEXT.md` and this report text: 0 in each.
 The six heading texts each appear in `skills/programmatic-enterprise-web-performance/scripts/report-live.mjs` (grep count 3 each).
 
 ## Findings (for the head to route; none fixed here)

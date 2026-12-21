@@ -4,7 +4,7 @@
 // What it sets up: the working folder is apps/dashboard (the specs' storageState paths are relative to it), NODE_PATH points at apps/dashboard/node_modules so the
 // wrapper specs and the specs they import load ONE copy of @playwright/test, and OMNIKOM_DASHBOARD_PORT is any port of the dashboard block (the specs' support
 // module demands one; no local server is started and the address it builds is never used).
-// Options: --base <https origin>, --grep <regex>, --out <name> (the json report is work/38-dashboard-hardening/<name>.json), --limit-min <minutes, default 90>.
+// Options: --base <https origin>, --grep <regex>, --out <name> (the json report is archive/work-icm-2026-11/38-dashboard-hardening/<name>.json), --limit-min <minutes, default 90>.
 // Exit: Playwright's.
 import fs from "node:fs";
 import path from "node:path";
@@ -25,10 +25,10 @@ const link = path.join(HERE, "node_modules");
 const made = !fs.existsSync(link);
 if (made) fs.symlinkSync(path.join(APP, "node_modules"), link, "junction");
 // Reporters: `line` prints each failure the moment its test ends (the `list` reporter of the config prints them only at the end of the run, so a timeout swallowed them);
-// `json` is written to work/38-dashboard-hardening/<--out name>.json (also at the end only, so the line output is the one that survives a kill).
+// `json` is written to archive/work-icm-2026-11/38-dashboard-hardening/<--out name>.json (also at the end only, so the line output is the one that survives a kill).
 const outName = at("--out") || "csp-flows-latest";
 if (!/^[a-z0-9-]+$/i.test(outName)) { console.error(`--out must be letters, digits and dashes (got ${outName})`); process.exit(2); }
-const jsonFile = path.resolve(APP, "..", "..", "work", "38-dashboard-hardening", `${outName}.json`);
+const jsonFile = path.resolve(APP, "..", "..", "archive", "work-icm-2026-11", "38-dashboard-hardening", `${outName}.json`);
 const limitMin = Number(at("--limit-min") || 90);
 if (!(limitMin > 0)) { console.error(`--limit-min must be a number of minutes (got ${at("--limit-min")})`); process.exit(2); }
 const r = spawnSync(process.execPath, [cli, "test", "--config", path.join(HERE, "playwright.config.ts"), "--reporter=line,json", ...(grep ? ["--grep", grep] : [])], {
