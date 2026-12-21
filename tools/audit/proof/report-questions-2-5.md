@@ -2,7 +2,7 @@
 
 Date 2026-11-09. Builder session of `HEAD_SEO-and-audits_2026-11-09`. Nothing committed, nothing pushed.
 Changed files: `tools/audit/report.mjs`, `tools/audit/test/run.mjs`, `tools/audit/test/mutate.mjs`, `tools/audit/README.md`,
-this file, and the status and Findings of `work/25-report-questions-2-5/CONTEXT.md`.
+this file, and the status and Findings of `archive/work-icm-2026-11/25-report-questions-2-5/CONTEXT.md`.
 
 ## 1. The commands and their last lines
 
@@ -210,7 +210,7 @@ Counter: `String.fromCharCode(0x2014)` over each touched file (script `emdash.mj
 0 em dashes, no CR, no NUL  tools/audit/test/mutate.mjs
 0 em dashes, no CR, no NUL  tools/audit/README.md
 0 em dashes, no CR, no NUL  tools/audit/proof/report-questions-2-5.md  (checked after this block was written)
-0 em dashes, no CR, no NUL  work/25-report-questions-2-5/CONTEXT.md
+0 em dashes, no CR, no NUL  archive/work-icm-2026-11/25-report-questions-2-5/CONTEXT.md
 ```
 
 Temp files: the proof run folder, the watched-fail copies (`watchtmp/`) and the test's `pewp-live-*` folders were inside the session

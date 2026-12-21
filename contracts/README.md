@@ -56,7 +56,7 @@ seeds        places / items the plan names (e.g. the 10 ELEV8 cities)
   `crm.statuses` of `{ key, label, stage?, needsDate?, needsWho?, needsText? }` (stage: new, working or outcome; the three flags are true or false), each 1 to 60
   entries, keys lower-case words joined by hyphens, unique; `enquiry` must be a lead type and `not-contacted` a status. The lists are the industry's data, never code:
   `examples/crm-lists/` holds the real-estate and insurance-and-financial fragments, built by `node contracts/examples/crm-lists/build.mjs` from SEO's researched files
-  (`work/29-lead-types/`, sources kept in the fragment's `notes`), and an entities file names one with `"crmFrom": "../crm-lists/<industry>.json"`. A form says how
+  (`archive/work-icm-2026-11/29-lead-types/`, sources kept in the fragment's `notes`), and an entities file names one with `"crmFrom": "../crm-lists/<industry>.json"`. A form says how
   its submission sets the lead type: `leadType: "<key>"` (always that type) or `leadTypeFrom: { field, map: { <answer value>: "<key>" } }` (an enum, a single choice or
   a reference field of the form); anything else is `enquiry`. A site without `crm` has the platform floor (lead type enquiry; statuses not-contacted, contacted, qualified, closed, no flags, so an existing business keeps working; spam is a system status everywhere).
   The database reads the same block (migration 23) and checks every write against it.

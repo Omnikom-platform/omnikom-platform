@@ -50,9 +50,9 @@ export const tests = [
     ctx.eq([...runLines(y)].sort((a, b) => a - b), [5, 8, 11], 'only the lines inside a run: block');
   } },
   { id: 'T-I0c', needs: ['git'], async run(ctx) {
-    // a work/NN- path built by join segments is a reader (contracts/examples/crm-lists/build.mjs:11 of the live tree)
+    // a work/NN- path built by join segments is a reader (the form of contracts/examples/crm-lists/build.mjs:11 before S25b; the folder 99-never-a-folder never existed, so T-I3 finds no stale path here)
     const d = join(ctx.dir, 'fixc');
-    put(join(d, 'contracts', 'examples', 'crm-lists', 'build.mjs'), at({ 11: "const SEO = join(HERE, '..', '..', '..', 'work', '29-lead-types');", 12: "const W = join(dir, 'work');" }));
+    put(join(d, 'contracts', 'examples', 'crm-lists', 'build.mjs'), at({ 11: "const SEO = join(HERE, '..', '..', '..', 'work', '99-never-a-folder');", 12: "const W = join(dir, 'work');" }));
     for (const a of [['init', '-q'], ['add', '-A'], ['commit', '-q', '-m', 'x']]) { const r = git(d, a); ctx.ok(r.status === 0, 'git ' + a[0] + ': ' + r.stderr); }
     const { redList } = await import('../icm/red-list.mjs');
     ctx.eq(redList(d).map(r => r.file + ':' + r.line + ':' + r.kind), ['contracts/examples/crm-lists/build.mjs:11:cli'], 'the segment reader only');

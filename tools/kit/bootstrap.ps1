@@ -7,7 +7,12 @@ $ErrorActionPreference = 'Continue'   # PS 5.1 'Stop' turns native stderr into e
 $ProgressPreference = 'SilentlyContinue'
 function Say($m) { Write-Host "[kit] $m" }
 function Stop-Blocked($step, $what, $unblock) { Write-Host "BLOCKED kit bootstrap $step : $what ; unblocks: $unblock"; exit 3 }
-function Assert-Exit($step, $unblock) { if ($LASTEXITCODE -ne 0) { Stop-Blocked $step "exit $LASTEXITCODE" $unblock } }
+function Assert-Exit($step, $unblock) {
+  # a command that was not found never ran: $LASTEXITCODE is stale then (0 or an older code), so read the error list first
+  $nf = @($Error | Where-Object { $_.FullyQualifiedErrorId -eq 'CommandNotFoundException' })
+  $Error.Clear()
+  if ($nf.Count -gt 0) { Stop-Blocked $step ("$($nf[0].TargetObject) not found") $unblock }
+  if ($LASTEXITCODE -ne 0) { Stop-Blocked $step "exit $LASTEXITCODE" $unblock } }
 function Update-PathNow {
   if ($env:KIT_BOOTSTRAP_TEST_PATH) { $env:Path = $env:KIT_BOOTSTRAP_TEST_PATH; return }   # T-A0 only
   $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User') + ';' + (Join-Path $env:USERPROFILE '.local\bin') }
@@ -107,6 +112,28 @@ node $kit machine-keys --write --workspace $Workspace; Assert-Exit 'B6-keys' 're
 if (-not $env:KIT_BOOTSTRAP_TEST_PATH -and (Get-ScheduledTask -TaskName 'cortex-os-sync-push' -ErrorAction SilentlyContinue)) { Unregister-ScheduledTask -TaskName 'cortex-os-sync-push' -Confirm:$false }
 git -C $claudeDir remote set-url --push origin 'no-push-kit-slice1'; Assert-Exit 'B7b-pull-only' 'git remote set-url failed'
 if (-not $env:KIT_BOOTSTRAP_TEST_PATH) { [Environment]::SetEnvironmentVariable('CLAUDE_SYNC_SKIP', '1', 'User') }; $env:CLAUDE_SYNC_SKIP = '1'   # sync-push.mjs:77 skips
+
+# B7c npm deps of the profile (S12b): locked install, no scripts; skipped only when every package the lock names (transformers and all the
+# others, e.g. an S12a bump of sharp) is in node_modules at its locked version; an absent "optional" entry is another OS's (second run prints no "installed")
+$lockFile = Join-Path $claudeDir 'package-lock.json'; $stale = 'no package-lock.json'
+if (Test-Path $lockFile) {
+  $lock = $null; try { $lock = (Get-Content $lockFile -Raw) -replace '"packages"\s*:\s*\{\s*""\s*:', '"packages":{"(root)":' | ConvertFrom-Json } catch { }   # PS 5.1 ConvertFrom-Json refuses the "" key
+  $stale = if ($lock -and $lock.packages) { $null } else { 'package-lock.json unreadable' }
+  if ($lock -and $lock.packages) { foreach ($e in $lock.packages.PSObject.Properties) {
+    if ($e.Name -notlike 'node_modules/*' -or -not $e.Value.version) { continue }
+    $pj = Join-Path $claudeDir ($e.Name + '/package.json'); $have = $null
+    if (Test-Path $pj) { try { $have = (Get-Content $pj -Raw | ConvertFrom-Json).version } catch { } }
+    elseif ($e.Value.optional -or $e.Value.devOptional) { continue }
+    if ($have -ne $e.Value.version) { $stale = $e.Name; break } } } }
+if (-not $stale) { Say 'npm deps present' }
+else {
+  if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { Stop-Blocked 'B7c-npm' 'npm not on PATH' 'node install must bring npm; run again' }
+  npm ci --prefix "$claudeDir" --ignore-scripts --no-audit --no-fund; Assert-Exit 'B7c-npm' 'read the npm lines above; run again' }
+
+# B8a Google Drive for desktop (S16): only when no pack file is given; offline tests skip it like B1 (no download)
+if (-not $HeadPack) {
+  if ($env:KIT_BOOTSTRAP_OFFLINE) { Say 'SKIP B8a-drive (offline test)' }
+  else { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $main 'tools\kit\drive-install.ps1'); Assert-Exit 'B8a-drive' 'read the BLOCKED drive line above; run again' } }
 
 # B8 the head pack (real: the work Google Drive; never GitHub)
 if (-not $HeadPack) {

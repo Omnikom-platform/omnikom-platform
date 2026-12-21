@@ -5,7 +5,7 @@ Worktree `builders/plain-names` on master d6076e8, 2026-11-04. Nothing committed
 ## Files
 `tools/audit/names.json` (11 topics, 30 rules, every rule of `run.mjs --list`), `names.mjs` (`topicOf`, `problemOf`, `TOPICS`), `summary.mjs`
 (`byTopic` next to `byFamily`, `v` stays 1), `test/run.mjs` (10 new checks), `test/mutate.mjs` (4 new mutants), `README.md` ("Plain names"),
-`work/06-plain-names/CONTEXT.md` (copy of the order).
+`archive/work-icm-2026-11/06-plain-names/CONTEXT.md` (copy of the order).
 
 ## Commands
 

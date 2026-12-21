@@ -75,7 +75,7 @@ journey removes its own test leads. The old push steps (a CRM test sink, a lead 
 ## Hardening steps (enterprise gaps, found 2026-11-05)
 
 Each step brings today's code up to `11-rules.md` 30-36 and closes a row of `1-product.md` part E. Evidence (path:line) and
-the full reasoning: `work/11-enterprise-audit/CONTEXT.md`. Stage: **H0** now, cheap and dangerous; **H1** before the first
+the full reasoning: `archive/work-icm-2026-11/11-enterprise-audit/CONTEXT.md`. Stage: **H0** now, cheap and dangerous; **H1** before the first
 real client's traffic or data; **H2** before about 50 tenants or 50,000 leads in one tenant; **H3** later. A department
 starts its next slice from its lowest open stage. A step lands with its test and mutant, and moves its part E row.
 
