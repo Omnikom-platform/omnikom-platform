@@ -294,6 +294,19 @@
       "output": "written n, same m, replaced k",
       "example": "omnikom kit apply-pack --file head-pack.json.gz --workspace \"C:\\Omnikom Platform\""
     },
+    "kit profile-sync": {
+      "script": "tools/kit/profile-sync.mjs", "test": "tools/kit/test/run.mjs",
+      "summary": "Turn on two-machine profile sync (push url, no skip flag, sync task) or show its status",
+      "usage": "omnikom kit profile-sync --enable | --status",
+      "args": "none",
+      "flags": {
+        "enable": { "value": false, "help": "set the push url to the fetch url, clear CLAUDE_SYNC_SKIP, register the sync task" },
+        "status": { "value": false, "help": "print push on or off and the conflict paths" }
+      },
+      "exits": { "0": "done", "1": "failed", "2": "wrong command line", "3": "BLOCKED: profile is not a clone, or the sync task could not be registered" },
+      "output": "profile push on, or: profile push on|off; conflict none|<paths>",
+      "example": "omnikom kit profile-sync --status"
+    },
     "kit machine-keys": {
       "script": "tools/kit/machine-keys.mjs", "test": "tools/kit/test/run.mjs",
       "summary": "Add the missing keys of machine.local.json: workspaceDir, claudeExe, procExe, kitDevice",

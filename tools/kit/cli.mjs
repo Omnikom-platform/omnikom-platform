@@ -11,7 +11,8 @@ const VERBS = {
   'position': async (argv, env) => (await import('./position.mjs')).runPosition(argv, env),
   'memory': async (argv, env) => (await import('./memory.mjs')).runMemory(argv, env),  'doctor': async (argv, env) => (await import('./doctor.mjs')).runDoctor(argv, env),
   'secrets': async (argv, env) => (await import('./secrets.mjs')).runSecrets(argv, env),
-};
+  'profile-sync': async (argv, env) => (await import('./profile-sync.mjs')).runProfileSync(argv, env),
+  'doctor': async (argv, env) => (await import('./doctor.mjs')).runDoctor(argv, env),};
 
 export async function main(argv, env = process.env) {
   const [verb, ...rest] = argv;
