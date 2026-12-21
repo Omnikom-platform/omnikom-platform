@@ -686,7 +686,7 @@ if (on('workflows')) {
   await check('full.yml: runs on push to check/*/*-fullproof branches (not master) and on a nightly schedule, and its alert job calls full-alert.mjs only when the run failed', () => {
     const t = wf['full.yml'], l = lines('full.yml'), alertAt = l.indexOf('  alert:'), alert = alertAt < 0 ? '' : l.slice(alertAt).join('\n');
     return /^on:\n  push:\n    branches: \['check\/\*\/\*-fullproof'\]$/m.test(t) && /^  schedule:\n    - cron: '\d+ \d+ \* \* \*'$/m.test(t)
-      && /^    needs: \[checks, mutants\]$/m.test(alert) && /^    if: failure\(\)$/m.test(alert) && alert.includes('node tools/omnikom-cli/lib/full-alert.mjs ');
+      && /^    needs: \[checks, mutants, reports-g-mutants\]$/m.test(alert) && /^    if: failure\(\)$/m.test(alert) && alert.includes('node tools/omnikom-cli/lib/full-alert.mjs ');
   });
   // FLOWS-RUNNER-1: one named staging flow on GitHub's runner, by hand (flows.yml), and its result line (.github/scripts/flows-result.mjs)
   const t = wf['flows.yml'];
