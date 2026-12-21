@@ -38,6 +38,8 @@ export const STEPS = [
   S('alert sender tools', 'tools/test/test-alert-sender.mjs'),
   S('function deploy tool', 'tools/test/test-deploy-functions.mjs'),
   S('pages deploy argv', 'tools/test/test-pages-project.mjs'),
+  // reads: the gate lists the tracked tools/*.mjs by git ls-files at run time (the graph cannot see them), its allow list names take-db.mjs:29 and harness.mjs:134 by line, and staging.mjs and mutate.mjs hold the psql spawns and the mutant text it scans; a change to one of these four runs it (a full run caught a red that ci.yml missed)
+  S('psql argv gate', 'tools/test/test-psql-argv.mjs', { group: 'departments', reads: ['tools/omnikom-cli/commands/staging.mjs', 'tools/omnikom-cli/test/mutate.mjs', 'tools/omnikom-cli/test/harness.mjs', 'tools/omnikom-cli/test/take-db.mjs'] }),
   S('e2e cleanup', 'supabase/tests/e2e-cleanup.test.mjs'),
   S('dashboard preview port', 'apps/dashboard/tests/preview-port.test.mjs'),
   S('gate parts', 'docs/blueprint/specs/run-all-gates.test.mjs'),

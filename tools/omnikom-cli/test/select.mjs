@@ -40,6 +40,9 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     'supabase/migrations/0001_a.sql': 'create table a();\n',
     'tools/crm-map/lib.mjs': 'export {};\n',
     'tools/new-thing.mjs': 'export {};\n',
+    'tools/test/test-psql-argv.mjs': 'export {};\n',
+    'tools/omnikom-cli/commands/staging.mjs': 'export {};\n',
+    'tools/omnikom-cli/test/harness.mjs': 'export {};\n',
     'tools/listed.mjs': 'export {};\n',
     'docs/a.md': '# a\n',
     'supabase/functions/staff-beta/plan.ts': 'export const p = 1;\n',
@@ -69,6 +72,11 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T1 select: a migration -> the walls it reaches, with the postgres flag', names(mig) === 'ICM index is fresh,database walls' && mig.postgres === true && mig.unmapped.length === 0, names(mig));
     check('T1 select: a lib file the walls do not own never starts Postgres', !lib.postgres && names(lib) === 'CLI unit tests,ICM index is fresh', names(lib));
     check('T1 select: ci.yml, full.yml, select.mjs, graph.mjs or no-test.tsv -> every FAST step, no wall', allOf.every(r => names(r) === fastHere && !r.postgres && r.all), JSON.stringify(allOf.map(names)));
+    // the psql argv gate reads every tracked tools/*.mjs by git ls-files at run time (the graph cannot see it), and its allow list names take-db.mjs:29 and harness.mjs:134 by line: a change to one of the four files that hold or mutate a psql spawn must run it (a full run caught a red that ci.yml missed)
+    const psqlStep = r => r.steps.find(s => s.name === 'psql argv gate'), psqlDef = sel.STEPS.find(s => s.name === 'psql argv gate');
+    const psqlFiles = ['tools/omnikom-cli/commands/staging.mjs', 'tools/omnikom-cli/test/mutate.mjs', 'tools/omnikom-cli/test/harness.mjs', 'tools/omnikom-cli/test/take-db.mjs'];
+    const psqlMiss = psqlFiles.filter(f => { const r = pick([f]); return !psqlStep(r) || psqlStep(r).cmd.join(' ') !== 'node tools/test/test-psql-argv.mjs' || r.unmapped.length !== 0; });
+    check('T1 select: a change to staging.mjs, mutate.mjs, harness.mjs or take-db.mjs (each alone) picks the "psql argv gate" step (node tools/test/test-psql-argv.mjs, no wall); a docs change and land.mjs do not', !!psqlDef && psqlMiss.length === 0 && !psqlStep(md) && !psqlStep(land), 'not picked: ' + psqlMiss.join(', ') + ' | def ' + !!psqlDef);
     // CI-DIET-3: a rule for each file a runner finds by name or by list, or reaches only inside database()
     const dashR = pick(['apps/dashboard/src/pages/staff/run-view.ts']), skillR = pick(['skills/programmatic-enterprise-web-performance/scripts/test-run-writer.mjs']), dbR = pick(['tools/omnikom-cli/test/take-db.mjs', 'tools/omnikom-cli/test/writer-db.mjs']);
     const dbStep = dbR.steps.find(s => s.name === 'CLI database tests'), dbDef = sel.STEPS.find(s => s.name === 'CLI database tests');

@@ -20,6 +20,7 @@ permissions:
 env:
   OMNIKOM_CI_FULL: '1'
 
+# one full run at a time: a newer run that is waiting cancels an older run that is still waiting (cancel-in-progress: false keeps the run that is already going)
 concurrency:
   group: full
   cancel-in-progress: false
