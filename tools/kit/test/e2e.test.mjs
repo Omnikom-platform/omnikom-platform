@@ -240,4 +240,82 @@ export const tests = [
     const got = String(r.stdout || '').trim().split(',').filter(Boolean).map(Number);
     ctx.eq(got, [...want].map(c => c.charCodeAt(0)), 'params.json positionLastLine as PowerShell 5.1 reads it (' + String(r.stderr || '').slice(0, 200) + ')');
   } },
+  // T-W7 (row a): the C2 block under Windows PowerShell 5.1 with .cmd stubs on a stub PATH: the PASS line carries each tool and its version
+  // (an empty "PASS C2 " told the owner nothing). Update-PathNow would read the registry PATH and drop the stubs: it is a no-op here.
+  { id: 'T-W7', windowsOnly: true, async run(ctx) {
+    const lines = readFileSync(join(E2E, 'run-e2e.ps1'), 'utf8').split(/\r?\n/);
+    const fn = name => {
+      const i = lines.findIndex(l => l.startsWith('function ' + name + ' ') || l.startsWith('function ' + name + '('));
+      if (i < 0) throw new Error('run-e2e.ps1 has no function ' + name);
+      let depth = 0, j = i;
+      for (; j < lines.length; j++) { depth += (lines[j].match(/{/g) || []).length - (lines[j].match(/}/g) || []).length; if (depth === 0) break; }
+      return lines.slice(i, j + 1).join('\n');
+    };
+    const a = lines.findIndex(l => l.startsWith("Check 'C2'")), b = lines.findIndex((l, i) => i > a && l.startsWith('} { [Environment]'));
+    ctx.ok(a > 0 && b > a, 'run-e2e.ps1 has no C2 block');
+    const minLine = lines.find(l => l.startsWith('$min = @{'));
+    const stub = join(ctx.dir, 'stub'); mkdirSync(stub, { recursive: true });
+    const cmd = (n, ...out) => writeFileSync(join(stub, n + '.cmd'), '@echo off\r\n' + out.map(o => 'echo ' + o).join('\r\n') + '\r\n');
+    cmd('node', 'v24.22.1'); cmd('git', 'git version 2.56.1.windows.2'); cmd('gh', 'gh version 2.92.0 (2026-04-28)', 'https://github.com/cli/cli/releases/tag/v2.92.0');
+    cmd('gitleaks', '8.30.1'); cmd('claude', '2.1.400 (Claude Code)');
+    const log = join(ctx.dir, 'result.log'), q = s => "'" + s.replace(/'/g, "''") + "'";
+    const script = ['$mut = @(); $log = ' + q(log) + "; $passed = 0; $userPathBefore = ''; function Update-PathNow { }", fn('Add-Line'), fn('Need'), fn('Check'), fn('Ver'), fn('Get-ToolVersions'), minLine, lines.slice(a, b + 1).join('\n')].join('\n');
+    const sys = process.env.SystemRoot || 'C:\\Windows';
+    const env = { ...ctx.env }; for (const k of Object.keys(env)) if (k.toUpperCase() === 'PATH') delete env[k];
+    env.Path = [stub, join(sys, 'System32'), join(sys, 'System32', 'WindowsPowerShell', 'v1.0')].join(';');
+    for (const k of Object.keys(env)) if (k.toLowerCase() === 'psmodulepath') delete env[k];
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', env, timeout: 120000 });
+    const out = existsSync(log) ? readFileSync(log, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean) : [];
+    ctx.eq(out, ['PASS C2 node 24.22.1, git 2.56.1, gh 2.92.0, gitleaks 8.30.1, claude 2.1.400'], 'C2 evidence line (' + String(r.stderr || r.stdout || '').slice(0, 200) + ')');
+  } },
+  // T-W8 (row a): a PASS line with no evidence text fails the sandbox verdict, for every check
+  { id: 'T-W8', async run() {
+    const { judgeSandbox } = await import('../e2e/e2e.mjs');
+    const rows = Array.from({ length: 14 }, (_, i) => 'PASS C' + i + ' ok C' + i);
+    const full = rows.join('\r\n') + '\r\nSANDBOX PASS 14/14\r\n';
+    const good = judgeSandbox(full, []);
+    if (!good.pass) throw new Error('a log with evidence on every line must pass: ' + good.text);
+    const bare = judgeSandbox(full.replace('PASS C2 ok C2', 'PASS C2 '), []);
+    if (bare.pass || !/no evidence C2/.test(bare.text)) throw new Error('PASS C2 with no evidence must fail "no evidence C2": ' + bare.text);
+    const bare7 = judgeSandbox(full.replace('PASS C7 ok C7', 'PASS C7'), []);
+    if (bare7.pass || !/no evidence C7/.test(bare7.text)) throw new Error('PASS C7 with no evidence at all must fail "no evidence C7": ' + bare7.text);
+    // every check C0..C13, in a plain run and in a mutate run (an unplanted check's bare PASS is no evidence there either)
+    for (const id of Array.from({ length: 14 }, (_, i) => 'C' + i)) {
+      const bareOf = ls => ls.map(l => (l.startsWith('PASS ' + id + ' ') ? 'PASS ' + id + ' ' : l)).join('\r\n');
+      const plain = judgeSandbox(bareOf(rows) + '\r\nSANDBOX PASS 14/14\r\n', []);
+      if (plain.pass || !new RegExp('no evidence ' + id + '\\b').test(plain.text)) throw new Error('plain run, PASS ' + id + ' with no evidence must fail "no evidence ' + id + '": ' + plain.text);
+      const planted = id === 'C6' ? 'C5' : 'C6', mrows = rows.map(l => (l.startsWith('PASS ' + planted + ' ') ? 'FAIL ' + planted + ' caught' : l));
+      const mgood = judgeSandbox(mrows.join('\r\n') + '\r\nSANDBOX FAIL 13/14\r\n', [planted]);
+      if (!mgood.pass) throw new Error('mutate ' + planted + ' with evidence on every line must pass: ' + mgood.text);
+      const mbare = judgeSandbox(bareOf(mrows) + '\r\nSANDBOX FAIL 13/14\r\n', [planted]);
+      if (mbare.pass || !new RegExp('no evidence ' + id + '\\b').test(mbare.text)) throw new Error('mutate ' + planted + ', PASS ' + id + ' with no evidence must fail "no evidence ' + id + '": ' + mbare.text);
+    }
+  } },
+  // T-W9 (row b): the pack list is written by node as UTF-8 with no BOM; Windows PowerShell 5.1 reads such a file as ANSI,
+  // so a memory note with a non-ASCII name ("caf" + e acute) was "missing" in C6. The block must read the list as UTF-8.
+  { id: 'T-W9', windowsOnly: true, async run(ctx) {
+    const lines = readFileSync(join(E2E, 'run-e2e.ps1'), 'utf8').split(/\r?\n/);
+    const fn = name => {
+      const i = lines.findIndex(l => l.startsWith('function ' + name + ' ') || l.startsWith('function ' + name + '('));
+      if (i < 0) throw new Error('run-e2e.ps1 has no function ' + name);
+      let depth = 0, j = i;
+      for (; j < lines.length; j++) { depth += (lines[j].match(/{/g) || []).length - (lines[j].match(/}/g) || []).length; if (depth === 0) break; }
+      return lines.slice(i, j + 1).join('\n');
+    };
+    const a = lines.findIndex(l => l.startsWith('$memKey = ')), b = lines.findIndex((l, i) => i > a && l.startsWith('} { '));
+    ctx.ok(a > 0 && b > a, 'run-e2e.ps1 has no C6 block');
+    const note = 'caf' + String.fromCharCode(0xe9) + '-notes.md', sha = createHash('sha256').update('hello').digest('hex');
+    const root = join(ctx.dir, 'w9'), claude = join(root, 'home', '.claude'), ws = join(root, 'ws');
+    mkdirSync(join(ws, '.claude', 'agents'), { recursive: true }); writeFileSync(join(ws, '.claude', 'agents', 'tools-builder.md'), 'agent');
+    const memDir = join(claude, 'projects', ws.replace(/[^A-Za-z0-9]/g, '-'), 'memory'); mkdirSync(memDir, { recursive: true });
+    writeFileSync(join(memDir, 'MEMORY.md'), 'hello'); writeFileSync(join(memDir, note), 'hello');
+    const list = join(root, 'list.txt'), log = join(root, 'result.log');
+    writeFileSync(list, 'memory|MEMORY.md|' + sha + '\nmemory|' + note + '|' + sha + '\n', 'utf8');
+    const q = s => "'" + s.replace(/'/g, "''") + "'";
+    const script = ['$mut = @(); $log = ' + q(log) + '; $passed = 0; $claude = ' + q(claude) + '; $ws = ' + q(ws) + '; $listFile = ' + q(list), fn('Add-Line'), fn('Need'), fn('Check'), lines.slice(a, b + 1).join('\n')].join('\n');
+    const env = { ...ctx.env }; for (const k of Object.keys(env)) if (k.toLowerCase() === 'psmodulepath') delete env[k];
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { encoding: 'utf8', env, timeout: 120000 });
+    const out = existsSync(log) ? readFileSync(log, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(l => /^(PASS|FAIL) C6/.test(l)) : [];
+    ctx.eq(out.map(l => l.slice(0, 7)), ['PASS C6'], 'C6 on a pack list with a non-ASCII note name: ' + out.join(' | ') + ' ' + String(r.stderr || '').slice(0, 200));
+  } },
 ];

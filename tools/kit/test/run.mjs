@@ -16,6 +16,8 @@ const CLI = join(HERE, '..', 'cli.mjs');
 const REAL = realPaths(process.env);
 // T-W3 runs powershell.exe with .cmd stubs, T-W4 runs the C6 block under powershell.exe; T-D1's doctor reads hook paths of the drive-letter form only (CI's Linux runner: T-W3 got [], T-D1 no hook-path-missing line)
 const WINDOWS_ONLY = new Set(['T-G1', 'T-A0', 'T-H1', 'T-W3', 'T-W4', 'T-W6', 'T-D1']);
+// a test may also carry windowsOnly: true itself (a later step never edits this set)
+const winOnly = t => WINDOWS_ONLY.has(t.id) || t.windowsOnly === true;
 
 const args = process.argv.slice(2);
 const only = args.includes('--only') ? args[args.indexOf('--only') + 1].split(',') : null;
@@ -36,13 +38,13 @@ const has = tool => { const r = spawnSync(tool, ['--version'], { encoding: 'utf8
 // gitleaks: never a second download step in the workflows (tools.json pins the one copy, the guards count 4). Missing on PATH -> the repo's own pinned,
 // sha256-checked `tools ensure --only gitleaks` puts it in <repo>/.tools/bin, which then leads PATH for this run and every child (pack, guard).
 const BIN = join(HERE, '..', '..', '..', '.tools', 'bin');
-const needsGitleaks = picked.some(t => !(WINDOWS_ONLY.has(t.id) && process.platform !== 'win32') && (t.needs || []).includes('gitleaks'));
+const needsGitleaks = picked.some(t => !(winOnly(t) && process.platform !== 'win32') && (t.needs || []).includes('gitleaks'));
 if (needsGitleaks && spawnSync('gitleaks', ['--version'], { encoding: 'utf8', timeout: 20000 }).error) {
   spawnSync(process.execPath, [join(HERE, '..', '..', 'omnikom-cli', 'omnikom.mjs'), 'tools', 'ensure', '--only', 'gitleaks'], { encoding: 'utf8', timeout: 300000, cwd: join(HERE, '..', '..', '..') });
   process.env.PATH = BIN + delimiter + (process.env.PATH || '');
 }
 for (const need of ['git', 'gitleaks']) {
-  if (picked.some(t => !(WINDOWS_ONLY.has(t.id) && process.platform !== 'win32') && (t.needs || []).includes(need)) && !has(need)) {
+  if (picked.some(t => !(winOnly(t) && process.platform !== 'win32') && (t.needs || []).includes(need)) && !has(need)) {
     console.error('BLOCKED ' + need + ' not on PATH; unblocks: install ' + need + (need === 'gitleaks' ? ' 8.30.1' : '') + ' and put it on PATH');
     process.exit(3);
   }
@@ -50,7 +52,7 @@ for (const need of ['git', 'gitleaks']) {
 
 let pass = 0, fail = 0, skip = 0;
 for (const t of picked) {
-  if (WINDOWS_ONLY.has(t.id) && process.platform !== 'win32') { skip++; console.log('SKIP windows-only ' + t.id); continue; }
+  if (winOnly(t) && process.platform !== 'win32') { skip++; console.log('SKIP windows-only ' + t.id); continue; }
   const D = mkdtempSync(join(tmpdir(), 'kit-test-'));
   const env = { ...process.env, ...isolation(D, overrides) };
   const ctx = {

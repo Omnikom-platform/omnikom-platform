@@ -72,6 +72,7 @@ Check 'C2' {
     Need ($t.v -and $t.v -ge $min[$t.n]) "$($t.n) $($t.v) below $($min[$t.n]) (line: $($t.line))"
     $ev += "$($t.n) $($t.v)"
   }
+  $ev -join ', '
 } { [Environment]::SetEnvironmentVariable('Path', $userPathBefore, 'User'); Remove-Item C:\kit-stub -Recurse -Force -ErrorAction SilentlyContinue; Update-PathNow }
 
 # C3: the profile clone is at profileSha and clean
@@ -122,7 +123,7 @@ $listFile = "C:\kit-out\pack-list-$stamp.txt"; $posFile = "C:\kit-out\pack-posit
 $memKey = ($ws -replace '[^A-Za-z0-9]', '-'); $memMd = Join-Path $claude "projects\$memKey\memory\MEMORY.md"; $memBytes = if (Test-Path $memMd) { [IO.File]::ReadAllBytes($memMd) } else { $null }
 Check 'C6' { if ($null -ne $memBytes -and $memBytes.Length -gt 0) { $b = [byte[]]$memBytes.Clone(); $b[0] = $b[0] -bxor 1 } else { $b = [byte[]]@(1); New-Item -ItemType Directory -Force (Split-Path $memMd) | Out-Null }; [IO.File]::WriteAllBytes($memMd, $b) } {
   $n = 0
-  foreach ($row in (Get-Content $listFile)) {
+  foreach ($row in (Get-Content -Encoding UTF8 $listFile)) {
     $a, $rel, $sha = $row -split '\|'
     if ($a -eq 'ws' -and $rel -eq 'head-of-operations/.claude/POSITION.md') { continue }
     $base = switch ($a) { 'memory' { Join-Path $claude "projects\$memKey\memory" } 'lean' { Join-Path $claude 'lean' } default { $ws } }
