@@ -23,6 +23,9 @@ export function renderWsb(template, kit) { return template.split('<KIT>').join(S
 export function judgeSandbox(log, mutate = []) {
   log = String(log).replace(/^\uFEFF/, ''); // PowerShell writes the log with a BOM: without this C0 (line 1) was never counted
   const rows = log.split(/\r?\n/).map(l => /^(PASS|FAIL) (C\d+)\b/.exec(l)).filter(Boolean);
+  // a PASS line with no evidence text tells the owner nothing: it fails, for every check
+  const bare = log.split(/\r?\n/).map(l => /^PASS (C\d+)\s*$/.exec(l)).filter(Boolean).map(m => m[1]);
+  if (bare.length) return { pass: false, text: 'SANDBOX FAIL no evidence ' + bare.join(',') };
   const failed = rows.filter(r => r[1] === 'FAIL').map(r => r[2]).sort(), passed = rows.length - failed.length;
   if (mutate.length) {
     // a plant that threw ("FAIL Cn plant failed: ...") was never caught by its check
