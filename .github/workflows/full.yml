@@ -1,5 +1,5 @@
 # full.yml (CI-DIET, owner M424): the heavy sweep, off the land path. Today's ci.yml jobs, commands unchanged, as two matrix jobs: checks (11 entries,
-# max-parallel 4) and mutants (CLI 30, functions 4, search skill 5 shards, dashboard unit mutants 1, department mutants 8; max-parallel 7) and one Windows job (reports-g-mutants: the group G mutants of test-reports.mjs, windows-2025 pinned): 12 runners at most, so 8 of the account's 20 stay free
+# max-parallel 4) and mutants (CLI 30, functions 4, search skill 6 shards, dashboard unit mutants 1, department mutants 8; max-parallel 7) and one Windows job (reports-g-mutants: the group G mutants of test-reports.mjs, windows-2025 pinned): 12 runners at most, so 8 of the account's 20 stay free
 # for a land run (ci.yml, 9 jobs). the secret and workflow scans run in ci.yml only. Runs nightly at 02:17 UTC on master, on demand, and on check/*/*-fullproof
 # branches (the proof of this file before a land); not on every push to master. One run at a time, one waiting (group full, never cancelled): lands coalesce. A red run mails
 # ALERTS_TO (job alert, tools/omnikom-cli/lib/full-alert.mjs) with the run link, the red entries and the commits since the last green run;
@@ -294,44 +294,52 @@ jobs:
               node apps/dashboard/tests/unit-mutants.mjs
           - id: search-skill-mutants-1
             # owner: seo-and-audits
-            name: search skill mutants, shard 1 of 5
+            name: search skill mutants, shard 1 of 6
             timeout: 50
             deno: false
             postgres: false
             command: |
-              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 1/5
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 1/6
           - id: search-skill-mutants-2
             # owner: seo-and-audits
-            name: search skill mutants, shard 2 of 5
+            name: search skill mutants, shard 2 of 6
             timeout: 50
             deno: false
             postgres: false
             command: |
-              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 2/5
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 2/6
           - id: search-skill-mutants-3
             # owner: seo-and-audits
-            name: search skill mutants, shard 3 of 5
+            name: search skill mutants, shard 3 of 6
             timeout: 50
             deno: false
             postgres: false
             command: |
-              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/5
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 3/6
           - id: search-skill-mutants-4
             # owner: seo-and-audits
-            name: search skill mutants, shard 4 of 5
+            name: search skill mutants, shard 4 of 6
             timeout: 50
             deno: false
             postgres: false
             command: |
-              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 4/5
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 4/6
           - id: search-skill-mutants-5
             # owner: seo-and-audits
-            name: search skill mutants, shard 5 of 5
+            name: search skill mutants, shard 5 of 6
             timeout: 50
             deno: false
             postgres: false
             command: |
-              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 5/5
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 5/6
+          - id: search-skill-mutants-6
+            # owner: seo-and-audits
+            name: search skill mutants, shard 6 of 6
+            timeout: 50
+            deno: false
+            postgres: false
+            command: |
+              node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --mutants --shard 6/6
           - id: search-skill-long-mutants
             # owner: seo-and-audits
             name: search skill long mutants

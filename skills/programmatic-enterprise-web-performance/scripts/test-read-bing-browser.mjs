@@ -17,7 +17,7 @@ process.env.PEWP_GUARD_ALLOW = "chrome,google-chrome";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { J, W, mkTmp, rmTmp, checker, main } from "./lib-test-kit.mjs";
 import { spawnBrowser } from "./lib-browser-profile.mjs";
-import { CHROME_PATH } from "./cdp-measure.mjs";
+import { CHROME_PATH, DEVTOOLS_PORT_WAIT_MS } from "./cdp-measure.mjs";
 import { START_PAGE } from "./lib-reach-engine.mjs";
 import { recoverWall } from "./lib-wall-io.mjs";
 import { loadTemplates, writeSheet, markOk } from "./lib-phrase-sheet.mjs";
@@ -28,6 +28,16 @@ const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts
 const HOST = "read-bing-browser.test", SITE = "https://" + HOST + "/";
 const PACE = { tabsAtOnce: 1, afterLoadSeconds: 3, gapSeconds: 45, maxPagesPerRun: 30 };
 const DESC = { result: "li.b_algo", link: "h2 a", title: "h2", related: ".b_rs a", ask: ".rwrl", footerPlace: "#fl" };
+// UNIFY fix "bingb" (2026-12-21): GitHub's runner failed B0 at exactly 10 s ("did not open its DevTools port"), the fixed wait that fix "sm" removed from cdp-measure. A RUNNING browser gets the shared
+// DEVTOOLS_PORT_WAIT_MS (60 s) to write its port; one that has ENDED without a port fails at once (no waiting out the clock). Returns the port, or null.
+export async function waitDevToolsPort({ dir, proc, limitMs = DEVTOOLS_PORT_WAIT_MS, stepMs = 100 }) {
+  const until = Date.now() + limitMs;
+  for (;;) {
+    try { const p = Number(fs.readFileSync(path.join(dir, "DevToolsActivePort"), "utf8").split("\n")[0].trim()); if (p) return p; } catch { /* not yet */ }
+    if (proc.exitCode !== null || proc.signalCode !== null || Date.now() >= until) return null;
+    await sleep(stepMs);
+  }
+}
 // B5: the test browser is never the owner's: not the debug port 9333, not an Edge, not a profile outside the temp folder
 export const ownerBrowserRefusal = ({ port, exe, dir }) => Number(port) === 9333 ? "port 9333 is the owner's debug Edge" : /msedge|edge/i.test(path.basename(String(exe || ""))) ? "an Edge is the owner's browser" : dir && !path.resolve(String(dir)).startsWith(path.resolve(os.tmpdir())) ? "the profile is not in the temp folder" : null;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -75,8 +85,7 @@ async function browser() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-rb-chrome-"));
   const proc = spawnBrowser({ exe: CHROME_PATH, dir, args: ["--headless=new", "--remote-debugging-port=0", "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--mute-audio", "about:blank"], options: { stdio: "ignore", windowsHide: true } });
   proc.on("error", () => {});
-  let port = null;
-  for (let i = 0; i < 100 && !port; i++) { await sleep(100); try { port = Number(fs.readFileSync(path.join(dir, "DevToolsActivePort"), "utf8").split("\n")[0].trim()) || null; } catch { /* not yet */ } }
+  const port = await waitDevToolsPort({ dir, proc });
   BR = { proc, dir, port };
   if (!port) { closeBrowser(); throw new Error("the test browser did not open its DevTools port"); }
   const refusedPort = ownerBrowserRefusal({ port, dir });
@@ -111,6 +120,15 @@ async function scenarios(dir) {
   const results = [], check = checker(results);
   // B5 first: no browser is needed to prove that the test refuses the owner's browser
   check("B5: the test refuses port 9333, any Edge and a profile outside the temp folder, and accepts its own temp Chrome", ownerBrowserRefusal({ port: 9333 }) !== null && ownerBrowserRefusal({ exe: "C:/x/msedge.exe" }) !== null && ownerBrowserRefusal({ dir: path.join(path.parse(os.tmpdir()).root, "owner-profile") }) !== null && ownerBrowserRefusal({ port: 41234, exe: "C:/x/chrome.exe", dir: path.join(os.tmpdir(), "p") }) === null, "");
+  // B6/B7: the port wait (no browser needed): the limit is the shared 60 s, and a browser that has ended fails at once, not after the limit
+  check("B6: a running browser gets the shared DEVTOOLS_PORT_WAIT_MS (60 s) to write its port, not a fixed 10 s", DEVTOOLS_PORT_WAIT_MS === 60000 && /limitMs = DEVTOOLS_PORT_WAIT_MS/.test(waitDevToolsPort.toString()), "DEVTOOLS_PORT_WAIT_MS is " + DEVTOOLS_PORT_WAIT_MS);
+  { const d = fs.mkdtempSync(path.join(os.tmpdir(), "pewp-rb-wait-")), ended = spawnSync(process.execPath, ["-e", "0"], { stdio: "ignore", timeout: 10000 }), t0 = Date.now();
+    const gone = await waitDevToolsPort({ dir: d, proc: { exitCode: ended.status, signalCode: null } }), ms = Date.now() - t0;
+    const t1 = Date.now(), live = await waitDevToolsPort({ dir: d, proc: { exitCode: null, signalCode: null }, limitMs: 1500, stepMs: 50 }), liveMs = Date.now() - t1;
+    setTimeout(() => fs.writeFileSync(path.join(d, "DevToolsActivePort"), "41234\n/devtools/browser/x"), 400);
+    const late = await waitDevToolsPort({ dir: d, proc: { exitCode: null, signalCode: null }, limitMs: 5000, stepMs: 50 });
+    fs.rmSync(d, { recursive: true, force: true });
+    check("B7: a browser that ended without a port fails at once (under 1 s, not the limit); a running one is waited for up to the limit and a port written late (after 0.4 s) is read", gone === null && ms < 1000 && live === null && liveMs >= 1400 && late === 41234, JSON.stringify({ gone, ms, live, liveMs, late })); }
   let br;
   try { br = await browser(); } catch (e) { check("B0: the test browser opens on its own temp profile", false, "no test browser: " + e.message); return results; }
   const tmp = mkTmp("read-bing-browser"), srv = await startServer();
