@@ -52,6 +52,12 @@ async function a0(ctx) {
     const text = readFileSync(SCRIPT, 'utf8');
     // B7b: the task is removed only when the test path is empty, like the HKCU writes
     ctx.ok(/if \(-not \$env:KIT_BOOTSTRAP_TEST_PATH -and [^\r\n]*\{ Unregister-ScheduledTask/.test(text), 'B7b Unregister-ScheduledTask is not guarded by -not $env:KIT_BOOTSTRAP_TEST_PATH on its line');
+    // B12 (S15): update and hourly --register run only behind the test-path guard (the real second-run lines are T-U5's); the guard is the block's first line
+    { const b = /^# B12[^\r\n]*\r?\n(?:#[^\r\n]*\r?\n)*(if \(-not \$env:KIT_BOOTSTRAP_TEST_PATH\) \{[\s\S]*?)\r?\n\r?\n# B11/m.exec(text);
+      ctx.ok(b && /\$kit update/.test(b[1]) && /hourly --register/.test(b[1]), 'B12 block (guard line, update, hourly --register) not found');
+      const n = (s, re) => (s.match(re) || []).length;
+      ctx.eq(n(text, /\$kit update\b/g), n(b[1], /\$kit update\b/g), 'a node $kit update line lies outside the B12 guard');
+      ctx.eq(n(text, /hourly --register/g), n(b[1], /hourly --register/g), 'hourly --register lies outside the B12 guard'); }
     // B2 installs claude with Anthropic's official installer on the latest channel (owner 2026-12-20 10:55 PM, HEAD 10:56 PM)
     ctx.ok(text.includes("Invoke-WebRequest 'https://claude.ai/install.ps1'"), 'B2 does not fetch https://claude.ai/install.ps1');
     ctx.ok(/-File \$inst latest;/.test(text), 'B2 install.ps1 argument is not latest');

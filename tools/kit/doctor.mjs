@@ -47,6 +47,8 @@ export async function runDoctor(argv, env = process.env, say = l => process.stdo
   }
   let state = {}; try { state = JSON.parse(readFileSync(join(home, '.omnikom-kit', 'state.json'), 'utf8')); } catch { state = {}; }
   if (!state.packSha256) fail('pack-not-applied');
+  // kit self-update (S15): the last update's selftest failed = this machine runs older code than master; a rolled-back sha is held
+  if (state.lastUpdate && state.lastUpdate.result === 'FAIL') fail('code-pinned-behind', String(state.lastUpdate.sha || ''));
   if (!existsSync(join(ws, 'head-of-operations', '.claude', 'POSITION.md'))) fail('position-missing');
   // INFO
   try {
@@ -57,6 +59,7 @@ export async function runDoctor(argv, env = process.env, say = l => process.stdo
       if (!seen.has(p)) { seen.add(p); if (!existsSync(p)) info('hook-path-missing', p); }
     }
   } catch { /* no settings.json */ }
+  try { const h = readFileSync(join(home, '.omnikom-kit', 'hold.txt'), 'utf8').trim(); if (h) info('kit-held', h); } catch { /* no hold */ }
   const ghIn = fake ? fake.ghSignedIn : run('gh', ['auth', 'status'], { env }).status === 0;
   if (!ghIn) info('gh-signed-out');
   const clIn = fake ? fake.claudeSignedIn : (typeof mk.claudeExe === 'string' && isFile(mk.claudeExe) && run(mk.claudeExe, ['auth', 'status'], { env }).status === 0);
