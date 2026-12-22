@@ -58,7 +58,7 @@ export function decodePng(buf) {
 const pyRound = (x) => { const r = Math.round(x); return Math.abs(x % 1) === 0.5 && r % 2 !== 0 ? r - 1 : r; };
 const snap = (c) => Math.min(255, pyRound(c / 4) * 4);
 // colorsys.rgb_to_hls on 0-255 channels: [h 0-1, l, s]
-function toHls(r, g, b) {
+export function toHls(r, g, b) {
   r /= 255; g /= 255; b /= 255;
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mn + mx) / 2;
   if (mn === mx) return [0, l, 0];

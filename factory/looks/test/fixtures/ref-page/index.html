@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Juniper Hollow Joinery</title>
+<!-- A made page for ref-sheet.test.mjs. Every business, town and sentence here is invented; the CSS values are the test's truth. -->
+<style>
+:root{--page:#f6f3ec;--card:#ffffff;--ink:#1f2a24;--soft:#5d6b62;--accent:#b4531f;--dark:#17251d;--line:#d9d3c4;--ease:cubic-bezier(0.22,1,0.36,1)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--page);color:var(--ink);font:400 16px/1.5 Verdana,sans-serif}
+h1,h2,h3{font-family:Georgia,serif;font-weight:700;line-height:1.15}
+h1{font-size:34px}h2{font-size:28px}h3{font-size:19px}
+.w{max-width:1200px;margin:0 auto;padding:0 24px}
+header{border-bottom:1px solid var(--line)}
+header .w{display:flex;justify-content:space-between;align-items:center;min-height:72px}
+header nav{display:flex;gap:24px}
+a{color:var(--ink);text-decoration:none;transition:color 200ms var(--ease)}
+section{padding:48px 0}
+.btn{display:inline-flex;align-items:center;min-height:48px;padding:0 24px;border-radius:999px;background:var(--accent);color:#fff;font-weight:600;transition:filter 200ms var(--ease)}
+.hero .w{display:grid;gap:32px}
+.hero .copy{display:grid;gap:16px;justify-items:start;animation:in 400ms var(--ease) both}
+.hero img{width:100%;height:240px;border-radius:24px;object-fit:cover;display:block}
+.small{font-size:14px;color:var(--soft)}
+.cards .w{display:grid;gap:24px}
+.cards h2{grid-column:1/-1}
+.card{background:var(--card);border-radius:16px;padding:24px;box-shadow:0 8px 24px rgba(0,0,0,0.08);display:grid;gap:8px}
+.card p{color:var(--soft)}
+.band{background:var(--dark);color:var(--page);text-align:center}
+.band .w{display:grid;gap:16px;justify-items:center}
+footer{background:var(--card);padding:32px 0;border-top:1px solid var(--line)}
+footer p{color:var(--soft);font-size:14px}
+@keyframes in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media (min-width:900px){
+body{font-size:17px}
+h1{font-size:64px}h2{font-size:44px}h3{font-size:22px}
+section{padding:96px 0}
+.hero .w{grid-template-columns:1fr 1fr;align-items:center}
+.hero img{height:420px}
+.cards .w{grid-template-columns:repeat(3,1fr)}
+}
+</style>
+</head>
+<body>
+<header><div class="w"><a href="#">Juniper Hollow Joinery</a><nav><a href="#">Our benches</a><a href="#">Visit the yard</a></nav></div></header>
+<main>
+<section class="hero"><div class="w">
+<div class="copy"><h1>Oak benches built in Marlow Fen</h1><p>Each bench is cut, joined and oiled by two people in one shed behind the mill.</p><a class="btn" href="#">Ask for a drawing</a><p class="small">Drawings take about a week in the busy months.</p></div>
+<img alt="" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='600' height='420'%3E%3Crect width='600' height='420' fill='%23887766'/%3E%3C/svg%3E">
+</div></section>
+<section class="cards"><div class="w"><h2>Three ways we work</h2>
+<div class="card"><h3>Garden benches</h3><p>Green oak, pegged joints and no screws in any seat.</p></div>
+<div class="card"><h3>Hall settles</h3><p>Seasoned ash with a lifting lid for boots and leads.</p></div>
+<div class="card"><h3>Chapel pews</h3><p>Repairs to old pews, matched board by board.</p></div>
+</div></section>
+<section class="band"><div class="w"><h2>Come and sit on one first</h2><p>The yard is open on Saturday mornings.</p><a class="btn" href="#">Plan a visit</a></div></section>
+</main>
+<footer><div class="w"><p>Juniper Hollow Joinery, Mill Lane, Marlow Fen</p></div></footer>
+</body>
+</html>
