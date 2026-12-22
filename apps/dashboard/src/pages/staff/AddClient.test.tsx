@@ -71,6 +71,13 @@ describe('AddClient: steps 2 to 5', () => {
     await expect(savePlace(api, WS, { ...PLACE, state: 'fl' })).rejects.toBeInstanceOf(FormProblem);
     expect(calls).toHaveLength(0);
   });
+  it('a Google profile over 500 characters is refused in words before any call (place_ok takes 1 to 500)', async () => {
+    const { api, calls } = fake();
+    await expect(savePlace(api, WS, { ...PLACE, profile: 'x'.repeat(501) })).rejects.toThrow(/Google profile.*500 characters/);
+    expect(calls).toHaveLength(0);
+    await savePlace(api, WS, { ...PLACE, profile: 'x'.repeat(500) });
+    expect(calls).toHaveLength(1);
+  });
   it('a good place is one set_answer position.place with the shape of place_ok', async () => {
     const { api, calls } = fake();
     await savePlace(api, WS, { ...PLACE, kind: 'branch', address: '1 Main St' });

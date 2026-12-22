@@ -122,6 +122,15 @@ describe('saveProfileAnswer: the calls', () => {
   });
 });
 
+describe('the database test sends what the screen sends (tenancy.test.sql T73)', () => {
+  const sql = readFileSync(resolve(REPO, 'supabase/tests/tenancy.test.sql'), 'utf8');
+  it.each([['tx-austin', 'yes', ''], ['fl-tampa', 'no', 'https://maps.app.goo.gl/abc']] as const)('the set_answer line of %s is built from saveProfileAnswer', async (place, answer, link) => {
+    const s = send(); await saveProfileAnswer(s.send, WS, place, answer, link);
+    const a = s.calls[0]![1];
+    expect(sql).toContain(`service.set_answer(s, w, '${a.question}', '${a.item}', '${JSON.stringify(a.value)}'::jsonb, '${a.source}')`);
+  });
+});
+
 describe('the Run screen', () => {
   it('a confirm-profile wait shows each place with its found profile; Yes only where one was found', () => {
     const tree = profilePanel({ rows: profilePlaces(PLACES, [FOUND]), links: {}, problems: {}, busy: false, onLink: noop, onProblem: noop, onSave: noop });

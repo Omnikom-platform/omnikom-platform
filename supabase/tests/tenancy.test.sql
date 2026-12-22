@@ -5964,5 +5964,39 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   assert x ->> 'next_question' = 'position.reach', 'T69e the whole board names position.reach for A: ' || coalesce(x ->> 'next_question', 'null');
 end $$;
 
+-- ===== T73 PROFILE-SAVE (migration 73): "is this your Google profile?" is saved per place. The set_answer calls for a1 are the ones the screen sends (apps/dashboard/src/pages/staff/profile-confirm.test.tsx builds them from saveProfileAnswer and fails when they differ). TEST rows only. Mutants "profile73: ..." in run-local.mjs =====
+reset role;
+insert into workspaces (id, slug, name, industry) values
+  ('73737373-0000-0000-0000-0000000000a1', 'te' || 'st-t73-a', 'TEST T73 A', 'test'), ('73737373-0000-0000-0000-0000000000a2', 'te' || 'st-t73-b', 'TEST T73 B', 'test');
+insert into business_answers (workspace_id, question, item, value, source)
+  select w::uuid, 'position.place', i, '{"kind":"served","city":"Testville","state":"CA","profile":"none"}'::jsonb, 'told'
+    from (values ('73737373-0000-0000-0000-0000000000a1', 'tx-austin'), ('73737373-0000-0000-0000-0000000000a1', 'fl-tampa'), ('73737373-0000-0000-0000-0000000000a2', 'ga-macon')) v(w, i);
+do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2'); w uuid := '73737373-0000-0000-0000-0000000000a1'; a1 uuid; a2 uuid; begin
+  -- (a) two places of the client: saved and confirmed
+  a1 := service.set_answer(s, w, 'confirm.profile', 'tx-austin', '{"answer":"yes"}'::jsonb, 'told');
+  perform service.confirm_answer(s, a1);
+  a2 := service.set_answer(s, w, 'confirm.profile', 'fl-tampa', '{"answer":"no","link":"https://maps.app.goo.gl/abc"}'::jsonb, 'told');
+  perform service.confirm_answer(s, a2);
+  assert (select count(*) from business_answers where workspace_id = w and question = 'confirm.profile' and confirmed_at is not null) = 2, 'T73a two answers for two places are saved and confirmed';
+  -- (b) only one of the client's own places
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'ga-macon', '{"answer":"yes"}'::jsonb, 'told')$q$, s, w), 'I-ANSWER profile');
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'tx-nowhere', '{"answer":"yes"}'::jsonb, 'told')$q$, s, w), 'I-ANSWER profile');
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', '', '{"answer":"yes"}'::jsonb, 'told')$q$, s, w), 'business_answers_place');
+  -- a place that was removed: its answer cannot be given again
+  delete from business_answers where workspace_id = w and question = 'position.place' and item = 'fl-tampa';
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'fl-tampa', '{"answer":"none"}'::jsonb, 'told')$q$, s, w), 'I-ANSWER profile');
+  -- (c) the value has the shape the screen sends
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'tx-austin', '"yes"'::jsonb, 'told')$q$, s, w), 'business_answers_place');
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'tx-austin', '{"answer":"maybe"}'::jsonb, 'told')$q$, s, w), 'business_answers_place');
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'tx-austin', '{"answer":"yes","note":"x"}'::jsonb, 'told')$q$, s, w), 'business_answers_place');
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'tx-austin', '{"answer":"yes","link":"https://maps.app.goo.gl/abc"}'::jsonb, 'told')$q$, s, w), 'business_answers_place');
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'tx-austin', '{"answer":"no","link":"http://maps.app.goo.gl/abc"}'::jsonb, 'told')$q$, s, w), 'business_answers_place');
+  -- (d) another question still takes no item: the profile of the whole business (position.profile) is saved without one, and never with a place
+  a1 := service.set_answer(s, w, 'position.profile', '', '"https://maps.app.goo.gl/abc"'::jsonb, 'told');
+  perform service.confirm_answer(s, a1);
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'position.profile', 'tx-austin', '"none"'::jsonb, 'told')$q$, s, w), 'business_answers_place');
+  perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'test.name', 'tx-austin', '"x"'::jsonb, 'told')$q$, s, w), 'business_answers_place');
+end $$;
+
 select 'ALL TENANCY TESTS PASSED' as result;
 rollback;
