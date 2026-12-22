@@ -16,6 +16,7 @@ SWITCHES.add('proof'); SWITCHES.add('verify');   // seo ledger, seo proof-gates
 
 // Flags that were renamed: a wrapped tool that is given the old spelling is told the new one (lib/wrap.mjs also refuses a row that declares one).
 export const RETIRED = { dry: 'dry-run' };
+const REPEATABLE = new Set(['also']);   // done: every --also is kept, as a list
 
 // With `declared` (a wrapped tool's flags: name to { value: true | false }) only those flags and --help are accepted, and a flag that takes a value may be given once; without it, as always.
 export function parseArgs(argv, declared) {
@@ -46,7 +47,7 @@ export function parseArgs(argv, declared) {
       if (value === undefined || value.startsWith('--')) throw new Usage(`--${name} needs a value`);
       i++;
     }
-    flags[name] = value;
+    flags[name] = REPEATABLE.has(name) ? [...(flags[name] || []), value] : value;
   }
   return { positionals, flags };
 }

@@ -10805,6 +10805,48 @@
    "features": []
   },
   {
+   "id": "already-done-search",
+   "name": "Is this already done?",
+   "aka": [
+    "omnikom done"
+   ],
+   "what": "Shows what was already done about a few words: the owner's own words first, then commits, open branches, job folders and this register, newest first, with the age of each find.",
+   "stage": "build-tools",
+   "owner": "cli-and-testing",
+   "state": "by-hand",
+   "verdict": "keep",
+   "why": "The owner, 2026-12-22: work was ordered that was already done. Every order starts with this search.",
+   "run": "omnikom done \"<words>\" [--also \"<other name>\"]",
+   "code": [
+    "tools/omnikom-cli/commands/done.mjs"
+   ],
+   "tests": [
+    "tools/omnikom-cli/test/done.mjs"
+   ],
+   "reads": [
+    {
+     "what": "commits and branches",
+     "path": "git log of code/main, the client repositories and the site repositories"
+    },
+    {
+     "what": "job folders, state and log files, the position file, the owner's words",
+     "path": ".md files of the workspace"
+    },
+    {
+     "what": "the map of the engine",
+     "path": "work/map/register.json"
+    }
+   ],
+   "writes": [
+    {
+     "what": "an index that saves time",
+     "path": "~/.omnikom/done-index-*.json"
+    }
+   ],
+   "calledBy": [],
+   "features": []
+  },
+  {
    "id": "agent-session-starter",
    "name": "AI session and helper starter",
    "aka": [
