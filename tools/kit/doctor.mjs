@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { machineFilePath } from '../omnikom-cli/lib/machine.mjs';
 import { conflictPaths } from './profile-sync.mjs';
 import { scriptMain, Usage, parseFlags } from './lib/kit-errors.mjs';
+import { machineIdentity } from './lib/git-identity.mjs';
 
 export const MIN = { node: '24.22.1', git: '2.56.1', gh: '2.92.0', gitleaks: '8.30.1', claude: '2.1.341' };
 const cmp = (a, b) => { for (let i = 0; i < 3; i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d; } return 0; };
@@ -68,7 +69,13 @@ export async function runDoctor(argv, env = process.env, say = l => process.stdo
   // drive-absent: the work Drive folder (KIT_DRIVE_DIR, else the first G:-Z: letter holding "My Drive"; G: when none) is not there
   { const dirs = env.KIT_DRIVE_DIR ? [env.KIT_DRIVE_DIR] : 'GHIJKLMNOPQRSTUVWXYZ'.split('').map(l => l + ':\\My Drive');
     if (!dirs.some(isDir)) info('drive-absent', dirs[0]); }
+  // WARN: not counted and never the exit code. apply-pack sets the head's name and address; without one a commit here fails
+  const warns = [];
+  let id = null;
+  try { id = machineIdentity(env); } catch { warns.push('git-identity-unread (git could not read its config: run git config --global --get user.name and read its error)'); }
+  if (id && (!id.name || !id.email)) warns.push('git-identity-missing (set it: git config --global user.name "<name>"; git config --global user.email "<address>")');
   for (const l of fails) say('FAIL ' + l);
+  for (const l of warns) say('WARN ' + l);
   for (const l of infos) say('INFO ' + l);
   say('doctor: ' + fails.length + ' fail, ' + infos.length + ' info');
   return fails.length ? 1 : 0;

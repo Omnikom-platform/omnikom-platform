@@ -9,6 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { scriptMain, Usage, Blocked, Refused, parseFlags } from './lib/kit-errors.mjs';
 import { wsKey } from './lib/pack-list.mjs';
+import { setMissingIdentity, dropMadeUpIdentity } from './lib/git-identity.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const same = (a, b) => resolve(a).toLowerCase() === resolve(b).toLowerCase();
@@ -32,7 +33,7 @@ export async function runApplyPack(argv, env = process.env, say = l => process.s
   if (!f.file || !f.workspace) throw new Usage('apply-pack needs --file <pack> --workspace <ws>');
   const ws = resolve(f.workspace), home = homedir(), kitDir = join(home, '.omnikom-kit');
   let raw, pack;
-  try { raw = readFileSync(f.file); pack = JSON.parse(gunzipSync(raw).toString('utf8')); } catch (e) { throw new Blocked('apply-pack: pack unreadable: ' + e.message, 'make a fresh pack with kit pack'); }
+  try { raw = readFileSync(f.file); pack = JSON.parse(gunzipSync(raw).toString('utf8')); } catch (e) { throw new Blocked('apply-pack: pack unreadable: ' + (e instanceof SyntaxError ? 'not JSON' : e.message), 'make a fresh pack with kit pack'); }
   if (!pack || pack.schema !== 1 || !Array.isArray(pack.files)) throw new Blocked('apply-pack: pack damaged (schema)', 'make a fresh pack with kit pack');
   const items = pack.files.map(x => {
     const buf = Buffer.from(String(x.b64), 'base64');
@@ -93,6 +94,8 @@ export async function runApplyPack(argv, env = process.env, say = l => process.s
   }
   for (const it of todo) atomicWrite(it.dest, it.buf);
   if (makeLink) { mkdirSync(dirname(link), { recursive: true }); symlinkSync(target, link, 'junction'); }
+  const identitySet = setMissingIdentity(pack.identity, env); // before the state is saved: a failed write is tried again
+  dropMadeUpIdentity(join(home, '.claude'), env);
   const kitState = { ...state, base: nextBase, appliedAt: new Date().toISOString(), workspace: ws };
   if (conflicts.length === 0) { kitState.packSha256 = packSha; delete kitState.conflicts; delete kitState.pendingPack; }
   else {
@@ -108,7 +111,7 @@ export async function runApplyPack(argv, env = process.env, say = l => process.s
     if (kitState.packSha256 === undefined) delete kitState.packSha256;
   }
   atomicWrite(statePath, Buffer.from(JSON.stringify(kitState, null, 2) + '\n'));
-  say('written ' + todo.length + ', same ' + sameCount + ', replaced ' + (diff.length + take.length) + (keptCount ? ', kept local ' + keptCount : ''));
+  say('written ' + todo.length + ', same ' + sameCount + ', replaced ' + (diff.length + take.length) + (keptCount ? ', kept local ' + keptCount : '') + (identitySet ? ', git identity set' : ''));
   if (conflicts.length > 0) throw new Refused(conflicts.length + ' file(s) changed on both sides; those files are untouched, the rest was applied. Both copies are in ' + kitState.conflictsDir + ' (.ours, .theirs, .base-sha); settle each with kit apply-pack --workspace <ws> --resolve <rel> --take ours|theirs [--append-ours-tail]:\n' + conflicts.map(c => '  ' + c.it.area + ' ' + c.it.rel).join('\n'));
   return 0;
 }

@@ -8,6 +8,7 @@ import { homedir, hostname } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { scriptMain, Usage, Blocked, parseFlags } from './lib/kit-errors.mjs';
+import { dropMadeUpIdentity } from './lib/git-identity.mjs';
 import { machineFilePath } from '../omnikom-cli/lib/machine.mjs';
 
 const git = (prof, args, env) => spawnSync('git', ['-C', prof, ...args], { encoding: 'utf8', timeout: 30000, env });
@@ -28,6 +29,7 @@ const hasIdentity = (prof, env) => ['GIT_AUTHOR_IDENT', 'GIT_COMMITTER_IDENT'].e
 
 // sets only what is missing, so an identity a person set stays; .invalid can receive no mail (RFC 2606)
 function setIdentity(prof, env) {
+  dropMadeUpIdentity(prof, env); // a real identity came after an earlier --enable
   if (hasIdentity(prof, env)) return;
   let device;
   try { device = JSON.parse(readFileSync(machineFilePath(env), 'utf8')).kitDevice; } catch { /* no machine file: the computer name */ }
