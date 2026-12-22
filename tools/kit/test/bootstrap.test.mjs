@@ -88,6 +88,7 @@ async function a0(ctx) {
     const toolsDir = join(dirname(SCRIPT), '..');
     cpSync(join(toolsDir, 'kit'), join(main, 'tools', 'kit'), { recursive: true, filter: s => !/[\\/]kit[\\/]test([\\/]|$)/.test(s) });
     cpSync(join(toolsDir, 'omnikom-cli', 'lib'), join(main, 'tools', 'omnikom-cli', 'lib'), { recursive: true });
+    put(join(main, 'tools', 'icm', 'index.mjs'), '// stub: node is a recording stub here\n');
     gitq(main, ['add', '.']); gitq(main, ['commit', '-q', '-m', 'kit']); gitq(main, ['push', '-q', 'backup-gh', 'master']);
     const LOCKED = '3.7.5';
     const ran = join(ctx.dir, 'setup-ran.txt');   // B7 runs the profile's setup.ps1: the stub leaves a mark
@@ -99,7 +100,11 @@ async function a0(ctx) {
     const rec = join(ctx.dir, 'npm-calls.txt');
     put(join(ctx.dir, 'stub', 'npm.cmd'), '@echo off\r\necho %*>> "' + rec + '"\r\nexit /b 0\r\n');
     const calls = () => (existsSync(rec) ? readFileSync(rec, 'utf8') : '').split(/\r?\n/).map(s => s.replace(/"/g, '').trim()).filter(Boolean);
+    // B5-icm: icm/ is not committed (S25c), so the fresh code/main gets its index from its own generator; the node stub records its arguments
+    const nodeRec = join(ctx.dir, 'node-calls.txt');
+    put(join(ctx.dir, 'stub', 'node.cmd'), '@echo off\r\necho %*>> "' + nodeRec + '"\r\necho ' + OUT.node + '\r\n');
     r = ps(ctx, ['-ProfileBundle', pbare], dir);
+    ctx.eq((readFileSync(nodeRec, 'utf8').match(/tools\\icm\\index\.mjs"? --quiet/g) || []).length, 1, 'the fresh code/main never made its icm index: ' + readFileSync(nodeRec, 'utf8'));
     ctx.ok(r.status === 3 && /BLOCKED kit bootstrap B8-pack/.test(r.out), 'B7c run: exit ' + r.status + ' ' + r.out.slice(-600));
     ctx.ok(existsSync(ran), 'B7 never ran the profile setup.ps1: ' + r.out.slice(-600));
     ctx.eq(calls().map(s => s.toLowerCase()), [('ci --prefix ' + join(ctx.dir, '.claude') + ' --ignore-scripts --no-audit --no-fund').toLowerCase()], 'npm calls on the first run');

@@ -4,9 +4,9 @@
 //   2. each branch, in the COMMAND-LINE ORDER (never sorted), boards only when the ci run of its own tip is green (else "not green"), is skipped
 //      when all its -U0 patch-ids are already in master, and otherwise has every commit cherry-picked in a scratch worktree (author and message
 //      kept). A conflict outside icm/ leaves the slice off (cherry-pick --abort, its files printed) and the later slices still board;
-//      --stop-at-conflict ends the train there. A conflict only in icm/ is taken from the train side: the regenerate fixes it;
+//      --stop-at-conflict ends the train there. A conflict only in icm/ is settled here (a file either side deleted stays deleted, else the train side);
 //   3. the -U0 patch-ids outside icm/ of the train commits must equal those of the reviewed commits, else REFUSED and nothing is pushed;
-//   4. icm is regenerated once by the generator of the train tip (tools/icm/index.mjs, then --check) as one commit; a failure is REFUSED
+//   4. the generator of the train tip (tools/icm/index.mjs --out <temp dir>, then --check --out) checks the index there; nothing is committed; a failure is REFUSED
 //      with the last 40 lines, nothing pushed, the local train branch kept;
 //   5. gitleaks (the pinned .tools/bin binary, lib/gitleaks.mjs) scans master..train tip: a secret, an error or a missing or wrong binary is REFUSED, nothing pushed;
 //   6. land/train-<stamp> is pushed. Land then needs ITS OWN green ci run (omnikom land land/train-<stamp>); nothing is landed or deleted here.
@@ -64,14 +64,18 @@ export async function train(ctx) {
     const data = { name, remote, master, boarded: [], left: [], lines };
     const boarded = [];
     const refuse = (code, ...more) => { keep = true; lines.push(...more, `local train kept: ${name} ${wt.run(['rev-parse', 'HEAD']).out}`); return result(false, code, data); };
-    // one commit onto the train; '' when it boarded, else why not (a conflict only in icm/ is taken from the train side and boards)
+    // one commit onto the train; '' when it boarded, else why not. A conflict only in icm/ boards: a file either side deleted stays
+    // deleted (icm/ is not tracked, a slice that still carries it must not bring it back), else the train side is kept
     const pick = c => {
       const r = wt.run(['cherry-pick', c], E);
       if (r.ok) return '';
       const un = wt.run(['diff', '--name-only', '--diff-filter=U']).out.split('\n').filter(Boolean), bad = un.filter(f => !f.startsWith('icm/'));
       if (un.length && !bad.length) {
-        for (const f of un) if (!wt.run(['checkout', '--ours', '--', f]).ok) wt.run(['rm', '-q', '--', f]);
-        wt.run(['add', '-A', 'icm']);
+        for (const f of un) {
+          const stages = wt.run(['ls-files', '-u', '--', f]).out;   // stage 2 = the train side, 3 = the slice side; a missing one = deleted there
+          if (/ 2\t/.test(stages) && / 3\t/.test(stages)) { wt.run(['checkout', '--ours', '--', f]); wt.run(['add', '-f', '--', f]); }
+          else wt.run(['rm', '-q', '-f', '--', f]);
+        }
         if (wt.run(['-c', 'core.editor=true', 'cherry-pick', '--continue'], E).ok) return '';
       }
       wt.run(['cherry-pick', '--abort']);
@@ -100,26 +104,16 @@ export async function train(ctx) {
       data.boarded.push(b);
     }
     if (!boarded.length) { lines.push('train is empty: no slice boarded; nothing pushed'); return result(false, 'TRAIN-EMPTY', data); }
-    // icm: the tip's own generator, then its --check, then one commit
+    // icm: icm/ is not tracked (S25c part 2): the tip's own generator writes the index into a temp dir and --check reads it there; nothing is committed
     if (existsSync(join(tree, 'tools', 'icm', 'index.mjs'))) {
       const gen = a => { const r = spawnSync(process.execPath, ['--max-old-space-size=256', 'tools/icm/index.mjs', ...a], { cwd: tree, encoding: 'utf8', timeout: 600000, windowsHide: true }); return { status: r.status === null ? 1 : r.status, text: `${r.stdout || ''}${r.stderr || ''}` }; };
-      const bad = gen([]).status ? gen([]) : gen(['--check']);
-      if (bad.status) {
-        const suspects = boarded.filter(s => git.run(['diff', '--name-only', `${s.base}..${s.tip}`, '--', 'tools/icm']).out).map(s => `suspect: ${s.branch} changed tools/icm/`);
-        return refuse('TRAIN-REFUSED', `REFUSED train: icm regenerate failed (exit ${bad.status})`, ...bad.text.trim().split('\n').slice(-40), ...suspects);
-      }
-      // the replacement gate (S25c part 1): the same generator writes into a temp dir and --check reads it there; the tracked-index steps above stay until this one has run green on a train
       const outDir = join(dir, 'icm-out');
       const bad2 = gen(['--out', outDir]).status ? gen(['--out', outDir]) : gen(['--check', '--out', outDir]);
-      if (bad2.status) return refuse('TRAIN-REFUSED', `REFUSED train: icm --out check failed (exit ${bad2.status})`, ...bad2.text.trim().split('\n').slice(-40));
-      lines.push('icm --out check OK');
-      wt.run(['add', '-A', 'icm']);
-      if (wt.run(['diff', '--cached', '--quiet']).ok) lines.push('icm unchanged');
-      else {
-        const c = wt.run(['commit', '-q', '-m', `icm: regenerate for train ${stamp}`], E);
-        if (!c.ok) throw new Blocked(`could not commit the icm index: ${firstLine(c.err)}`, 'check the repository');
-        lines.push(`icm regenerated ${wt.out(['rev-parse', 'HEAD'])}`);
+      if (bad2.status) {
+        const suspects = boarded.filter(s => git.run(['diff', '--name-only', `${s.base}..${s.tip}`, '--', 'tools/icm']).out).map(s => `suspect: ${s.branch} changed tools/icm/`);
+        return refuse('TRAIN-REFUSED', `REFUSED train: icm --out check failed (exit ${bad2.status})`, ...bad2.text.trim().split('\n').slice(-40), ...suspects);
       }
+      lines.push('icm --out check OK');
     }
     const sha = wt.out(['rev-parse', 'HEAD']);
     // gitleaks over everything the train adds to master (the pinned binary; a secret, an error or no usable binary refuses and nothing is pushed)

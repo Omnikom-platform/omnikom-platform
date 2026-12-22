@@ -22,5 +22,8 @@ film/
 # owner 2026-12-02: browser profiles for the logged-out AI-ask engine (22 MB, machine-local): never committed
 .profiles/
 
+# owner 2026-12-21 (KIT2 S25c): the ICM index is generated (tools/icm/index.mjs; the train, CI and truth check it in a temp dir), never committed
+/icm/
+
 # BROWSER-JOB-OBJECT: the compiled job holder (a dll made from the source in lib-browser-job.mjs, keyed by its hash); never committed
 .job-cache/

@@ -100,6 +100,9 @@ else {
   git -C $main merge --ff-only backup-gh/master; Assert-Exit 'B5-main' 'code/main has local commits; nothing pulled' }
 $kit = Join-Path $main 'tools\kit\cli.mjs'
 if (-not (Test-Path $kit)) { Stop-Blocked 'B5-kit' "$kit absent at $Ref" 'TOOLS lands the kit on master' }
+# icm/ is not committed (S25c): the checkout makes its own index
+$icm = Join-Path $main 'tools\icm\index.mjs'
+if (Test-Path $icm) { node $icm --quiet; Assert-Exit 'B5-icm' 'run: node tools/icm/index.mjs in code/main' }
 $kitHome = Join-Path $env:USERPROFILE '.omnikom-kit'; New-Item -ItemType Directory -Force -Path $kitHome | Out-Null
 Set-Content -Encoding ascii -Path (Join-Path $kitHome 'kit.cmd') -Value ('@node "' + $kit + '" %*')
 

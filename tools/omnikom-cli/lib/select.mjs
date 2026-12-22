@@ -7,7 +7,9 @@
 //   ALL        a change to ci.yml, full.yml, this file, graph.mjs or no-test.tsv runs every FAST step (no wall).
 //   UNMAPPED   a code file that no step, no full.yml job and no gate reaches, and that no-test.tsv does not list, fails the selection.
 import { spawn as nodeSpawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join, extname, delimiter } from 'node:path';
 import { buildGraph, entryPoints, closureOf, workingTreeSource, tokenize } from './graph.mjs';
 import { changedSinceBase } from './ci-base.mjs';
@@ -16,12 +18,16 @@ import { makeGit } from './git.mjs';
 import { result } from './ctx.mjs';
 import { Usage } from './errors.mjs';
 
+// one folder per checkout: two worktrees running at once must not read each other's index
+const ICM_OUT = join(tmpdir(), 'omnikom-icm-select-' + createHash('sha256').update(import.meta.url).digest('hex').slice(0, 12));
 const S = (name, script, o = {}) => ({ name, script, args: [], ...o });
 const SKILL = 'skills/programmatic-enterprise-web-performance/scripts/';
 const SKILL_COPIED = [SKILL, 'skills/programmatic-enterprise-web-performance/schemas/'];   // the seo-run tests copy these into a fake skill by a listing
 const ADV = (name, f) => S(name, 'factory/advisor/' + f, { npm: 'factory/advisor' });
 export const STEPS = [
-  S('ICM index is fresh', 'tools/icm/index.mjs', { args: ['--check'], always: true }),
+  // icm/ is not tracked (S25c part 2): the index is generated into a temp dir, then checked there
+  S('ICM index is generated', 'tools/icm/index.mjs', { args: ['--out', ICM_OUT], always: true }),
+  S('ICM index is fresh', 'tools/icm/index.mjs', { args: ['--check', '--out', ICM_OUT], always: true }),
   S('ICM mutant targets', 'tools/icm/test/mutate.mjs', { args: ['--targets'], always: true }),
   S('One owner per path', 'tools/departments/check.mjs', { always: true }),
   // NO-PAID-DATA: one standing order = one test file in tools/standing-orders/; group set here so the GROUP_STEPS line stays apart from other jobs' edits
@@ -117,7 +123,7 @@ export const STEPS = [
 // left the audit job when 13.6 min of its tests plus 16.2 min of test-ci-tests.mjs's 48 seeded faults hit its 30-min limit (CI 50558934514).
 // Every FAST step is in exactly one group; a group no change reaches prints SKIP and passes. secrets and workflows hold no step: their jobs scan with gitleaks / actionlint.
 export const GROUPS = ['gates', 'factory', 'functions', 'audit', 'audit-mutants', 'cli', 'dashboard', 'departments', 'secrets', 'workflows'];
-const GROUP_STEPS = { "gates": [ "CLI database tests", "ICM mutant targets", "contract tests", "test cluster ports", "mutant lists", "wall select", "real migration failure named", "test cluster port probe", "deno check (changed functions)", "Deno tests (changed functions)", "gate parts", "specs + traceability", "specs: deployed-function rule", "machine-call signature", "no model in runtime (D38)", "Migration lint (the real folder)", "Migration lint tests", "e2e cleanup", "dashboard preview port", "database walls", "publish-ready parity (SQL vs JS)", "Migration applier proof", "inbox-state tests", "alerts tests", "promote-check tests", "backup tests", "restore drill tests", "Function changed-parts mutants" ], "factory": [ "head land-script gate (gate-lib)", "Factory tests", "Factory generator tests", "Runner tests", "Lead endpoint tests", "Advisor flow tests", "Advisor budget test", "Advisor pack validator tests", "Advisor no-meaning tests", "Advisor intent-miss tests", "Advisor pattern rewrite tests", "Advisor 5.1 compiler tests", "Advisor engine names no client text", "Advisor golden turns", "Advisor session report tests", "Advisor provision script tests" ], "functions": [ "function deploy tool" ], "audit": [ "Audit tests", "Search skill tests", "Collector tests", "Collector tests (installed packages)", "search gate tests" ], "audit-mutants": [ "Search skill changed-parts mutants" ], "cli": [ "CLI unit tests", "CLI changed-parts mutants", "Team kit hook tests", "process guard tests", "proven guard tests", "proven lock" ], "dashboard": [ "Dashboard tests", "Dashboard unit mutants", "Dashboard mutant runner tests" ], "departments": [ "ICM index is fresh", "One owner per path", "Department tool tests", "Client record tests", "Records-out tests", "ICM tests", "ICM target tests", "Client files", "site manifest tests", "site sign tests", "site seal tests", "site deploy tests", "site project tests", "Secret receiver tests", "Site backup URL tests", "Dependency scan tests", "test alert tests", "bring-up tests", "alert sender tools", "pages deploy argv" ] };
+const GROUP_STEPS = { "gates": [ "CLI database tests", "ICM mutant targets", "contract tests", "test cluster ports", "mutant lists", "wall select", "real migration failure named", "test cluster port probe", "deno check (changed functions)", "Deno tests (changed functions)", "gate parts", "specs + traceability", "specs: deployed-function rule", "machine-call signature", "no model in runtime (D38)", "Migration lint (the real folder)", "Migration lint tests", "e2e cleanup", "dashboard preview port", "database walls", "publish-ready parity (SQL vs JS)", "Migration applier proof", "inbox-state tests", "alerts tests", "promote-check tests", "backup tests", "restore drill tests", "Function changed-parts mutants" ], "factory": [ "head land-script gate (gate-lib)", "Factory tests", "Factory generator tests", "Runner tests", "Lead endpoint tests", "Advisor flow tests", "Advisor budget test", "Advisor pack validator tests", "Advisor no-meaning tests", "Advisor intent-miss tests", "Advisor pattern rewrite tests", "Advisor 5.1 compiler tests", "Advisor engine names no client text", "Advisor golden turns", "Advisor session report tests", "Advisor provision script tests" ], "functions": [ "function deploy tool" ], "audit": [ "Audit tests", "Search skill tests", "Collector tests", "Collector tests (installed packages)", "search gate tests" ], "audit-mutants": [ "Search skill changed-parts mutants" ], "cli": [ "CLI unit tests", "CLI changed-parts mutants", "Team kit hook tests", "process guard tests", "proven guard tests", "proven lock" ], "dashboard": [ "Dashboard tests", "Dashboard unit mutants", "Dashboard mutant runner tests" ], "departments": [ "ICM index is fresh", "ICM index is generated", "One owner per path", "Department tool tests", "Client record tests", "Records-out tests", "ICM tests", "ICM target tests", "Client files", "site manifest tests", "site sign tests", "site seal tests", "site deploy tests", "site project tests", "Secret receiver tests", "Site backup URL tests", "Dependency scan tests", "test alert tests", "bring-up tests", "alert sender tools", "pages deploy argv" ] };
 for (const [g, names] of Object.entries(GROUP_STEPS)) for (const n of names) { const s = STEPS.find(x => x.name === n); if (s) s.group = g; }
 export const ALL_TRIGGERS = ['.github/workflows/ci.yml', '.github/workflows/full.yml', 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'];
 export const NO_TEST = 'tools/omnikom-cli/no-test.tsv';

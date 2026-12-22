@@ -11,7 +11,7 @@ owner hears "works", and keep `work/STATE.md` true.
 - `docs/product/` (the product book)
 - `work/` (work orders and `work/STATE.md`)
 - `archive/` (superseded files, each folder with a README.txt)
-- `icm/` (the generated index and code map, plus hand-written layer 1 notes)
+- `icm/` (the generated index and code map; not committed: `node tools/icm/index.mjs` makes it)
 - `tools/icm/` (the indexer, its hook, tests and mutants)
 - `planning/`
 - `.claude/`
@@ -28,7 +28,7 @@ owner hears "works", and keep `work/STATE.md` true.
 ## Does not touch
 Every path not listed above. The head of operations edits no code, also not in `tools/icm/` and `tools/departments/`: a
 change there is a job for a builder it starts (README "How a job runs"). A bug it finds goes to the department that owns
-the files, as a finding with the evidence. At a landing the head regenerates `icm/`, recounts the Counts table of
+the files, as a finding with the evidence. At a landing the head recounts the Counts table of
 `docs/product/1-product.md` and joins, by a checked tool that keeps both sides whole, what two commits of the batch each
 added at the same place (README rule 8); it writes no new text and no code there: any other change, however small, is made
 by a helper.
@@ -63,7 +63,7 @@ by a helper.
 - No em dashes in any file. Keys by variable name only. Nothing against a client project or site.
 
 ## Proof
-- `node tools/departments/check.mjs` green after any charter change; `node tools/icm/index.mjs --check` green (the book's
+- `node tools/departments/check.mjs` green after any charter change; `node tools/icm/index.mjs` then `--check` green (the book's
   counts equal its rows) after any book change.
 - Every land is one `omnikom land` of a commit whose CI run was green on that exact sha; the landing's run is named in
   `work/STATE.md`.

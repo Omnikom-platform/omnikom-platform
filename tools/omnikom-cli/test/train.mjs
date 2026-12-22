@@ -25,7 +25,7 @@ const GEN = [
   "const body = 'gen ' + gen + '\\n' + (existsSync('slices') ? readdirSync('slices').sort().join('\\n') : '') + '\\n';",
   "const oi = process.argv.indexOf('--out'), od = oi >= 0 ? process.argv[oi + 1] : null;",
   "if (od && !process.argv.includes('--check')) { mkdirSync(od, { recursive: true }); writeFileSync(od + '/INDEX.md', body); process.exit(0); }",
-  "if (od && process.argv.includes('--check')) { if (existsSync('tools/icm/OUTFAIL') || !existsSync(od + '/INDEX.md') || readFileSync(od + '/INDEX.md', 'utf8') !== body) { console.error('out index is stale'); process.exit(1); } process.exit(0); }",
+  "if (od && process.argv.includes('--check')) { if (existsSync('tools/icm/OUTFAIL') || existsSync('tools/icm/CHECKFAIL') || !existsSync(od + '/INDEX.md') || readFileSync(od + '/INDEX.md', 'utf8') !== body) { console.error('out index is stale'); process.exit(1); } process.exit(0); }",
   "if (process.argv.includes('--check')) {",
   "  if (existsSync('tools/icm/CHECKFAIL') || readFileSync('icm/INDEX.md', 'utf8').replace(/\\r\\n/g, '\\n') !== body) { console.error('index is stale'); process.exit(1); }",
   "  process.exit(0);",
@@ -250,19 +250,32 @@ export async function trainTests({ check, cli, CLI_ROOT }) {
       check('train T-icm-only: the slice whose only conflict is in icm/ boards and is never left off', !/LEFT OFF/.test(r.text) && slices(sc).join() === 'slice a,slice b', r.text + '\n' + slices(sc).join());
     }
 
-    // T-icm: N slice commits plus one icm commit made by the generator of the train tip
+    // T-icm-untrack: a slice that stops tracking icm/ and a slice that still rewrites it, in both orders: icm/ is not tracked on the train
+    for (const order of [['old', 'untrack'], ['untrack', 'old']]) {
+      const sc = scenario();
+      const old = one(sc, 'old');
+      git(sc.Pu, 'checkout', '-q', '-B', 'topic', sc.base);
+      git(sc.Pu, 'rm', '-q', '-r', '--cached', 'icm');
+      put(sc.Pu, { '.gitignore': '/icm/\n', 'slices/untrack.txt': 'untrack\n' });
+      git(sc.Pu, 'add', '-A'); git(sc.Pu, 'commit', '-q', '-m', 'slice untrack');
+      git(sc.Pu, 'push', '-q', 'backup-gh', 'topic:refs/heads/check/platform/untrack');
+      const r = await trun(sc, order, allGreen(old, git(sc.Pu, 'rev-parse', 'HEAD')));
+      const tracked = gitTry(sc.bare, 'ls-tree', '-r', '--name-only', TB, '--', 'icm');
+      check('train T-icm-untrack ' + order.join(' then ') + ': both slices board and icm/ is not tracked on the train', r.exit === 0 && !/LEFT OFF/.test(r.text) && slices(sc).length === 2 && tracked === '', r.exit + ' tracked: ' + tracked + '\n' + r.text);
+    }
+
+    // T-icm: N slice commits and NO icm commit: icm/ is not tracked, the generator of the train tip is checked in a temp dir
     {
       const sc = scenario();
       const a = one(sc, 'a'), b = one(sc, 'b');
       const c = slice(sc, 'c', sc.base, [{ files: { 'tools/icm/GEN': '2\n' }, msg: 'slice c' }]);
       const r = await trun(sc, ['a', 'b', 'c'], allGreen(a, b, c));
-      const idx = gitTry(sc.bare, 'show', TB + ':icm/INDEX.md').replace(/\r\n/g, '\n');
       const subj = subjects(sc);
-      check('train T-icm: three slices plus ONE icm commit, "icm regenerated <sha>" printed, and the index is the new generator\'s (gen 2)',
-        r.exit === 0 && subj.length === 4 && /^icm: regenerate/.test(subj[3]) && /icm regenerated [0-9a-f]{40}/.test(r.text) && idx === 'gen 2\na.txt\nb.txt', r.text + '\n' + subj.join('|') + '\n' + idx);
+      check('train T-icm: three slices and NO icm commit; "icm --out check OK" printed and no "icm regenerated"',
+        r.exit === 0 && subj.length === 3 && !subj.some(x => /^icm: regenerate/.test(x)) && /icm --out check OK/.test(r.text) && !/icm regenerated/.test(r.text), r.text + '\n' + subj.join('|'));
     }
 
-    // T-icm-fail: the generator exits 1, or --check fails
+    // T-icm-fail: the generator exits 1, or --check --out fails
     {
       const sc = scenario();
       const x = slice(sc, 'x', sc.base, [{ files: { 'tools/icm/FAIL': 'x\n' }, msg: 'slice x', regen: false }]);
@@ -270,9 +283,9 @@ export async function trainTests({ check, cli, CLI_ROOT }) {
       const sd = scenario();
       const y = slice(sd, 'y', sd.base, [{ files: { 'tools/icm/CHECKFAIL': 'y\n' }, msg: 'slice y', regen: false }]);
       const r2 = await trun(sd, ['y'], allGreen(y));
-      check('train T-icm-fail: a generator that exits 1 gives exit 1, "REFUSED train: icm regenerate failed (exit 1)", its words pasted, the suspect slice named, nothing pushed, the local train kept',
-        r.exit === 1 && /REFUSED train: icm regenerate failed \(exit 1\)/.test(r.text) && /generator exploded/.test(r.text) && /suspect: check\/platform\/x changed tools\/icm\//.test(r.text) && !refs(sc).includes(TB) && gitTry(sc.L, 'branch', '--list', TB) !== '', r.exit + ' ' + r.text);
-      check('train T-icm-fail: an index --check that fails after the regenerate is refused the same way and nothing is pushed', r2.exit === 1 && /icm regenerate failed/.test(r2.text) && /index is stale/.test(r2.text) && !refs(sd).includes(TB), r2.exit + ' ' + r2.text);
+      check('train T-icm-fail: a generator that exits 1 gives exit 1, "REFUSED train: icm --out check failed (exit 1)", its words pasted, the suspect slice named, nothing pushed, the local train kept',
+        r.exit === 1 && /REFUSED train: icm --out check failed \(exit 1\)/.test(r.text) && /generator exploded/.test(r.text) && /suspect: check\/platform\/x changed tools\/icm\//.test(r.text) && !refs(sc).includes(TB) && gitTry(sc.L, 'branch', '--list', TB) !== '', r.exit + ' ' + r.text);
+      check('train T-icm-fail: an index --check --out that fails after the generate is refused the same way and nothing is pushed', r2.exit === 1 && /icm --out check failed/.test(r2.text) && /out index is stale/.test(r2.text) && !refs(sd).includes(TB), r2.exit + ' ' + r2.text);
     }
 
     // T-icm-out-fail: the replacement gate (--out then --check --out) refuses a train alone

@@ -88,6 +88,11 @@ export function ensureWorktree(dir, git = gitIn(ROOT), o = {}) {
   }
   const add = git(o.branch ? ['worktree', 'add', '-b', o.branch, dir, base] : ['worktree', 'add', '--detach', dir, base]);
   if (!add.ok) throw new BuilderError(`git worktree add ${dir} ${base} failed: ${add.err.split('\n')[0]}`);
+  // icm/ is not committed (KIT2-S25c): a new worktree makes its own index. A failure keeps the worktree and says so (stderr; stdout is one JSON line)
+  if (existsSync(join(dir, 'tools', 'icm', 'index.mjs'))) {
+    const gen = spawnSync(process.execPath, ['tools/icm/index.mjs', '--quiet'], { cwd: dir, encoding: 'utf8', timeout: 300000, windowsHide: true });
+    if (gen.status !== 0) console.error(`WARNING: the icm/ index was not made in ${dir}; run there: node tools/icm/index.mjs`);
+  }
   return { dir, made: true, base };
 }
 

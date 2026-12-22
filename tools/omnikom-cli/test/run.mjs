@@ -1220,7 +1220,7 @@ async function toolsAndCi() {
     const fxRun = async (cmd) => { const j = (await ciRun(mkRoot(YML(JOB('only', CHECKOUT)), { '.github/workflows/full.yml': FXFULL(cmd) }), ['--json'])).json; return (j?.data?.jobs ?? []).find(x => x.id === 'full-yml-map'); };
     const fmBad = await fxRun('node tools/nobody/maps-this.mjs');
     check('ci: a full.yml command no ROWS row maps makes the job full-yml-map FAIL with "step not mapped: ENTRY_ID: COMMAND"', fmBad && fmBad.status === 'FAIL' && fmBad.steps[0].lines.join('|') === 'step not mapped: gates: node tools/nobody/maps-this.mjs', fmBad && JSON.stringify(fmBad.steps));
-    const fmOk2 = await fxRun('node tools/icm/index.mjs --check');
+    const fmOk2 = await fxRun('node tools/icm/index.mjs --check --out "$RUNNER_TEMP/icm"');
     check('ci: a full.yml command a ROWS row maps makes the job full-yml-map PASS', fmOk2 && fmOk2.status === 'PASS', fmOk2 && JSON.stringify(fmOk2.steps));
     // the files actionlint must get: the folders named by the globs on the lint line of ci.yml (read here by a regular expression), every .yml in them, sorted per glob
     const lintLine = ciReal.split('\n').find(l => l.includes('actionlint/actionlint"')) || '';

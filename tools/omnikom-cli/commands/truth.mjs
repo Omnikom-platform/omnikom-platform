@@ -6,7 +6,8 @@
 //   worktrees            leftovers and unlanded work (lib/truth-worktrees.mjs)
 // Exit 0 no indicator drifts, 1 one does, 3 one is BLOCKED (a key that is missing or a host that did not answer is BLOCKED, never OK; 3 outranks 1).
 // Staging only; reads only: no file is written, no value is kept (names and counts only). The command never prints and never exits; omnikom.mjs does.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { Usage, Blocked } from '../lib/errors.mjs';
@@ -42,7 +43,13 @@ function indexIndicators(ctx) {
   const down = why => SIX.map(id => blocked(id, `tools/icm/index.mjs --check did not run: ${why}`, 'run it in a checkout that holds tools/icm/index.mjs, with node 20 or later'));
   if (!existsSync(script)) return down('tools/icm/index.mjs is missing');
   const limit = ctx.truthTimeoutMs || 120000;
-  const r = spawnSync(process.execPath, [script, '--check', '--root', ctx.repo], { cwd: ctx.repo, encoding: 'utf8', timeout: limit, windowsHide: true, maxBuffer: 1 << 26 });
+  // icm/ is not tracked (S25c part 2): the generator writes the index into a temp dir and --check reads it there
+  const outDir = mkdtempSync(join(tmpdir(), 'omnikom-truth-icm-'));
+  let r;
+  try {
+    r = spawnSync(process.execPath, [script, '--out', outDir, '--root', ctx.repo, '--quiet'], { cwd: ctx.repo, encoding: 'utf8', timeout: limit, windowsHide: true, maxBuffer: 1 << 26 });
+    if (!r.error && r.status === 0) r = spawnSync(process.execPath, [script, '--check', '--out', outDir, '--root', ctx.repo], { cwd: ctx.repo, encoding: 'utf8', timeout: limit, windowsHide: true, maxBuffer: 1 << 26 });
+  } finally { rmSync(outDir, { recursive: true, force: true }); }
   if (r.error) return down(r.error.code === 'ETIMEDOUT' ? `it did not end within ${Math.round(limit / 1000)} seconds` : String(r.error.message).split('\n')[0].slice(0, 160));
   if (r.status !== 0 && r.status !== 1) return down(r.status === null ? `it was stopped by ${r.signal}` : `it exited ${r.status}`);
   const found = new Map(SIX.map(id => [id, []]));

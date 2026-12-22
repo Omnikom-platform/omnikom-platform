@@ -27,6 +27,8 @@ const MUTANTS = [
   ['an existing worktree is added again', L, 'key(dir))) return { dir, made: false, base: null };', 'key(dir))) { /* mutant */ }'],
   ['a folder that is not a worktree is taken over', L, 'if (existsSync(dir)) throw new BuilderError(`${dir} exists', 'if (false) throw new BuilderError(`${dir} exists'],
   ['master is not fetched before the worktree is made', L, 'if (!o.base && !process.env.OMNIKOM_BUILDER_BASE) {', 'if (false) {'],
+  ['a new worktree gets no icm/ index', L, "if (existsSync(join(dir, 'tools', 'icm', 'index.mjs'))) {", 'if (false) {', 'door real git: the new worktree has its icm/ index'],
+  ['a failed icm/ generator is not reported', L, 'if (gen.status !== 0) console.error(', 'if (false) console.error(', 'door real git: a generator that fails'],
   ['a failed fetch still makes the worktree', L, 'if (!fe.ok) throw new BuilderError(`BLOCKED: git fetch', 'if (false) throw new BuilderError(`BLOCKED: git fetch'],
   ['the worktree is not detached', L, "'worktree', 'add', '--detach', dir, base]", "'worktree', 'add', dir, base]"],
   // the worktree door

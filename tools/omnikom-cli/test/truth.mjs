@@ -51,7 +51,7 @@ export async function truthTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     // the stand-in for tools/icm/index.mjs: prints the lines and exits with the code (or hangs, or exits 2)
     const stubText = ({ lines = ['OK: icm index is fresh (stub)'], code = 0, hang = false } = {}) => (hang
       ? 'setInterval(() => {}, 1000);\n'
-      : `for (const l of ${JSON.stringify(lines)}) console.log(l);\nprocess.exit(${code});\n`);
+      : `if (!process.argv.includes('--check')) process.exit(0);\nif (!process.argv.includes('--out')) { console.log('no --out'); process.exit(1); }\nfor (const l of ${JSON.stringify(lines)}) console.log(l);\nprocess.exit(${code});\n`);
 
     // a REAL throwaway repository: one commit, the remote backup-gh and its master ref; opts: files (a path to null drops it), stub (false = no index script), remote, branch, date
     let repoCount = 0;

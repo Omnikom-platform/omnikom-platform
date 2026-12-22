@@ -1,10 +1,13 @@
 // ICM index and code map: walks the repo and writes icm/index.json + icm/INDEX.md (every doc) and icm/code-map.json +
 // icm/CODE-MAP.md (every source file). Node 20, no dependencies. Deterministic: sorted, no timestamps, so a re-run on an
 // unchanged tree changes nothing (and writes nothing).
-//   node tools/icm/index.mjs                 write the four files (prints one counts line; --quiet prints nothing)
+//   node tools/icm/index.mjs                 write the four files (prints one counts line; --quiet prints nothing). icm/ is not
+//                                            committed: this command makes it in a fresh clone
 //   node tools/icm/index.mjs --check         exit 1, one line per difference, when the written files are stale versus the tree,
-//                                            a doc in docs/product/ is over 300 lines, a source file has no owner, or the
-//                                            product book disagrees with itself (book-check.mjs: counts, WORKS paths, steps)
+//                                            a file git tracks has no row in them (tracked-check.mjs), a doc in docs/product/ is
+//                                            over 300 lines, a source file has no owner, or the product book disagrees with itself
+//                                            (book-check.mjs: counts, WORKS paths, steps)
+//   --out <dir>                              write into <dir>, or with --check read from <dir>, instead of icm/
 //   node tools/icm/index.mjs --root <dir>    index another tree (the tests use a fixture)
 // Owner = longest matching prefix in the "Owns" lists of docs/departments/*.md (an "except `x`" on a line removes x from that entry).
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
@@ -13,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import { checkBook } from './book-check.mjs';
 import { checkTruth } from './truth-check.mjs';
 import { checkMap } from './map-check.mjs';
+import { checkTracked } from './tracked-check.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SKIP_DIRS = new Set(['node_modules', '.git', 'film', 'creds and accounts login', '.secrets', 'archive']);
@@ -341,10 +345,10 @@ function writeOutputs(root, outputs, out) {
   }
   return wrote;
 }
-function entryDiff(rel, key, oldText, fresh) {
+function entryDiff(rel, key, oldText, fresh, again = 'node tools/icm/index.mjs') {
   const out = [];
   let old;
-  try { old = JSON.parse(oldText)[key]; } catch { return [`STALE ${rel}: cannot be parsed, rewrite it with: node tools/icm/index.mjs`]; }
+  try { old = JSON.parse(oldText)[key]; } catch { return [`STALE ${rel}: cannot be parsed, rewrite it with: ${again}`]; }
   const was = new Map(old.map(e => [e.path, JSON.stringify(e)]));
   const now = new Map(fresh.map(e => [e.path, e]));
   for (const [p, e] of now) {
@@ -365,13 +369,18 @@ export function check(root, out) {
   const keys = { 'icm/index.json': ['docs', b.docs], 'icm/code-map.json': ['files', b.files] };
   for (const [rel, text] of Object.entries(b.outputs)) {
     const abs = target(root, rel, out);
-    if (!existsSync(abs)) { lines.push(`MISSING ${rel}: run node tools/icm/index.mjs`); continue; }
+    const shown = out ? abs : rel, again = out ? `node tools/icm/index.mjs --out ${out}` : 'node tools/icm/index.mjs';
+    if (!existsSync(abs)) { lines.push(`MISSING ${shown}: run ${again}`); continue; }
     const disk = readFileSync(abs, 'utf8');
     if (disk === text) continue;
-    const found = keys[rel] ? entryDiff(rel, keys[rel][0], disk, keys[rel][1]) : [];
+    const found = keys[rel] ? entryDiff(shown, keys[rel][0], disk, keys[rel][1], again) : [];
     if (found.length) lines.push(...found);
-    else lines.push(`STALE ${rel}: differs from what the tree generates`);
+    else lines.push(`STALE ${shown}: differs from what the tree generates`);
   }
+  // what the generator forgets, the compare above cannot see: the written rows against git. A missing or unreadable file is reported above
+  const paths = (rel, key) => { try { return JSON.parse(readFileSync(target(root, rel, out), 'utf8'))[key].map(e => e.path); } catch { return null; } };
+  const docRows = paths('icm/index.json', 'docs'), srcRows = paths('icm/code-map.json', 'files');
+  if (docRows && srcRows) lines.push(...checkTracked(root, docRows, srcRows));
   return { lines, counts: b.counts };
 }
 

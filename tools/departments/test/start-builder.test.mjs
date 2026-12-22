@@ -241,13 +241,21 @@ try {
   {
     const tr = join(root, 'real-repo');
     const g = (cwd, ...a) => { const x = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8', timeout: 60000 }); return { status: x.status, stdout: String(x.stdout || '') }; };
-    mkdirSync(tr); g(tr, 'init', '-q'); writeFileSync(join(tr, 'a.txt'), 'a'); g(tr, 'add', '-A'); g(tr, 'commit', '-q', '-m', 'one');
+    mkdirSync(tr); g(tr, 'init', '-q'); writeFileSync(join(tr, 'a.txt'), 'a');
+    mkdirSync(join(tr, 'tools', 'icm'), { recursive: true }); writeFileSync(join(tr, '.gitignore'), '/icm/\n');
+    writeFileSync(join(tr, 'tools', 'icm', 'index.mjs'), "import { mkdirSync, writeFileSync } from 'node:fs';\nmkdirSync('icm', { recursive: true }); writeFileSync('icm/index.json', process.argv.slice(2).join(' '));\n");
+    g(tr, 'add', '-A'); g(tr, 'commit', '-q', '-m', 'one');
     const sha = g(tr, 'rev-parse', 'HEAD').stdout.trim();
     const realEnv = { OMNIKOM_REPO_ROOT: tr };
     const rd = wtOf('platform-build', 'real-1');
     r = cli('start-builder.mjs', ['--dept', 'platform-build', '--slice', 'real-1', '--no-session', '--base', sha, '--branch', 'check/platform-build/real-1'], realEnv);
     const onBranch = g(rd, 'symbolic-ref', '--short', 'HEAD').stdout.trim(), at = g(rd, 'rev-parse', 'HEAD').stdout.trim();
     check('door real git: --no-session --base <sha> --branch makes the worktree at departments\\<dept>\\builders\\<slice> on that branch at that sha, exit 0', r.status === 0 && existsSync(rd) && onBranch === 'check/platform-build/real-1' && at === sha, r.out + onBranch + at);
+    const idx = join(rd, 'icm', 'index.json');
+    check('door real git: the new worktree has its icm/ index (not committed: the worktree makes its own), nothing to commit, stdout stays one JSON line', existsSync(idx) && readFileSync(idx, 'utf8') === '--quiet' && g(rd, 'status', '--porcelain').stdout === '' && r.out.trim().split('\n').length === 1, r.out + existsSync(idx) + g(rd, 'status', '--porcelain').stdout);
+    writeFileSync(join(tr, 'tools', 'icm', 'index.mjs'), 'process.exit(1);\n'); g(tr, 'commit', '-q', '-am', 'two');
+    r = cli('start-builder.mjs', ['--dept', 'platform-build', '--slice', 'real-3', '--no-session', '--base', g(tr, 'rev-parse', 'HEAD').stdout.trim(), '--branch', 'check/platform-build/real-3'], realEnv);
+    check('door real git: a generator that fails keeps the worktree and names the command to run', r.status === 0 && existsSync(wtOf('platform-build', 'real-3')) && /icm\/ index was not made .*node tools\/icm\/index\.mjs/.test(r.out), r.out);
     const rd2 = wtOf('platform-build', 'real-2');
     {
       const child = join(root, 'real-old-call.mjs');

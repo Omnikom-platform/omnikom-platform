@@ -17,6 +17,7 @@ const put = (dir, rel, text) => { const p = join(dir, rel); mkdirSync(dirname(p)
 const read = (dir, rel) => readFileSync(join(dir, rel), 'utf8');
 const json = (dir, rel) => JSON.parse(read(dir, rel));
 const dirs = [];
+const gitIn = (dir, ...a) => { const g = spawnSync('git', ['-C', dir, ...a], { encoding: 'utf8', timeout: 60000 }); if (g.status !== 0) throw new Error('git ' + a.join(' ') + ': ' + g.stderr); };
 const fresh = () => { const d = mkdtempSync(join(tmpdir(), 'omnikom-icm-')); cpSync(FIXTURE, d, { recursive: true }); dirs.push(d); return d; };
 const lines = n => Array.from({ length: n }, (_, i) => `line ${i + 1}`).join('\n') + '\n';
 const para = n => 'x'.repeat(n);
@@ -43,6 +44,7 @@ try {
   put(d, 'src/test/zeta.test.mjs', "import '../zeta.mjs';\n");
   put(d, 'fixdir/quuxzeta.test.mjs', "import '../src/zeta.mjs';\n");
   put(d, 'docs/plain.md', '# Plain Quuxville\n\nnot under an allowed dir\n');
+  gitIn(d, 'init', '-q');   // the fake .git/x.md above makes a .git folder: make it a real, empty repository (the tracked-file check asks git wherever .git exists)
   let r = index(d);
   check('write: prints one counts line', r.status === 0 && /^icm: \d+ docs, \d+ source files, \d+ unowned source, \d+ unplaced docs, \d+ docs over 300 lines; wrote 4 file\(s\)/.test(r.out), r.out);
   check('write: the four files exist', ['icm/index.json', 'icm/INDEX.md', 'icm/code-map.json', 'icm/CODE-MAP.md'].every(f => existsSync(join(d, f))));
@@ -162,10 +164,11 @@ try {
   check('out: --check --out on a fresh copy exits 0', r.status === 0 && /^OK: icm index is fresh/.test(r.out), r.out);
   put(o1, 'docs/new.md', '# New\n\nadded after the index\n');
   r = index(o1, '--check', '--out', od1);
-  check('out: --check --out on a stale copy exits 1 and names the path', r.status === 1 && /STALE icm\/index\.json: not indexed yet: docs\/new\.md/.test(r.out), r.out);
+  check('out: --check --out on a stale copy exits 1 and names the path under DIR, not icm/', r.status === 1 && r.out.includes('STALE ' + join(od1, 'index.json') + ': not indexed yet: docs/new.md') && !/icm\/index\.json/.test(r.out), r.out);
   const o3 = fresh();
-  r = index(o3, '--check', '--out', join(o3, '..', 'omnikom-icm-none-' + Date.now()));
-  check('out: --check --out on a missing DIR is MISSING for all four files', r.status === 1 && (r.out.match(/^MISSING /gm) || []).length === 4, r.out);
+  const od3 = join(o3, '..', 'omnikom-icm-none-' + Date.now());
+  r = index(o3, '--check', '--out', od3);
+  check('out: --check --out on a missing DIR is MISSING for all four files, each naming DIR and the --out command', r.status === 1 && (r.out.match(/^MISSING /gm) || []).length === 4 && r.out.includes('MISSING ' + join(od3, 'index.json') + ': run node tools/icm/index.mjs --out ' + od3) && !/^MISSING icm\//m.test(r.out), r.out);
 
   // check: the 300-line cap, docs/product/ only
   const c1 = fresh();
@@ -193,6 +196,34 @@ try {
   index(u);
   r = index(u, '--check');
   check('unowned: removed again, the check passes', r.status === 0, r.out);
+
+  // S25c F2: --check compares the generator with itself, so a file it forgets is invisible to it; git says what must be in the written index
+  const gi = fresh(), gOut = join(gi, '..', 'omnikom-icm-git-' + Date.now()); dirs.push(gOut);
+  for (const p of ['archive/old.md', 'docs/archive/nested.md', 'docs/gone.md']) put(gi, p, '# Left\n\nleft out\n');
+  put(gi, 'src/big.min.js', 'var a = 1;\n');
+  put(gi, 'skills/programmatic-enterprise-web-performance/scripts/client-names-allow.txt', '# fixture\ndir fixdir/ fixture records | ends: never\n');
+  put(gi, 'fixdir/rec.md', '# Record\n\ncovered by the folder row\n');
+  put(gi, 'fixdir/code.mjs', 'export const C = 1;\n');
+  gitIn(gi, 'init', '-q'); gitIn(gi, 'add', '-A');
+  rmSync(join(gi, 'docs/gone.md'));
+  const gitCheck = () => { index(gi, '--out', gOut); return index(gi, '--check', '--out', gOut); };
+  r = gitCheck();
+  check('tracked: archive/, .min.js, a folder with one row and a tracked file removed from disk are left out on purpose: exit 0', r.status === 0 && !/UNINDEXED/.test(r.out), r.out);
+  put(gi, 'ignored-dir/hidden.md', '# Hidden\n\ntracked, and the generator drops it\n');
+  put(gi, 'ignored-dir/tool.mjs', 'export const H = 1;\n');
+  gitIn(gi, 'add', '-f', 'ignored-dir');
+  r = gitCheck();
+  check('tracked: a tracked doc and a tracked source file the generator drops are UNINDEXED and the check exits 1', r.status === 1 && /^UNINDEXED: git tracks ignored-dir\/hidden\.md/m.test(r.out) && /^UNINDEXED: git tracks ignored-dir\/tool\.mjs/m.test(r.out), r.out);
+  const nogit = fresh(); put(nogit, '.git', 'gitdir: /nowhere-omnikom-icm\n'); index(nogit);
+  r = index(nogit, '--check');
+  check('tracked: a .git that git cannot read fails the check, it does not pass as nothing tracked', r.status === 1 && /^UNINDEXED: git ls-files failed/m.test(r.out), r.out);
+
+  // S25c F5: icm/ is not committed, so every reader of it says so and names the command that makes it (a fresh clone has no icm/)
+  const REPO = process.env.OMNIKOM_ICM_ROOT || resolve(HERE, '..', '..', '..');   // mutate.mjs runs a copy of this file from a temp folder and names the real tree
+  for (const f of ['skills/icm-librarian.agent.md', 'docs/departments/README.md', 'docs/departments/head-of-operations.md', 'tools/omnikom-cli/README.md']) {
+    const t = read(REPO, f);
+    check('readers: ' + f + ' says icm/ is not committed and names node tools/icm/index.mjs', /not committed/.test(t) && /node tools\/icm\/index\.mjs/.test(t));
+  }
 
   // the book check's own tests (test/book.mjs), so whatever runs this file runs them too. mutate.mjs sets OMNIKOM_ICM_NO_BOOK for
   // the mutants that cannot touch the book check, to save a minute each.

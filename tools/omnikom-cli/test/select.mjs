@@ -1,6 +1,6 @@
 // Tests for CI-DIET (lib/select.mjs, `omnikom test --changed`, the one-job ci.yml, full.yml, the full.yml alert). Called from run.mjs (units).
 // Each check name starts with its talk number (turn 4): T1 select ... T8 the real tree.
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, readFileSync, readdirSync, existsSync, cpSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
 import { tmpdir } from 'node:os';
@@ -66,11 +66,22 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const fresh = pick(['tools/new-thing.mjs']), listed = pick(['tools/listed.mjs']), full = pick(['tools/crm-map/lib.mjs']);
     const fastHere = sel.STEPS.filter(s => !s.postgres && !s.changedOnly && !s.skillMutants && (s.kind === 'deno' || tree[s.script] !== undefined) && !s.rows).map(s => s.name).sort().join(',');
     const allOf = ['.github/workflows/ci.yml', FULL, 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'].map(f => sel.select({ changed: [f], graph: G.buildGraph(memSource({ ...tree, [f]: tree[f] || 'x\n' })), source: memSource({ ...tree, [f]: tree[f] || 'x\n' }), noTest }));
-    check('T1 select: land.mjs -> the CLI unit step (+ the ICM check), no mutant, no wall', names(land) === 'CLI unit tests,ICM index is fresh' && !land.postgres && land.unmapped.length === 0, JSON.stringify(land.steps.map(s => s.cmd)));
-    check('T1 select: a *.md -> only the always-on ICM check, nothing unmapped', names(md) === 'ICM index is fresh' && md.unmapped.length === 0, names(md));
-    check('T1 select: a fixture under test/fixtures/ -> its test folder\'s tests', names(fx) === 'ICM index is fresh,Migration lint tests' && fx.unmapped.length === 0, names(fx));
-    check('T1 select: a migration -> the walls it reaches, with the postgres flag', names(mig) === 'ICM index is fresh,database walls' && mig.postgres === true && mig.unmapped.length === 0, names(mig));
-    check('T1 select: a lib file the walls do not own never starts Postgres', !lib.postgres && names(lib) === 'CLI unit tests,ICM index is fresh', names(lib));
+    check('T1 select: land.mjs -> the CLI unit step (+ the ICM check), no mutant, no wall', names(land) === 'CLI unit tests,ICM index is fresh,ICM index is generated' && !land.postgres && land.unmapped.length === 0, JSON.stringify(land.steps.map(s => s.cmd)));
+    check('T1 select: the ICM index is generated into a temp dir before it is checked there (icm/ is not tracked)', (() => { const i = md.steps.findIndex(s => s.name === 'ICM index is generated'), j = md.steps.findIndex(s => s.name === 'ICM index is fresh'); return i >= 0 && j > i && md.steps[i].cmd.includes('--out') && md.steps[j].cmd.includes('--check') && md.steps[j].cmd.includes('--out') && md.steps[i].cmd[md.steps[i].cmd.indexOf('--out') + 1] === md.steps[j].cmd[md.steps[j].cmd.indexOf('--out') + 1]; })(), JSON.stringify(md.steps.map(s => s.cmd)));
+    // two worktrees run "test --changed" at once: each checkout's own select.mjs names its own temp folder
+  const folders = [];
+  for (const k of ['one', 'two']) {
+    const copy = mkdtempSync(join(tmpdir(), 'omnikom-select-' + k + '-'));
+    cpSync(CLI_ROOT, join(copy, 'tools', 'omnikom-cli'), { recursive: true });
+    const other = await tryImport(join(copy, 'tools', 'omnikom-cli', 'lib', 'select.mjs'));
+    folders.push(other.__error || other.STEPS.find(s => s.name === 'ICM index is fresh').args.at(-1));
+    rmSync(copy, { recursive: true, force: true });
+  }
+  check('T1 select: two checkouts never share the temp ICM folder (parallel runs in two worktrees)', folders[0] !== folders[1] && folders.every(f => /omnikom-icm-select-[0-9a-f]+$/.test(f)), folders.join(' | '));
+  check('T1 select: a *.md -> only the always-on ICM check, nothing unmapped', names(md) === 'ICM index is fresh,ICM index is generated' && md.unmapped.length === 0, names(md));
+    check('T1 select: a fixture under test/fixtures/ -> its test folder\'s tests', names(fx) === 'ICM index is fresh,ICM index is generated,Migration lint tests' && fx.unmapped.length === 0, names(fx));
+    check('T1 select: a migration -> the walls it reaches, with the postgres flag', names(mig) === 'ICM index is fresh,ICM index is generated,database walls' && mig.postgres === true && mig.unmapped.length === 0, names(mig));
+    check('T1 select: a lib file the walls do not own never starts Postgres', !lib.postgres && names(lib) === 'CLI unit tests,ICM index is fresh,ICM index is generated', names(lib));
     check('T1 select: ci.yml, full.yml, select.mjs, graph.mjs or no-test.tsv -> every FAST step, no wall', allOf.every(r => names(r) === fastHere && !r.postgres && r.all), JSON.stringify(allOf.map(names)));
     // the psql argv gate reads every tracked tools/*.mjs by git ls-files at run time (the graph cannot see it), and its allow list names take-db.mjs:29 and harness.mjs:134 by line: a change to one of the four files that hold or mutate a psql spawn must run it (a full run caught a red that ci.yml missed)
     const psqlStep = r => r.steps.find(s => s.name === 'psql argv gate'), psqlDef = sel.STEPS.find(s => s.name === 'psql argv gate');
@@ -180,7 +191,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const gDep = await cli(['test', '--changed', '--group', 'secrets'], ENV, { repo });
     check('T2 --group: an unknown group exits 2; a group lists only its own steps; a group nothing reaches prints SKIP and exits 0', usage3.exit === 2 && gCli.exit === 0 && /RUN  CLI unit tests/.test(gCli.stdout) && !/RUN  ICM/.test(gCli.stdout) && gDep.exit === 0 && /SKIP secrets/.test(gDep.stdout), usage3.all.slice(0, 200) + gCli.all.slice(0, 200) + gDep.all.slice(0, 200));
     check('T2 test --changed --list: prints the selection and runs nothing', list.exit === 0 && /RUN  CLI unit tests/.test(list.stdout) && /RUN  ICM index is fresh/.test(list.stdout) && !ranByList, list.all.slice(0, 400));
-    check('T2 test --changed: one line per step PASS|FAIL|SKIP <step> <seconds>, then a total; exit 0 when all pass', green.exit === 0 && /^PASS CLI unit tests \d+\.\d$/m.test(green.stdout) && /^SKIP .+ 0\.0$/m.test(green.stdout) && /^total: 2 ran, 2 PASS, 0 FAIL/m.test(green.stdout), green.all.slice(0, 400));
+    check('T2 test --changed: one line per step PASS|FAIL|SKIP <step> <seconds>, then a total; exit 0 when all pass', green.exit === 0 && /^PASS CLI unit tests \d+\.\d$/m.test(green.stdout) && /^SKIP .+ 0\.0$/m.test(green.stdout) && /^total: 3 ran, 3 PASS, 0 FAIL/m.test(green.stdout), green.all.slice(0, 400));
     check('T2 test --changed: exit 1 when one step fails, its output shown', red.exit === 1 && /^FAIL CLI unit tests \d+\.\d$/m.test(red.stdout) && /broken on purpose/.test(red.stdout), red.all.slice(0, 400));
     check('T2 test --changed: exit 2 on a usage error (a stray word, --base with no ref)', usage.exit === 2 && usage2.exit === 2 && usage3.exit === 2, JSON.stringify([usage.exit, usage2.exit]));
   } finally { rmSync(repo, { recursive: true, force: true }); }
@@ -531,6 +542,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const r = sel.select({ changed: code, graph: realGraph, source: realSrc, noTest, entries });
     const stale = [...noTest.keys()].filter(p => !realGraph.fileSet.has(p));
     check(`T8 the real tree: 0 of ${code.length} code files unmapped outside no-test.tsv (${noTest.size} rows), no row names a missing file`, r.unmapped.length === 0 && stale.length === 0, `${r.unmapped.length} unmapped: ${r.unmapped.slice(0, 15).join(' ')}; stale rows: ${stale.slice(0, 5).join(' ')}`);
+    const tracked = spawnSync('git', ['ls-files', '--', 'icm'], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60000 }), ign = existsSync(join(REPO_ROOT, '.gitignore')) ? readFileSync(join(REPO_ROOT, '.gitignore'), 'utf8').split(/\r?\n/) : [];
+    check('T8 the real tree: icm/ is generated, not tracked: no file of it is in git and .gitignore holds /icm/', tracked.status === 0 && tracked.stdout.trim() === '' && ign.includes('/icm/'), `tracked: ${String(tracked.stdout).trim().split('\n').slice(0, 4).join(' ')}; ignored: ${ign.includes('/icm/')}`);
   } else check('T8 the real tree: lib/select.mjs loads', false, sel.__error);
 
   // ---- T9 (OMNIKOM-CI-READS-FULL cut A): omnikom ci's reader also reads full.yml's shape; the guard names ROWS keys that match no ci.yml step and no full.yml command

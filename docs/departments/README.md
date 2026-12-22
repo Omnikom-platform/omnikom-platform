@@ -63,7 +63,7 @@ job runs"); departments remain as the owners of paths and the prefixes of branch
      the head of operations lands. No head re-runs a helper's gate (owner 2026-11-29: "It only gets back to you
      reported as done").
    - The intake of every job, by the reviewer: the staged change read against its hand-over, the job's test green and once red against
-     broken code, `node tools/icm/index.mjs --check`, then `gitleaks protect --staged` as its own step whose exit code is
+     broken code, `node tools/icm/index.mjs` (`icm/` is not committed: this makes it) and `node tools/icm/index.mjs --check`, then `gitleaks protect --staged` as its own step whose exit code is
      read (never inside a pipe or an `&&` chain: that pushed a flagged commit once), then a commit with a message file.
    - Locally only the tests of the changed files run, filtered to the job; a heavy one (mutants, `run-local`, Playwright)
      goes through the machine lock: `node "$HOME\.claude\scripts\heavy.mjs" --label "<what>" -- <command>`. A run that
@@ -71,7 +71,7 @@ job runs"); departments remain as the owners of paths and the prefixes of branch
      on the `check/<department>/<slug>` branch, never as a full local run. A test that passes or fails by how this machine
      behaves is proven on the runner (2026-11-13: two faults caught here in 16 ms hung on GitHub's runner).
    - **Landing.** Each department joins its ready jobs on its own train branch `check/<charter>/train-<n>` (a fresh
-     `<dept>-tester` rebases each job once onto the train's tip, checks the joined tree and regenerates `icm/`); the
+     `<dept>-tester` rebases each job once onto the train's tip and checks the joined tree; `icm/` is not committed); the
      department head pushes the train with no word when the CI slot is free; the head recounts the book's Counts and lands each
      green train with `omnikom land <branch>` from `code\main` (BOOT step 3, THE BUILD METHOD, owner 2026-12-07 18:29). One
      landing per train, product
