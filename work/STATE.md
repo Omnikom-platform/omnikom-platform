@@ -32,7 +32,7 @@ Rewritten in place, under 60 lines; last 2026-12-22 on master fb1d946c. Features
 - UNPROVEN: a real mail bounce (E21), a real publish by the new path (E9), timing at 50,000 leads (E13). The staging ledger repair before the first promote (KNOWN-6): NOT BUILT.
 
 ## Migrations
-- In the tree: through 72. A new one takes the next free number above every file and lands in number order; no number is promised ahead.
+- In the tree: through 73. A new one takes the next free number above every file and lands in number order; no number is promised ahead.
 
 ## Machine
 - The laptop is the bottleneck. One script per sequence; heavy local runs only through `~/.claude/scripts/heavy.mjs`. A time limit hit under load is UNPROVEN, not a failure.
