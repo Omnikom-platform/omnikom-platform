@@ -41,6 +41,8 @@ export const STEPS = [
   S('head land-script gate (gate-lib)', 'factory/briefs/gate-lib.test.mjs'),
   S('test alert tests', 'supabase/ops/test/alerts-test-alert.test.mjs'),
   S('bring-up tests', 'supabase/ops/test/bring-up.test.mjs'),
+  // reads: it lists .github/production and .github/workflows at run time (the graph cannot see them); group set here, like standing orders
+  S('database client version', 'supabase/ops/test/pg-client.test.mjs', { group: 'gates', reads: ['.github/production/', '.github/workflows/'] }),
   S('alert sender tools', 'tools/test/test-alert-sender.mjs'),
   S('function deploy tool', 'tools/test/test-deploy-functions.mjs'),
   S('pages deploy argv', 'tools/test/test-pages-project.mjs'),

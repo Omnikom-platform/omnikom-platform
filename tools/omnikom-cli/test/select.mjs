@@ -41,6 +41,11 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     'tools/crm-map/lib.mjs': 'export {};\n',
     'tools/new-thing.mjs': 'export {};\n',
     'tools/test/test-psql-argv.mjs': 'export {};\n',
+    'supabase/ops/test/pg-client.test.mjs': 'export {};\n',
+    '.github/production/promote.yml': 'name: promote\n',
+    '.github/workflows/backup.yml': 'name: backup\n',
+    '.github/production/third.yml': 'name: third\n',
+    '.github/workflows/third.yml': 'name: third\n',
     'tools/omnikom-cli/commands/staging.mjs': 'export {};\n',
     'tools/omnikom-cli/test/harness.mjs': 'export {};\n',
     'tools/listed.mjs': 'export {};\n',
@@ -88,6 +93,9 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const psqlFiles = ['tools/omnikom-cli/commands/staging.mjs', 'tools/omnikom-cli/test/mutate.mjs', 'tools/omnikom-cli/test/harness.mjs', 'tools/omnikom-cli/test/take-db.mjs'];
     const psqlMiss = psqlFiles.filter(f => { const r = pick([f]); return !psqlStep(r) || psqlStep(r).cmd.join(' ') !== 'node tools/test/test-psql-argv.mjs' || r.unmapped.length !== 0; });
     check('T1 select: a change to staging.mjs, mutate.mjs, harness.mjs or take-db.mjs (each alone) picks the "psql argv gate" step (node tools/test/test-psql-argv.mjs, no wall); a docs change and land.mjs do not', !!psqlDef && psqlMiss.length === 0 && !psqlStep(md) && !psqlStep(land), 'not picked: ' + psqlMiss.join(', ') + ' | def ' + !!psqlDef);
+    // the client version check lists the two workflow folders at run time: a change to one yml, also one added later, must run it
+    const clientMiss = ['.github/production/promote.yml', '.github/workflows/backup.yml', '.github/production/third.yml', '.github/workflows/third.yml'].filter(f => { const r = pick([f]); return !r.steps.some(s => s.name === 'database client version') || r.unmapped.length !== 0; });
+    check('T1 select: a yml of .github/production or .github/workflows alone picks the "database client version" step; a docs change does not', clientMiss.length === 0 && !md.steps.some(s => s.name === 'database client version'), 'not picked: ' + clientMiss.join(', '));
     // CI-DIET-3: a rule for each file a runner finds by name or by list, or reaches only inside database()
     const dashR = pick(['apps/dashboard/src/pages/staff/run-view.ts']), skillR = pick(['skills/programmatic-enterprise-web-performance/scripts/test-run-writer.mjs']), dbR = pick(['tools/omnikom-cli/test/take-db.mjs', 'tools/omnikom-cli/test/writer-db.mjs']);
     const dbStep = dbR.steps.find(s => s.name === 'CLI database tests'), dbDef = sel.STEPS.find(s => s.name === 'CLI database tests');

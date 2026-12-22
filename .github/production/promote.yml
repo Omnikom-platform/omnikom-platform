@@ -16,8 +16,8 @@
 #
 # Order, and why: every read-only gate first, the backup point next, the migrations and functions last. Nothing after the backup is
 # automatic to undo: a bad release is a forward fix promoted the same way, or a restore into a NEW project (runbook R3).
-#   read only:  the input is a full sha and the checkout is exactly it; every secret is present; pinned Node, PostgreSQL client and
-#               Supabase CLI; promote-check (production's pending list equals what staging proved, in order, same content)
+#   read only:  the input is a full sha and the checkout is exactly it; every secret is present; pinned Node, PostgreSQL client (not older
+#               than production's server) and Supabase CLI; promote-check (production's pending list equals what staging proved, in order, same content)
 #   the point:  dump production, encrypt it, copy it to both providers (stops here if either copy is missing)
 #   changes:    apply the pending migrations; deploy the same functions
 #   read only:  nothing pending any more; every function answers
@@ -112,13 +112,33 @@ jobs:
         with:
           node-version: 24.22.1
 
-      - name: PostgreSQL 16 client on PATH (the image's own; apt only if the image lacks it)
+      # The same step as backup.yml (supabase/ops/test/pg-client.test.mjs holds the two together): pg_dump refuses a server newer than itself
+      - name: Install the PostgreSQL 17 client
         run: |
-          if [ -x /usr/lib/postgresql/16/bin/psql ] && [ -x /usr/lib/postgresql/16/bin/pg_dump ]; then
-            echo /usr/lib/postgresql/16/bin >> "$GITHUB_PATH"
-          else
-            sudo apt-get update
-            sudo apt-get install -y postgresql-client-16
+          sudo apt-get update
+          if ! apt-cache show postgresql-client-17 > /dev/null 2>&1; then
+            sudo apt-get install -y postgresql-common
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          fi
+          sudo apt-get install -y postgresql-client-17
+          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
+
+      # psql's own message stays unprinted: on a badly formed URL it can quote a part of it
+      - name: The client is not older than production's server (read only)
+        env:
+          PROD_DB_URL: ${{ secrets.PROD_DB_URL }}
+        run: |
+          if ! server="$(PGCONNECT_TIMEOUT=15 psql "$PROD_DB_URL" -X -A -t -c 'show server_version' 2>/dev/null)" || [[ ! "$server" =~ ^[0-9]+ ]]; then
+            echo "::error::could not ask production which PostgreSQL version it runs; nothing was changed"
+            exit 1
+          fi
+          server_major="${BASH_REMATCH[0]}"
+          client="$(pg_dump --version)"
+          client="${client#pg_dump (PostgreSQL) }"
+          echo "production runs PostgreSQL $server; this runner's pg_dump is $client"
+          if [[ ! "$client" =~ ^[0-9]+ ]] || (( BASH_REMATCH[0] < server_major )); then
+            echo "::error::pg_dump $client is older than production's PostgreSQL $server, so it cannot make the backup; raise the client version here and in backup.yml. nothing was changed"
+            exit 1
           fi
 
       # Supabase CLI v2.122.0 (a stable release, published 2026-10-23, 8 days before this file was written). The sha256 is the GitHub
