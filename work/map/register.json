@@ -939,7 +939,7 @@
    "owner": "seo-and-audits",
    "state": "broken",
    "verdict": "keep",
-   "why": "The importer is the one place suggestions become rows; its fault (dropping local rows) is fixed on an unmerged branch.",
+   "why": "The importer is the one place suggestions become rows; its fault (dropping local rows) is fixed in code on 2026-12-22, not proven on a whole run.",
    "run": "omnikom seo run <url> --client <slug> --only autocomplete-import",
    "code": [
     "skills/programmatic-enterprise-web-performance/scripts/research-autocomplete.mjs",
@@ -3196,6 +3196,58 @@
    ]
   },
   {
+   "id": "business-read",
+   "name": "Who the business serves, read from its own pages",
+   "aka": [
+    "audience read"
+   ],
+   "what": "Reads the client's saved pages and held answers and says, with the lines it rests on, what kind of site it is and who it serves; the page plan does not start without it.",
+   "stage": "analyse",
+   "owner": "seo-and-audits",
+   "state": "never-ran",
+   "verdict": "keep",
+   "why": "Nine real runs of the script by hand on 2026-12-22 (7 right, 2 unsure, 0 wrong); the pipeline step itself has not run on a real client yet.",
+   "run": "omnikom seo run <url> --client <slug> --only business-read",
+   "code": [
+    "skills/programmatic-enterprise-web-performance/scripts/business-read.mjs",
+    "skills/programmatic-enterprise-web-performance/playbooks/business-read.md"
+   ],
+   "tests": [
+    "skills/programmatic-enterprise-web-performance/scripts/test-business-read.mjs"
+   ],
+   "reads": [
+    {
+     "what": "approved business answers",
+     "path": "{pewp}/approved/business.json"
+    },
+    {
+     "what": "saved pages of the client's site",
+     "path": "{runDir}/snapshots/"
+    }
+   ],
+   "writes": [
+    {
+     "what": "who the business serves, with evidence",
+     "path": "{pewp}/business-read.json"
+    },
+    {
+     "what": "the lines it was read from",
+     "path": "{pewp}/business-read/evidence.json"
+    }
+   ],
+   "calledBy": [
+    {
+     "who": "pipeline step business-read",
+     "at": "skills/programmatic-enterprise-web-performance/pipeline.json:472"
+    },
+    {
+     "who": "plan-site.mjs",
+     "at": "skills/programmatic-enterprise-web-performance/scripts/plan-site.mjs:116"
+    }
+   ],
+   "features": []
+  },
+  {
    "id": "client-profile",
    "name": "Client profile (all gathered data in one record)",
    "aka": [
@@ -3423,7 +3475,8 @@
     "skills/programmatic-enterprise-web-performance/scripts/test-research-mut-5.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-research-mut-6.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-research-no-volume.mjs",
-    "skills/programmatic-enterprise-web-performance/scripts/test-targets-record.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/test-targets-record.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-research-demand.mjs"
    ],
    "reads": [
     {
@@ -4289,13 +4342,16 @@
     "skills/programmatic-enterprise-web-performance/scripts/plan-site.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/lib-plan.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/plan-picture.mjs",
-    "skills/programmatic-enterprise-web-performance/stages/plan.md"
+    "skills/programmatic-enterprise-web-performance/stages/plan.md",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-plan-data.mjs"
    ],
    "tests": [
     "skills/programmatic-enterprise-web-performance/scripts/test-page-plan-step.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-plan-basis.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-plan-menu.mjs",
-    "skills/programmatic-enterprise-web-performance/scripts/test-plan-prev.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/test-plan-prev.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-plan-data.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-plan-wired.mjs"
    ],
    "reads": [
     {
