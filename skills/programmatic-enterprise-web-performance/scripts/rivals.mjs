@@ -9,7 +9,7 @@ import { readModels } from "./lib-pipeline.mjs";
 import { FENCE_START, FENCE_END, DATA_RULE } from "./phrases-check.mjs";
 import { PLATFORMS, KINDS } from "./competitors-discover.mjs";
 import { placesOf } from "./research-lib.mjs";
-import { withBusinessRead } from "./lib-phrase-sheet.mjs";
+import { withBusinessRead, chosenForOf } from "./lib-phrase-sheet.mjs";
 
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
 const jwrite = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 1) + "\n"); };
@@ -89,7 +89,8 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
   const release = () => { try { fs.rmSync(lockFile, { force: true, maxRetries: 0 }); } catch { /* the next run takes a dead lock over */ } };
   try {
     const notFound = () => blocked("claude command not found", "install Claude Code and make sure \"claude\" runs in a terminal");
-    const r = await ask({ prompt: buildPrompt(playbook, withBusinessRead(pewp, business), jread(path.join(pewp, "position.json")), mapsPack(pewp)), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
+    const asked = withBusinessRead(pewp, business), made = chosenForOf(asked, new Date(now()).toISOString());   // AUDIENCE-CONFIRM: the list records whom it was asked for
+    const r = await ask({ prompt: buildPrompt(playbook, asked, jread(path.join(pewp, "position.json")), mapsPack(pewp)), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
     if (r.kind === "not-found") return notFound();
     if (r.kind === "spawn") return blocked("claude could not be started (" + r.said + ")", "check that \"claude\" runs in a terminal");
     const via = r.structured !== null && r.structured !== undefined;
@@ -102,7 +103,7 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
     if (r.kind === "no-result") return blocked("answer not usable: the CLI printed no result text", "run the step again");
     const a = parseAnswer(via ? JSON.stringify(r.structured) : r.answer, business);
     if (a.reason) return blocked("answer not usable: " + a.reason, "run the step again; approve-competitors stays blocked until a list exists");
-    jwrite(path.join(rdir, "competitors-candidates.json"), { by: "claude", model, playbook: path.basename(mark.playbook), at: new Date(now()).toISOString(), rows: a.rows });
+    jwrite(path.join(rdir, "competitors-candidates.json"), { by: "claude", model, playbook: path.basename(mark.playbook), at: new Date(now()).toISOString(), ...(made ? { chosenFor: made } : {}), rows: a.rows });
     return { state: "RUN", line: "RIVALS OK: " + a.rows.length + " rivals proposed by claude (" + model + "); rivals-check checks each against its page" };
   } finally { release(); }
 }

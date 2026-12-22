@@ -34,6 +34,7 @@ import { pageTitle, pageWords, planFromData } from "./lib-plan-data.mjs";
 import { newestExport, exportDays, byDayOf, automatedIn } from "./lib-loop-needs.mjs";
 import { automatedPhrases } from "./lib-machine-showings.mjs";
 import * as research from "./research-lib.mjs";
+import { checkLists, markCommand } from "./list-audience.mjs";
 const { knownPlaces } = research;
 
 const args = process.argv.slice(2);
@@ -90,8 +91,17 @@ const CTA = { leads: "Get a free consultation", calls: "Call us", bookings: "Boo
 // ---- load and validate ----
 if (!pos[0]) { console.error("usage: node plan-site.mjs <pewp dir> [options]"); process.exit(2); }
 const pewp = path.resolve(pos[0]);
+// AUDIENCE-CONFIRM 3b: an older plan is withdrawn before anything is judged, so a refusal, a crash or a stop at the time limit leaves none to sign: it stays readable, but
+// without its digest approve.mjs refuses it. The last write of a good run puts the new digest there.
+const older = path.join(pewp, "plan", "digest.json");
+fs.rmSync(older, { force: true });
+function withdraw() { // -> the line a refusal says about the older plan, or null
+  return fs.existsSync(path.join(pewp, "plan", "sitemap.json")) ? "the plan in plan/ is from an earlier run, not from this data: it can no longer be signed" : null;
+}
+const sayWithdrawn = () => { const gone = withdraw(); if (gone) console.log(gone); };
 let targets, business;
 try { targets = j(path.join(pewp, "targets.json")); business = j(path.join(pewp, "business.json")); } catch (e) {
+  sayWithdrawn();
   if (e.code === "ENOENT" && args.includes("--as-step")) { console.log("BLOCKED: targets.json or business.json not found | unblocks: run the analysis and approve-business"); process.exit(3); }
   console.log(`ERROR plan cannot judge: ${e.code === "ENOENT" ? "targets.json or business.json not found in " + pewp : e.message}`); process.exit(2);
 }
@@ -102,12 +112,14 @@ function businessApproved() {
   try { return fs.readFileSync(path.join(pewp, "approved", "business.json")).equals(fs.readFileSync(path.join(pewp, "business.json"))); } catch { return false; }
 }
 if (args.includes("--require-approved-business") && !businessApproved()) {
+  sayWithdrawn();
   if (args.includes("--as-step")) { console.log("BLOCKED: business.json is not the approved one | unblocks: approve.mjs <target> business --by NAME"); process.exit(3); }
   console.error("business.json is not approved by the owner: run approve.mjs <target> business --by NAME (or intake again if it changed)");
   process.exit(1);
 }
 const vt = validate(targets), vb = validateBusiness(business);
 if (!vt.ok || !vb.ok) {
+  sayWithdrawn();
   console.log(`FAIL plan targets.json / business.json invalid, nothing written (${vt.errors.length + vb.errors.length} error(s); run targets-validate.mjs)`);
   for (const e of [...vt.errors, ...vb.errors].slice(0, 10)) console.log(`  ${e.rule} ${e.path}: ${e.message}`);
   process.exit(1);
@@ -120,7 +132,7 @@ let readDoc = null;
 try { readDoc = j(readPath); } catch (e) { if (e.code !== "ENOENT") readDoc = { bad: e.message }; }
 // The refusal is written plain first and BLOCKED for a pipeline step (--as-step) second, so the "--as-step flag ignored" mutant of test-page-plan-step.mjs
 // finds its patch text once, on the approval check above (UNIFY 2026-12-19: both lines carried the same text after the merge).
-const blockPlan = (why, unblock) => { if (!args.includes("--as-step")) { console.error(`plan refused: ${why}`); process.exit(1); } console.log(`BLOCKED: ${why} | unblocks: ${unblock}`); process.exit(3); };
+const blockPlan = (why, unblock) => { sayWithdrawn(); if (!args.includes("--as-step")) { console.error(`plan refused: ${why}`); process.exit(1); } console.log(`BLOCKED: ${why} | unblocks: ${unblock}`); process.exit(3); };
 if (args.includes("--require-business-read") && !readDoc) blockPlan("no business-read.json: the plan never comes before the data", "run the business-read step");
 function rowHolds(row) { // a row counts only when its file is in the run, its field is set and its words are found
   if (!row || typeof row.file !== "string" || !row.file) return false;
@@ -152,10 +164,18 @@ if (readDoc) {
   basis.questions = (readDoc.questions || []).filter((q) => q && q.form && q.data).map((q) => ({ field: q.field, form: q.form, data: q.data, rows: q.rows || [] }));
   if (basis.audiences.length) business.audience = basis.audiences.map((x) => x.value).join(" and ");
 }
+// AUDIENCE-CONFIRM: no plan on a list made for another audience (list-audience.mjs); a list staff marked goes on, and its age stays printed
+const lists = readDoc ? checkLists(pewp, readDoc.read.audiences.map((a) => String(a?.value ?? "").trim()).filter(Boolean), OPTS.today) : { stale: [], marked: [] };
+if (lists.stale.length) {
+  for (const s of lists.stale) console.log(`${s.why}. Gather it again: ${s.again}. Or look at it and mark it made for this audience: ${markCommand(pewp, s.id)}`);
+  const ids = lists.stale.map((s) => s.id);
+  blockPlan(`made for another audience, or for none on record: ${ids.join(", ")}`, `gather it again (the commands above), or look at it and mark it: ${ids.map((id) => markCommand(pewp, id)).join(" ; ")}`);
+}
+for (const l of lists.marked) console.log(l);
 let industry = null;
-if (business.industry) { try { industry = loadIndustry(business.industry); } catch (e) { console.log(`ERROR plan cannot judge: ${e.message}`); process.exit(2); } }
+if (business.industry) { try { industry = loadIndustry(business.industry); } catch (e) { sayWithdrawn(); console.log(`ERROR plan cannot judge: ${e.message}`); process.exit(2); } }
 // the prompt map (approved copy first); a bad map or a bad fact stops the plan before anything is written
-const stopPrompt = (e) => { if (!(e instanceof PromptMapError)) throw e; console.log(e.code === 2 ? `ERROR plan cannot judge: ${e.message}` : `FAIL plan ${e.message}, nothing written`); for (const l of e.lines) console.log(`  ${l}`); process.exit(e.code); };
+const stopPrompt = (e) => { if (!(e instanceof PromptMapError)) throw e; sayWithdrawn(); console.log(e.code === 2 ? `ERROR plan cannot judge: ${e.message}` : `FAIL plan ${e.message}, nothing written`); for (const l of e.lines) console.log(`  ${l}`); process.exit(e.code); };
 let pm = null;
 try { pm = loadPromptMap(pewp, { today: OPTS.today }); } catch (e) { stopPrompt(e); }
 
@@ -212,10 +232,8 @@ if (chosen.blocked) {
   const [why, ...rest] = chosen.blocked.message.replace(/^BLOCKED plan: /, "").split("\n");
   const asStep = args.includes("--as-step");
   const lines = [...rest, ...unmatched];
-  // an older plan stays readable, but it is not this run's plan: without its digest approve.mjs refuses it
-  const older = path.join(pewp, "plan", "digest.json");
-  if (fs.existsSync(path.join(pewp, "plan", "sitemap.json"))) lines.push("the plan in plan/ is from an earlier run, not from this data: it can no longer be signed");
-  fs.rmSync(older, { force: true });
+  const gone = withdraw();
+  if (gone) lines.push(gone);
   // the runner reads and shows the LAST line of a step and keeps the whole output in {pewp}/seo-run/<step>.log: the searches come first, the contract line last
   const asked = rest.filter((l) => l.startsWith("search: ")).length;
   console.log((asStep ? [...lines, `BLOCKED: ${why} | unblocks: gather the ${asked} searches listed above this line (a run keeps them in ${path.join(pewp, "seo-run", "page-plan.log").split(path.sep).join("/")}), then run the plan again`] : [`plan refused: ${why}`, ...lines]).join("\n"));
@@ -539,6 +557,8 @@ fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.
   ...listed("Audience unsure (the second audience is not settled; these pages are not for the first one):", pages.filter((x) => x.audienceUnsure).map((x) => `- ${x.path}: audience unsure`)),
   ...listed("Audience:", unmatched),
   ((t) => `What earns the most: ${!t ? "not asked yet" : `${t.unknown ? "the client does not know yet" : t.said ? `"${t.said}" (as typed, not checked against the record)` : ["service", "area", "priceRange"].map((k) => `${k === "priceRange" ? "price range" : k} ${t[k] ? t[k] + (t.notInRecord?.includes(k) ? " (not in the record)" : "") : "not said"}`).join("; ")} (${t.by === "owner" ? "said by the client" : t.by === "unstated" ? "who said it is not recorded" : `entered for the client by ${t.by}`}, ${String(t.at).slice(0, 10)})`}`.replace(/\s+/g, " "))(business.topEarner), "",
+  ...listed("Lists marked by staff:", lists.marked.map((l) => `- ${l}`)),
+  ...(basis.second && !basis.questions.some((q) => q.field === "second audience") ? [`Unsure who comes second: ${(basis.second.candidates || []).map((c) => c.value).join(" or ")}`, ""] : []),
   ...(basis.questions.length ? [...basis.questions.map((q) => `Question: the form said ${q.form}; the data says ${q.data}`), ""] : []),
   `Programmatic data source: ${OPTS.dataSource || "TO DECIDE (plan/programmatic.json)"}.`, `Off-site link gap: ${offsite.links.status}.`,
   ...(pm ? [`Prompt map (${pm.rel}): ${promptLine}; the file plan/prompt-coverage.json says which page answers which prompt.`] : []), ""].join("\n"));

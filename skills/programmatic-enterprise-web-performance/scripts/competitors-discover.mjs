@@ -243,12 +243,14 @@ export function run(ctx, { candidatesFile = null, named = [] } = {}) {
   const hasCand = fs.existsSync(candFile);
   if (!mds.length && !hasCand && !named.length) return { status: "nothing", brief: brief(ctx, outJson) };
   const rows = [], dropped = [], source = [], perFile = {};
+  let chosenFor = null;   // AUDIENCE-CONFIRM: the audience the candidates were proposed for rides along; with rows written in by hand beside them the list claims none
   for (const f of mds) {
     const r = parseCompetitorsMd(fs.readFileSync(path.join(inputsDir, f), "utf8"), `inputs/${f}`);
     rows.push(...r.rows); dropped.push(...r.dropped); source.push(`inputs/${f}`); perFile[`inputs/${f}`] = r.rows.length;
   }
   if (hasCand) {
     const j = J(candFile, undefined), list = Array.isArray(j) ? j : Array.isArray(j?.rows) ? j.rows : null;
+    chosenFor = rows.length ? null : j?.chosenFor || null;
     if (!list) throw new Error(`${candFile} is not a list of rows (an array, or {"rows":[...]}): fix it, then run again`);
     const rel = path.isAbsolute(candidatesFile || "") ? candFile : `research/${path.basename(candFile)}`;
     for (const c of list) { const r = normaliseCandidate(c, path.basename(candFile)); if (r.row) rows.push(r.row); else dropped.push(r.dropped); }
@@ -271,7 +273,7 @@ export function run(ctx, { candidatesFile = null, named = [] } = {}) {
   const discovered = found.filter((r) => !portalRow(r) && !(r.domain && ownDomains.has(r.domain))).sort((a, b) => b.closeness - a.closeness); // stable: file order within a closeness
   for (const r of found) if (r.domain && ownDomains.has(r.domain)) { const o = ownRows.find((x) => x.domain === r.domain); if (looksLikeDomain(o.name)) { o.answer = o.name; o.name = r.name; } o.note += `; also found by discovery as "${r.name}" (${r.kind})`; }
   const merged = [...ownRows, ...discovered];
-  const doc = { step: "competitors-discover", generatedAt: iso(), business: ctx.domain || null, source, rows: merged, needsEvidence: merged.filter((r) => !r.evidenceUrl && !r.ownerNamed).map((r) => r.name), dropped, ...(marketplaces.length ? { marketplaces } : {}), ...(excluded.length ? { excluded } : {}), readPerFile: perFile };
+  const doc = { step: "competitors-discover", generatedAt: iso(), business: ctx.domain || null, source, ...(chosenFor ? { chosenFor } : {}), rows: merged, needsEvidence: merged.filter((r) => !r.evidenceUrl && !r.ownerNamed).map((r) => r.name), dropped, ...(marketplaces.length ? { marketplaces } : {}), ...(excluded.length ? { excluded } : {}), readPerFile: perFile };
   W(outJson, doc);
   W(outMd, table(doc));
   return { status: "written", doc, files: [outJson, outMd] };

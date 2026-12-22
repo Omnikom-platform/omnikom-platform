@@ -89,7 +89,7 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
     checkedRows.push({ ...row, evidenceUrl: shown ? row.evidenceUrl : null, note: [row.note, "state " + checked.state + ": " + checked.reason].filter(Boolean).join("; ") });
   }
   const checkedFile = path.join(ctx.rdir, "competitors-checked.json");
-  W(checkedFile, { by: doc?.by ?? null, model: doc?.model ?? null, playbook: doc?.playbook ?? null, at: doc?.at ?? null, rows: checkedRows, ...(Array.isArray(doc?.marketplaces) && doc.marketplaces.length ? { marketplaces: doc.marketplaces } : {}) });   // marketplaces (portals) ride along; they are never rows, so never counted
+  W(checkedFile, { by: doc?.by ?? null, model: doc?.model ?? null, playbook: doc?.playbook ?? null, at: doc?.at ?? null, ...(doc?.chosenFor ? { chosenFor: doc.chosenFor } : {}), rows: checkedRows, ...(Array.isArray(doc?.marketplaces) && doc.marketplaces.length ? { marketplaces: doc.marketplaces } : {}) });   // marketplaces (portals) ride along; they are never rows, so never counted
   const r = discover(ctx, { candidatesFile: checkedFile });
   if (r.status !== "written") throw new Error("competitors-discover wrote nothing");
   const out = r.doc, outJson = r.files[0];

@@ -74,18 +74,20 @@ const SMALL = new Set("the a an and or our your their its who that which are is 
 const ACT = new Set("who that looking seeking wanting needing planning ready thinking interested trying".split(" ")), PLACED = new Set("in with from near at across around within for of through on by".split(" "));
 const ANYONE = /^(people|persons?|anyone|anybody|someone|those|clients?|customers?|famil(y|ies)|households?|individuals?|folks?|visitors?|owners?)$/;
 export const stem = (w) => (w.length > 4 ? w.replace(/ies$/, "y").replace(/(ss|sh|ch|x)es$/, "$1").replace(/(ings?|ers?|(?<!s)s)$/, "") : w.replace(/(?<!s)s$/, ""));
+// "not companies" is never companies (AUDIENCE-CONFIRM)
+export const negates = (text) => /\b(not|no|non|never|without|except|excluding|neither|nor|cannot)\b|n['\u2019]t\b/i.test(String(text ?? ""));
 export function whoOf(text) {
   const words = ALIKE.reduce((s, [re, to]) => s.replace(re, to), clean(text).toLowerCase()).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
   const cut = words.findIndex((w, i) => i > 0 && (ACT.has(w) || PLACED.has(w))), named = (cut < 0 ? words : words.slice(0, cut)).filter((w) => !SMALL.has(w));
   let rest = cut >= 0 && ACT.has(words[cut]) ? words.slice(cut) : [];
   rest = rest.filter((w, i) => !(i < 2 && PLACED.has(w))); const end = rest.findIndex((w) => PLACED.has(w)); if (end >= 0) rest = rest.slice(0, end);
   rest = rest.filter((w) => !SMALL.has(w));
-  const last = named[named.length - 1] || "", id = (head, mods) => ({ head: stem(head), mods: [...new Set(mods.filter((w) => !ANYONE.test(w)).map(stem))], people: /[^s]s$/.test(last) });
+  const last = named[named.length - 1] || "", id = (head, mods) => ({ head: stem(head), mods: [...new Set(mods.filter((w) => !ANYONE.test(w)).map(stem))], people: /[^s]s$/.test(last), ...(negates(text) ? { not: true } : {}) });
   if (ANYONE.test(last) && rest.length) return id(rest[0], [...named.slice(0, -1), ...rest.slice(1)]);
   if (ANYONE.test(named[0] || "") && /ing$/.test(named[1] || "")) return id(named[1], named.slice(2));
   return id(last, named.slice(0, -1));
 }
-const samePeople = (a, b) => !!a.head && a.head === b.head && (!a.mods.length || !b.mods.length || (a.mods.length === b.mods.length && a.mods.every((m) => b.mods.includes(m))));
+const samePeople = (a, b) => !!a.head && !a.not === !b.not && a.head === b.head && (!a.mods.length || !b.mods.length || (a.mods.length === b.mods.length && a.mods.every((m) => b.mods.includes(m))));
 export const sameWho = (a, b) => samePeople(whoOf(a), whoOf(b));
 // "home buyers and sellers" names home buyers and home sellers: a part with no word of its own takes the one before it
 const partsOf = (text) => { let had = []; return splitAudiences(text).map((t) => { const w = { ...whoOf(t), text: t }; if (!w.mods.length && w.people) w.mods = had; if (w.people) had = w.mods; return w; }); };
@@ -94,6 +96,36 @@ export function sameAudience(auds, text, places = []) {
   const at = new Set(places.map((p) => clean(p).toLowerCase().replace(/,\s*[a-z]{2}$/, ""))), form = partsOf(text).filter((p) => !at.has(p.text.toLowerCase())), data = auds.flatMap(partsOf).filter((p, i) => i === 0 || p.people);
   if (!form.length || !data.length || !samePeople(data[0], form[0])) return false;
   return data.every((d) => form.some((p) => samePeople(d, p))) && form.filter((p) => p.people).every((p) => data.some((d) => samePeople(d, p)));
+}
+// AUDIENCE-CONFIRM: two audience lists name the same people: every group of one is in the other, whatever the order or the joining words
+export function samePeopleSet(a, b) {
+  const all = (l) => (l || []).flatMap(partsOf), x = all(a), y = all(b), plain = (l) => (l || []).map((t) => clean(t).toLowerCase()).sort().join("|");
+  return x.length > 0 && y.length > 0 && (plain(a) === plain(b) || (x.every((p) => y.some((q) => samePeople(p, q))) && y.every((q) => x.some((p) => samePeople(p, q)))));
+}
+// AUDIENCE-CONFIRM: why an answer "same" or "form is vaguer" about the audience cannot stand, or null. The words are true quotes; this asks whether they cover every group
+// of people the two texts name (a general word such as "households" in the form excepted), and whether the texts name two sides of one trade (boat sellers, boat buyers) or a "not"
+export function audienceDoubt(auds, form, formWords, dataWords, places = []) {
+  const at = new Set(places.map((p) => clean(p).toLowerCase().replace(/,\s*[a-z]{2}$/, ""))), wordsIn = (t) => ALIKE.reduce((s, [re, to]) => s.replace(re, to), clean(t).toLowerCase()).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  // the people only: what stands in brackets, and what they look for, names no further group
+  const groups = (t) => partsOf(String(t).replace(/\([^)]*\)/g, " ").replace(/\b(who|that|looking|seeking|wanting|needing|planning|interested|trying)\b[^,;.]*/gi, " ")).filter((p) => !at.has(p.text.toLowerCase())).map((p) => {
+    const w = wordsIn(p.text), doing = ANYONE.test(w[0] || "") && /ing$/.test(w[1] || ""), cut = w.findIndex((x, i) => i > 0 && PLACED.has(x)), noun = doing ? w[1] : (cut < 0 ? w : w.slice(0, cut)).at(-1) || "";
+    return { ...p, people: p.people || doing, noun: stem(noun), anyone: ANYONE.test(noun) };
+  }).filter((p) => p.people);
+  const f = groups(form), d = auds.flatMap(groups), named = (words) => new Set(words.flatMap(wordsIn).map(stem)), inForm = named(formWords), inData = named(dataWords);
+  const left = [...d.filter((p) => !inData.has(p.noun)), ...f.filter((p) => !p.anyone && !inForm.has(p.noun))];
+  if (left.length) return "it leaves out " + left.map((p) => p.text).join(", ");
+  if (negates(form) !== auds.some(negates)) return "one text says not and the other does not";
+  const side = (p, list) => !p.anyone && p.mods.length > 0 && !list.some((q) => samePeople(p, q)) && list.some((q) => !q.anyone && q.head !== p.head && q.mods.length === p.mods.length && p.mods.every((m) => q.mods.includes(m)));
+  return d.some((p) => side(p, f)) || f.some((p) => side(p, d)) ? "the texts name two sides of one trade" : null;
+}
+// AUDIENCE-CONFIRM: the audience a list is chosen for, from the business record (after withBusinessRead): the read's where it has one, else the form's. null = none to record
+export function chosenForOf(b, at = new Date().toISOString()) {
+  const audiences = (b?.fromRead ? b.audiences : splitAudiences(b?.audience)).map(clean).filter(Boolean);
+  return audiences.length ? { audiences, from: b.fromRead ? "business read" : "form", at } : null;
+}
+// the audience the run's phrase sheet was made for (phrases.json), or null
+export function sheetChosenFor(runDir) {
+  try { return JSON.parse(fs.readFileSync(path.join(runDir, "phrases.json"), "utf8")).chosenFor || null; } catch { return null; }
 }
 // the template sides (buy, sell, recruit) an audience of the read stands for. The templates speak of homes and brokerages: a business of another industry has none
 const HOMES = /real.?estate|realt|\bhomes?\b|propert|mortgage/i;
@@ -282,6 +314,7 @@ export async function draftSheet(runDir, record, templates = loadTemplates()) {
   const intake = intakeFromBusiness(b, templates, knownRivalsOf(runDir)), sheet = buildSheet(intake, templates, producers);
   for (const m of extra.missing) if (!sheet.missing.some((x) => x.var === m.var && x.template === m.template)) sheet.missing.push(m);
   sheet.dropped.push(...extra.dropped);
+  sheet.chosenFor = chosenForOf(b);
   return { sheet, intake };
 }
 export async function buildRunSheet(runDir, record, templates = loadTemplates()) {
@@ -311,7 +344,7 @@ export function writeSheet(runDir, sheet) {
   fs.writeFileSync(path.join(runDir, "phrases.tsv"), out.join("\n") + "\n");
   fs.rmSync(path.join(runDir, "sheet-ok.json"), { force: true }); // a new sheet needs a new "sheet ok"
   const hash = sheetHash(runDir);
-  fs.writeFileSync(path.join(runDir, "phrases.json"), JSON.stringify({ hash, lines: sheet.lines, missing: sheet.missing, dropped: sheet.dropped, counts: sheet.counts, caps: sheet.caps }, null, 1) + "\n");
+  fs.writeFileSync(path.join(runDir, "phrases.json"), JSON.stringify({ hash, lines: sheet.lines, missing: sheet.missing, dropped: sheet.dropped, counts: sheet.counts, caps: sheet.caps, ...(sheet.chosenFor ? { chosenFor: sheet.chosenFor } : {}) }, null, 1) + "\n");
   return hash;
 }
 

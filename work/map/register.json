@@ -3205,7 +3205,7 @@
    "aka": [
     "audience read"
    ],
-   "what": "Reads the client's saved pages and held answers and says, with the lines it rests on, what kind of site it is and who it serves; the page plan does not start without it.",
+   "what": "Reads the client's saved pages and held answers and says, with the lines it rests on, what kind of site it is and who it serves; the page plan does not start without it, nor on a list made for another audience (staff can mark such a list by hand).",
    "stage": "analyse",
    "owner": "seo-and-audits",
    "state": "never-ran",
@@ -3214,10 +3214,12 @@
    "run": "omnikom seo run <url> --client <slug> --only business-read",
    "code": [
     "skills/programmatic-enterprise-web-performance/scripts/business-read.mjs",
-    "skills/programmatic-enterprise-web-performance/playbooks/business-read.md"
+    "skills/programmatic-enterprise-web-performance/playbooks/business-read.md",
+    "skills/programmatic-enterprise-web-performance/scripts/list-audience.mjs"
    ],
    "tests": [
-    "skills/programmatic-enterprise-web-performance/scripts/test-business-read.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/test-business-read.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-audience-confirm.mjs"
    ],
    "reads": [
     {

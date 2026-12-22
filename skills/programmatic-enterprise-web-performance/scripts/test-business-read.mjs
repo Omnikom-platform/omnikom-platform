@@ -23,7 +23,7 @@ const STUB = [
   'let stdin = "";',
   'process.stdin.on("data", (d) => { stdin += d; });',
   'process.stdin.on("end", () => {',
-  '  fs.writeFileSync(path.join(dir, "stdin.txt"), stdin);',
+  '  if (!stdin.includes("Compare what the form says with what the pages show")) fs.writeFileSync(path.join(dir, "stdin.txt"), stdin);',
   '  process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: process.env.STUB_RESULT, usage: { input_tokens: 5, output_tokens: 6 }, total_cost_usd: 0.01 }));',
   '});',
 ].join("\n");
@@ -148,7 +148,7 @@ async function scenarios(dir) {
     {
       const SELL = OFFICE_REPLY.audiences[1], STAFF = { value: "office staff", quotes: [Q("business-read/pages/staff.txt", "Meet the staff who support our agents")] };
       const f = fixture("unsure", OFFICE_FORM, OFFICE_PAGES, OFFICE_MENU, { ai: AI_TEXT }), r = await run(f, { ...OFFICE_REPLY, secondUnsure: [STAFF] }), d = readOf(f), c = d?.read?.second?.candidates || [];
-      check("u1: an unsure second audience is not set, even when the reply also names one; every candidate stands with its quotes, and staff get the question", r.state === "RUN" && d.read.audiences.length === 1 && d.read.second.state === "unsure" && c.map((x) => x.value).join() === "home sellers,office staff" && c.every((x) => x.rows.length && x.rows.every((y) => holdsLikePlan(f, y))) && d.questions.some((q) => q.field === "second audience" && /home sellers or office staff/.test(q.data)) && /unsure/.test(r.line), JSON.stringify({ r, d }).slice(0, 1500));
+      check("u1: an unsure second audience is not set, even when the reply also names one; every candidate stands with its quotes, and it is shown, not asked as a conflict", r.state === "RUN" && d.read.audiences.length === 1 && d.read.second.state === "unsure" && c.map((x) => x.value).join() === "home sellers,office staff" && c.every((x) => x.rows.length && x.rows.every((y) => holdsLikePlan(f, y))) && !d.questions.some((q) => q.field === "second audience") && /unsure: home sellers or office staff/.test(r.line), JSON.stringify({ r, d }).slice(0, 1500));
       const g = fixture("unsure-thin", OFFICE_FORM, OFFICE_PAGES, OFFICE_MENU), gr = await run(g, { ...OFFICE_REPLY, audiences: [OFFICE_REPLY.audiences[0], { ...SELL, quotes: [SELL.quotes[0]] }] }), gd = readOf(g);
       check("u2: a second audience with too few quotes is unsure, not silently gone", gr.state === "RUN" && gd.read.audiences.length === 1 && gd.read.second?.candidates?.[0]?.value === "home sellers", JSON.stringify(gd?.read));
       const h = fixture("same-second", OFFICE_FORM, OFFICE_PAGES, OFFICE_MENU), hr = await run(h, { ...OFFICE_REPLY, audiences: [OFFICE_REPLY.audiences[0], { ...OFFICE_REPLY.audiences[0], value: "realtors" }] }), hd = readOf(h);

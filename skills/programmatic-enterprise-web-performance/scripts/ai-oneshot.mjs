@@ -36,7 +36,7 @@ import { readPositionFiles, PositionError } from "./lib-position.mjs";
 import { sittingDir as sittingDirOf } from "./lib-sitting.mjs";
 import { isMain } from "./lib-main.mjs";
 import { aiLines, intakeOf, CAPS, facts, markInstead } from "./lib-ai-intents.mjs";
-import { withBusinessRead } from "./lib-phrase-sheet.mjs";
+import { withBusinessRead, chosenForOf } from "./lib-phrase-sheet.mjs";
 
 class Refused extends Error {}
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -117,14 +117,15 @@ function compose(ctx, max) {
   const t1 = ` ${norm(text1)} `, d = dom(ctx.domain);
   const leak = [name, b.shortName].map(norm).filter(Boolean).find((n) => t1.includes(` ${n} `)) || (d && text1.toLowerCase().includes(d) ? d : null);
   if (leak) throw new Refused(`message 1 would hold the business's own name or address ("${leak}"): an assistant that reads the name lists the business. Take it out of kind and vocabulary in business.json`);
-  return { max, kind, name, home: fulls[0], placesNamed, places: places.map((p) => ({ city: p.city, state: p.state, ...(p.country ? { country: p.country } : {}), full: p.full })), questions, dropped: { needs, places: all.slice(max).map((p) => p.full), lines: sheet.dropped, missing: sheet.missing },
+  const made = chosenForOf(b);
+  return { max, kind, name, ...(made ? { chosenFor: made } : {}), home: fulls[0], placesNamed, places: places.map((p) => ({ city: p.city, state: p.state, ...(p.country ? { country: p.country } : {}), full: p.full })), questions, dropped: { needs, places: all.slice(max).map((p) => p.full), lines: sheet.dropped, missing: sheet.missing },
     text1, text2, hash1: sha(text1), hash2: sha(text2), promptHash: sha(`${text1}\n---\n${text2}`) };
 }
 
 function build(ctx, a) {
   const max = a.get("max-questions") == null ? 8 : Number(a.get("max-questions"));
   if (!Number.isInteger(max) || max < 1 || max > 10) throw new Usage("--max-questions is a whole number from 1 to 10");
-  const doc = compose(ctx, max), f = F(ctx), was = J(f.prompt), same = was?.promptHash === doc.promptHash && was?.max === max, d = doc.dropped;
+  const doc = compose(ctx, max), f = F(ctx), was = J(f.prompt), same = was?.promptHash === doc.promptHash && was?.max === max && String(was?.chosenFor?.audiences) === String(doc.chosenFor?.audiences), d = doc.dropped;
   if (!same) { W(f.prompt, { step: "ai-oneshot-prompt", generatedAt: iso(), ...doc }); W(f.t1, `${doc.text1}\n`); W(f.t2, `${doc.text2}\n`); }
   else { const now = new Date(); for (const p of [f.prompt, f.t1, f.t2]) if (fs.existsSync(p)) fs.utimesSync(p, now, now); } // unchanged: content kept, but marked as this run's (the step's evidence age check reads the modified time)
   return `OK ai-oneshot build: ${same ? "unchanged" : "written"}; ${doc.questions.length} questions over ${doc.places.length} place(s): ${doc.places.map((p) => p.full).join("; ")}; message 1 ${doc.text1.length} characters, follow-up ${doc.text2.length}; prompt ${doc.promptHash.slice(0, 8)}`

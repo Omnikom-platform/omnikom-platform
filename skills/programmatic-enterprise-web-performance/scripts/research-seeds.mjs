@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Blocked, Usage, stripBom, context, needBusiness, runCli, writeStep, writeBlocked, knownPlaces, normQuery, expandTemplate } from "./research-lib.mjs";
 import { rulesDir } from "./lib-rules.mjs";
-import { sheetPhrases, buildSheet, intakeFromBusiness, loadTemplates, lineProblem, buildRunSheet, SHEET_WAIT, NEED_WORDS, worthOf } from "./lib-phrase-sheet.mjs";
+import { sheetPhrases, buildSheet, intakeFromBusiness, loadTemplates, lineProblem, buildRunSheet, SHEET_WAIT, NEED_WORDS, worthOf, withBusinessRead, chosenForOf, sheetChosenFor } from "./lib-phrase-sheet.mjs";
 
 // The seed queries an industry pack ships (rules/industries/<slug>.json seeds.queries): recalled demand, no volume. A {city} template expands per service-area city.
 // The folder follows PEWP_RULES_DIR like every other ruleset (the mutants runner copies the scripts elsewhere and points it at the real rules).
@@ -56,7 +56,8 @@ async function sheetSeeds(ctx, wait) { // wait false (research.mjs, which has no
     out.set(q, l.engine === "claude" ? { query: q, source: "claude", from: "phrases.tsv (claude phrases.md)", location: l.place || null } : { query: q, source: (l.audience === "brand" ? "brand: sheet " : "sheet: ") + l.template, from: SHEET_LIST, ...(svc ? { service: svc } : {}), location: l.place || null });
   }
   const queries = [...out.values()], kg = kindGapsOf(queries);
-  return writeStep(ctx, "seeds", { serviceListFrom: SHEET_LIST, placesUsed: places, patterns: [], droppedTemplates: [], queries, ...(Object.keys(kg).length ? { kindGaps: kg } : {}) });
+  const made = sheetChosenFor(ctx.pewp);   // AUDIENCE-CONFIRM: these searches were chosen for the sheet's audience, not for the read of today
+  return writeStep(ctx, "seeds", { ...(made ? { chosenFor: made } : {}), serviceListFrom: SHEET_LIST, placesUsed: places, patterns: [], droppedTemplates: [], queries, ...(Object.keys(kg).length ? { kindGaps: kg } : {}) });
 }
 
 export async function run(ctx, { services = [], patterns = [], raw = [], file = null, noPlaces = false, industry = null, sheetWait = true } = {}) {
@@ -85,13 +86,16 @@ export async function run(ctx, { services = [], patterns = [], raw = [], file = 
   const plain = (flag, q) => { if (lineProblem({ engine: "google", kind: "query", phrase: String(q ?? "").replace(/\{city\}/gi, "x") || "x", vars: {} }, { google: 1 }) === "operator or URL in the phrase") throw new Usage(`${flag} "${q}": operator or URL in the query (type plain words)`); };
   for (const q of raw) { plain("--query", q); add(q, "given by the main session", null, "--query (given by the main session)"); }
   if (industry) for (const x of packSeeds(industry)) { plain("--industry " + industry, x.query); add(x.query, x.source, null, `industry pack ${industry}`); }
+  let brought = null;   // AUDIENCE-CONFIRM: a list brought in from a file was chosen before today: it keeps the audience it records, or none
   if (file) {
     let txt; try { txt = stripBom(fs.readFileSync(file, "utf8")); } catch (e) { throw new Usage(`--file ${file}: ${e.code === "ENOENT" ? "file not found" : e.message}`); }
     let j = null; if (/\.json$/i.test(file)) { try { j = JSON.parse(txt); } catch (e) { throw new Usage(`--file ${file}: not valid JSON (${e.message})`); } }
+    brought = j?.chosenFor || null;
     for (const x of j ? (j.queries || j) : txt.split(/\r?\n/)) { plain("--file " + path.basename(file), typeof x === "string" ? x : x?.query); add(typeof x === "string" ? x : x.query, `file ${path.basename(file)}`, x?.location || null, `file ${path.basename(file)}`); }
   }
   if (!out.size) { const m = "no seeds: pass --service \"<what customers search for>\" (with the places from business.json), --query, or --file, or have the owner state the business vocabulary at intake; the owner approves the list (approve.mjs <target> seeds)"; writeBlocked(ctx, "seeds", m); throw new Blocked(m); }
-  return writeStep(ctx, "seeds", { serviceListFrom, placesUsed: noPlaces ? [] : places.map((p) => p.label), patterns: pats, droppedTemplates: dropped, queries: [...out.values()] });
+  const made = file ? brought : chosenForOf(withBusinessRead(ctx.pewp, b));
+  return writeStep(ctx, "seeds", { ...(made ? { chosenFor: made } : {}), serviceListFrom, placesUsed: noPlaces ? [] : places.map((p) => p.label), patterns: pats, droppedTemplates: dropped, queries: [...out.values()] });
 }
 
 await runCli(import.meta.url, "node research-seeds.mjs <target> --service S [--pattern P]... [--query Q]... [--file F] [--industry SLUG] [--no-places] [--cwd DIR]", ["no-places"], async (a) => {

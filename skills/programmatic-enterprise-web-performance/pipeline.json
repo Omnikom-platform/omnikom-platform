@@ -472,7 +472,7 @@
    "id": "business-read",
    "station": "business",
    "module": "setup",
-   "what": "who the business serves, read from its own saved pages and the held answers about it: a program collects the evidence, a Claude session with a written playbook proposes the site type, the audiences, the offer and the goal with exact quotes, the program checks every quote and writes only what holds; each difference from the form is a question for staff",
+   "what": "who the business serves, read from its own saved pages and the held answers about it: a program collects the evidence, a Claude session with a written playbook proposes the site type, the audiences, the offer and the goal with exact quotes, the program checks every quote and writes only what holds; where the words differ from the form a second short Claude question compares the meaning, and staff are asked only when the data contradicts the form or no usable answer came",
    "script": null,
    "args": [],
    "inputs": [
@@ -2774,7 +2774,19 @@
     "{pewp}/business-read/evidence.json",
     "{pewp}/analysis.json",
     "{pewp}/position.json",
-    "{pewp}/profile.json"
+    "{pewp}/profile.json",
+    "{pewp}/research/serp.json",
+    "{pewp}/research/autocomplete.json",
+    "{pewp}/research/phrases-checked.json",
+    "{pewp}/research/phrases-dropped.json",
+    "{pewp}/research/competitors.json",
+    "{pewp}/research/gsc.json",
+    "{pewp}/research/seeds.json",
+    "{pewp}/approved/seeds.json",
+    "{pewp}/research/competitors-proposed.json",
+    "{pewp}/approved/competitors.json",
+    "{pewp}/research/ai-oneshot-prompt.json",
+    "{pewp}/list-audience-marks.json"
    ],
    "outputs": [
     "{pewp}/plan/sitemap.json",
