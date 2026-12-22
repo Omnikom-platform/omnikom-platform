@@ -705,7 +705,8 @@ jobs:
     # owner: head-of-operations
     name: alert (mail ALERTS_TO when the full run is red)
     needs: [checks, mutants, reports-g-mutants]
-    if: failure()
+    # not failure(): a job past its time limit ends as cancelled, failure() is then false and a red run mailed nobody (run 50805559840, 2026-12-21)
+    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

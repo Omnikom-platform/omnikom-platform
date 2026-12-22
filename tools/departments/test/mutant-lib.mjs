@@ -5,6 +5,8 @@
 //   makeCopy(TOOLS)   a temp root holding tools/departments (the copy to break) and what its tests import from beside it (CARRIED), so the
 //                     path ../../omnikom-cli/lib/owntree.mjs of a test file resolves in the copy as it does in the repository
 //   runRow(TOOLS, row) one broken copy, one child process: { kind: caught | survived | unread | missing, line }
+//   MUTANT_TARGETS=1  counts each row's target text in the real file and starts no copy and no suite (test/run.mjs runs every list this way, so an edit that
+//                     moves a target is red at the push, not in the nightly sweep: full run 50805559840)
 //   finish(n, tally)  prints the summary line and returns the exit code: anything but "every row caught" is 1
 import { readFileSync, writeFileSync, mkdtempSync, mkdirSync, cpSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
@@ -42,6 +44,11 @@ export function verdict(r, { expect } = {}) {
 // row = { name, file, find, repl, suite, prefix, timeout, expect, repoRoot }; find / repl may be lists (a layered rule: every text once, all replaced)
 export function runRow(TOOLS, row) {
   const { name, file, find, repl, suite, prefix, timeout = 240000, expect, repoRoot = resolve(TOOLS, '..', '..') } = row;
+  if (process.env.MUTANT_TARGETS === '1') {
+    const src = readFileSync(join(TOOLS, file), 'utf8');
+    const n = [].concat(find).map(f => src.split(f).length - 1);
+    return n.every(x => x === 1) ? { kind: 'target', line: `target   ${name}` } : { kind: 'missing', line: `MISSING  ${name} (target text found ${n.join('/')} times in ${file})` };
+  }
   const { root, dir } = makeCopy(TOOLS, prefix);
   try {
     const p = join(dir, file);
@@ -73,6 +80,7 @@ export function pickRows(list, env = process.env) {
 
 export function finish(n, tally) {
   const t = { caught: 0, survived: 0, unread: 0, missing: 0, ...tally };
+  if (process.env.MUTANT_TARGETS === '1') { console.log(`\n${t.target || 0} of ${n} target texts found once, ${t.missing} missing (no mutant run)`); return n > 0 && (t.target || 0) === n ? 0 : 1; }
   const ok = t.caught === n;   // a survivor, an UNREAD row and a missing text each leave one row uncaught
   console.log(`\n${t.caught} of ${n} caught (${n} mutants, ${t.caught} caught, ${t.survived} survived, ${t.unread} unread, ${t.missing} target text missing)`);
   return ok ? 0 : 1;

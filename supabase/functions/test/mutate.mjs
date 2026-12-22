@@ -1,6 +1,8 @@
 // Mutation test of the dashboard Edge Functions (slice 4.2): remove ONE check from a COPY of the source and require the Deno tests to go
 // red. A check whose mutant stays green has no test. Ends: `N mutants, N caught, 0 survived, 0 target text missing`.
-//   node supabase/functions/test/mutate.mjs [--only <name substring>[|<another>]] [--shard i/N] [--list]
+//   node supabase/functions/test/mutate.mjs [--only <name substring>[|<another>]] [--shard i/N] [--list] [--targets]
+// --targets counts every row's target text in the real files and stops (no database, no Deno): exit 1 when one is not found exactly once. A real run makes the same
+// count first, over ALL rows, so an edit that moves another row's text is red at once (ci-functions.mjs --changed-parts), not in the nightly sweep.
 // --shard i/N runs share i of N (the ci.yml jobs functions-mutants-1..N): the whole-folder mutants dealt round-robin on their own, then the scoped ones
 // (tools/omnikom-cli/test/mutate-run.mjs shardBalanced); an empty share exits 1, a bad value 2; --list prints the selected mutants and stops.
 // The copy lives in a temp folder (supabase/functions copied, contracts/ linked as a junction, deno.json copied); the real source is never
@@ -489,6 +491,19 @@ const MUTANTS = [
   ["replan overwrites a manager's hold", "supabase/functions/staff-beta/index.ts", "const count = await c.sql.begin(async (tx: Ctx['sql']) => await replan(tx, c.jwtClaims, ws));", "const count = await c.sql.begin(async (tx: Ctx['sql']) => { await tx`select service.set_part(${c.jwtClaims}::jsonb, ${ws}::uuid, 'maps'::public.engine_part, 'off', 'overwritten')`; return await replan(tx, c.jwtClaims, ws); });", "staff-beta-plan.test.ts"],
 ];
 
+{
+  const text = new Map(), bad = [];
+  for (const [name, file, find] of MUTANTS) {
+    if (!text.has(file)) text.set(file, readFileSync(join(REPO, file), 'utf8'));
+    const counts = [];   // a list of [find, to] pairs is applied in order, as the run below does
+    (Array.isArray(find) ? find : [[find, '']]).reduce((t, [x, y]) => { counts.push(t.split(x).length - 1); return t.split(x).join(y); }, text.get(file));
+    if (counts.some(n => n !== 1)) bad.push(`TARGET TEXT MISSING (${counts.join('/')} matches): ${name}`);
+  }
+  if (process.argv.includes('--targets') || (bad.length && !process.argv.includes('--list'))) {
+    console.log([...bad, `targets: ${MUTANTS.length} rows, ${bad.length} missing (no mutant run)`].join('\n'));
+    process.exit(bad.length ? 1 : 0);
+  }
+}
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : null;
 const plan = planShard(process.argv, MUTANTS, only);   // --only a|b (any of the substrings), then the share of --shard i/N; --list prints and stops
 // one write, awaited until it is flushed: console.log per line then process.exit dropped the tail of --list into a pipe (CI 42950225902 read 189

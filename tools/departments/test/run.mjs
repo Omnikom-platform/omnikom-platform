@@ -127,6 +127,20 @@ try {
     check('mutant runner: the run exits 0 only when every row is caught (a survivor, an UNREAD row or a missing text each make it 1)', codes.join() === '0,1,1,1' && /3 of 3 caught/.test(said[0]) && /1 unread/.test(said[2]), JSON.stringify([codes, said]));
   }
 
+  // every mutant list of this folder still finds its target texts (MUTANT_TARGETS=1: no copy, no suite). Not in a mutant copy: there one text is replaced on purpose.
+  if (!process.env.OMNIKOM_DEPT_TOOLS) {
+    const env = { ...process.env, MUTANT_TARGETS: '1', MUTANT_LISTS: '0' }; delete env.MUTANT_ONLY; delete env.MUTANT_SHARD;
+    const lists = readdirSync(HERE).filter(n => n === 'mutate.mjs' || n.endsWith('.mutants.mjs'));
+    check('mutant targets: the lists of this folder are read', lists.length >= 5, lists.join());
+    for (const f of lists) {
+      const c = spawnSync(process.execPath, [join(HERE, f)], { encoding: 'utf8', timeout: 60000, env });
+      const out = (c.stdout || '') + (c.stderr || '');
+      check('mutant targets: every row of ' + f + ' finds its text exactly once', c.status === 0 && / target texts found once, 0 missing/.test(out), (out.match(/^MISSING .*$/gm) || [out.slice(-200)]).join(' | '));
+    }
+    const probe = (find) => { const old = process.env.MUTANT_TARGETS; process.env.MUTANT_TARGETS = '1'; try { return runRow(TOOLS, { name: 'probe', file: 'test/mutant-drop.mjs', find, repl: 'x', suite: 'none' }).kind; } finally { if (old === undefined) delete process.env.MUTANT_TARGETS; else process.env.MUTANT_TARGETS = old; } };
+    check('mutant targets: a text found once is a target; one found 0 times or many times is MISSING', probe('export const drop = root => r') === 'target' && probe('NOT THERE AT ALL') === 'missing' && probe('e') === 'missing', [probe('export const drop = root => r'), probe('NOT THERE AT ALL'), probe('e')].join());
+  }
+
   // the other suites of this folder run as child processes; each one's own "OK: N of N" / "FAILED: f of N" line is counted here.
   // Not under test/mutate.mjs (OMNIKOM_DEPT_TOOLS set): those mutants break check.mjs / new-department.mjs, which these suites do not
   // touch, and each suite has its own mutants file that mutate.mjs runs after its own list.

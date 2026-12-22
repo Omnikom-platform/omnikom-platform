@@ -1560,7 +1560,13 @@ export async function impactStampHooksTests({ check, cli, CLI_ROOT, REPO_ROOT, l
       git(HR, 'checkout', '-q', '-B', 'cp2', cpBase);
       hCommit({ 'notes/y.md': 'p\n', 'supabase/functions/_shared/lib.ts': 's2\n' }, 'cp none');
       c1 = runFn(EC, ['--changed-parts']);
-      check('ci-functions --changed-parts: no row kept (a prose and a _shared change) is one line, exit 0 and no spawn [ci-diet]', c1.code === 0 && c1.calls.length === 0 && c1.lines.length === 1 && /no function mutant row/.test(c1.lines[0]), JSON.stringify(c1));
+      check('ci-functions --changed-parts: no row kept but a _shared change counts the target texts once (mutate.mjs --targets) and runs no mutant [ci-diet]', c1.code === 0 && c1.calls.length === 1 && c1.calls[0].slice(1).join(' ') === '--targets' && /no function mutant row/.test(c1.lines[0]), JSON.stringify(c1));
+      c1 = runFn(EC, ['--changed-parts'], 1);
+      check('ci-functions --changed-parts: a target text that moved (--targets exit 1) is exit 1 [ci-diet]', c1.code === 1 && c1.calls.length === 1, JSON.stringify(c1));
+      git(HR, 'checkout', '-q', '-B', 'cp2b', cpBase);
+      hCommit({ 'notes/z.md': 'p\n' }, 'cp prose');
+      c1 = runFn(EC, ['--changed-parts']);
+      check('ci-functions --changed-parts: no row kept and nothing under supabase/functions/ (a prose change) is one line, exit 0 and no spawn [ci-diet]', c1.code === 0 && c1.calls.length === 0 && c1.lines.length === 1 && /no function mutant row/.test(c1.lines[0]), JSON.stringify(c1));
       git(HR, 'checkout', '-q', '-B', 'cp3', cpBase);
       hCommit({ [LISTP]: rowsV1.replace('];', "  ['be|ta: bar', F + 'beta/index.ts', 'e', 'f'],\n];") }, 'cp bar');
       c1 = runFn(EC, ['--changed-parts']);

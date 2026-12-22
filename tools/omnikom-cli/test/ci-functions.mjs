@@ -56,7 +56,13 @@ function changedParts({ repo, env, spawn, log, argv }) {
   try { now = readFileSync(join(repo, FN_LIST), 'utf8'); } catch (e) { log(`ci-functions: ${FN_LIST} is unreadable (${e.message})`); return 1; }
   const old = new Set(functionRows(b.out).map(r => r.line)), ch = new Set(c.changed);
   const kept = functionRows(now).filter(r => (ownRow(r) && ch.has(r.file)) || !old.has(r.line));
-  if (!kept.length) { log('ci-functions: no function mutant row for this change (no function file with rows, no new or edited row)'); return 0; }
+  if (!kept.length) {
+    log('ci-functions: no function mutant row for this change (no function file with rows, no new or edited row)');
+    if (!c.changed.some(f => f.startsWith(FN_DIR))) return 0;
+    // a _shared or test file can move the text of a row this step does not run: count the targets (seconds, no database), or the nightly sweep is the first to see it
+    const t = spawn(process.execPath, [join(repo, 'supabase', 'functions', 'test', 'mutate.mjs'), '--targets'], { cwd: repo, env, stdio: 'inherit', timeout: 120000, windowsHide: true });
+    return t.status === 0 ? 0 : 1;
+  }
   const bad = kept.find(r => r.name.includes('|'));
   if (bad) { log(`ci-functions: the row "${bad.name}" holds | and --only could not hold it`); return 1; }
   const names = [...new Set(kept.map(r => r.name))];

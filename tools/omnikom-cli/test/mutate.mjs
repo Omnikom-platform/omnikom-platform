@@ -395,6 +395,7 @@ const MUTANTS = [
   ["ci-functions: migrations are not an input [ci-runners]","test/ci-functions.mjs","'supabase/migrations/', ","",'unit'],
   ["ci-functions: a folder input matches any prefix (contracts.md counts) [ci-runners]","test/ci-functions.mjs","(p.endsWith('/') ? f.startsWith(p) : f === p)","f.startsWith(p.replace(/\\/$/, ''))",'unit'],
   ["ci-functions: no base skips (fail open) [ci-runners]","test/ci-functions.mjs","  if (!c.ok) return { needed: true, reason: c.reason };","  if (!c.ok) return { needed: false, reason: c.reason };",'unit'],
+  ["ci-functions: a moved target text found by --targets is ignored [ci-runners]","test/ci-functions.mjs","return t.status === 0 ? 0 : 1;","return 0;",'unit'],
   ["ci-functions: the shard is not handed on [ci-runners]","test/ci-functions.mjs",", '--shard', `${shard.i}/${shard.n}`], { cwd: repo","], { cwd: repo",'unit'],
   ["functions shard: a shard job that calls mutate.mjs itself is accepted [ci-runners]","test/mutate-run.mjs","    if (b.lines.some(l => /functions\\/test\\/mutate\\.mjs/.test(l))) problems.push(","    if (false) problems.push(",'unit', ['mutateRunTests']],
   ["ci.yml check: master missing from branches-ignore passes [ci-runners]","test/impact-stamp-hooks.mjs","const pinned = list => !!list && list.length === 3 && [...list].sort().join() === [LOCK_BRANCH, 'master', 'probe/**'].sort().join();","const pinned = list => !!list && list.includes(LOCK_BRANCH);",'unit'],
