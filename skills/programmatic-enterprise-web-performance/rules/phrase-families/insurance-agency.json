@@ -1,0 +1,82 @@
+{
+ "trade": "insurance-agency",
+ "note": "Searches of people close to paying, one family per need. {service} is the client's service noun, {place} a town of the client. No volume is written: a form says where its wording comes from, or that it has no source yet. Shape: scripts/test-phrase-families.mjs. need is the product line of rules/industries/insurance-agency.json (this trade has no intents table).",
+ "families": [
+  {"id": "best-agency", "need": "agency", "who": "Someone comparing agencies before asking for a quote", "town": true, "near": "now",
+   "forms": [
+    {"text": "best {service} in {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "independent {service} in {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "{service} in {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "agency-near-me", "need": "agency", "who": "Someone who wants to sit down with a person close by", "town": false, "near": "now",
+   "forms": [
+    {"text": "{service} near me", "source": "held suggestions of a client run, 2026-10-23"}
+   ]},
+  {"id": "mortgage-protection-cost", "need": "mortgage-protection", "who": "A new or worried homeowner pricing cover for the loan", "town": false, "near": "choosing",
+   "forms": [
+    {"text": "how much does mortgage protection insurance cost", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "how much does mortgage protection insurance cost per month", "source": "held suggestions of a client run, 2026-10-23"}
+   ]},
+  {"id": "mortgage-protection-do-i-need", "need": "mortgage-protection", "who": "A homeowner who was just sent an offer and doubts it", "town": false, "near": "learning",
+   "forms": [
+    {"text": "do i need mortgage protection insurance", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "is mortgage protection insurance worth it", "source": "held suggestions of a client run, 2026-10-23"}
+   ]},
+  {"id": "life-do-i-need", "need": "life-insurance", "who": "Someone asking for the first time how much cover a family needs", "town": false, "near": "learning",
+   "forms": [
+    {"text": "how much life insurance do i need", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "how much life insurance do i need for mortgage", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "do i need life insurance", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "term-life-cost", "need": "life-insurance", "who": "A parent or homeowner pricing term life cover", "town": false, "near": "choosing",
+   "forms": [
+    {"text": "term life insurance quotes", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "term vs whole life insurance cost", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "how much is term life insurance a month", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "whole-life-cost", "need": "life-insurance", "who": "Someone pricing cover that does not run out", "town": false, "near": "choosing",
+   "forms": [
+    {"text": "how much is a $100,000 whole life insurance policy per month", "source": "held results page of a client run, 2026-10-23"},
+    {"text": "whole life insurance cost per month", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "universal-life-cost", "need": "life-insurance", "who": "A saver who has heard of indexed universal life and wants the price", "town": false, "near": "choosing",
+   "forms": [
+    {"text": "how much does an iul cost per month", "source": "held results page of a client run, 2026-10-23"},
+    {"text": "what is the best indexed universal life insurance", "source": "held suggestions of a client run, 2026-10-23"}
+   ]},
+  {"id": "fixed-annuity", "need": "annuities", "who": "Someone near retirement comparing a fixed annuity with the bank", "town": false, "near": "choosing",
+   "forms": [
+    {"text": "fixed annuity rates", "source": "own reading, no source yet", "off": true},
+    {"text": "how much does a $100,000 fixed annuity pay per month", "source": "held results page of a client run, 2026-10-23"}
+   ]},
+  {"id": "fixed-indexed-annuity", "need": "annuities", "who": "Someone who was offered a fixed indexed annuity and is checking it", "town": false, "near": "learning",
+   "forms": [
+    {"text": "what is a fixed indexed annuity", "source": "own reading, no source yet", "off": true},
+    {"text": "fixed indexed annuity pros and cons", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "income-annuity", "need": "annuities", "who": "Someone retiring who wants a pay cheque that lasts", "town": false, "near": "choosing",
+   "forms": [
+    {"text": "best annuities for retirement income", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "are annuities good for retirement income", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "are annuities safe for retirement", "source": "held suggestions of a client run, 2026-10-23"}
+   ]},
+  {"id": "after-life-event", "need": "life-insurance", "who": "Someone who just had a child, married, bought a home or divorced", "town": false, "near": "choosing",
+   "forms": [
+    {"text": "life insurance after having a baby", "source": "own reading, no source yet", "off": true},
+    {"text": "life insurance after getting married", "source": "own reading, no source yet", "off": true},
+    {"text": "life insurance for new homeowners", "source": "own reading, no source yet", "off": true},
+    {"text": "life insurance after divorce", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "join-as-agent", "need": "recruiting", "who": "Someone thinking of selling insurance for a living", "town": false, "near": "learning", "audience": "recruit",
+   "forms": [
+    {"text": "how to become a life insurance agent", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "how much do life insurance agents make", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "is it worth it to become a life insurance agent", "source": "held results page of a client run, 2026-10-23"}
+   ]},
+  {"id": "join-as-agent-local", "need": "recruiting", "who": "Someone looking for an agency to sign with in their area", "town": true, "near": "choosing", "audience": "recruit",
+   "forms": [
+    {"text": "how to become a life insurance agent in {place}", "source": "held suggestions of a client run, 2026-10-23"},
+    {"text": "insurance agent jobs {place}", "source": "held suggestions of a client run, 2026-10-23"}
+   ]}
+ ]
+}

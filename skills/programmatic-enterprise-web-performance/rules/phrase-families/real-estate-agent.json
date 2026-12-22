@@ -1,0 +1,85 @@
+{
+ "trade": "real-estate-agent",
+ "note": "Searches of people close to paying, one family per need. {service} is the client's service noun, {place} a town of the client. No volume is written: a form says where its wording comes from, or that it has no source yet. Shape: scripts/test-phrase-families.mjs. need is a key of this trade's intents table; ownNeeds names the labels that table does not hold yet.",
+ "ownNeeds": ["agent-cost", "probate", "moving", "first-time"],
+ "families": [
+  {"id": "best-agent", "need": "agent", "who": "A seller or buyer comparing agents before calling one", "town": true, "near": "now",
+   "forms": [
+    {"text": "best {service} in {place}", "source": "held suggestions of a client run, 2026-10-27"},
+    {"text": "top {service} in {place}", "source": "held suggestions of a client run, 2026-11-28"},
+    {"text": "best {service} in {place} reviews", "source": "held results page of a client run, 2026-11-28"},
+    {"text": "who is the best {service} in {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "agent-cost", "need": "agent-cost", "who": "Someone working out what an agent takes before hiring one", "town": false, "near": "choosing",
+   "forms": [
+    {"text": "how much does a {service} cost", "source": "search console of a client run, 2026-12-07"},
+    {"text": "how much are {service} fees", "source": "search console of a client run, 2026-12-07"},
+    {"text": "cost of a {service}", "source": "search console of a client run, 2026-12-07"},
+    {"text": "{service} commission calculator", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "sell-fast", "need": "sell", "who": "An owner who has to be sold and out by a date", "town": true, "near": "now",
+   "forms": [
+    {"text": "sell my house fast in {place}", "source": "held suggestions of a client run, 2026-10-27"},
+    {"text": "sell house {place} fast", "source": "held suggestions of a client run, 2026-10-27"},
+    {"text": "need to sell my house quickly {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "sell my house as is {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "sell-fast-learning", "need": "sell", "who": "An owner who is short of time and asks how it is done", "town": false, "near": "learning",
+   "forms": [
+    {"text": "how to sell your house fast", "source": "own reading, no source yet", "off": true},
+    {"text": "what sells a house faster", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "probate-inherited", "need": "probate", "who": "An heir or executor who has a parent's house to sell", "town": true, "near": "now",
+   "forms": [
+    {"text": "sell inherited house {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "selling a house in probate {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "probate {service} {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "{service} for inherited house {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "probate-inherited-learning", "need": "probate", "who": "Someone whose parent has just died and who does not know what may be sold", "town": false, "near": "learning",
+   "forms": [
+    {"text": "can a house be sold while in probate", "source": "own reading, no source yet", "off": true},
+    {"text": "how soon can i sell a house that i inherited", "source": "held results page of a client run, 2026-10-17"},
+    {"text": "my parents died what do i do with the house", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "divorce", "need": "sell", "who": "One of a couple who are splitting and must sell the house", "town": true, "near": "now",
+   "forms": [
+    {"text": "sell house during divorce in {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "selling a house during a divorce {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "divorce {service} {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "divorce-learning", "need": "sell", "who": "Someone at the start of a divorce asking what happens to the house", "town": false, "near": "learning",
+   "forms": [
+    {"text": "how hard is it to sell a house during a divorce", "source": "held results page of a client run, 2026-10-17"},
+    {"text": "do we have to sell the house in a divorce", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "relocation", "need": "moving", "who": "Someone a job is moving who is looking for a place to land", "town": true, "near": "choosing",
+   "forms": [
+    {"text": "moving to {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "relocating to {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "relocation {service} {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "relocation-sale", "need": "moving", "who": "An owner a job is moving who has to sell before leaving", "town": false, "near": "now",
+   "forms": [
+    {"text": "sell my house before moving out of state", "source": "own reading, no source yet", "off": true},
+    {"text": "selling a house for a job relocation", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "downsizing", "need": "sell", "who": "An owner whose house is now too big and who wants a smaller one", "town": true, "near": "choosing",
+   "forms": [
+    {"text": "downsizing {service} {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "senior {service} {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "sell house and downsize {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "downsizing-learning", "need": "sell", "who": "An owner weighing whether to leave the big house at all", "town": false, "near": "learning",
+   "forms": [
+    {"text": "should i sell my house and downsize", "source": "own reading, no source yet", "off": true},
+    {"text": "best way to downsize a house", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "first-home", "need": "first-time", "who": "A renter getting ready to buy a first home", "town": true, "near": "learning",
+   "forms": [
+    {"text": "first time home buyer {place}", "source": "search console of a client run, 2026-12-07"},
+    {"text": "first time home buyer programs {place}", "source": "search console of a client run, 2026-12-07"},
+    {"text": "{service} for first time home buyers {place}", "source": "own reading, no source yet", "off": true}
+   ]}
+ ]
+}

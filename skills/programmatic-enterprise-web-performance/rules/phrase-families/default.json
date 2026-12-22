@@ -1,0 +1,34 @@
+{
+ "trade": "default",
+ "note": "Searches of people close to paying, one family per need. {service} is the client's service noun, {place} a town of the client. No volume is written: a form says where its wording comes from, or that it has no source yet. Shape: scripts/test-phrase-families.mjs. For a local service with no file of its own; there is no intents table: need is its own label.",
+ "families": [
+  {"id": "best", "need": "best", "who": "Someone comparing who to call", "town": true, "near": "now",
+   "forms": [
+    {"text": "best {service} in {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "top rated {service} in {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "{service} {place} reviews", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "best-near-me", "need": "best", "who": "Someone on a phone who wants a good one close by", "town": false, "near": "now",
+   "forms": [
+    {"text": "best {service} near me", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "cost", "need": "cost", "who": "Someone wanting a price before calling", "town": true, "near": "choosing",
+   "forms": [
+    {"text": "{service} cost in {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "cost of {service} in {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "{service} prices {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "emergency", "need": "emergency", "who": "Someone with a problem that cannot wait until tomorrow", "town": true, "near": "now",
+   "forms": [
+    {"text": "emergency {service} {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "same day {service} {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "24 hour {service} {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "repair-or-replace", "need": "repair-or-replace", "who": "Someone deciding whether a repair is still worth paying for", "town": false, "near": "learning", "serviceEnds": "repair",
+   "forms": [
+    {"text": "{service} or replace", "source": "own reading, no source yet", "off": true},
+    {"text": "{service} vs replacement", "source": "own reading, no source yet", "off": true},
+    {"text": "{service} or replacement cost", "source": "own reading, no source yet", "off": true}
+   ]}
+ ]
+}

@@ -1,0 +1,55 @@
+{
+ "trade": "cash-home-buyer",
+ "note": "Searches of people close to paying, one family per need. {service} is the client's service noun, {place} a town of the client. No volume is written: a form says where its wording comes from, or that it has no source yet. Shape: scripts/test-phrase-families.mjs. This trade has no intents table: need is its own label. No foreclosure phrase: the trade file forbids that copy.",
+ "families": [
+  {"id": "best-buyer", "need": "best", "who": "An owner comparing cash buyers before letting one in", "town": true, "near": "choosing",
+   "forms": [
+    {"text": "best cash home buyers in {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "companies that buy houses for cash in {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "{place} cash home buyers reviews", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "we-buy-houses", "need": "cash-offer", "who": "An owner who wants a cash offer and no listing", "town": true, "near": "now",
+   "forms": [
+    {"text": "we buy houses {place}", "source": "held suggestions of a client run, 2026-10-27"},
+    {"text": "cash home buyers {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "sell my house for cash {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "offer-cost", "need": "cost", "who": "An owner asking what a cash offer takes off the price", "town": false, "near": "choosing",
+   "forms": [
+    {"text": "how much do cash home buyers pay", "source": "own reading, no source yet", "off": true},
+    {"text": "how much do we buy houses companies pay", "source": "own reading, no source yet", "off": true},
+    {"text": "do cash buyers charge fees", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "sell-fast", "need": "sell-fast", "who": "An owner who must be out of the house within weeks", "town": true, "near": "now",
+   "forms": [
+    {"text": "sell my house fast {place}", "source": "held suggestions of a client run, 2026-10-27"},
+    {"text": "sell my house fast {place} for cash", "source": "held suggestions of a client run, 2026-10-27"}
+   ]},
+  {"id": "as-is", "need": "as-is", "who": "An owner of a house that needs repairs they will not pay for", "town": true, "near": "now",
+   "forms": [
+    {"text": "sell my house fast as is {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "sell a house that needs repairs {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "sell fire damaged house {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "inherited", "need": "inherited", "who": "An heir with an empty house to clear", "town": true, "near": "now",
+   "forms": [
+    {"text": "we buy inherited houses {place}", "source": "held suggestions of a client run, 2026-10-27"},
+    {"text": "sell inherited house for cash {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "divorce", "need": "divorce", "who": "A couple splitting who want the house gone quickly", "town": true, "near": "now",
+   "forms": [
+    {"text": "sell house fast divorce {place}", "source": "own reading, no source yet", "off": true},
+    {"text": "cash buyer for house in divorce {place}", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "relocation", "need": "relocation", "who": "An owner a job is moving who cannot wait for a listing", "town": false, "near": "now",
+   "forms": [
+    {"text": "need to sell my house fast i am relocating", "source": "own reading, no source yet", "off": true},
+    {"text": "sell house fast job transfer", "source": "own reading, no source yet", "off": true}
+   ]},
+  {"id": "is-it-legit", "need": "trust", "who": "An owner who has had a postcard and does not trust it", "town": false, "near": "learning",
+   "forms": [
+    {"text": "are we buy houses companies legit", "source": "own reading, no source yet", "off": true},
+    {"text": "is it a good idea to sell to a cash buyer", "source": "own reading, no source yet", "off": true}
+   ]}
+ ]
+}
