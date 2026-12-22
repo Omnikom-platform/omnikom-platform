@@ -82,6 +82,44 @@ export const tests = [
     r = pack(ctx, s, ['--publish'], { path: gh.dir, env: { KIT_DRIVE_DIR: join(ctx.dir, 'no-such-drive') } });
     ctx.ok(r.status === 3 && /absent/.test(r.out), 'absent drive: exit ' + r.status + ' ' + r.out.slice(0, 200));
     ctx.ok(!existsSync(gh.marker), 'gh was started');
+    // S18 (N4): no kitDevice = the slice-1 result, nothing else
+    const kitDir = join(ctx.dir, 'drive', 'omnikom-kit');
+    r = pack(ctx, s, ['--publish'], { path: gh.dir });
+    ctx.ok(r.status === 0 && /versioned pack skipped: no kitDevice \(kit enrol, slice 2b\)/.test(r.out), 'no kitDevice: exit ' + r.status + ' ' + r.out.slice(0, 200));
+    ctx.eq(readdirSync(kitDir).sort(), ['head-pack.json.gz', 'head-pack.json.gz.sha256'], 'no kitDevice: the drive holds only the slice-1 files');
+    ctx.ok(!existsSync(join(s.home, '.omnikom-kit', 'state.json')), 'no kitDevice: state.json was written');
+    // S18: with a kitDevice: versioned pack with parent and device, newest 10 kept, the position archive copy
+    const mk = JSON.parse(readFileSync(s.machineFile, 'utf8')); mk.kitDevice = 'KITA-aaaaaa'; writeFileSync(s.machineFile, JSON.stringify(mk) + '\n');
+    const packs = join(kitDir, 'packs'); mkdirSync(packs, { recursive: true });
+    for (let i = 0; i < 12; i++) { const n = '2020-01-' + String(i + 10) + 'T00-00-00-000Z-OLD.json.gz'; writeFileSync(join(packs, n), 'x'); writeFileSync(join(packs, n + '.sha256'), 'x'); }
+    const arcSrc = join(s.hoo, '.claude', 'position-archive'); mkdirSync(arcSrc, { recursive: true });
+    writeFileSync(join(arcSrc, 'POSITION-2026-12.md'), 'old history\nmore history\n');
+    r = pack(ctx, s, ['--publish'], { path: gh.dir });
+    ctx.ok(r.status === 0 && !/skipped/.test(r.out), 'kitDevice publish: exit ' + r.status + ' ' + r.out.slice(0, 200));
+    let gzs = readdirSync(packs).filter(n => n.endsWith('.json.gz')).sort();
+    ctx.eq(gzs.length, 10, 'newest 10 packs kept');
+    ctx.eq(readdirSync(packs).filter(n => n.endsWith('.sha256')).length, 10, 'newest 10 .sha256 kept');
+    const mine = gzs.filter(n => n.endsWith('-KITA-aaaaaa.json.gz')); ctx.eq(mine.length, 1, 'one new pack named STAMP-DEVICE');
+    ctx.ok(/^\d{4}-\d{2}-\d{2}T[\d-]+Z-KITA-aaaaaa\.json\.gz$/.test(mine[0]), 'pack name ' + mine[0]);
+    const v1 = readPack(join(packs, mine[0]));
+    ctx.ok(Object.hasOwn(v1, 'parent') && v1.parent === null, 'first versioned pack: parent field missing or not null (got ' + (Object.hasOwn(v1, 'parent') ? JSON.stringify(v1.parent) : 'no parent field') + ')');
+    ctx.eq(v1.device, 'KITA-aaaaaa', 'first versioned pack: device');
+    const d1 = sha256(readFileSync(join(packs, mine[0])));
+    ctx.eq(readFileSync(join(packs, mine[0] + '.sha256'), 'utf8').trim().split(/\s+/)[0], d1, 'packs .sha256');
+    ctx.eq(sha256(readFileSync(join(kitDir, 'head-pack.json.gz'))), d1, 'head-pack.json.gz is the newest copy');
+    ctx.eq(readFileSync(join(kitDir, 'position-archive', 'POSITION-2026-12.md'), 'utf8'), 'old history\nmore history\n', 'position archive copy');
+    r = pack(ctx, s, ['--publish'], { path: gh.dir });
+    ctx.ok(r.status === 0, 'second kitDevice publish: exit ' + r.status);
+    const v2 = readPack(join(packs, readdirSync(packs).filter(n => n.endsWith('-KITA-aaaaaa.json.gz')).sort().pop()));
+    ctx.ok(v2.parent === d1, 'second pack: parent ' + String(v2.parent) + ', want the first pack sha256 ' + d1);
+    // packs of a device whose clock is ahead sort after this one: the pack just written is still kept
+    for (let i = 0; i < 12; i++) { const n = '2099-01-' + String(i + 10) + 'T00-00-00-000Z-SKEW.json.gz'; writeFileSync(join(packs, n), 'x'); writeFileSync(join(packs, n + '.sha256'), 'x'); }
+    r = pack(ctx, s, ['--publish'], { path: gh.dir });
+    ctx.ok(r.status === 0, 'third kitDevice publish: exit ' + r.status);
+    const d3 = sha256(readFileSync(join(kitDir, 'head-pack.json.gz')));
+    const kept = readdirSync(packs).filter(n => n.endsWith('.json.gz'));
+    ctx.eq(kept.length, 10, 'newest 10 packs kept beside a clock-ahead device');
+    ctx.ok(kept.some(n => sha256(readFileSync(join(packs, n))) === d3), 'the pack just written was pruned: ' + kept.join(','));
   } },
 
   { id: 'T-P4', needs: ['git', 'gitleaks'], async run(ctx) {
