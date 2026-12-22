@@ -44,16 +44,19 @@ const isFormPost = (request) => (request.headers.get('content-type') || '').toLo
 
 // The form's fields as the LeadRequest a JSON caller sends. A name in TOP is a LeadRequest field; any other name is one of the
 // form's own fields and goes into answers. The tick-boxes carry consent: consentText is forwarded only with the contact box ticked
-// (capture-lead then refuses it as REQUIRED, as for a JSON caller that sends none), and marketingConsent is { given, text }, given
+// (capture-lead then refuses it as REQUIRED, as for a JSON caller that sends none) unless the form says its box is optional
+// (consentOptional=yes): then the lead goes on and its record says NO_CONSENT. And marketingConsent is { given, text }, given
 // false when its box was left empty (sops/site-endpoints.md 6).
+const NO_CONSENT = 'No text consent';
 export function leadFromForm(body) {
   const p = new URLSearchParams(body), lead = {}, answers = {};
   for (const k of new Set(p.keys())) {
-    if (k === 'consent' || k === 'marketingConsent' || k === 'marketingConsentText' || k === '__proto__') continue;
+    if (k === 'consent' || k === 'consentOptional' || k === 'marketingConsent' || k === 'marketingConsentText' || k === '__proto__') continue;
     const all = p.getAll(k);
     if (TOP.has(k)) lead[k] = all[0]; else answers[k] = all.length > 1 ? all : all[0];
   }
   if (p.get('consent') !== 'yes') delete lead.consentText;
+  if (p.get('consentOptional') === 'yes' && !lead.consentText) lead.consentText = NO_CONSENT;
   const text = p.get('marketingConsentText');
   if (text) lead.marketingConsent = { given: p.get('marketingConsent') === 'yes', text };
   if (Object.keys(answers).length) lead.answers = answers;

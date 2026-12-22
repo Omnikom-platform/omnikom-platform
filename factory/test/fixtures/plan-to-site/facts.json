@@ -1,0 +1,54 @@
+{
+ "workspace": {
+  "slug": "demo-homes",
+  "industry": "real-estate-agent"
+ },
+ "site": {
+  "preview_host": "demo-homes.preview.test"
+ },
+ "client": "client.json",
+ "logo": {
+  "file": "logo.png",
+  "alt": "Demo Homes"
+ },
+ "facts": [
+  {
+   "key": "medianSalePrice",
+   "town": "Alpha, ST",
+   "value": 512300,
+   "source": "Demo Market Office",
+   "url": "https://data.example.org/alpha",
+   "date": "2026-01-02"
+  },
+  {
+   "key": "homesSold",
+   "town": "Alpha, ST",
+   "value": 148,
+   "source": "Demo Market Office",
+   "url": "https://data.example.org/alpha",
+   "date": "2026-01-02"
+  },
+  {
+   "key": "medianDaysOnMarket",
+   "town": "Alpha, ST",
+   "value": 37,
+   "source": "Demo Market Office",
+   "url": "https://data.example.org/alpha",
+   "date": "2026-01-02"
+  },
+  {
+   "key": "agentSince",
+   "value": "2009",
+   "source": "Demo State Register",
+   "url": "https://register.example.org/demo-homes",
+   "date": "2026-01-02"
+  },
+  {
+   "key": "agentSales",
+   "value": 211,
+   "source": "Demo State Register",
+   "url": "https://register.example.org/demo-homes",
+   "date": "2026-01-02"
+  }
+ ]
+}

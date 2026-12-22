@@ -87,7 +87,7 @@ function checkFields(out, path, fields, collections, { allowEmpty = false } = {}
 export const FORM_FIELD_TYPES = ['text', 'email', 'phone', 'number', 'enum', 'choice', 'date', 'boolean', 'reference'];
 export const CORE_LEAD_FIELDS = { name: 'text', email: 'email', phone: 'phone' };
 // Names the lead endpoint and the CRM already use (factory/worker/lead-endpoint.mjs TOP, the consent ticks, the lead's own columns).
-const RESERVED_FORM_KEYS = new Set(['form', 'flow', 'page', 'cta', 'assignee', 'consentText', 'hp', 'idempotencyKey', 'consent',
+const RESERVED_FORM_KEYS = new Set(['form', 'flow', 'page', 'cta', 'assignee', 'consentText', 'hp', 'idempotencyKey', 'consent', 'consentOptional',
   'marketingConsent', 'marketingConsentText', 'smsConsent', 'status', 'owner', 'id', 'created_at', 'updated_at', 'workspace', 'site',
   'lead_type', 'status_date', 'status_who', 'status_text', 'follow_up', 'duplicate', 'duplicate_of']);
 const FORM_KEY = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
