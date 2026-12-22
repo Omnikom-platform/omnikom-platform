@@ -1,6 +1,6 @@
 // Mutants for tools/test/dep-scan.mjs: each removes or inverts one rule in a copy; test-dep-scan.mjs must go red for every one.
 // Run: node tools/test/mutate-dep-scan.mjs     (exit 0 = every mutant caught; a target text that is not in the file exactly once fails the run)
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdtempSync, rmSync, copyFileSync, mkdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -35,6 +35,8 @@ const mutants = [
   ['deno.lock jsr entries are not named as not covered', "for (const key of Object.keys(j.jsr || {})) notCovered.push(", "for (const key of []) notCovered.push("],
   ['a deno.lock peer suffix stays in the version', "([^_@]+)/.exec(key)", "([^@]+)/.exec(key)"],
   ['a converted deno.lock entry has no resolved url (the scanner then reports nothing)', "{ version, resolved };", "{ version };"],
+  ['the lockfiles are a fixed list again', "for (const file of found.files) {", "for (const file of ['apps/dashboard/package-lock.json', 'factory/advisor/package-lock.json', 'factory/runner/package-lock.json', 'tools/site-backup/package-lock.json', 'deno.lock']) {"],
+  ['a failed git ls-files is not an error', "if (!found.ok) {", "if (false) {"],
   ['the main-module check never runs main', "if (direct) process.exitCode = main(process.argv.slice(2));", "if (false) process.exitCode = main(process.argv.slice(2));"],
 ];
 const dir = mkdtempSync(join(tmpdir(), 'dep-scan-mutants-'));
@@ -43,7 +45,10 @@ for (const [name, a, b] of mutants) {
   const hits = src.split(a).length - 1;
   if (hits !== 1) { console.log(`FAIL mutant target text occurs ${hits} times, not once: ${name}`); missing++; continue; }
   const sub = mkdtempSync(join(dir, 'm-'));
-  const file = join(sub, 'dep-scan.mjs');
+  mkdirSync(join(sub, 'test'));
+  mkdirSync(join(sub, 'omnikom-cli', 'lib'), { recursive: true });
+  copyFileSync(join(HERE, '..', 'omnikom-cli', 'lib', 'lockfiles.mjs'), join(sub, 'omnikom-cli', 'lib', 'lockfiles.mjs'));
+  const file = join(sub, 'test', 'dep-scan.mjs');
   writeFileSync(file, src.split(a).join(b), 'utf8');
   const r = spawnSync(process.execPath, [join(HERE, 'test-dep-scan.mjs')], { encoding: 'utf8', timeout: 120000, env: { ...process.env, DEP_SCAN_UNDER_TEST: file } });
   const red = r.status !== 0 && /FAIL/.test(r.stdout);

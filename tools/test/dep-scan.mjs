@@ -1,4 +1,4 @@
-// Dependency scan (hardening step H2-10, book row E17): runs the pinned osv-scanner over every lockfile the platform installs from and
+// Dependency scan (hardening step H2-10, book row E17): runs the pinned osv-scanner over every tracked lockfile (lockfiles.mjs) and
 // fails when a package in one has a known vulnerability or is malicious. Fails closed: a scanner that is missing, is not the pinned
 // version, crashes, or prints something that does not parse is exit 2, never a pass.
 //   node tools/test/dep-scan.mjs [--osv <path>] [--allow <file>] [--root <dir>] [--today YYYY-MM-DD]
@@ -11,8 +11,8 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { findLockfiles } from '../omnikom-cli/lib/lockfiles.mjs';
 
-export const LOCKFILES = ['apps/dashboard/package-lock.json', 'factory/advisor/package-lock.json', 'factory/runner/package-lock.json', 'tools/site-backup/package-lock.json', 'deno.lock'];
 export const MAX_ALLOW_DAYS = 30;
 const DAY_MS = 86400000;
 const validDate = s => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
@@ -149,13 +149,15 @@ export function main(argv) {
   const allowFile = resolve(opt('--allow') || join(root, 'tools', 'test', 'dep-scan-allow.json'));
   try { allow = JSON.parse(readFileSync(allowFile, 'utf8')); } catch (e) { allow = `${allowFile} is not readable JSON (${String(e.message).slice(0, 80)})`; }
 
+  const found = findLockfiles(root);   // every tracked lockfile, found by name: a fixed list missed two (LOCK-AGE)
+  if (!found.ok) { console.log(`dep-scan: ERROR ${found.reason}`); return 2; }
   const tmp = mkdtempSync(join(tmpdir(), 'dep-scan-'));
   const runs = [];
   try {
-    for (const file of LOCKFILES) {
+    for (const file of found.files) {
       const abs = join(root, file);
       if (!existsSync(abs)) { runs.push({ file, fail: 'the lockfile is missing' }); continue; }
-      if (file !== 'deno.lock') { runs.push({ file, osv: runOsv(osv, ['scan', 'source', '--lockfile', abs, '--format', 'json'], root) }); continue; }
+      if (file.split('/').pop() !== 'deno.lock') { runs.push({ file, osv: runOsv(osv, ['scan', 'source', '--lockfile', abs, '--format', 'json'], root) }); continue; }
       const d = denoToPackageLock(readFileSync(abs, 'utf8'));
       if (!d.ok) { runs.push({ file, fail: d.reason }); continue; }
       if (d.npm === 0) { runs.push({ file, notCovered: [...d.notCovered, 'it holds no npm package'] }); continue; }
