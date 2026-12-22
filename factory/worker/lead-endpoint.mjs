@@ -47,7 +47,7 @@ const isFormPost = (request) => (request.headers.get('content-type') || '').toLo
 // (capture-lead then refuses it as REQUIRED, as for a JSON caller that sends none) unless the form says its box is optional
 // (consentOptional=yes): then the lead goes on and its record says NO_CONSENT. And marketingConsent is { given, text }, given
 // false when its box was left empty (sops/site-endpoints.md 6).
-const NO_CONSENT = 'No text consent';
+const NO_CONSENT = 'No consent to call or text';
 export function leadFromForm(body) {
   const p = new URLSearchParams(body), lead = {}, answers = {};
   for (const k of new Set(p.keys())) {

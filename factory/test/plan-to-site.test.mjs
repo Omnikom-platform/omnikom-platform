@@ -46,7 +46,7 @@ test('a plan, facts and a sheet become a built seller page', () => {
   assert.equal(r.stopped, '');
 });
 
-test('the consent box is optional and not ticked: an unticked form still sends and says "No text consent"', () => {
+test('the consent box is optional and not ticked: an unticked form still sends and says "No consent to call or text"', () => {
   const r = run();
   assert.equal(r.code, 0, r.out);
   const form = r.page.match(/<form[\s\S]*?<\/form>/)[0], box = form.match(/<input type="checkbox" name="consent"[^>]*>/)[0];
@@ -55,7 +55,7 @@ test('the consent box is optional and not ticked: an unticked form still sends a
   assert.ok(!/by sending this form/i.test(form), 'the wording takes the send itself as consent');
   const post = Object.fromEntries([...form.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)">/g)].map((m) => [m[1], m[2]]));
   const lead = (extra) => leadFromForm(new URLSearchParams({ ...post, name: 'Lead A', email: 'a@example.test', ...extra }).toString());
-  assert.equal(lead({}).consentText, 'No text consent');
+  assert.equal(lead({}).consentText, 'No consent to call or text');
   assert.match(lead({ consent: 'yes' }).consentText, /^I agree that Demo Homes may text/);
   assert.equal(lead({}).answers, undefined);
   const exp = JSON.parse(r.exp), row = exp.rows.find((x) => x.collection === 'notices');
