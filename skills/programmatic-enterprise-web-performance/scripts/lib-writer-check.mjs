@@ -8,10 +8,11 @@
 import { checkShape, pagesOf, TOPICS, WRITER_MAX_SECTIONS } from "./analysis-shape.mjs";
 import { checkAnalysis } from "./analysis-check.mjs";
 import { gapWord } from "./client-copy-gates.mjs";
+import { buildPlaces, mapPoints } from "./lib-read-area.mjs";
 import { CHART_KINDS as CHART_TOPIC } from "./client-copy-charts.mjs";
 
 export const MIN_REPORT_PAGES = 5, MAX_REPORT_PAGES = 8, FIXED_PAGES = 4;   // the cover, the summary, the plan and the pipeline page are fixed
-const POINTER = /\{\{[^{}]+#[^{}]+\}\}/, WHOLE = /^\{\{[^{}]+#[^{}]+\}\}$/;
+const POINTER = /\{\{[^{}]+#[^{}]+\}\}|\{place:[^{}]+\}/, WHOLE = /^\{\{[^{}]+#[^{}]+\}\}$/;
 const CLAIM = "a claim with no pointer: a sentence about the business holds a figure or a name from a gathered file as a pointer, or it is left out (T2)";
 const COVER = ["search", "local", "rivals", "demand"];
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -57,6 +58,12 @@ export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = 
       seen.add(c.kind);
       if (!held.has(CHART_TOPIC[c.kind])) say(at + ".kind", "the chart " + c.kind + " is drawn only for a kind that was gathered and has a section: there is no section about " + CHART_TOPIC[c.kind] + " in this report (not gathered or dropped)");
       if (typeof c.title !== "string" || c.title.trim() === "" || c.title.length > 70) say(at + ".title", "must be a text of 1 to 70 characters");
+      if (c.kind === "map") {   // REPORT-ONE-PASS: one mark names the search and the town; the program draws every map point of it that stands on the list of places
+        const it = Array.isArray(c.items) && c.items.length === 1 && isObj(c.items[0]) ? c.items[0] : null, m = it && Object.keys(it).join() === "value" && /^\{place:([^{}]+)\}$/.exec(String(it.value));
+        if (!m) say(at + ".items", 'a map chart holds one item with one key: { "value": "{place:<id>}" }, a mark the list says may stand in a map chart; the program draws all its points');
+        else if (!mapPoints(buildPlaces({ pewp, today: profile?.generatedAt }), m[1])) say(at + ".items[0].value", "this mark has no map points on the list of places: leave this chart out");
+        return;
+      }
       if (!Array.isArray(c.items) || c.items.length < 2 || c.items.length > 12) { say(at + ".items", "must hold 2 to 12 items"); return; }
       c.items.forEach((it, j) => {
         const ia = at + ".items[" + j + "]";

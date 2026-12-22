@@ -21,13 +21,14 @@ import { locate } from "./state.mjs";
 import { TOPICS, MIN_SECTIONS, WRITER_MAX_SECTIONS, PLAIN_TOPIC, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
 import { checkWriter, MIN_REPORT_PAGES, MAX_REPORT_PAGES } from "./lib-writer-check.mjs";
 import { CHART_KINDS } from "./client-copy-charts.mjs";
+import { buildPlaces, writePlaces, placeLines, mapPoints } from "./lib-read-area.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(here, "..");
 export const WRITER_ASK = { tools: ["Read", "Grep", "Glob"], restricted: true, supervise: true };
 const MAX_ASKS = 2, MAX_REFUSAL_LINES = 40, MAX_ANSWER_CHARS = 20000;
 const USAGE = "usage: node audit-writer.mjs <url or profile:slug> [--cwd DIR] [--model sonnet] [--effort high] [--timeout-min 15]";
-const CHART_WORDS = { map: "the spots of the map: label = the place, value = the position there (1 to 3 is in the first three)", rivals: "the business against the approved rivals on one measure (text on the site, reviews, sites that link): you: true marks the business", demand: "each product and how often buyers search for it", ai: "for each engine, the answers that name the business (value) and those that name rivals instead (other)" };
+const CHART_WORDS = { map: "where the business stands on Google Maps at each point around a town: title, and items with one item { \"value\": \"{place:<id>}\" }, a mark the list says may stand in a map chart; the program draws every point of that search and town", rivals: "the business against the approved rivals on one measure (text on the site, reviews, sites that link): you: true marks the business", demand: "each product and how often buyers search for it", ai: "for each engine, the answers that name the business (value) and those that name rivals instead (other)" };
 const norm = (p) => String(p).replace(/\\/g, "/");
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 
@@ -47,7 +48,7 @@ function look(answer) {
   let o; try { o = JSON.parse(t); } catch { return { lines: ["the answer is not JSON (it must be the JSON object and nothing else)"] }; }
   return isObj(o) ? { object: o } : { lines: ["the answer is not a JSON object"] };
 }
-const fill = (brief, playbook, pewp, files, topics, fixes, charts) => brief.split("{{PLAYBOOK}}").join(playbook).split("{{PEWP}}").join(norm(pewp)).split("{{FILES}}").join(files.length ? files.join("\n") : "(none: no gathered step left a .json file)")
+const fill = (brief, playbook, pewp, files, topics, fixes, charts, places) => brief.split("{{PLACES}}").join(places).split("{{PLAYBOOK}}").join(playbook).split("{{PEWP}}").join(norm(pewp)).split("{{FILES}}").join(files.length ? files.join("\n") : "(none: no gathered step left a .json file)")
   .split("{{TOPICS}}").join(topics.map((s) => "- " + s.id + ": " + s.what).join("\n")).split("{{CHARTS}}").join(charts.length ? charts.map((k) => "- " + k + ": " + CHART_WORDS[k]).join("\n") : "(none: no kind with a chart was gathered)")
   .split("{{FIXES}}").join(fixes.map((f) => "- " + f.id + ": " + f.fix + " (may rest on: " + (f.evidence || []).map((t) => PLAIN_TOPIC[t]).join(", ") + ")").join("\n"))
   .split("{{MINMAX}}").join(MIN_SECTIONS + " to " + WRITER_MAX_SECTIONS).split("{{PAGES}}").join(MIN_REPORT_PAGES + " to " + MAX_REPORT_PAGES);
@@ -75,7 +76,8 @@ export async function write(io, argv) {
 
   const startedAt = new Date(io.now()).toISOString();
   const topicStations = stationsGathered(profile).filter((s) => TOPICS.includes(s.id)), gatheredStations = topicStations.map((s) => s.id);
-  const chartKinds = Object.keys(CHART_KINDS).filter((k) => gatheredStations.includes(CHART_KINDS[k]));
+  const places = buildPlaces({ pewp, today: profile.generatedAt });
+  const chartKinds = Object.keys(CHART_KINDS).filter((k) => gatheredStations.includes(CHART_KINDS[k]) && (k !== "map" || places.rows.some((r) => mapPoints(places, r.id))));   // a map chart only when the list holds its points
   const asks = [], refusals = [];
   let outcome = "failed", pages = null, kinds = [], values = null;
   const finish = () => { fs.mkdirSync(path.join(pewp, "writer"), { recursive: true }); fs.writeFileSync(path.join(pewp, "writer", "run.json"), JSON.stringify({ model, effort, startedAt, endedAt: new Date(io.now()).toISOString(), attempts: asks.length, outcome, pages, charts: kinds, values, asks, refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)) }, null, 1) + "\n"); };
@@ -83,7 +85,8 @@ export async function write(io, argv) {
   if ((Array.isArray(profile.stations) ? profile.stations : []).some((st) => (Array.isArray(st?.steps) ? st.steps : []).some((sp) => sp.bucket === "gathered" && !Array.isArray(sp.jsonFiles)))) return blocked("the profile is older than the writer (it names no jsonFiles)", "run client-profile again");
   clear();
   const fixIds = fixes.map((f) => f.id), fixEvidence = Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics = fileTopicsOf(profile);
-  const prompt = fill(io.brief(), io.playbook(), pewp, filesOf(profile), topicStations, fixes, chartKinds);
+  writePlaces(pewp, places);   // research/places.json for the run, and the internal sheet of what was left out
+  const prompt = fill(io.brief(), io.playbook(), pewp, filesOf(profile), topicStations, fixes, chartKinds, placeLines(places));
   const opts = { model, effort, ...WRITER_ASK, cwd: pewp, addDirs: [pewp], timeoutMs: Math.round(minutes * 60_000) };
   const failed = (reason) => { outcome = "failed"; finish(); return blocked("the model did not answer (" + reason + ")", 'run it again; if it repeats, run "claude --version" in a terminal'); };
   const failedWith = (what, unblocks) => { outcome = "failed"; finish(); return blocked(what, unblocks); };

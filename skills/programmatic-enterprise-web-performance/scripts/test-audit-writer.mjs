@@ -82,7 +82,7 @@ fs.writeFileSync(BOOK, Object.values(JSON.parse(fs.readFileSync(path.join(skill,
 // ---- the two invented fixtures
 const DATA_A = {
   "research/site.json": { name: "Birchwood Plumbing", words: 212, sitePages: 9 },
-  "local/map.json": { points: [{ place: "North Gate", position: 2 }, { place: "Mill Road", position: 7 }, { place: "Quay", position: 0 }, { place: "Hilltop", position: 1 }], reviews: 31 },
+  "local/map.json": { points: [{ place: "North Gate", listings: 2 }, { place: "Mill Road", listings: 7 }, { place: "Quay", listings: 0 }, { place: "Hilltop", listings: 1 }], reviews: 31 },
   "approved/rivals.json": { rows: [{ name: "Hilltop Pipes", words: 640, reviews: 120 }, { name: "Creek Drains", words: 455, reviews: 88 }] },
   "research/demand.json": { rows: [{ product: "boiler repair", searches: 880 }, { product: "drain cleaning", searches: 590 }, { product: "leak repair", searches: 240 }] },
   "ai/answers.json": { engines: [{ name: "ChatGPT", named: 1, instead: 7 }, { name: "Gemini", named: 0, instead: 8 }] },
@@ -92,7 +92,7 @@ const DATA_B = {
   "research/demand.json": { rows: [{ product: "sourdough", searches: 410 }, { product: "birthday cake", searches: 320 }] },
   "ai/answers.json": { engines: [{ name: "ChatGPT", named: 0, instead: 5 }, { name: "Gemini", named: 2, instead: 4 }] },
   "research/site.json": { name: "Lantern Hill Bakery", words: 90, sitePages: 3 },   // a file of a step that was NOT gathered
-  "local/map.json": { points: [{ place: "Harbor", position: 3 }], reviews: 10 },
+  "local/map.json": { points: [{ place: "Harbor", listings: 3 }], reviews: 10 },
 };
 const stp = (id, gathered, files) => ({ id, what: id, state: gathered ? "RUN" : "NOT RUN", bucket: gathered ? "gathered" : "not gathered", outputs: files, ...(gathered ? { jsonFiles: files } : {}) });
 const st = (id, steps) => ({ id, what: "the " + id + " station", verdict: "OPEN", steps });
@@ -109,25 +109,24 @@ const FA = ["site", "demand", "assistants", "local", "rivals"], FB = ["demand", 
 
 // ---- the model's answers (pointers only; no digit typed)
 const ans = (o) => JSON.stringify(o);
-const chartMap = { kind: "map", title: "Where you show on the map", items: [0, 1, 2, 3].map((i) => ({ label: S("local/map.json", "points[" + i + "].place"), value: S("local/map.json", "points[" + i + "].position") })) };
 const chartRivals = { kind: "rivals", title: "Words of text on the home page", items: [{ label: S("research/site.json", "name"), value: S("research/site.json", "words"), you: true }, ...[0, 1].map((i) => ({ label: S("approved/rivals.json", "rows[" + i + "].name"), value: S("approved/rivals.json", "rows[" + i + "].words") }))] };
 const chartDemand = { kind: "demand", title: "How often buyers search each month", items: [0, 1, 2].map((i) => ({ label: S("research/demand.json", "rows[" + i + "].product"), value: S("research/demand.json", "rows[" + i + "].searches") })) };
 const chartAi = { kind: "ai", title: "Answers that name you and answers that name rivals", items: [0, 1].map((i) => ({ label: S("ai/answers.json", "engines[" + i + "].name"), value: S("ai/answers.json", "engines[" + i + "].named"), other: S("ai/answers.json", "engines[" + i + "].instead") })) };
 const sec = (topic, title, lede, points, table) => ({ topic, title, lede, points, ...(table ? { table } : {}) });
 const GOOD_A = {
   business: S("research/site.json", "name"),
-  verdict: "Buyers who search for a plumber find your rivals before they find you.",
+  verdict: "Buyers who search for a plumber read more on the pages of your rivals.",
   numbers: [{ value: S("research/site.json", "words"), label: "words of text on your home page that search engines can read" }, { value: S("local/map.json", "reviews") + " reviews", label: "Google reviews on your map listing" }],
   have: [{ value: S("research/site.json", "sitePages"), text: "Your site has a page for each part of the work." }],
   back: ["Your home page has " + S("research/site.json", "words") + " words and the rival nearest to you has " + S("approved/rivals.json", "rows[0].words") + "."],
   sections: [
     sec("demand", "What buyers search for", "Buyers search most for " + S("research/demand.json", "rows[0].product") + " in your area.", ["Buyers search for " + S("research/demand.json", "rows[0].product") + " " + S("research/demand.json", "rows[0].searches") + " times in a month.", "Buyers search for " + S("research/demand.json", "rows[1].product") + " " + S("research/demand.json", "rows[1].searches") + " times in a month."]),
     sec("assistants", "What AI assistants say", "ChatGPT names rivals in " + S("ai/answers.json", "engines[0].instead") + " answers and names you in " + S("ai/answers.json", "engines[0].named") + ".", ["ChatGPT names you in " + S("ai/answers.json", "engines[0].named") + " answers and names rivals in " + S("ai/answers.json", "engines[0].instead") + "."]),
-    sec("local", "How you are seen on the map", "On the map " + S("local/map.json", "points[0].place") + " shows you at position " + S("local/map.json", "points[0].position") + ".", ["You have " + S("local/map.json", "reviews") + " reviews on your map listing."]),
+    sec("local", "How you are seen on the map", "On the map " + S("local/map.json", "points[0].place") + " is where we counted " + S("local/map.json", "points[0].listings") + " listings.", ["You have " + S("local/map.json", "reviews") + " reviews on your map listing."]),
     sec("rivals", "What your rivals do", S("approved/rivals.json", "rows[0].name") + " writes " + S("approved/rivals.json", "rows[0].words") + " words on its home page.", [S("approved/rivals.json", "rows[0].name") + " has " + S("approved/rivals.json", "rows[0].words") + " words on its home page."], { columns: ["Business", "Words"], rows: [[S("approved/rivals.json", "rows[0].name"), S("approved/rivals.json", "rows[0].words")], [S("approved/rivals.json", "rows[1].name"), S("approved/rivals.json", "rows[1].words")]] }),
   ],
   plan: [{ fix: fixFor("local"), why: "You have " + S("local/map.json", "reviews") + " reviews on your map listing." }],
-  charts: [chartMap, chartRivals, chartDemand, chartAi],
+  charts: [chartRivals, chartDemand, chartAi],
 };
 const GOOD_B = {
   business: S("approved/rivals.json", "rows[0].name"),
@@ -160,7 +159,7 @@ const texts = (o) => { const r = []; (function v(x) { if (typeof x === "string")
 
 if (!W.write) { check("case 1: the writer step exists (audit-writer.mjs exports write)", false, "audit-writer.mjs: " + (W.error ? String(W.error.message).slice(0, 200) : "no write")); }
 else {
-await run("case 1: FIXTURE A (every kind of source): the answer is written and checked; 5 to 8 pages; no gap word; all four charts; every pointer resolved to its value; every value has a sheet row", async () => {
+await run("case 1: FIXTURE A (every kind of source): the answer is written and checked; 5 to 8 pages; no gap word; the three charts (no map chart: the list of places holds no map point); every pointer resolved to its value; every value has a sheet row", async () => {
   const m = mk(DATA_A, FA), r = await go(m, [GOOD_A]), o = out(m), bad = [];
   if (r.code !== 0) bad.push("exit " + r.code + " " + r.lines.join(" / "));
   const w = rd(o.w), s = rd(o.sheet), run1 = rd(o.run);
@@ -168,11 +167,12 @@ await run("case 1: FIXTURE A (every kind of source): the answer is written and c
   if (w.business !== "Birchwood Plumbing" || w.numbers[0].value !== "212") bad.push("pointers not resolved: " + w.business);
   if (texts(w).some((t) => /\{\{|\}\}/.test(t))) bad.push("a pointer is left in the output");
   if (!(run1.pages >= 5 && run1.pages <= 8)) bad.push("pages " + run1.pages);
-  if (JSON.stringify(w.charts.map((c) => c.kind)) !== JSON.stringify(["map", "rivals", "demand", "ai"])) bad.push("charts " + JSON.stringify(w.charts.map((c) => c.kind)));
+  if (JSON.stringify(w.charts.map((c) => c.kind)) !== JSON.stringify(["rivals", "demand", "ai"])) bad.push("charts " + JSON.stringify(w.charts.map((c) => c.kind)));
   const pointers = (JSON.stringify(GOOD_A).match(/\{\{/g) || []).length;
   if (s.rows.length !== pointers) bad.push("sheet rows " + s.rows.length + " vs " + pointers + " pointers");
   if (!s.rows.every((x) => x.file && x.where && x.value !== undefined && x.measured)) bad.push("a sheet row lacks file, where, value or measured");
   if (r.calls.length !== 1) bad.push("asks " + r.calls.length);
+  if (!/\(none: write no rank sentence\)/.test(r.calls[0]?.prompt || "") || !fs.existsSync(path.join(m.pewp, "research", "places.json"))) bad.push("the prompt does not say which places may be said, or no list of places is written");
   return [bad.length === 0, bad.join(" | ")];
 });
 await run("case 2: FIXTURE B (site and map dropped): written with its three charts only; nothing about the dropped kinds; 5 to 8 pages", async () => {
@@ -187,7 +187,7 @@ await run("case 2: FIXTURE B (site and map dropped): written with its three char
 });
 await run("case 3: A CHART ONLY WHEN ITS DATA EXISTS: in fixture B a map chart (its kind not gathered) is refused with its line; the second ask without it passes; a chart of a gathered kind with no section of its own is refused too", async () => {
   const m = mk(DATA_B, FB), bad = [];
-  const withMap = clone(GOOD_B); withMap.charts.push({ kind: "map", title: "Where you show on the map", items: [{ label: S("local/map.json", "points[0].place"), value: S("local/map.json", "points[0].position") }, { label: S("local/map.json", "points[0].place"), value: S("local/map.json", "points[0].position") }] });
+  const withMap = clone(GOOD_B); withMap.charts.push({ kind: "map", title: "Where you show on the map", items: [{ label: S("local/map.json", "points[0].place"), value: S("local/map.json", "points[0].listings") }, { label: S("local/map.json", "points[0].place"), value: S("local/map.json", "points[0].listings") }] });
   const r = await go(m, [withMap, GOOD_B]);
   if (r.code !== 0 || r.calls.length !== 2) bad.push("exit " + r.code + " asks " + r.calls.length + " " + r.lines.join(" / "));
   else if (!/map/.test(r.calls[1].prompt) || !/not gathered|dropped|no section/i.test(r.calls[1].prompt.split("Your answer was refused")[1] || "")) bad.push("the second prompt does not say why: " + (r.calls[1].prompt.split("Your answer was refused")[1] || "").slice(0, 200));
@@ -280,7 +280,7 @@ await run("case 11: THE EXAMPLES CARRY NUMBERS: in the example of judge-brief.md
 });
 await run("case 12: THE PDF IS THE WRITER'S: after a writer run the copy builder prints the writer's words and its charts to the html the PDF step reads, with a sheet row for every chart label and value; a dropped kind has no chart", async () => {
   const bad = [], pdf = await import(pathToFileURL(path.join(dir, "client-copy-pdf.mjs")).href);
-  for (const [name, data, gathered, good, kinds] of [["A", DATA_A, FA, GOOD_A, ["map", "rivals", "demand", "ai"]], ["B", DATA_B, FB, GOOD_B, ["rivals", "demand", "ai"]]]) {
+  for (const [name, data, gathered, good, kinds] of [["A", DATA_A, FA, GOOD_A, ["rivals", "demand", "ai"]], ["B", DATA_B, FB, GOOD_B, ["rivals", "demand", "ai"]]]) {
     const m = mk(data, gathered), pf = path.join(m.pewp, "profile.json"), p0 = rd(pf); wj(pf, { ...p0, generatedAt: "2026-12-01T10:00:00Z" });
     const r = await go(m, [good]);
     if (r.code !== 0) { bad.push(name + ": writer exit " + r.code); continue; }

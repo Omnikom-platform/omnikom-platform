@@ -9,12 +9,15 @@
 // last line "ANALYSIS OK: <n> values, each from a gathered file" (exit 0). Exit 3 "BLOCKED: <what> | unblocks: <what>" when profile.json or the analysis is
 // missing or not a JSON object; exit 2 usage.
 // What this guard does NOT do: it calls no model and judges no sentence: it does not read what a sentence means or implies. It checks numbers and names by
-// pointer, nothing else. There is no list of exempt numbers. It writes only the two output files (and removes an older copy of them).
+// pointer, nothing else. There is no list of exempt numbers. It writes the two output files (and removes an older copy of them) and the list of the client's places.
+// Places (lib-read-area.mjs): a place of the client is written only as {place:<id>}, an id of the list built from the held pages; a pointer to a place, rank or map number, a written answer
+// as a source, and typed words that give the client a standing are refused. It also writes research/places.json and internal/places-left-out.json and .md.
 import fs from "node:fs";
 import path from "node:path";
 import { isMain } from "./lib-main.mjs";
 import { locate } from "./state.mjs";
 import { parsePath, walk } from "./client-copy-data.mjs";
+import { buildPlaces, writePlaces, printPlace, clientOf, slotProblem, saidProblem, slotWord, isPageWording, readLine } from "./lib-read-area.mjs";
 
 const SAFE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 const MAX_TEXT = 200;
@@ -67,24 +70,41 @@ function valueOf(pewp, file, p, cache) {
   if (typeof v === "object") return { error: "the path leads to an object, not a number or a text" };
   if (typeof v === "boolean") return { error: "the path leads to a true or false, not a number or a text" };
   if (typeof v === "string" && v.length > MAX_TEXT) return { error: "the value is a text longer than " + MAX_TEXT + " characters" };
-  return { value: String(v), measured: c.measured };
+  return { value: String(v), measured: c.measured, segs, json: c.json };
 }
 
 /** The whole check: { problems: [{ at, what, reason }], checked, rows }. Pure but for reading the files under pewp. */
 export function checkAnalysis({ pewp, profile, analysis }) {
   const outs = outputsOf(profile), cache = new Map(), problems = [], rows = [];
   const bad = (at, what, reason) => problems.push({ at, what, reason });
+  // the client's places: built here from the held pages, never read from a file (REPORT-ONE-PASS)
+  const list = buildPlaces({ pewp, today: profile?.generatedAt }), client = clientOf(pewp);
+  const told = new Map();   // at -> what one text said, for the texts that are read together
+  const PART = /\.(value|label|other|columns\[\d+\]|rows\[\d+\]\[\d+\])$|^\$\.(have\[\d+\]\.text|charts\[\d+\]\.title)$/;
+  const CODE = /\.(fix|topic|kind)$/;   // an id of our own lists, never a sentence
   function text(s, at) {
     if (s.length > MAX_TEXT) bad(at, "a text of " + s.length + " characters", "longer than " + MAX_TEXT + " characters");
-    let i = 0, outside = "", built = "", ok = true;
+    let i = 0, outside = "", said = "", shape = "", built = "", ok = true;
+    const slots = [], marks = [], badPlace = (what, reason) => { bad(at, what, reason); problems[problems.length - 1].place = true; ok = false; };
+    const open = /\{\{|\{place:/g;
     for (;;) {
-      const a = s.indexOf("{{", i);
-      if (a < 0) { outside += s.slice(i); built += s.slice(i); break; }
-      const b = s.indexOf("}}", a + 2);
-      outside += s.slice(i, a) + " "; built += s.slice(i, a);
-      if (b < 0) { bad(at, s.slice(a, a + 40), "{{ is never closed by }}"); ok = false; break; }
-      const raw = s.slice(a, b + 2), body = s.slice(a + 2, b), h = body.indexOf("#");
-      i = b + 2;
+      open.lastIndex = i;
+      const m = open.exec(s), a = m ? m.index : -1;
+      if (a < 0) { outside += s.slice(i); said += s.slice(i); shape += s.slice(i); built += s.slice(i); break; }
+      outside += s.slice(i, a) + " "; said += s.slice(i, a) + " "; shape += s.slice(i, a); built += s.slice(i, a);
+      const close = m[0] === "{{" ? "}}" : "}", b = s.indexOf(close, a + m[0].length);
+      if (b < 0) { bad(at, s.slice(a, a + 40), m[0] + " is never closed by " + close); ok = false; break; }
+      const raw = s.slice(a, b + close.length), body = s.slice(a + m[0].length, b), h = body.indexOf("#");
+      i = b + close.length;
+      if (m[0] !== "{{") {
+        const r = list.rows.find((x) => x.id === body);
+        if (!r) { badPlace(raw, "no place with this id is on the list of places"); continue; }
+        const value = printPlace(r, list.today);
+        marks.push(body); shape += "xplacex";
+        built += value;
+        rows.push({ at, pointer: "place:" + body, file: r.file, where: "research/places.json " + body, value, measured: r.day, step: "places" });
+        continue;
+      }
       const slotBad = (reason) => { bad(at, raw, reason); ok = false; };
       if (h < 0) { slotBad("the slot has no #"); continue; }
       const file = body.slice(0, h), p = body.slice(h + 1);
@@ -94,9 +114,16 @@ export function checkAnalysis({ pewp, profile, analysis }) {
       if (fc.error) { slotBad(fc.error); continue; }
       const v = valueOf(pewp, file, p, cache);
       if (v.error) { slotBad(v.error); continue; }
+      const area = slotProblem({ pewp, client, file, segs: v.segs, json: v.json, value: v.value });
+      if (area.refuse) { if (area.place) badPlace(raw, area.refuse); else slotBad(area.refuse); continue; }
+      slots.push({ file, segs: v.segs, value: v.value, json: v.json }); shape += slotWord(client, slots[slots.length - 1]);
+      if (!isPageWording(file)) said += v.value;
       built += v.value;
-      rows.push({ at, pointer: file + "#" + p, file, where: p, value: v.value, measured: v.measured, step: fc.step });
+      rows.push({ at, pointer: file + "#" + p, file, where: p, value: v.value, measured: v.measured, step: fc.step, ...(area.outside ? { read: readLine(v.json, v.segs) } : {}) });
     }
+    if (!CODE.test(at)) told.set(at, { said, written: outside, shape, slots, marks });
+    const claim = saidProblem({ client, said, written: outside, shape, slots, marks, list, part: PART.test(at) });
+    if (claim && !CODE.test(at)) badPlace('the words "' + claim.words + '"', claim.reason);
     const slotNums = rows.filter((r) => r.at === at).map((r) => Number(r.value)), words = (outside.toLowerCase().match(/[a-z]+/g) || []).filter((w) => NUMBER_WORDS[w] !== undefined && !slotNums.includes(NUMBER_WORDS[w]));
     if (words.length) bad(at, 'number word "' + words[0] + '"', "a number in words must match a number of a slot in the same text, never typed");
     const digits = outside.match(/\d+/g);
@@ -111,7 +138,22 @@ export function checkAnalysis({ pewp, profile, analysis }) {
     return v;
   }
   const checked = visit(analysis, "$");
-  return { problems, checked, rows };
+  // texts a reader reads as one: a number and its label, a row of a table under its headings, a bar of a chart under its title
+  const together = (at, keys) => {
+    const t = keys.map((k) => told.get(k)).filter(Boolean);
+    if (t.length < 2) return;
+    const join = (k) => t.map((x) => x[k]).join(" "), claim = saidProblem({ client, said: join("said"), written: join("written"), shape: join("shape"), slots: t.flatMap((x) => x.slots), marks: t.flatMap((x) => x.marks), list });
+    if (claim && !problems.some((p) => p.place && keys.includes(p.at))) problems.push({ at, what: 'the words "' + claim.words + '"', reason: claim.reason, place: true });
+  };
+  (function units(v, at) {
+    if (Array.isArray(v)) { v.forEach((x, i) => units(x, at + "[" + i + "]")); return; }
+    if (!v || typeof v !== "object") return;
+    if (Array.isArray(v.items)) v.items.forEach((it, i) => { const ia = at + ".items[" + i + "]"; for (const k of ["value", "other"]) if (it?.[k] !== undefined) together(ia, [ia + ".label", ia + "." + k, at + ".title"]); });
+    else if (typeof v.value === "string") together(at, [at + ".value", at + ".label", at + ".text"]);
+    if (Array.isArray(v.columns) && Array.isArray(v.rows)) v.rows.forEach((row, i) => (Array.isArray(row) ? row : []).forEach((c, k) => { const ra = at + ".rows[" + i + "]"; if (k) together(ra + "[" + k + "]", [ra + "[0]", ra + "[" + k + "]", at + ".columns[" + k + "]"]); }));
+    for (const [k, x] of Object.entries(v)) units(x, at + "." + k);
+  })(analysis, "$");
+  return { problems, checked, rows, list };
 }
 
 const readJson = (f) => { try { return { json: JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")) }; } catch (e) { return { error: e.code === "ENOENT" ? "is missing" : "is not JSON" }; } };
@@ -133,6 +175,7 @@ function main() {
   const an = readJson(af);
   if (an.error || !isObj(an.json)) blocked("the analysis " + af + " " + (an.error || "is not a JSON object"), "a JSON object of the analysis at " + af);
   const r = checkAnalysis({ pewp, profile: pf.json, analysis: an.json });
+  writePlaces(pewp, r.list);
   if (r.problems.length) {
     rmOutputs();
     for (const p of r.problems) console.log(p.at + ": " + p.what + ": " + p.reason);

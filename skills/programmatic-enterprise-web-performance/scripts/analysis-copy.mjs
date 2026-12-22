@@ -18,6 +18,8 @@ import { gates, visible } from "./client-copy-gates.mjs";
 import { writeSign, signProblem, signerProblem } from "./client-copy-final.mjs";
 import { writeFacts } from "./domain-facts.mjs";
 import { drawChart, CHART_KINDS } from "./client-copy-charts.mjs";
+import { checkAnalysis } from "./analysis-check.mjs";
+import { mapPoints, printPlace } from "./lib-read-area.mjs";
 import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, fileTopicsOf, fixesProblem, WRITER_MAX_SECTIONS } from "./analysis-shape.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -52,16 +54,19 @@ const ourWords = (html) => {
 };
 
 /** The writer's charts (playbook part 10): each is drawn at the foot of the page of the section whose topic its kind names, from the checked values and the sheet rows of the writer's answer. One row of the copy's sheet for every label and every value. Returns nothing; changes `all` (the pages, cover first) and adds the rows. */
-export function withCharts(all, packed, sections, specs, checked, byAt, add) {
+export function withCharts(all, packed, sections, specs, checked, byAt, add, places = { rows: [] }) {
   (Array.isArray(specs) ? specs : []).forEach((spec, i) => {
     const at = "$.charts[" + i + "]", cs = checked?.charts?.[i];
     if (!isObj(spec) || !isObj(cs) || !Array.isArray(spec.items) || !(spec.kind in CHART_KINDS)) return stop("STOP: the chart " + at + " is not in the form the writer's check makes");
     const si = sections.findIndex((s) => s.topic === CHART_KINDS[spec.kind]), n = packed.findIndex((pg) => pg.sections.includes(si));
     if (si < 0 || n < 0) return stop("STOP: the chart " + at + " has no section of its own to stand in");
+    const map = spec.kind === "map" ? mapPoints(places, (/^\{place:([^{}]+)\}$/.exec(String(spec.items[0]?.value)) || [])[1]) : null;
+    if (spec.kind === "map" && (!map || spec.items.length !== 1)) return stop("STOP: the chart " + at + " is not a mark of the list of places with map points");
+    const mapSrc = (p) => ({ file: p.row.file, where: "research/places.json " + p.row.id, value: printPlace(p.row, places.today), measured: p.row.day });
     const src = (item, key, j) => { const m = /^\{\{([^{}]*)\}\}$/.exec(String(item?.[key])); const r = m && byAt.get(at + ".items[" + j + "]." + key + "\u0001" + m[1]); return r ? { file: r.file, where: r.where, value: String(r.value), measured: r.measured } : null; };
     const show = (v) => { const s = String(v); return plain(String(Number(s)) === s ? fmt(Number(s)) : s); };
-    const items = spec.items.map((it, j) => { const c = cs.items?.[j] || {}; return { label: plain(String(c.label)), value: show(c.value), labelSrc: src(it, "label", j), valueSrc: src(it, "value", j), ...(spec.kind === "ai" ? { other: show(c.other), otherSrc: src(it, "other", j) } : {}), ...(it.you === true ? { you: true } : {}) }; });
-    const d = drawChart({ kind: spec.kind, title: plain(String(cs.title)), items }, { page: 3 + n });
+    const items = map ? map.points.map((p) => ({ label: p.label, value: p.place, labelSrc: mapSrc(p), valueSrc: mapSrc(p) })) : spec.items.map((it, j) => { const c = cs.items?.[j] || {}; return { label: plain(String(c.label)), value: show(c.value), labelSrc: src(it, "label", j), valueSrc: src(it, "value", j), ...(spec.kind === "ai" ? { other: show(c.other), otherSrc: src(it, "other", j) } : {}), ...(it.you === true ? { you: true } : {}) }; });
+    const d = drawChart({ kind: spec.kind, title: plain(String(cs.title)), items, ...(map ? { notes: map.notes } : {}) }, { page: 3 + n });
     if (!d) return;
     for (const row of d.rows) add(row);
     const p = all[2 + n], k = p.lastIndexOf('</div><div class="rf">');
@@ -96,9 +101,11 @@ const heldWhy = (pewp) => {
   return "the audit writer wrote no client copy in this run (writer/run.json outcome: " + oc + "); the client copy is printed only from its answer, never from the judge's analysis";
 };
 const held = (why) => { const e = new Error("BLOCKED: held: " + why + " | unblocks: press Resume on the Run page until the audit writer ends WRITER OK"); e.isHeld = true; throw e; };
+/** A pointer {{file#path}} or a place mark {place:id} (its sheet row holds the pointer "place:id"). */
+const MARK = /\{\{([^{}]*)\}\}|(?<!\{)\{(place:[^{}]*)\}(?!\})/g;
 /** Every pointer of the analysis with the path it stands in, as analysis-check.mjs names the path. */
 const pointersOf = (v, at, out = []) => {
-  if (typeof v === "string") for (const m of v.matchAll(/\{\{([^{}]*)\}\}/g)) out.push([at, m[1]]);
+  if (typeof v === "string") for (const m of v.matchAll(MARK)) out.push([at, m[1] ?? m[2]]);
   else if (Array.isArray(v)) v.forEach((x, i) => pointersOf(x, at + "[" + i + "]", out));
   else if (isObj(v)) for (const [k, x] of Object.entries(v)) pointersOf(x, at + (/^[A-Za-z_]\w*$/.test(k) ? "." + k : "[" + JSON.stringify(k) + "]"), out);
   return out;
@@ -163,6 +170,13 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   const byAt = new Map();
   for (const r of sheetFile.rows) if (r && typeof r.at === "string" && typeof r.pointer === "string" && !byAt.has(r.at + "\u0001" + r.pointer)) byAt.set(r.at + "\u0001" + r.pointer, r);
   for (const [at, ptr] of pointersOf(analysis, "$")) if (!byAt.has(at + "\u0001" + ptr)) stop("STOP: the sheet has no row for " + ptr + " at " + at);
+  // REPORT-ONE-PASS: an answer written before the list of places, or a sheet whose place is no longer what the list says, is not printed
+  const now = checkAnalysis({ pewp, profile, analysis: analysis0 });
+  const area = now.problems.find((p) => p.place);
+  if (area) stop("STOP: " + area.at + ": " + area.what + ": " + area.reason);
+  for (const r of now.rows) if (r.pointer.startsWith("place:") && byAt.get(r.at + "\u0001" + r.pointer)?.value !== r.value) stop("STOP: " + r.at + ": the sheet's place differs from the list of places; run the writer again");
+  // where the pages behind a part of the report were read, when not in the client's area (the sheet row says it)
+  const readAt = (...parts) => { const r = [...new Set(sheetFile.rows.filter((x) => x && typeof x.read === "string" && parts.some((p) => String(x.at).startsWith(p))).map((x) => x.read))]; return r.length ? '<p class="readat">' + esc(r.join("; ")) + "</p>" : ""; };
   const gen = profile.generatedAt, when = new Date(gen);
   if (!isText(gen) || Number.isNaN(when.getTime())) stop("STOP: profile.json has no generatedAt");
   const MONTH = MONTHS[when.getUTCMonth()] + " " + when.getUTCFullYear(), date = when.toISOString().slice(0, 10);
@@ -175,11 +189,11 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   let page = 0;
   const add = (row) => { const k = row.join("\u0001"); if (!seen.has(k)) { seen.add(k); sheet.push(row); } };
   // F: a text of the analysis with each pointer filled from its sheet row (a number through fmt, a text as it is), everything escaped; one sheet row for each pointer
-  const F = (s, at) => String(s).split(/(\{\{[^{}]*\}\})/).map((part) => {
-    const m = /^\{\{([^{}]*)\}\}$/.exec(part);
+  const F = (s, at) => String(s).split(/(\{\{[^{}]*\}\}|\{place:[^{}]*\})/).map((part) => {
+    const m = /^(?:\{\{([^{}]*)\}\}|\{(place:[^{}]*)\})$/.exec(part);
     if (!m) return esc(part);
-    const r = byAt.get(at + "\u0001" + m[1]);
-    if (!r) return stop("STOP: the sheet has no row for " + m[1] + " at " + at);
+    const r = byAt.get(at + "\u0001" + (m[1] ?? m[2]));
+    if (!r) return stop("STOP: the sheet has no row for " + (m[1] ?? m[2]) + " at " + at);
     const v = String(r.value), printed = plain(String(Number(v)) === v ? fmt(Number(v)) : v);
     add([page, at, printed, r.file, r.where, v, r.measured, "RUN"]);
     return esc(printed); // @value
@@ -202,12 +216,12 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   page = 2;   // the rows of the summary page are page 2 also when no line of "have" sets it
   const haveHtml = have.length > 0 ? '<h3 class="m0">What you already have going for you</h3><ul class="have">' + have.map((h, i) => "<li><b>" + (page = 2, F(h.value, "$.have[" + i + "].value")) + "</b><span>" + F(h.text, "$.have[" + i + "].text") + "</span></li>").join("") + "</ul>" : "";
   all.push(sheetPage(2, head("Summary", have.length ? "What works for you today, and what holds you back" : "What holds you back today", "") + haveHtml +
-    "<h3" + (have.length ? "" : ' class="m0"') + ">What holds you back</h3><ol class=\"back\">" + back.map((b, i) => "<li><span>" + F(b, "$.back[" + i + "]") + "</span></li>").join("") + "</ol>", 3 + 3 * have.length + 2 * back.length));
+    "<h3" + (have.length ? "" : ' class="m0"') + ">What holds you back</h3><ol class=\"back\">" + back.map((b, i) => "<li><span>" + F(b, "$.back[" + i + "]") + "</span></li>").join("") + "</ol>" + readAt("$.back", "$.have"), 3 + 3 * have.length + 2 * back.length));
 
   // one section's list of points and its table, every pointer filled
   const bodyOf = (s, at) => '<ul class="draft">' + s.points.map((p, j) => "<li>" + F(p, at + ".points[" + j + "]") + "</li>").join("") + "</ul>" +
     (s.table ? '<div class="mt"><table class="grid"><tr>' + s.table.columns.map((c, j) => "<th>" + F(c, at + ".table.columns[" + j + "]") + "</th>").join("") + "</tr>" +
-      s.table.rows.map((row, j) => "<tr>" + row.map((c, k) => "<td>" + F(c, at + ".table.rows[" + j + "][" + k + "]") + "</td>").join("") + "</tr>").join("") + "</table></div>" : "");
+      s.table.rows.map((row, j) => "<tr>" + row.map((c, k) => "<td>" + F(c, at + ".table.rows[" + j + "][" + k + "]") + "</td>").join("") + "</tr>").join("") + "</table></div>" : "") + readAt(at + ".");
   // a page of one section: its topic's label, its title as the page's heading; a page of several: the labels joined, each section with its own title as a heading of the same element and size (h2; the one after another gets space before it)
   const notes = [];
   packed.forEach((pg, n) => {
@@ -225,7 +239,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     if (pg.lines < HALF_LINES) notes.push("page " + page + " is under half full (" + pg.lines + " of 40 lines)");
   });
 
-  withCharts(all, packed, sections, chartSpecs, checked, byAt, add);
+  withCharts(all, packed, sections, chartSpecs, checked, byAt, add, now.list);
 
   page = 3 + printed;
   const planRows = plan.map((p, i) => {
@@ -236,7 +250,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     add([page, "plan row " + fx.id, fixText, byPhrases ? "client-copy/fixes.json + phrases.json + business.json" : "client-copy/fixes.json", byPhrases ? "id=" + fx.id + " fixByPhrases" : "id=" + fx.id, fixText, "(not dated)", "STANDARD COPY"]);
     return "<tr" + (i === 0 ? ' class="first"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(fixText) + "</td><td>" + F(p.why, "$.plan[" + i + "].why") + "</td><td>" + esc(who) + "</td></tr>";
   }).join("");
-  all.push(sheetPage(page, head("Action plan", "What to fix, in this order", "") + '<table class="plan"><tr><th>#</th><th>What to do</th><th>Why</th><th>Who</th></tr>' + planRows + "</table>", 3 + 3 * plan.length));
+  all.push(sheetPage(page, head("Action plan", "What to fix, in this order", "") + '<table class="plan"><tr><th>#</th><th>What to do</th><th>Why</th><th>Who</th></tr>' + planRows + "</table>" + readAt("$.plan"), 3 + 3 * plan.length));
 
   // the last page: a line of what is in the draft stands only if every product book row behind it reads WORKS
   page = 4 + printed;
@@ -257,7 +271,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
 
   const pages = all.length, total = String(pages);
   const spaced = all.join("\n").replace(/>(?=<(?!\/?(?:i|svg|rect|br)\b))/g, ">\n");
-  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + F(analysis.business, "$.business") + ": " + title + ", " + esc(MONTH) + ' (draft)</title>\n<link href="' + pathToFileURL(cssFile).href + '" rel="stylesheet"><style>' + CSS + ".goahead a{color:#fff}.pg .in>:not(.shead)+h2{margin-top:20pt}.pg .in.roomy>*:not(.shead):not(h2){zoom:1.3}</style></head><body>\n" + spaced.replace(/@@TOTAL@@/g, total) + "\n</body></html>\n";
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + F(analysis.business, "$.business") + ": " + title + ", " + esc(MONTH) + ' (draft)</title>\n<link href="' + pathToFileURL(cssFile).href + '" rel="stylesheet"><style>' + CSS + ".goahead a{color:#fff}.pg .in>:not(.shead)+h2{margin-top:20pt}.pg .in.roomy>*:not(.shead):not(h2){zoom:1.3}.readat{margin-top:8pt;font-size:9pt;color:var(--ink-3)}</style></head><body>\n" + spaced.replace(/@@TOTAL@@/g, total) + "\n</body></html>\n";
   const cell = (x) => plain(String(x).replace(/[\t\r\n]+/g, " "));
   const tsv = [["page", "the text it stands in", "printed", "file", "where in the file", "value there", "measured", "kind"], ...sheet].map((r) => r.map(cell).join("\t")).join("\n") + "\n";
   // the internal sheet of the run (what was not gathered): a page that holds one of its lines is refused

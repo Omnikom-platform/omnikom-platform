@@ -25,15 +25,15 @@ const S = (f, p) => "{{" + f + "#" + p + "}}";
 const EVIL = "<img src=x onerror=alert(1)>", AMP = 'Tom & "Jerry" <b>bold</b>';
 const DATA = {
   site: { name: "Birchwood Plumbing", pages: 12, words: 1234567, route: "Route 66 Diner", evil: EVIL, amp: AMP, term: "drain repair" },
-  search: { share: 5, rank: 2, clicks: 40 },
+  search: { share: 5, tier: 2, clicks: 40 },
   assistants: { named: 4, asked: 10, first: "Hilltop" },
-  local: { name: "Acme Heating", spots: 3, n: 9, reviews: 41 },
+  local: { name: "Acme Heating", photos: 3, n: 9, reviews: 41 },
   rivals: { top: "Hilltop Pipes", second: "Valley Pipes", third: "Creek Plumbing" },
 };
-const PTR = { site: ["pages", "words", "term"], search: ["share", "rank", "clicks"], local: ["spots", "n", "reviews"], rivals: ["top", "second", "third"], assistants: ["named", "asked", "first"] };
+const PTR = { site: ["pages", "words", "term"], search: ["share", "tier", "clicks"], local: ["photos", "n", "reviews"], rivals: ["top", "second", "third"], assistants: ["named", "asked", "first"] };
 const ptrs = (topic) => PTR[topic].map((k) => S(topic + ".json", k));
 // plain filler: a point or a table row with no pointer and no digit
-const PT6 = ["Rivals send more words than you do.", "Search engines list only what they can read on a page.", "A page with few words is shown for few searches.", "Rivals give each product a page of its own.", "Your home page names the shop and little else.", "Buyers who search by town find the rivals first."];
+const PT6 = ["Rivals send more words than you do.", "Search engines list only what they can read on a page.", "A page with few words is shown for few searches.", "Rivals give each product a page of its own.", "Your home page names the shop and little else.", "Buyers who search by town find a page for each town."];
 const NAMES = ["Hilltop", "Valley", "Creek", "Meadow", "Harbor", "Summit", "Orchard", "Forest", "Lakeside", "Riverside", "Woodside", "Northgate"];
 const plainRows = (k) => Array.from({ length: k }, (_, i) => [NAMES[i % NAMES.length] + " Bakery", "Fewer words"]);
 // a section filled to 21 lines by the pack rule's own count (heading and lede 5, 6 points, a table of 8 rows 2 + 8): two of them never share a page, so each has a page of its own, as the cases below expect
@@ -44,10 +44,10 @@ const sized = (topic, L) => { let p = L - 5, rows = 0; if (L > 11) for (p = 6; p
 const A1 = () => ({
   business: S("site.json", "name"),
   verdict: "Buyers who search for what you sell are shown other firms.",
-  numbers: [{ value: S("site.json", "pages"), label: "pages Google can list for you" }, { value: S("site.json", "words"), label: "words your pages send to search engines" }, { value: S("local.json", "spots") + " of " + S("local.json", "n"), label: "map spots where you are shown" }],
+  numbers: [{ value: S("site.json", "pages"), label: "pages Google can list for you" }, { value: S("site.json", "words"), label: "words your pages send to search engines" }, { value: S("local.json", "photos") + " of " + S("local.json", "n"), label: "photos on your map listing" }],
   have: [{ value: S("site.json", "pages"), text: "pages already built for you" }, { value: S("local.json", "reviews"), text: "reviews from happy buyers" }],
   back: ["Searches for " + S("site.json", "term") + " show other firms", "Your phone page is slow"],
-  sections: [sec("site", { points: ["A plain point about site", "You have " + S("site.json", "pages") + " pages and " + S("site.json", "term") + " is your top search"], table: { columns: ["Page", "Words"], rows: [[S("site.json", "route"), S("site.json", "words")]] } }), sec("local", { points: ["You are shown on " + S("local.json", "spots") + " spots", S("local.json", "n") + " spots were looked at and " + S("local.json", "reviews") + " reviews were read"] }), sec("rivals", { points: ["The leader is " + S("rivals.json", "top"), "The map shows " + S("local.json", "reviews") + " reviews and " + S("site.json", "term") + " is the main one"] })],
+  sections: [sec("site", { points: ["A plain point about site", "You have " + S("site.json", "pages") + " pages and " + S("site.json", "term") + " is a search buyers type"], table: { columns: ["Page", "Words"], rows: [[S("site.json", "route"), S("site.json", "words")]] } }), sec("local", { points: ["You have " + S("local.json", "photos") + " photos on your map listing", S("local.json", "n") + " spots were looked at and " + S("local.json", "reviews") + " reviews were read"] }), sec("rivals", { points: ["The other firm is " + S("rivals.json", "top"), "The map shows " + S("local.json", "reviews") + " reviews and " + S("site.json", "term") + " is the main one"] })],
   plan: [{ fix: "site", why: "Your map listing shows " + S("local.json", "reviews") + " reviews" }, { fix: "words", why: "Search engines read " + S("site.json", "pages") + " of your pages" }, { fix: "speed", why: "Buyers wait on each of your " + S("site.json", "pages") + " pages" }],
 });
 
@@ -90,13 +90,13 @@ async function scenarios(dir) {
   const FIX = readJson(path.join(WORDS, "fixes.json")), HW = readJson(path.join(WORDS, "how-we-work.json"));
   const stopped = (r, re, label) => { const bad = []; if (r.code !== 1) bad.push(label + ": exit " + r.code + " " + r.stdout.slice(0, 120)); if (!re.test(r.err)) bad.push(label + ": stderr " + JSON.stringify(r.err.slice(0, 200)) + " vs " + re); if (r.err.split("\n").length !== 1) bad.push(label + ": more than one line"); if (r.files.length) bad.push(label + ": wrote " + r.files.join()); return bad; };
   const A1_PTR = {
-    1: [["$.business", "site.json#name"], ["$.numbers[0].value", "site.json#pages"], ["$.numbers[1].value", "site.json#words"], ["$.numbers[2].value", "local.json#spots"], ["$.numbers[2].value", "local.json#n"]],
+    1: [["$.business", "site.json#name"], ["$.numbers[0].value", "site.json#pages"], ["$.numbers[1].value", "site.json#words"], ["$.numbers[2].value", "local.json#photos"], ["$.numbers[2].value", "local.json#n"]],
     2: [["$.business", "site.json#name"], ["$.have[0].value", "site.json#pages"], ["$.have[1].value", "local.json#reviews"], ["$.back[0]", "site.json#term"]],
     3: [["$.business", "site.json#name"], ["$.sections[0].points[1]", "site.json#pages"], ["$.sections[0].points[1]", "site.json#term"], ["$.sections[0].table.rows[0][0]", "site.json#route"], ["$.sections[0].table.rows[0][1]", "site.json#words"]],
-    4: [["$.business", "site.json#name"], ["$.sections[1].points[0]", "local.json#spots"], ["$.sections[1].points[1]", "local.json#n"], ["$.sections[1].points[1]", "local.json#reviews"]],
+    4: [["$.business", "site.json#name"], ["$.sections[1].points[0]", "local.json#photos"], ["$.sections[1].points[1]", "local.json#n"], ["$.sections[1].points[1]", "local.json#reviews"]],
     5: [["$.business", "site.json#name"], ["$.sections[2].points[0]", "rivals.json#top"], ["$.sections[2].points[1]", "local.json#reviews"], ["$.sections[2].points[1]", "site.json#term"]],
     6: [["$.business", "site.json#name"], ["$.plan[0].why", "local.json#reviews"], ["$.plan[1].why", "site.json#pages"], ["$.plan[2].why", "site.json#pages"]],
-    7: [["$.business", "site.json#name"], ["$.numbers[0].value", "site.json#pages"], ["$.numbers[1].value", "site.json#words"], ["$.numbers[2].value", "local.json#spots"], ["$.numbers[2].value", "local.json#n"]],
+    7: [["$.business", "site.json#name"], ["$.numbers[0].value", "site.json#pages"], ["$.numbers[1].value", "site.json#words"], ["$.numbers[2].value", "local.json#photos"], ["$.numbers[2].value", "local.json#n"]],
   };
   try {
     // ---- 1: three sections, two have, two back, three numbers, three plan rows
@@ -171,7 +171,7 @@ async function scenarios(dir) {
       trip("g2", "Your page is slow " + D + " and thin", /^STOP: gate dashes: /);
       trip("g3", "Write to boss@example.com", /^STOP: gate contact line: page 2 prints "boss@example\.com"$/);
       trip("g4", "See the full list in report.json", /^STOP: gate internal words: page 2 prints "report\.json"$/);
-      trip("g5", "The maps capture needed a person to sign in", /^STOP: gate internal: page 2 holds a line of the internal sheet$/, ["The maps capture needed a person to sign in"]);
+      trip("g5", "The listing capture needed a person to sign in", /^STOP: gate internal: page 2 holds a line of the internal sheet$/, ["The listing capture needed a person to sign in"]);
       check("case 4: the analysis's words trip a gate, one row each (the word pending, a dash, an e-mail address, a file name, a line of the internal sheet): the gate's own STOP line, nothing written", bad.length === 0, bad.join(" | "));
     }
 
@@ -274,7 +274,7 @@ async function scenarios(dir) {
 
     // ---- 11 to 15 share these builders: the bakery case (site with a table of 3 rows, search with 2 points and 3 pointers in all and no table, local with a table of 3 rows)
     const table3 = (topic) => ({ columns: ["Name", "Figure"], rows: [0, 1, 2].map(() => [S(topic + ".json", PTR[topic][0]), S(topic + ".json", PTR[topic][1])]) });
-    const searchRich = () => sec("search", { points: ["Here are " + S("search.json", "share") + " and " + S("search.json", "rank"), "And " + S("search.json", "clicks") + " too"] });
+    const searchRich = () => sec("search", { points: ["Here are " + S("search.json", "share") + " and " + S("search.json", "tier"), "And " + S("search.json", "clicks") + " too"] });
     const bakery = () => ({ ...A1(), sections: [sec("site", { table: table3("site") }), searchRich(), sec("local", { table: table3("local") })] });
     // the rule that sets a page's lower part larger (roomy) and the rule that puts space before a shared page's next title; the heading and the label are never scaled
     const ZOOM_RULE = ".pg .in.roomy>*:not(.shead):not(h2){zoom:1.3}", SPACE_RULE = ".pg .in>:not(.shead)+h2{margin-top:20pt}";

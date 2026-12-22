@@ -20,6 +20,8 @@ export function drawChart(spec, { page }) {
   const cell = (src, printed, stands, what) => rows.push([page, stands, printed, src.file, src.where, src.value, src.measured || "", what]);
   const body = [];
   let y = 30;
+  // the lines under the title: what was searched and where and when it was read (the map chart), with the sheet row they come from
+  for (const t of Array.isArray(spec.notes) ? spec.notes : []) { body.push(`<text x="0" y="${y + 8}" font-size="14">${esc(t)}</text>`); cell(items[0].valueSrc, t, title, "chart note"); y += 20; }
   const label = (it, at) => { body.push(`<text x="0" y="${at + 18}" font-size="14">${esc(it.label)}</text>`); };
   const max = kind === "ai" ? Math.max(1, ...items.flatMap((it) => [num(it.value), num(it.other)])) : Math.max(1, ...items.map((it) => num(it.value)));
   const bar = (n, at, fill, txt) => {

@@ -86,17 +86,15 @@ Placeholder file: local/example.json. The business, the rival, the trade and eve
 Names are pointers too, so no name is typed.
 
 **How you are seen on the map**
-Lede: People who search for a plumber on the map see {{local/example.json#rivals[0].name}} first, and see you in few places.
-- You are in the first three on {{local/example.json#solv[query=plumber].pointsIn3Pack}} of
-  {{local/example.json#plan.n}} map points around your town.
-- {{local/example.json#rivals[0].name}} is in the first three on {{local/example.json#solv[query=plumber].rivals[0].in3}} of those points.
+Lede: People who search for a plumber on the map see {{local/example.json#rivals[0].name}}.
+- Buyers find you at {place:p1}.   (the mark of one line in the list of places; the program writes the place, the search, the town and the day)
+- {{captures/serp/example.json#localPack[0].name}} is first on Google for this search.
 - You have {{local/example.json#reviews.count}} reviews. {{local/example.json#rivals[0].name}} has {{local/example.json#rivals[0].reviews}}.
 - Your listing has no description and no list of services.
 
 The last point holds no number, so rule T2 refuses it. It is rewritten with a pointer, or it moves to the plan as a fix
 ("profile-link" or "card") with its reason pointing at the listing's empty description field.
-Plan row: fix "site"; why: "You are in the first three on {{local/example.json#solv[query=plumber].pointsIn3Pack}} of
-{{local/example.json#plan.n}} map points."
+Plan row: fix "site"; why: "{{local/example.json#rivals[0].name}} has {{local/example.json#rivals[0].reviews}} reviews, and your site is where a buyer checks you."
 
 ## 7. How the step is checked
 1. [K1] Shape: the answer is one JSON object of the set shape (analysis-shape.mjs). A wrong key or length is refused.
@@ -111,8 +109,8 @@ Plan row: fix "site"; why: "You are in the first three on {{local/example.json#s
 1. [V1] Charts make the findings easy to see. Each chart is drawn in the page from the run data (HTML or inline SVG).
    No stock image, no photo, no screenshot of the client's site (P8).
 2. [V2] Every value in a chart is a pointer and follows T1 to T5. Each chart value gets its own row in the numbers sheet.
-3. [V3] The map grid: the points around the town, each one marked in the first three, listed, or absent.
-   Data key: mapTiles (and mapShown for who holds the first three).
+3. [V3] The map chart: the points around the town, each one marked in the first three, listed lower down, or not shown. It is
+   made from one mark of the list of places; the program draws every point of that search and town, with the days it was read.
 4. [V4] The business against the approved rivals on one measure, as bars: text on the site, pages, sites that link,
    reviews. Data keys: rivals, usLinks, rating, rivalReviews. Approved rivals only (C1), one measure per chart (C2).
 5. [V5] The demand table: each product, how often buyers search for it, where, and over how many days.

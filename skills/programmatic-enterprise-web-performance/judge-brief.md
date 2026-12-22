@@ -26,6 +26,7 @@ A source that is not in your list was not read. Say nothing about it and imply n
   Two invented examples: `{{research/example.json#rows[0].name}}` is the name field of the first row of rows; `{{approved/example.json#rows[domain=rivalbakery.test].name}}` is the name field of the row whose domain field is rivalbakery.test (several fields are joined by &, as in rows[kind=local&engine=google]).
 - The value pointed at must be a number or a text. A pointer to a list, an object, nothing, null or true or false is refused. A pointed text of more than 200 characters is refused.
 - No digit anywhere outside a pointer, and no number written in words (two, a dozen, a hundred) either: a number is always a pointer, and a sentence reads right whatever the number turns out to be. A JSON number is refused too.
+- Never a place, rank or map position of the business, not as a pointer and not in words: those are refused. Who shows up and the wording of a page may be said.
 - Every text, at any depth, is at most 200 characters (a pointer counts as typed, before it is replaced).
 - Write every text at 160 characters or fewer: 200 is where it is refused, and a count by eye is often off by twenty.
 - A pointer to a file that is not in the list, a file name with a backslash, a drive letter, a leading slash, or a dot-dot part is refused.

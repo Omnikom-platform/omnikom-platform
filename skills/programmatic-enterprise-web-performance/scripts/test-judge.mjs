@@ -19,7 +19,7 @@ const norm = (p) => String(p).replace(/\\/g, "/");
 const S = (f, p) => "{{" + f + "#" + p + "}}";
 const FIXES = JSON.parse(fs.readFileSync(path.join(SKILL, "client-copy", "fixes.json"), "utf8")), FIX_IDS = FIXES.map((r) => r.id);
 // plain filler for the size fixtures: a point or a table row with no pointer and no digit
-const PT6 = ["Rivals send more words than you do.", "Search engines list only what they can read on a page.", "A page with few words is shown for few searches.", "Rivals give each product a page of its own.", "Your home page names the shop and little else.", "Buyers who search by town find the rivals first."];
+const PT6 = ["Rivals send more words than you do.", "Search engines list only what they can read on a page.", "A page with few words is shown for few searches.", "Rivals give each product a page of its own.", "Your home page names the shop and little else.", "Buyers who search by town find a page for each town."];
 const NAMES = ["Hilltop", "Valley", "Creek", "Meadow", "Harbor", "Summit", "Orchard", "Forest", "Lakeside"];
 const plainRows = (k) => Array.from({ length: k }, (_, i) => [NAMES[i % NAMES.length] + " Bakery", "Fewer words"]);
 // a section built to be exactly L lines by the brief's own count (heading and lede 5, a point 1, a table 2 plus its rows): L up to 11 is points only, above that 6 points or fewer and a table
@@ -31,8 +31,8 @@ const GOOD = {
   have: [{ value: S("facts/f.json", "score"), text: "Your average rating is good." }],
   back: ["Your home page sends too few words."],
   sections: [
-    { topic: "site", title: "Your site", lede: "The text your site gives search engines holds few words to read.", points: ["Rivals send more words than you do.", "Search engines list only what they can read on a page.", "A page with few words is shown for few searches.", "Rivals give each product a page of its own.", "Your home page names the shop and little else.", "Buyers who search by town find the rivals first."], table: { columns: ["Business", "Words"], rows: [[S("research/a.json", "rows[0].name"), S("research/a.json", "rows[0].count")], ...plainRows(9)] } },
-    { topic: "local", title: "Your map listing", lede: "People who search on the map can find you, with a small number of reviews.", points: ["Ask past customers for a review.", "Reply to every review, the good and the bad.", "Keep the opening hours on the listing right.", "Add photos of the shop and of the work.", "Name the town and the service in the description.", "Check the listing for every branch you have."], table: { columns: ["Business", "Reviews"], rows: plainRows(8) } }],
+    { topic: "site", title: "Your site", lede: "The text your site gives search engines holds few words to read.", points: ["Rivals send more words than you do.", "Search engines list only what they can read on a page.", "A page with few words is shown for few searches.", "Rivals give each product a page of its own.", "Your home page names the shop and little else.", "Buyers who search by town find a page for each town."], table: { columns: ["Business", "Words"], rows: [[S("research/a.json", "rows[0].name"), S("research/a.json", "rows[0].count")], ...plainRows(9)] } },
+    { topic: "local", title: "Your map listing", lede: "Your listing shows a small number of reviews.", points: ["Ask past customers for a review.", "Reply to every review, the good and the bad.", "Keep the opening hours on the listing right.", "Add photos of the shop and of the work.", "Name the town and the service in the description.", "Check the listing for every branch you have."], table: { columns: ["Business", "Reviews"], rows: plainRows(8) } }],
   plan: [{ fix: FIX_IDS[0], why: "Your map listing shows " + S("local/p.json", "reviews") + " reviews." }, { fix: FIX_IDS[1], why: "Your rating is " + S("facts/f.json", "score") + "." }],
 };
 const GOOD_VALUES = 8;
