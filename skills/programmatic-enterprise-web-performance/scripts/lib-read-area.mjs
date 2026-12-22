@@ -310,7 +310,7 @@ const ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth", "sevent
 // words that give a standing beside a search engine or the map
 const STANDING = /\b(top|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|near|above|below|high(er|est|ly)?|low(er|est)?|places?|placed|spots?|slots?|page (one|two|\d+)|best|better|worse|worst|prominent(ly)?|prefers?|preferred|favou?rs?|absent|missing|before|after|over|under|last|sooner|faster|quicker|earlier)\b|#\s?\d/i;
 // words that give a standing with no engine named
-const STRONG = new RegExp("\\b(first(?!\\s+(response|visit|step|time)\\b)|" + "(" + ORDINAL.slice(1).join("|") + ")(?=\\W*$|\\s+(name|place|result|spot|one|business|firm|company|agent|choice|on|in|for|to|only|best|after|there)\\b)|firstly|top|rank(s|ed|ing|ings)?|position(s|ed|ing)?|ahead|behind|in front|(the |up )front|front page|beats?|beaten|beating|unbeaten|unrivall?ed|unmatched|outranks?|outranked|outperforms?|outshines?|overtakes?|surpass(es)?|dominat\\w*|win|wins|winning|winner|crown|king|queen|podium|" +
+const STRONG = new RegExp("\\b(first(?!\\s+(response|visit|step|time)\\b)|" + "(" + ORDINAL.slice(1).join("|") + ")(?=\\W*$|\\s+(name|place|result|spot|one|business|firm|company|agent|choice|on|in|for|to|only|best|after|there)\\b)|firstly|top|rank(s|ed|ing|ings)?|position(s|ed|ing)?|ahead|behind|in front|(the |up )front|front page|(better|worse|stronger|bigger) than|heads? the|of choice|go-to|eclipses?|beats?|beaten|beating|unbeaten|unrivall?ed|unmatched|outranks?|outranked|outperforms?|outshines?|overtakes?|surpass(es)?|dominat\\w*|win|wins|winning|winner|crown|king|queen|podium|" +
   "in the lead|leading|leaders?|(you|we|business) (\\w+ )?leads?|number one|no one|nobody|no other|(everyone|everybody|anyone|anybody) else|(before|after|above|below|under|over|past) (you|your|us|them|everyone|everybody|anyone|anybody|others?|any|all|every|each|xotherx|xclientx|the (others?|rest|competition|rivals?|field))|" +
   "(is|are|come|comes|dead) last|page (one|two)|(you|we|business) (\\w+ )?stands?|top of the list|invisible|nowhere|(not|never) (shown|listed|found|seen|appear(ing)?|show(ing)? up)|(do|does|did) not (appear|show))\\b", "i");
 const AS_YOURS = /\b(you|your|yours|yourself|xclientx|(this|the) (business|firm|company|client))\b/i;
@@ -370,10 +370,10 @@ export function saidProblem({ client, said, written, shape, slots, marks, list, 
   const mine = AS_YOURS.test(all) || client.names.some((x) => flat(all).includes(x)), others = /\bxotherx\b/.test(text), counted = COUNTED.test(text);
   const bareNumber = AS_PLACE.exec(text);
   if (bareNumber && (mine || engine)) return no("a number that counts nothing", "it reads as a place");
+  if (mine && others && (text.match(/\bx(num|value)x\b/g) || []).length < 2) return no("the business beside another one", "a comparison holds a counted number for each of them");   // one number says nothing about the other
   if (counted || (TOPIC_LINE.test(text) && !/\bx(num|other|text|client)x\b/.test(text))) return null;
   const reads = /^search engines?$/i.test(engine?.[0] || "") && /\b(words?|text|read)\b/i.test(text) && !/\b(google|bing|yahoo|maps?)\b/i.test(all);   // what a page gives search engines to read is no standing
   if (engine && !reads && (mine || !/\bx(other|text|num)x\b/.test(text))) return no(engine[0], "the business beside a search engine or the map, with no counted number");
-  if (mine && others) return no("the business beside another one", "no counted number stands between them");
   const seen = SEEN.exec(text);
   if (seen) return no(seen[0], "being found or seen, with no counted number");
   const town = mine && !/\bxtextx\b/.test(text) ? client.served.find((p) => p.city && new RegExp("\\b" + p.city.replace(/[^\w ]/g, ".") + "\\b", "i").test(all)) : null;

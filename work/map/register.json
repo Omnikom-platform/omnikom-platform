@@ -3313,6 +3313,74 @@
    "features": []
   },
   {
+   "id": "client-places",
+   "name": "Where the client stands, one list of places",
+   "aka": [
+    "rank gate",
+    "list of places"
+   ],
+   "what": "Makes the one list of the client's places from pages read in its own area, with the town and the day; the report may give the client a standing only from this list.",
+   "stage": "analyse",
+   "owner": "seo-and-audits",
+   "state": "never-ran",
+   "verdict": "keep",
+   "why": "Run by hand on one client's held data on 2026-12-22; no report was written with it yet. Words that give a standing with no engine, rival or number are caught by a word list only.",
+   "run": "omnikom seo run <url> --client <slug> --only audit-writer",
+   "code": [
+    "skills/programmatic-enterprise-web-performance/scripts/lib-read-area.mjs"
+   ],
+   "tests": [
+    "skills/programmatic-enterprise-web-performance/scripts/test-report-truth.mjs"
+   ],
+   "reads": [
+    {
+     "what": "saved results pages",
+     "path": "{pewp}/captures/serp/"
+    },
+    {
+     "what": "map lists read at their points",
+     "path": "{pewp}/captures/local/grid/"
+    },
+    {
+     "what": "saved local lists",
+     "path": "{pewp}/captures/local/rank/"
+    },
+    {
+     "what": "Search Console rows",
+     "path": "{pewp}/research/gsc.json"
+    }
+   ],
+   "writes": [
+    {
+     "what": "the list of places",
+     "path": "{pewp}/research/places.json"
+    },
+    {
+     "what": "what was left out and why, internal",
+     "path": "{pewp}/internal/places-left-out.json"
+    }
+   ],
+   "calledBy": [
+    {
+     "who": "audit-writer.mjs",
+     "at": "skills/programmatic-enterprise-web-performance/scripts/audit-writer.mjs:24"
+    },
+    {
+     "who": "analysis-check.mjs",
+     "at": "skills/programmatic-enterprise-web-performance/scripts/analysis-check.mjs:20"
+    },
+    {
+     "who": "lib-writer-check.mjs",
+     "at": "skills/programmatic-enterprise-web-performance/scripts/lib-writer-check.mjs:11"
+    },
+    {
+     "who": "analysis-copy.mjs",
+     "at": "skills/programmatic-enterprise-web-performance/scripts/analysis-copy.mjs:22"
+    }
+   ],
+   "features": []
+  },
+  {
    "id": "client-profile",
    "name": "Client profile (all gathered data in one record)",
    "aka": [

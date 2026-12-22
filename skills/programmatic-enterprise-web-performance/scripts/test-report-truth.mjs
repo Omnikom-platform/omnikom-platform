@@ -138,7 +138,7 @@ async function scenarios(dir) {
   // ---- the second review: other words, other files, a number and its label, a table, a chart, a headline, the plan
   const RV = "{{captures/serp/out.google.json#organic[0].domain}}", REV = "{{business.json#reviews}}";
   for (const t of ["Nobody shows up before you on Google", "Nobody shows up before you", "Yours is the first name people see", "You lead in Quillford", "You are ahead of Harbor Homes", "Google shows you before everyone", "Google likes you more than the others", "Search engines hand buyers to you",
-    "Buyers find you with ease", "You hold the best spot on the map", "Only one name stands above " + RV, RV + " trails you", RV + " is third on Google", RV + " is last on Google", RV + " is second on Google, right after this firm", "You are at " + REV + " on Google", "You sit at " + REV + " in Quillford", "You sit at " + REV + " there",
+    "Buyers find you with ease", "You hold the best spot on the map", "Only one name stands above " + RV, RV + " trails you", RV + " is third on Google", RV + " is last on Google", RV + " is second on Google, right after this firm", "You are at " + REV + " on Google", "You sit at " + REV + " in Quillford", "You sit at " + REV + " there", "With " + REV + " reviews you leave " + RV + " in the dust", "No agent does better than you", "Yours heads the pack",
     "Your business is the pick of Quillford", "What you see is that Google puts you at the front", "The map has one winner", "{{local/count.json#rows[0].standing}} is what Google gives you", "{{local/count.json#rows[0].n}} on Google Maps is yours", "Seen: {{research/serp.json#forDemand[0].snippet}}"])
     refused("review 2: " + t, t, REVIEW());
   const parts = (name, analysis, ok = false) => { const r = checkAnalysis({ pewp: c.pewp, profile: c.profile, analysis }); check("leak: review 2: " + name, ok ? !r.problems.length : r.problems.length > 0, ok ? why(r) : "passed"); };
@@ -263,14 +263,14 @@ const MUTANTS = [
   mut("a rival's place is not looked up on its page", "if (placeOnPage(s) === ORDINAL.indexOf(rival[1].toLowerCase()) + 1) return null;", "return null;", /is third on Google/),
   mut("the business beside an engine needs no counted number", "if (engine && !reads && (mine ||", "if (false && (mine ||", /Search engines hand buyers/),
   mut("being found needs no counted number", "if (seen) return no(", "if (false) return no(", /Buyers find you with ease/),
-  mut("the business beside a rival needs no counted number", "if (mine && others) return no(", "if (false) return no(", /trails you/),
+  mut("the business beside a rival needs no counted number", "if (mine && others && (text.match", "if (false && (text.match", /trails you/),
   mut("the business in its town needs no counted number", "if (town || (mine", "if (false && (mine", /pick of Quillford/),
   mut("a number that counts nothing passes", "if (bareNumber && (mine || engine))", "if (false)", /You sit at .* there/),
   mut("a page's praise of the client passes", "if (PAGE_WORDS.test(file) && (client.names", "if (false && (client.names", /Seen: /),
   mut("a label and its number are not read together", "if (t.length < 2) return;", "return;", /calls it a Google spot/, AC),
   mut("a page with few results says the client is absent", "(cap.organic || []).length >= MIN_RESULTS &&", "", /never from few/),
   mut("an unsure listing counts as absent", "&& nowhereOn(client, cap);", ";", /never from unsure/),
-  mut("a map chart takes any count", "if (!m) say(at", "if (false) say(at", /a count fed to a map chart/, "lib-writer-check.mjs"),
+  mut("a map chart takes any count", "if (!m) say(at", "if (!m) void (at", /a count fed to a map chart/, "lib-writer-check.mjs"),
   mut("a sheet's place is printed unchecked", "!== r.value) stop(", "!== r.value && false) stop(", /differs from the list/, "analysis-copy.mjs"),
 ];
 
