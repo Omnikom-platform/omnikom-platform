@@ -205,5 +205,48 @@ const check = (name, ok, detail = '') => { if (ok) { passed++; console.log(`PASS
   } finally { cluster.stop(); rmSync(root, { recursive: true, force: true }); }
 }
 
+// ---- RESTORE-DRILL: a failed build names the gate and the page in the drill's log, and nothing the gate quoted (the log of a public repo)
+{
+  const key = ['sb', 'secret', 'Z'.repeat(24)].join('_');   // key-shaped, made at run time (gitleaks)
+  const stderr = [
+    `BUILD STOPPED: gate canonical /contact: canonical is ["https://${key}@x.example/"], expected https://x.example/contact`,
+    `BUILD STOPPED: gate machine-phrase /team/jane-doe: machine phrase "a" x1: "mail jane@example.com"`,
+    `BUILD STOPPED: gate family-frame /areas/north /areas/south: frame share 0.9 in family ${key}`,
+    `BUILD STOPPED: PRV-045: /listings/12-oak-street no age line ${key}`,
+    `11111111-2222-3333-4444-555555555555 E_LEN sections[0].heading "${key}" is too long`,
+    `BUILD STOPPED: design: ${key} 12 Oak Street`,
+    `TypeError: ${key}`,
+    '(5 gate failure(s); nothing was written)',
+  ].join('\n');
+  const got = typeof D.buildReasons === 'function' ? D.buildReasons(stderr) : [];
+  const want = ['gate canonical on /contact', 'gate machine-phrase on /team/*', 'gate family-frame on /areas/*', 'gate PRV-045 on /listings/*', 'validation E_LEN at sections[0].heading', 'stopped: design', 'stopped: TypeError', '(5 gate failure(s); nothing was written)'];
+  check('reasons: every shape of a stopped build gives its gate and page, and no quoted text, row id, person or address', JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+
+  // the drill itself: a made-up export (factory/test's test-demo-a) with one broken field, served by a stand-in export_bundle in a tiny database
+  const cluster = startCluster({ label: '6b-drill-build' });
+  const root = mkdtempSync(join(tmpdir(), 'omnikom-6b-drill-build-'));
+  try {
+    const fx = JSON.parse(readFileSync(join(HERE, '..', '..', '..', 'factory', 'test', 'fixtures', 'export-test-demo-a.json'), 'utf8'));
+    fx.job = { created_at: '2026-11-01T10:00:00+00:00' };
+    fx.rows.find(r => r.data.path === '/contact/').data.sections.contact.lead = `Fill in the form {{ ${key} broker@example.com`;
+    const ws = '00000000-0000-4000-8000-000000000001', job = '00000000-0000-4000-8000-000000000002';
+    cluster.createDb('tinyb');
+    cluster.sql('tinyb', `${ROLES_SQL}
+      create table public.workspaces (id uuid primary key, slug text); insert into public.workspaces values ('${ws}', 'test-demo-a');
+      create table public.publish_jobs (id uuid primary key, workspace_id uuid, state text, snapshot jsonb, created_at timestamptz default now());
+      insert into public.publish_jobs values ('${job}', '${ws}', 'done', '{}');
+      create schema service; create table service.made (doc jsonb); insert into service.made values ($doc$${JSON.stringify(fx)}$doc$);
+      create function service.export_bundle(p uuid) returns jsonb language sql stable as 'select doc from service.made';`);
+    const dump = join(root, 'tinyb.dump');
+    const d = spawnSync('pg_dump', ['--format=custom', '--no-owner', '--file', dump, cluster.url('tinyb')], { encoding: 'utf8', timeout: 5 * 60 * 1000 });
+    const lines = []; let thrown = '';
+    try { await D.drill(['--dump', dump], {}, l => lines.push(l)); } catch (e) { thrown = `threw ${e && e.code} ${e && e.message}`; }
+    const text = lines.join('\n'), build = text.split('\n').slice(text.split('\n').findIndex(l => /^(PASS|FAIL) build/.test(l))).join('\n');
+    check('reasons setup: the made-up site reaches the factory and the factory stops it', d.status === 0 && /FAIL build\s.*factory\/build\.mjs exit 1/.test(text), thrown || d.stderr || text);
+    check('reasons: the drill prints the gate and the page under the failed build', /^ {5}gate placeholder on \/contact\/$/m.test(build), build);
+    check('reasons: the planted key and address of the broken field are not printed', !!text && !text.includes(key) && !text.includes('broker@example.com'), build);
+  } finally { cluster.stop(); rmSync(root, { recursive: true, force: true }); }
+}
+
 console.log(`drill tests: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
