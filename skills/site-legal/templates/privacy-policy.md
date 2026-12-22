@@ -23,6 +23,13 @@ Group by what a visitor recognises (the contact form, emails and calls with us, 
 Add the CCPA category name in brackets after each row's "what" (identifiers, commercial information, internet activity,
 geolocation, inferences...), with footnote [^ca-ccpa-policy-content].
 
+(if the site's forms send through the Omnikom lead form) One more row, always, in these words: "The first page of your visit and
+the kind of source that brought you (a search engine, an AI assistant, a map, an ad, another website, or direct or unknown).
+We keep it with your enquiry when you send a form, to see which pages bring enquiries. We do not keep it if you choose
+"Necessary only" on the cookie banner: what was kept so far is removed from your browser, and an enquiry you send after that says
+only that you refused. Until you choose, it is kept. We never keep the full address of the page you came from, and no search
+words."
+
 ## Sensitive details (if sensitive_data is not empty: escalate; otherwise one line)
 "We do not ask for ..." only when the facts list what the forms collect and nothing sensitive is there.
 

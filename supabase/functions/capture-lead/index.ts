@@ -32,6 +32,7 @@ type Lead = {
   name: string | null; email: string | null; phone: string | null; flow: string | null; cta: string | null;
   assignee: string | null; idempotencyKey: string | null; answers: Record<string, unknown>;
   marketing: { given: boolean; text: string } | null;
+  firstPage: string | null; source: string | null;
 };
 const problem = (status: number, problems: Problem[]) =>
   new Response(JSON.stringify({ status, problems }), { status, headers: H });
@@ -54,6 +55,16 @@ export function refusal(message: string): { status: number; code: string; kind: 
 export function pathForSignature(u: URL): string {
   return u.pathname.replace(/^\/functions\/v1/, '') + u.search;
 }
+
+// LEAD-VALUE (migration 74): the visit's first page (a path: no host, no query, no address in it) and one word for where the visitor
+// came from, out of a closed list. A bad value is dropped, never refused: a lead is never lost for this.
+const SOURCES = ['google', 'bing', 'ai-assistant', 'map', 'ad', 'other-site', 'direct-or-unknown', 'visitor-refused'];   // the last: refused on the cookie banner, so no page either
+const FIRST_PAGE = /^\/(?!\/)[A-Za-z0-9._~%\/-]{0,199}$/;
+const VISIT_MS = 3000;   // the visit may take this long, after the alert is queued: the form gives up at 15 s and would send again
+const visitOf = (d: Record<string, unknown>) => ({
+  firstPage: d.source !== 'visitor-refused' && typeof d.firstPage === 'string' && FIRST_PAGE.test(d.firstPage) && !/%(25)*40/.test(d.firstPage) ? d.firstPage : null,
+  source: typeof d.source === 'string' && SOURCES.includes(d.source) ? d.source : null,
+});
 
 export function checkBody(data: unknown): { ok: true; lead: Lead } | { ok: false; problems: Problem[] } {
   const p: Problem[] = [];
@@ -83,7 +94,7 @@ export function checkBody(data: unknown): { ok: true; lead: Lead } | { ok: false
     else marketing = { given: m.given, text: m.text.slice(0, 2000) };
   }
   if (p.length || !form || !page || !consentText) return { ok: false, problems: p };
-  return { ok: true, lead: { form, page, consentText, name, email, phone, flow, cta, assignee, idempotencyKey, answers: answers as Record<string, unknown>, marketing } };
+  return { ok: true, lead: { form, page, consentText, name, email, phone, flow, cta, assignee, idempotencyKey, answers: answers as Record<string, unknown>, marketing, ...visitOf(d) } };
 }
 
 async function sha256Hex(s: string): Promise<string> {
@@ -163,6 +174,12 @@ export async function handle(req: Request): Promise<Response> {
     if (!row) return new Response(JSON.stringify({ ok: true }), { status: 202, headers: H });   // a copy of a post already taken (migration 53): no second lead, no alert, no key touch; answered as the first was
     await sql`select service.touch_key(${keyId}::uuid)`;
     try { await sql`select service.queue_lead_alert(${site}::uuid, ${row.id}::uuid)`; } catch (e) { console.error('alert not queued', String(e).slice(0, 200)); }
+    if (L.firstPage || L.source) {   // last, caught and bounded: it costs neither the lead, nor its alert, nor the visitor's answer
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const kept = sql`select service.lead_visit(${row.id}::uuid, ${L.firstPage}, ${L.source})`.catch((e: unknown) => console.error('visit not kept', String(e).slice(0, 200)));
+      await Promise.race([kept, new Promise<void>(ok => { timer = setTimeout(() => { console.error('visit not kept', 'no answer in time'); ok(); }, VISIT_MS); })]);
+      clearTimeout(timer);
+    }
     return new Response(JSON.stringify({ ok: true }), { status: 202, headers: H });
   } catch (e) {
     console.error('capture-lead', String(e).slice(0, 300));

@@ -184,6 +184,13 @@ const MUTANTS = [
     ["       or (c ->> 'field') !~ '^(name|email|phone|form|page_path|flow|cta|status|lead_type|created_at|owner|answers\\.[a-z][a-zA-Z0-9_]{0,60})$'", '']]],   // migration 23's copy (ruling E)
   ['value maps shape (review 10)', "    then raise exception 'T-VALUE-MAPS: value maps must be an object of objects under 64 KB'; end if;", '    then null; end if;'],
   ['secrets anywhere in a connector config (review 10)', 'alter table connectors add constraint connectors_no_secret_in_config check (not private.has_secret_like(config));', 'alter table connectors add constraint connectors_no_secret_in_config check (true);'],
+  // LEAD-VALUE (migration 74): the walls of a lead's outcome, its won money and the conversions export
+  ['only staff marks a lead won or lost (migration 74)', "    raise exception 'S-ROLE: only Omnikom marks a lead won or lost';", '    null;'],
+  ["another client's lead takes no outcome (migration 74)", "    if not coalesce(role = 'owner' or (role = 'member' and l.owner_team_row = private.my_team_row(l.workspace_id)), false) then raise exception 'S-NOT-FOUND: not found'; end if;\n", ''],
+  ['a won amount only on a won lead (migration 74)', "(outcome is not distinct from 'won' and won_amount >= 0)", '(won_amount >= 0)'],
+  ['a refused visit keeps no page (migration 74)', "check (source is distinct from 'visitor-refused' or first_page is null)", 'check (true)'],
+  ['a refusal takes away the page kept before (migration 74)', "(p_source = 'visitor-refused' or (first_page is null and source is null))", '(first_page is null and source is null)'],
+  ['the conversions export is staff only (migration 74)', "  if ws is null or not private.is_staff() then", "  if ws is null then"],
   ['has_secret_like walks nested objects', "      if private.has_secret_like(v) then return true; end if;\n    end loop;\n  elsif jsonb_typeof(j) = 'array'", "    end loop;\n  elsif jsonb_typeof(j) = 'array'"],
   ['secret-looking URLs refused', "    if (j #>> '{}') ~* '://[^/@\\s]+:[^@\\s]+@' or", '    if false or'],
   ['lead deletion: owner or staff (review 9)', "  if not found or not private.is_owner_or_staff(l.workspace_id) then raise exception 'S-NOT-FOUND: not found'; end if;\n  insert into audit_log (workspace_id, actor, action, target, detail) values (l.workspace_id, me, 'lead-delete'", "  insert into audit_log (workspace_id, actor, action, target, detail) values (l.workspace_id, me, 'lead-delete'"],

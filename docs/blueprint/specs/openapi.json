@@ -602,6 +602,15 @@
       "maxLength": 120,
       "description": "Optional. The label of the button or link the visitor used to start the form."
      },
+     "firstPage": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Optional. The published path of the visit's first page, no query. A bad value is dropped and the lead is stored; dropped too when source is visitor-refused."
+     },
+     "source": {
+      "type": "string",
+      "description": "Optional. Where the visitor came from: google, bing, ai-assistant, map, ad, other-site, direct-or-unknown, or visitor-refused (refused on the cookie banner). Any other value is dropped and the lead is stored."
+     },
      "assignee": {
       "type": "string",
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
@@ -706,6 +715,26 @@
       "type": "string",
       "maxLength": 200,
       "description": "Work order 20: one short line the status asks for (needsText), up to 200 characters"
+     },
+     "outcome": {
+      "type": [
+       "string",
+       "null"
+      ],
+      "enum": [
+       "won",
+       "lost",
+       null
+      ],
+      "description": "Migration 74, staff only (403 S-ROLE): the lead was won or lost; null clears it; absent leaves it alone. One `outcome` event, without the amount"
+     },
+     "won_amount": {
+      "type": [
+       "number",
+       "null"
+      ],
+      "minimum": 0,
+      "description": "Migration 74: the won money, only together with outcome won"
      }
     },
     "description": "every field but lead is optional; each change writes its own event on the lead timeline (service.lead_update)"

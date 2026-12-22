@@ -1626,6 +1626,7 @@ do $$ declare t record; n int; begin
       'add_client', 'client_board', 'remove_test_client', 'staff_close',
       'set_answer', 'confirm_answer', 'set_part', 'apply_plan', 'queue_run',
       'run_resume', 'doc_link', 'client_data', 'add_entry', 'answer_request',
+      'lead_outcome', 'lead_conversions',   -- LEAD-VALUE (migration 74): owner A and owner B on each in T70
       'plan_inputs']),   -- CLIENT-ENTRIES (migration 61): add_entry and answer_request: non-staff and staff without MFA in T61b   -- PLAN-WRITER (migration 62): owner A, staff without MFA and staff without a window in T62. RUN-TAKER 58b-2a: doc_link: owner A, staff without MFA and a login of nothing in T58m (m3). RUN-TAKER (migration 58): owner A, staff without MFA and staff without a window on run_resume in T58f; the machine functions of 58 take no claims (T58h)
       -- BETA-TABLES (migration 57): owner A, staff without MFA and staff without a window on each in T57e; the same S-NOT-FOUND from all nine functions of 56 and 57 in T57g
       -- BETA-TABLES (migration 56): a login of nothing, a staff login without MFA and one without a window in T56   -- work order 37b (migration 26): owner B and staff without MFA in T32e; E11 staff_open (migration 43): staff without MFA, owner A and a login of nothing in T39c
@@ -5998,6 +5999,47 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'position.profile', 'tx-austin', '"none"'::jsonb, 'told')$q$, s, w), 'business_answers_place');
   perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'test.name', 'tx-austin', '"x"'::jsonb, 'told')$q$, s, w), 'business_answers_place');
 end $$;
+-- ===== T70 LEAD-VALUE (migration 74): a lead keeps its visit, only staff marks it won or lost, the conversions export is staff only =====
+create function test.outcome(p_lead uuid, p_outcome text, p_amount numeric default null) returns void language sql security definer as $$ select service.lead_outcome(test.claims(), p_lead, p_outcome, p_amount) $$;
+create function test.conversions(p_site uuid) returns jsonb language sql security definer as $$ select service.lead_conversions(test.claims(), p_site) $$;
+grant execute on function test.outcome(uuid, text, numeric), test.conversions(uuid) to authenticated;
+-- inserted directly: by here the tests above have used up workspace A's hourly lead limit
+with v as (insert into leads (workspace_id, site_id, form, page_path, name, email, consent_text)
+  values ('aaaaaaaa-0000-0000-0000-000000000000', 'aaaaaaaa-0000-0000-0000-00000000517e', 'contact', '/contact/', 'Lead V', 'v70@example.test', 'I agree') returning id)
+insert into test.ids select 'leadV', id from v;
+select service.lead_visit(test.id('leadV'), '/t70-page', 'google');
+select service.lead_visit(test.id('leadV'), '/t70-other', 'bing');
+do $$ begin
+  assert (select first_page || ' ' || source from leads where id = test.id('leadV')) = '/t70-page google', 'T70 the first visit kept stays';
+end $$;
+do $$ declare x uuid; begin
+  insert into leads (workspace_id, site_id, form, page_path, name, consent_text) values ('aaaaaaaa-0000-0000-0000-000000000000', 'aaaaaaaa-0000-0000-0000-00000000517e', 'contact', '/contact/', 'Lead R', 'I agree') returning id into x;
+  perform service.lead_visit(x, '/t70-refused', 'google'); perform service.lead_visit(x, '/t70-refused', 'visitor-refused'); perform service.lead_visit(x, '/t70-refused', 'google');
+  assert (select first_page is null and source = 'visitor-refused' from leads where id = x), 'T70 a refusal takes the page away and stays';
+end $$;
+select test.expect_error(format($q$update leads set source = 'visitor-refused' where id = %L$q$, test.id('leadV')), 'leads_refused_no_page');
+select test.expect_error(format($q$update leads set source = 'facebook' where id = %L$q$, test.id('leadV')), 'violates check constraint');
+select test.expect_error(format($q$update leads set first_page = '/a?email=x@y.test' where id = %L$q$, test.id('leadV')), 'violates check constraint');
+set role authenticated;
+select test.act_as('00000000-0000-0000-0000-00000000000a');     -- owner A
+select test.expect_error(format($q$select test.outcome(%L, 'won', 1)$q$, test.id('leadV')), 'S-ROLE');
+select test.expect_error(format($q$update leads set won_amount = 1 where id = %L$q$, test.id('leadV')), 'permission denied');
+select test.expect_error($q$select test.conversions('aaaaaaaa-0000-0000-0000-00000000517e')$q$, 'S-ROLE');
+select test.act_as('00000000-0000-0000-0000-00000000000b');     -- owner B: another client
+select test.expect_error(format($q$select test.outcome(%L, 'won', 1)$q$, test.id('leadV')), 'S-NOT-FOUND');
+select test.expect_error($q$select test.conversions('aaaaaaaa-0000-0000-0000-00000000517e')$q$, 'S-NOT-FOUND');
+do $$ begin assert (select count(*) from leads where id = test.id('leadV')) = 0, 'T70 another client reads no outcome'; end $$;
+select test.act_as('00000000-0000-0000-0000-00000000005f', 'aal2');     -- staff
+select test.outcome(test.id('leadV'), 'won', 100);
+select test.expect_error(format($q$select test.outcome(%L, 'lost', 1)$q$, test.id('leadV')), 'I-ANSWER won_amount');
+do $$ declare r jsonb; begin
+  r := test.conversions('aaaaaaaa-0000-0000-0000-00000000517e');
+  assert r @> '[{"page":"/t70-page","goal":"leads","conversions":1,"won":1,"wonAmount":100}]'::jsonb, 'T70 the won money per first page: ' || r::text;
+  assert r @> '[{"page":"source unknown (visitor refused)","won":0}]'::jsonb and not r::text like '%t70-refused%', 'T70 a refused visit is a row of its own: ' || r::text;
+  assert (select count(*) from lead_events where lead_id = test.id('leadV') and kind = 'outcome' and detail ->> 'to' = 'won' and not detail ? 'amount') = 1, 'T70 one timeline line, no amount';
+end $$;
+reset role;
+select test.expect_error(format($q$update leads set outcome = 'lost' where id = %L$q$, test.id('leadV')), 'violates check constraint');
 
 select 'ALL TENANCY TESTS PASSED' as result;
 rollback;

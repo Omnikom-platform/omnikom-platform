@@ -330,6 +330,18 @@ export function htmlInfo(html) {
   return { title: tag(/<title[^>]*>([\s\S]*?)<\/title>/i), h1: tag(/<h1[^>]*>([\s\S]*?)<\/h1>/i), description: meta("description"), robots: meta("robots"), canonical: ch ? ch[1] : null, jsonld, text: decode(body.replace(/<[^>]+>/g, " ")),
     tel: [...html.matchAll(/href=["']tel:([^"']+)["']/gi)].map((m) => safeDecode(m[1])), links: [...html.matchAll(/<a[^>]+href=["']([^"'#][^"']*)["']/gi)].map((m) => m[1]) };
 }
+// conversions.json rows: GA4 exports and the platform's lead export (lead-export conversions) share the shape; the platform adds the won
+// leads and won money per page, and two rows that are no paths: "source unknown (visitor refused)" and "unknown (chat, wizard, old)".
+const NO_PAGE = /^(source )?unknown \(/;
+export function conversionRows(j) {
+  return (Array.isArray(j) ? j : j.rows || []).map((r) => ({ page: NO_PAGE.test(r.page) ? r.page : normPath(r.page), goal: r.goal || null, conversions: Number(r.conversions) || 0, ...(r.won == null ? {} : { won: Number(r.won) || 0, wonAmount: Number(r.wonAmount) || 0 }) }));
+}
+// MSR-009's evidence: leads with no known page may belong to this one, so a gap is never read as a bad page
+export function noConversionText(clicks, rows) {
+  const sum = (l) => l.reduce((n, r) => n + r.conversions, 0), lost = rows.filter((r) => NO_PAGE.test(r.page)), n = sum(lost);
+  return `${clicks} clicks and no conversion recorded.` + (n ? ` ${n} leads have no known first page (${sum(lost.filter((r) => r.page.startsWith("source ")))} because the visitor refused), so this page may have brought some of them.` : "");
+}
+
 // Path as the redirect map uses it: no origin, no query or fragment, no trailing slash (except the root), percent-decoding left alone.
 export function normPath(u) {
   let p = String(u || "").trim();

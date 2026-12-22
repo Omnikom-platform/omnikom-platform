@@ -19,7 +19,7 @@ import { resolveInputs } from "./approve.mjs";
 import { ENGINES, observationsFrom, fillEngines, isIsoDate } from "./lib-prompt-map.mjs";
 import { loadPromptMap, PromptMapError } from "./lib-prompt-plan.mjs";
 import {
-  DEFAULT_ENDPOINTS, Budget, ALPHA3, fact, nfkc, words, containsWords, domainOf, isOurs, ymd, addDays, readJson, writeJson, blocked, normPath,
+  DEFAULT_ENDPOINTS, Budget, ALPHA3, fact, nfkc, words, containsWords, domainOf, isOurs, ymd, addDays, readJson, writeJson, blocked, normPath, conversionRows, noConversionText,
   poissonInterval, clicksChanged, cwvStatus, gscQuery, gscInspect, bingCall, bingAggregate, cruxQuery, loadCaptures,
   rankingRowsFromCaptures, aiRowsFromCaptures, loadAiCaptures, parseFreshMarkdown, validateRankingRow, rankKey, sha, isDay, stripBom,
 } from "./measure-sources.mjs";
@@ -361,7 +361,7 @@ function collectConversions(cfg, loc) {
   const f = path.join(loc.pewp, cfg.captures.conversions);
   const j = readJson(f);
   if (!j) return { status: "blocked", blocked: { source: "analytics", reason: "no conversion data (analytics access not given)", unblock: `Export conversions per landing page from GA4 as JSON [{ "page": "/path", "goal": "leads", "conversions": 3, "start": "...", "end": "..." }] to ${f}.` } };
-  return { status: "ok", rows: (Array.isArray(j) ? j : j.rows || []).map((r) => ({ page: normPath(r.page), goal: r.goal || null, conversions: Number(r.conversions) || 0 })), source: "analytics export (owner), " + f, cacheFile: f, fetchedAt: fs.statSync(f).mtime.toISOString() };
+  return { status: "ok", rows: conversionRows(j), source: "analytics export (owner), " + f, cacheFile: f, fetchedAt: fs.statSync(f).mtime.toISOString() };
 }
 
 // The newest two local grids (local/<date>/grid.json), newest first = cur.
@@ -473,7 +473,7 @@ export function evaluateRules(cur, prev, diff, cfg, tInfo, loc, ctr) {
   else {
     const planned = new Set(tInfo.pages.map((p) => p.path));
     const top = rowsOf("current", "page").map((r) => ({ path: normPath(r.keys[0]), clicks: r.clicks })).filter((r) => planned.has(r.path)).sort((a, b) => b.clicks - a.clicks).slice(0, th.conversionPages);
-    for (const p of top) if (p.clicks > 0 && !cur.conversions.rows.some((c) => c.page === p.path && c.conversions > 0)) add("MSR-009", `Traffic without conversions: ${p.path}`, `${p.clicks} clicks and no conversion recorded.`, { clicks: sf(p.clicks, "page"), conversions: fact(0, cur.conversions.source, cur.conversions.fetchedAt, cur.conversions.cacheFile) }, `among the top ${th.conversionPages} target pages by clicks`, "Check the call to action and the page's promise against the query intent.");
+    for (const p of top) if (p.clicks > 0 && !cur.conversions.rows.some((c) => c.page === p.path && c.conversions > 0)) add("MSR-009", `Traffic without conversions: ${p.path}`, noConversionText(p.clicks, cur.conversions.rows), { clicks: sf(p.clicks, "page"), conversions: fact(0, cur.conversions.source, cur.conversions.fetchedAt, cur.conversions.cacheFile) }, `among the top ${th.conversionPages} target pages by clicks`, "Check the call to action and the page's promise against the query intent.");
   }
   // MSR-010
   const nap = latestLocal(loc, "nap");

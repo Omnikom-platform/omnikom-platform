@@ -31,6 +31,7 @@ export const handle = makeHandle();
 
 async function exportCall(req: Request, maxRows: number): Promise<Response> {
   return await dashboard(req, 'lead-export', async (c: Ctx, d) => {
+    if (d.conversions !== undefined) return await conversions(c, d);   // LEAD-VALUE: leads and won money per first page, staff only
     if (d.template !== undefined || d.workspace !== undefined) return await inLayout(c, d, maxRows);   // work orders 02 and 07: the CRM view, in the client's layout or block 1's plain one
     const f = new Fields(d);
     const site = f.uuid('site'), filter = f.str('filter', { max: 10 }) ?? 'all', q = (f.str('q', { max: 100 }) ?? '').trim();
@@ -165,6 +166,21 @@ async function inLayout(c: Ctx, d: Record<string, unknown>, maxRows: number): Pr
     'content-disposition': `attachment; filename="leads-${tpl.crm}-${new Date().toISOString().slice(0, 10)}.csv"`,
     ...(total > maxRows ? { 'x-omnikom-export-capped': String(maxRows) } : {}),
   } });
+}
+
+// LEAD-VALUE (migration 74; service.lead_conversions): body { site, conversions: true, from?, to? } -> conversions.json, the shape
+// skills/programmatic-enterprise-web-performance/scripts/measure.mjs reads. Counts and sums per first page, never a detail of one lead.
+// Staff only: 403 for the client's own people, 404 for anyone else.
+const CONVERSIONS_NOTE = 'Exact for the page, an estimate for the phrase. The first page is that of the tab the lead was sent from: a person who opens the site a second time counts by the second visit. Two rows are leads with no known page, never a bad page: "source unknown (visitor refused)", where the visitor refused on the cookie banner, and "unknown (chat, wizard, old)", every other lead with no first page kept. Spam, duplicates and TEST leads are left out.';
+async function conversions(c: Ctx, d: Record<string, unknown>): Promise<Response> {
+  const f = new Fields(d);
+  const site = f.uuid('site'), from = d.from === undefined ? null : f.day('from'), to = d.to === undefined ? null : f.day('to');
+  if (f.problems.length || !site) return badBody(f.problems);
+  c.site = site;
+  const [{ rows }] = await c.sql`select service.lead_conversions(${c.jwtClaims}::jsonb, ${site}::uuid, ${from}::date, ${to}::date) as rows`;
+  return new Response(JSON.stringify({ note: CONVERSIONS_NOTE, from, to, rows }, null, 2) + '\n', {
+    headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="conversions.json"', 'cache-control': 'no-store' },
+  });
 }
 
 if (import.meta.main) serve('lead-export', handle);

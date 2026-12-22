@@ -17,6 +17,12 @@ One or two sentences: what the site uses, and whether any of it is for advertisi
 A table from `trackers_on_build[]`: name, what it does, sets cookies (yes/no), needed for the site to work (yes/no),
 who runs it.
 
+(if the site's forms send through the Omnikom lead form) One more row, not a cookie, not needed for the site to work, in these words:
+"The browser tab's own memory (session storage) keeps the first page of your visit and the kind of source that brought you. It is
+gone when the tab closes and leaves the browser only with a form you send. It is not kept if you choose "Necessary only" on the
+cookie banner: what was kept so far is removed from your browser, and a form you send after that says only that you refused. Until
+you choose, it is kept."
+
 ## Your choices
 - Browser settings (block or delete cookies).
 - (if any tracker is not strictly necessary and a law needs consent or opt-out) the banner or the "Cookie settings" link.

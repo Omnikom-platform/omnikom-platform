@@ -23,6 +23,10 @@ export async function handle(req: Request): Promise<Response> {
     // work order 18: `follow_up` is a date and time with an offset, or null to clear it; absent leaves it alone
     const setFollowUp = 'follow_up' in d && d.follow_up !== undefined, followUp = f.instant('follow_up');
     if (fields && Object.keys(fields).length > 50) f.problems.push({ code: 'LENGTH', path: 'fields', msg: 'At most 50 fields.' });
+    // LEAD-VALUE (migration 74): `outcome: 'won' | 'lost' | null` with `won_amount` (a number, only with won); absent leaves it alone. Staff only (403 S-ROLE).
+    const setOutcome = d.outcome !== undefined, outcome = d.outcome ?? null, amount = d.won_amount ?? null;
+    if (outcome !== null && (typeof outcome !== 'string' || outcome.length > 10)) f.problems.push({ code: 'ENUM', path: 'outcome', msg: 'Choose won or lost.' });
+    if (amount !== null && (!setOutcome || typeof amount !== 'number' || !Number.isFinite(amount))) f.problems.push({ code: 'TYPE', path: 'won_amount', msg: 'The amount must be a number, sent with the outcome.' });
     if (status && !SLUG.test(status)) f.problems.push({ code: 'ENUM', path: 'status', msg: 'Not a lead status.' });
     if (f.problems.length || !lead) return badBody(f.problems);
     let changed: number | null = null;
@@ -31,6 +35,7 @@ export async function handle(req: Request): Promise<Response> {
       await tx`select service.lead_update(${c.jwtClaims}::jsonb, ${lead}::uuid, ${status}::text, ${owner}::uuid, ${note}, ${unassign === true}, ${statusDate}::date, ${statusWho}::uuid, ${statusText}::text)`;
       if (fields) changed = (await tx`select service.lead_set_fields(${c.jwtClaims}::jsonb, ${lead}::uuid, ${fields}::jsonb) as n`)[0].n as number;
       if (setFollowUp) await tx`select service.lead_follow_up(${c.jwtClaims}::jsonb, ${lead}::uuid, ${followUp}::timestamptz)`;
+      if (setOutcome) await tx`select service.lead_outcome(${c.jwtClaims}::jsonb, ${lead}::uuid, ${outcome as string | null}::text, ${amount as number | null}::numeric)`;
       if (read === true) await tx`select service.mark_lead_read(${c.jwtClaims}::jsonb, ${lead}::uuid)`;
     });
     return changed === null ? noContent() : json(200, { changed });

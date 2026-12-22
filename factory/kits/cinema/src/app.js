@@ -11,6 +11,47 @@ import { fit, chapterKeys, chapterOf } from './fit.js';
 import { boxAt, packNames, pinBox } from './pins.js';
 
 window.__$$pfx = true;
+// visit:start
+// LEAD-VALUE: the first page of the visit (the path, never its query) and one word for where the visitor came from, kept in this
+// tab's memory only (gone when the tab closes) and sent with a form. The referring address is read here and never kept or sent.
+// Storage blocked or anything else wrong: nothing is kept and the lead goes out as before.
+// The path is the page's published address (its canonical link), never what somebody typed: the 404 page has none, so it keeps no path.
+// The cookie banner rules it: after "Necessary only" nothing is kept, what was kept is removed, and the lead says only "visitor-refused".
+// No answer yet is not a refusal. The first call is made by the banner's own block below, which knows the choice.
+function sourceWord(ref, search, host) {
+  const q = new URLSearchParams(search), medium = (q.get('utm_medium') || '').toLowerCase(), utm = (q.get('utm_source') || '').toLowerCase();
+  if (['gclid', 'gbraid', 'wbraid', 'msclkid'].some((k) => q.has(k)) || /^(cpc|ppc|paid|paidsearch|paid[-_]social|display|ads?)$/.test(medium)) return 'ad';
+  if (medium === 'maps' || utm === 'gbp') return 'map';   // gbp: the tag on the business profile's website link
+  let from = '';
+  try { from = new URL(ref).hostname.toLowerCase().replace(/^www\./, ''); } catch (e) { /* no referrer */ }
+  const ai = /(^|\.)(chatgpt\.com|chat\.openai\.com|perplexity\.ai|claude\.ai|gemini\.google\.com|copilot\.microsoft\.com)$/;
+  if (ai.test(from) || ai.test(utm)) return 'ai-assistant';
+  if (!from) return 'direct-or-unknown';
+  if (from === host) return '';   // from inside the site: this is not the visit's first page
+  if (/^maps\.(google|apple)\./.test(from)) return 'map';
+  if (from === 'com.google.android.googlequicksearchbox' || /^(news\.)?google\.[a-z]{2,3}(\.[a-z]{2})?$/.test(from)) return 'google';
+  if (/(^|\.)bing\.com$/.test(from)) return 'bing';
+  return 'other-site';
+}
+function visit() {
+  try {
+    if (window.__$$pfxConsent && window.__$$pfxConsent() === 'necessary') {
+      try { sessionStorage.removeItem('$$pfx-visit'); } catch (e) { /* storage blocked: nothing was kept */ }
+      return { source: 'visitor-refused' };
+    }
+    let kept = sessionStorage.getItem('$$pfx-visit');
+    if (!kept) {
+      const source = sourceWord(document.referrer, location.search, location.hostname.toLowerCase().replace(/^www\./, ''));
+      if (!source) return {};
+      const own = document.querySelector('link[rel="canonical"]');
+      kept = JSON.stringify({ firstPage: own ? new URL(own.href).pathname : undefined, source });
+      sessionStorage.setItem('$$pfx-visit', kept);
+    }
+    const v = JSON.parse(kept);
+    return { firstPage: v.firstPage, source: v.source };
+  } catch (e) { return {}; }
+}
+// visit:end
 // onLoad: run now when the load event has passed (the head script may ask for this file after it), else at the load event
 const onLoad = (f) => { if (document.readyState === 'complete') f(); else addEventListener('load', f, { once: true }); };
 gsap.registerPlugin(ScrollTrigger, SplitText);
@@ -229,12 +270,14 @@ if (location.hash === '#menu') setMenu(true);
   let mem = null;
   const kept = () => { try { const c = JSON.parse(localStorage.getItem(KEY) || 'null'); if (c && (c.choice === 'all' || c.choice === 'necessary') && Date.now() - c.at < YEAR) return c.choice; } catch (e) { /* storage blocked */ } return mem; };
   window.__$$pfxConsent = kept;
+  visit();
   const box = $('[data-ck-box]');
   if (box) {
     const show = (focus) => { box.hidden = false; void box.offsetWidth; box.classList.add('is-on'); if (focus) $('[data-ck-choice]', box).focus(); };
     $$('[data-ck-choice]', box).forEach((b) => b.addEventListener('click', () => {
       mem = b.getAttribute('data-ck-choice');
       try { localStorage.setItem(KEY, JSON.stringify({ choice: mem, at: Date.now() })); } catch (e) { /* kept for this page only */ }
+      visit();   // a refusal takes away the first page kept so far
       box.classList.remove('is-on'); box.hidden = true;
     }));
     $$('[data-ck-open]').forEach((b) => b.addEventListener('click', () => show(true)));
@@ -1066,7 +1109,7 @@ async function sendLead(form, btn, steps, go) {
   else { put('interest', val('interest')); put('message', val('message')); $$('[data-answer]', form).forEach((f) => { if (f.name) put(f.name, String(f.value || '').trim()); }); }
   const words = $('[data-consent-text]', form) || $('.consent', form);
   if (!form.__key) form.__key = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(16).slice(2);
-  const lead = { form: flow, flow, page: location.pathname, cta: btn.textContent.trim(), name, email, phone, answers, consentText: words ? words.textContent.replace(/\s+/g, ' ').trim() : '', marketingConsent: { given: false, text: '' }, hp: val('hp'), idempotencyKey: form.__key };
+  const lead = { form: flow, flow, page: location.pathname, ...visit(), cta: btn.textContent.trim(), name, email, phone, answers, consentText: words ? words.textContent.replace(/\s+/g, ' ').trim() : '', marketingConsent: { given: false, text: '' }, hp: val('hp'), idempotencyKey: form.__key };
   btn.disabled = true; say('Sending…', '');
   const tok = window.__$$pfxRobot ? await window.__$$pfxRobot(form)().catch(() => '') : '';   // 
   lead.turnstile = tok;

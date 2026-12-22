@@ -340,6 +340,10 @@ try {
   const cacheFiles401 = allFiles(path.join(pewp, "cache", "gsc")).filter((f) => JSON.parse(fs.readFileSync(f, "utf8")).status === 401);
   check("cache: an error status is never left in the cache (401 -> BLOCKED, nothing stored)", rb.ok === false && /401|refused/.test(rb.blocked.reason) && cacheFiles401.length === 0, JSON.stringify(rb.blocked) + cacheFiles401.length);
 
+  const convRows = S.conversionRows({ rows: [{ page: "/sell/", goal: "leads", conversions: 2, won: 1, wonAmount: 1000 }, { page: "source unknown (visitor refused)", conversions: 1, won: 0, wonAmount: 0 }, { page: "unknown (chat, wizard, old)", conversions: 4, won: 0, wonAmount: 0 }, { page: "/a", conversions: "3" }] });
+  check("conversions: the platform export keeps won leads and money per page; the two unknown rows stay apart and are no paths", JSON.stringify(convRows) === '[{"page":"/sell","goal":"leads","conversions":2,"won":1,"wonAmount":1000},{"page":"source unknown (visitor refused)","goal":null,"conversions":1,"won":0,"wonAmount":0},{"page":"unknown (chat, wizard, old)","goal":null,"conversions":4,"won":0,"wonAmount":0},{"page":"/a","goal":null,"conversions":3}]', JSON.stringify(convRows));
+  check("conversions: a page with no conversion says how many leads have no known page, so a gap is not read as a bad page", S.noConversionText(9, convRows) === "9 clicks and no conversion recorded. 5 leads have no known first page (1 because the visitor refused), so this page may have brought some of them." && S.noConversionText(9, [{ page: "/a", conversions: 3 }]) === "9 clicks and no conversion recorded.");
+
   // ---------------- local run feeds MSR-010 (before run B)
   const napSite = path.join(tmp, "napsite");
   const ld = (o) => `<script type="application/ld+json">${JSON.stringify(o)}</script>`;
