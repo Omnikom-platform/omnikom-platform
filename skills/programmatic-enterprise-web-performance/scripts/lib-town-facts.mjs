@@ -1,8 +1,8 @@
 // lib-town-facts.mjs (TOWN-FACTS slice 1): the one store of a town's facts and the reader of the town files a client already
 // has. One fact = { id, label, value, raw, unit, scope, period, date, source, url, licence, notice, text, sourceId,
-// importedFrom, capped: true when the figure is a top code }. value is the text a page prints (gate-programmatic.mjs looks
+// importedFrom (folder and file it was read from), capped: true when the figure is a top code }. value is the text a page prints (gate-programmatic.mjs looks
 // for exactly that), raw the number, date the day the source was read, text one plain sentence holding the value. No network.
-// town-facts.mjs writes the file.
+// openStore is the one way into plan/programmatic-data.json: town-facts.mjs (import) and town-facts-census.mjs (Census) write through it.
 // A source's "permission" word (sources study 2026-12-22): yes = written, unclear = only with --allow, no = never.
 // Never read: anything about who lives in a place (income, age, household, race ...), school ratings, crime (PEOPLE below,
 // and the writer's own W-FAIR word list on every sentence).
@@ -15,7 +15,7 @@ import { STATES } from "../collector/src/pin.mjs";
 const { checkFair } = await import(process.env.PEWP_FAIR ? pathToFileURL(process.env.PEWP_FAIR).href : new URL("../../../factory/gen/writer/checks.mjs", import.meta.url).href);
 
 const CENSUS = "US government work; Census terms of service revised 2026-04-14 (sources study 2026-12-22)";
-const NOTICE = "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.";
+export const NOTICE = "This product uses the Census Bureau Data API but is not endorsed or certified by the Census Bureau.";
 // permission and age limit (days after the period's end) per source; licence only where the study settled it or the file names none
 export const SOURCES = {
   "census-acs5": { permission: "yes", age: 800, licence: CENSUS },
@@ -45,6 +45,7 @@ const year = (v) => String(v);
 
 // ---- the one table: what each fact is called, its unit, how it prints and its sentence ----
 // short: the words that go after a value too short to be found on a page. zero: a zero is a figure, not a gap. cap: the Census top code.
+// low, high: the ends of the Census scale ("10,000 or less", "1939 or earlier"): a figure there is left out.
 const F = (label, unit, print, sentence, more = {}) => ({ label, unit, print, sentence, scope: "town", ...more });
 // the held counts are a circle of 1,200 meters round the center, not a walking time
 const walk = (what, one, many) => F(what + " mapped within 1,200 meters of the center", many, count(one, many), "OpenStreetMap shows {v} within 1,200 meters of the center of {town}, {when}.");
@@ -63,13 +64,13 @@ export const FIELDS = {
   vacancyRatePct: F("Homes standing vacant", "percent", pct, "In {town}, {v} of homes stood vacant, {when}.", { short: " of homes" }),
   ownerOccPct: F("Homes lived in by their owner", "percent", pct, "In {town}, {v} of occupied homes are lived in by their owner, {when}.", { short: " of occupied homes" }),
   occupiedHomes: F("Occupied homes", "homes", count("occupied home", "occupied homes"), "{town} had {v} {when}."),
-  medianYearBuilt: F("Median year homes were built", "year", year, "The median home in {town} was built in {v}, Census figures {when}."),
-  medianRooms: F("Median number of rooms in a home", "rooms", count("room", "rooms"), "The median home in {town} has {v}, {when}."),
+  medianYearBuilt: F("Median year homes were built", "year", year, "The median home in {town} was built in {v}, Census figures {when}.", { low: 1939 }),
+  medianRooms: F("Median number of rooms in a home", "rooms", count("room", "rooms"), "The median home in {town} has {v}, {when}.", { high: 10 }),
   threePlusBedPct: F("Homes with three or more bedrooms", "percent", pct, "In {town}, {v} of homes have three or more bedrooms, {when}."),
-  acsHomeValue: F("Median home value, owners' own estimate", "USD", money, "Owners in {town} put the median value of their home at {v} {when}.", { cap: 2000001 }),
-  propertyTax: F("Median yearly property tax paid", "USD a year", money, "The median yearly property tax paid in {town} was {v} {when}.", { cap: 10001 }),
-  ownerCost: F("Median monthly owner cost with a mortgage", "USD a month", monthly, "The median monthly cost of owning a home with a mortgage in {town} was {v} {when}.", { cap: 4001 }),
-  medianGrossRent: F("Median monthly rent", "USD a month", monthly, "The median monthly rent in {town} was {v} {when}.", { cap: 3501 }),
+  acsHomeValue: F("Median home value, owners' own estimate", "USD", money, "Owners in {town} put the median value of their home at {v} {when}.", { cap: 2000001, low: 9999 }),
+  propertyTax: F("Median yearly property tax paid", "USD a year", money, "The median yearly property tax paid in {town} was {v} {when}.", { cap: 10001, low: 199 }),
+  ownerCost: F("Median monthly owner cost with a mortgage", "USD a month", monthly, "The median monthly cost of owning a home with a mortgage in {town} was {v} {when}.", { cap: 4001, low: 99 }),
+  medianGrossRent: F("Median monthly rent", "USD a month", monthly, "The median monthly rent in {town} was {v} {when}.", { cap: 3501, low: 99 }),
   unitsPermitted: F("New homes permitted", "homes", count("new home permitted", "new homes permitted"), "{town} had {v} {when}."),
   unitsPermitted1Unit: F("New single-family homes permitted", "homes", count("new single-family home permitted", "new single-family homes permitted"), "{town} had {v} {when}."),
   loanLimit1Unit: F("Conforming loan limit for a one-unit home in {area}", "USD", money, "The conforming loan limit for a one-unit home in {area}, where {town} is, is {v} {when}.", { scope: "county" }),
@@ -95,9 +96,9 @@ function when(period) {
   if (/^\d{4}-\d{2}-\d{2}$/.test(period)) return "as of " + MONTHS[Number(period.slice(5, 7)) - 1] + " " + Number(period.slice(8)) + ", " + period.slice(0, 4);
   return "in " + period;
 }
-export const periodEnd = (period) => (String(period).match(/\d{4}-\d{2}-\d{2}/g) || []).pop() || ((String(period).match(/\d{4}/g) || []).pop() || "") + "-12-31";
-export const ageInDays = (period, today) => (Date.parse(today) - Date.parse(periodEnd(period))) / 864e5;
-export const NEVER = "source never allowed", OLD = "past its age limit";
+const periodEnd = (period) => (String(period).match(/\d{4}-\d{2}-\d{2}/g) || []).pop() || ((String(period).match(/\d{4}/g) || []).pop() || "") + "-12-31";
+const ageInDays = (period, today) => (Date.parse(today) - Date.parse(periodEnd(period))) / 864e5;
+const NEVER = "source never allowed", OLD = "past its age limit";
 
 // One candidate figure to one fact, or the reason it is not one. entry = its source (citation, url, licence, age limit).
 export function makeFact(c, { entry, town, county, today }) {
@@ -120,13 +121,15 @@ export function makeFact(c, { entry, town, county, today }) {
   const maxAge = entry.maxPeriodAgeDays ?? rule.age;
   if (!Number.isFinite(age) || !maxAge) return no("no period");
   if (age > maxAge) return no(OLD);
-  if (c.id === "medianYearBuilt" && c.raw <= 1939) return no("bottom of the Census scale"); // it means "1939 or earlier"
-  if (c.moe > Math.abs(c.raw) / 3) return no("margin of error over a third");
-  if (row.scope === "county" && !county) return no("county not named");
+  if (c.raw <= row.low || c.raw >= row.high) return no("end of the Census scale");
   // a capped figure (the Census top code, or a held "more than X") prints "X or more" and says capped
   const capped = /^more than /i.test(c.printed || "") || Boolean(row.cap && (c.capped || c.raw >= row.cap));
+  if (c.moe === null && !capped) return no("no margin of error"); // null: the source should give one and does not
+  if (c.moe > Math.abs(c.raw) / 3) return no("margin of error over a third");
+  if (row.scope === "county" && !county) return no("county not named");
+  const raw = c.raw >= row.cap ? row.cap - 1 : c.raw;
   // a held share keeps its own decimals ("61%" is not "61.0%"); every other figure is printed with its unit
-  let value = /^[\d.]+%$/.test(c.printed || "") ? c.printed : row.print(c.raw >= row.cap ? row.cap - 1 : c.raw);
+  let value = /^[\d.]+%$/.test(c.printed || "") ? c.printed : row.print(raw);
   if (capped) value = value.replace(/( a month)?$/, " or more$1");
   const short = value.length < 4 && row.short ? row.short : "";
   value += short;
@@ -136,8 +139,47 @@ export function makeFact(c, { entry, town, county, today }) {
   let text = fill(row.sentence.replace("{v}" + short, "{v}")); // the words the value brought are not said twice
   text = text[0].toUpperCase() + text.slice(1);
   if (checkFair(named + ". " + text, town).length) return no("fair housing word");
-  return { fact: { id: c.id, label: named, value, raw: c.raw, unit: row.unit, scope: row.scope, period: c.period, date: c.date, source, url: entry.url || "", licence, notice: entry.notice || "", text, sourceId: c.sourceId, importedFrom: c.file, ...(capped ? { capped: true } : {}) } };
+  return { fact: { id: c.id, label: named, value, raw, unit: row.unit, scope: row.scope, period: c.period, date: c.date, source, url: entry.url || "", licence, notice: entry.notice || "", text, sourceId: c.sourceId, importedFrom: c.file, ...(capped ? { capped: true } : {}) } };
 }
+
+// ---- the one store: plan/programmatic-data.json, by page path ----
+const newer = (a, b) => periodEnd(a.period) + a.date > periodEnd(b.period) + b.date;
+export function openStore(pewp) {
+  const planDir = path.join(pewp, "plan"), dataFile = path.join(planDir, "programmatic-data.json"), sitemapFile = path.join(planDir, "sitemap.json"), progFile = path.join(planDir, "programmatic.json");
+  const json = (f) => JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""));
+  if (!fs.existsSync(sitemapFile)) throw new Error("plan/sitemap.json not found in " + pewp + " (run plan-site.mjs)");
+  const need = (fs.existsSync(progFile) ? json(progFile).gate?.minLocalFacts : null) ?? 4;
+  const before = fs.existsSync(dataFile) ? fs.readFileSync(dataFile, "utf8") : null;
+  const data = before === null ? { note: "A fact counts only with value, source and date.", records: {} } : json(dataFile);
+  data.records ||= {};
+  return {
+    pages: json(sitemapFile).pages || [],
+    // The facts read now from one folder, onto a page: that folder's facts are replaced; of another folder's facts only one past its age limit
+    // goes, and of two figures for one fact the newer stays. A fact with no importedFrom was made by hand and is never touched.
+    put(page, town, facts, { folder, today, ageLimit = (id) => sourceRule(id).age }) {
+      const rec = data.records[page.path], old = [];
+      const kept = (rec?.facts || []).filter((f) => {
+        if (!f.importedFrom) return true;
+        if (path.posix.dirname(f.importedFrom) === folder) return false;
+        if (!(ageInDays(f.period, today) > ageLimit(f.sourceId))) return true;
+        old.push({ path: page.path, id: f.id, why: OLD });
+        return false;
+      });
+      const written = facts.filter((f) => !kept.some((k) => k.importedFrom && k.id === f.id && !newer(f, k)));
+      const all = [...kept.filter((k) => !k.importedFrom || !written.some((f) => f.id === k.id)), ...written];
+      if (rec) rec.facts = all;
+      else if (all.length) data.records[page.path] = { facts: all };
+      return { written, total: all.length, old, short: page.programmatic !== false && all.length < need ? { path: page.path, town, facts: all.length, need } : null };
+    },
+    save() {
+      const after = JSON.stringify(data, null, 1) + "\n", tmp = dataFile + ".tmp-" + process.pid;
+      if (after === before) return;
+      fs.writeFileSync(tmp, after);
+      fs.renameSync(tmp, dataFile);
+    },
+  };
+}
+export const shortLine = (x) => "SHORT " + x.path + " " + x.town + ": " + x.facts + " of " + x.need + " facts";
 
 // ---- towns ----
 export const norm = (s) => String(s || "").normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
@@ -166,14 +208,22 @@ const CITY_FACT_IDS = {
 };
 const line = (t, table, i) => t[table]?.[table + "_" + String(i).padStart(3, "0")];
 const moeOf = (m) => (typeof m === "number" && m >= 0 ? m : 0);
-// one Census figure or share, with its margin of error (the Census's formula for a proportion)
+// A share in percent and its margin of error, from [estimate, margin] of the whole and of its parts. The Census's rule for a derived proportion:
+// root(part margin^2 - share^2 x whole margin^2) / whole, with + when that is negative; the margin of a sum = root of the sum of the squares.
+// Source: Census Bureau, "Understanding and Using American Community Survey Data: What All Data Users Need to Know", chapter 8,
+// https://www.census.gov/content/dam/Census/library/publications/2020/acs/acs_general_handbook_2020_ch08.pdf
+export function shareFigure(whole, parts) {
+  const share = parts.reduce((a, p) => a + p[0], 0) / whole[0];
+  const up = parts.reduce((a, p) => a + p[1] ** 2, 0), down = (share * whole[1]) ** 2;
+  return { raw: Math.round(share * 1000) / 10, moe: (Math.sqrt(up >= down ? up - down : up + down) / whole[0]) * 100 };
+}
+// one held Census figure or share, with its margin of error
 function censusFigure(t, table, nums) {
   if (!nums.length) { const x = line(t, table, 1); return x && { raw: x[0], moe: moeOf(x[1]) }; }
   const den = line(t, table, 1), parts = nums.map((i) => line(t, table, i));
   if (!den || !(den[0] > 0) || parts.some((p) => !p || !(p[0] >= 0))) return null;
-  const sum = parts.reduce((a, p) => a + p[0], 0), share = sum / den[0];
-  const up = parts.reduce((a, p) => a + moeOf(p[1]) ** 2, 0), down = (share * moeOf(den[1])) ** 2;
-  return { raw: Math.round(share * 1000) / 10, moe: (Math.sqrt(up >= down ? up - down : up + down) / den[0]) * 100 };
+  const pair = (x) => [x[0], moeOf(x[1])];
+  return shareFigure(pair(den), parts.map(pair));
 }
 
 // Reads what the folder holds (read only). towns: Map townKey -> { county, candidates, two }; stateless: names whose files

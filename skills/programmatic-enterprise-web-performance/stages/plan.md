@@ -32,6 +32,10 @@ read `plan/summary.md` and the briefs, tell the owner in plain words, and fix wh
    and prints `page plan picture: N pages, M new`. Show the owner the PNG before asking for the yes (`approve.mjs <target> plan --by NAME`).
 4. Fill what the plan cannot know: `plan/programmatic-data.json` (local facts, each with value, source and date), the data source in
    `plan/programmatic.json`, and the real values behind `{{PLACEHOLDERS}}` in the briefs. A fact without a source and date does not count at the gate.
+   Town facts have two commands, both writing that file (hand-made facts stay, the newer figure wins):
+   `node scripts/town-facts.mjs <pewp> --import <folder>` imports the town files a client already has; it makes no request.
+   `node scripts/town-facts-census.mjs <pewp>` asks the Census, one request per state, and needs a yes: without `--yes` it only says what
+   it would ask. Get the owner's yes first, then add `--yes`; the key is `CENSUS_API_KEY` in the environment.
    With a prompt map, also `plan/comparison-facts.json`: the facts about the OTHER option of each `comparison` page, read off public pages, each with its URL and the date you read it; then run `plan-site.mjs` again. A fact with no URL or no date is refused (exit 1, nothing written); with no facts a comparison page makes no claim about the other option.
 5. Hand `plan/briefs/<slug>.md` to the builder as its spec. It is the same file the S5 gate reads.
 

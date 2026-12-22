@@ -8,34 +8,24 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isMain } from "./lib-main.mjs";
-import { readFolder, townFacts, parseLocation, townKey, norm, stateCode, sourceRule, periodEnd, ageInDays, OLD, TWO_PLACES } from "./lib-town-facts.mjs";
+import { openStore, shortLine, readFolder, townFacts, parseLocation, townKey, norm, stateCode, sourceRule, TWO_PLACES } from "./lib-town-facts.mjs";
 
 const USAGE = "usage: node town-facts.mjs <pewp dir> --import <folder> [--allow <source id>]... [--state <ST>] [--today YYYY-MM-DD] [--json <report file>]";
 const LISTED = /^(no source|no date|no licence|no period|past its age limit)$/; // named one by one; the rest are counted
-const newer = (a, b) => periodEnd(a.period) + a.date > periodEnd(b.period) + b.date;
 const inside = (dir, p) => !path.relative(dir, p).startsWith("..") && !path.isAbsolute(path.relative(dir, p));
 
 export function importTowns({ pewp, from, allow = new Set(), state = null, today }) {
   if (!fs.existsSync(from)) throw new Error("source folder not found: " + from);
   [pewp, from] = [pewp, from].map((d) => fs.realpathSync.native(d)); // a junction is another name of the same folder
   const folder = path.relative(pewp, from).split(path.sep).join("/");
-  const planDir = path.join(pewp, "plan"), dataFile = path.join(planDir, "programmatic-data.json");
-  const json = (f) => JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, ""));
-  if (inside(from, dataFile)) throw new Error("the source folder is read only and the project is inside it: " + from);
-  const sitemapFile = path.join(planDir, "sitemap.json");
-  if (!fs.existsSync(sitemapFile)) throw new Error("plan/sitemap.json not found in " + pewp + " (run plan-site.mjs)");
-  const sitemap = json(sitemapFile);
-  const progFile = path.join(planDir, "programmatic.json");
-  const need = (fs.existsSync(progFile) ? json(progFile).gate?.minLocalFacts : null) ?? 4;
+  if (inside(from, path.join(pewp, "plan"))) throw new Error("the source folder is read only and the project is inside it: " + from);
+  const store = openStore(pewp);
   const held = readFolder(from, { state });
   if (!held.files.some((f) => f !== "sources.json")) throw new Error("no town file in " + from);
-  const before = fs.existsSync(dataFile) ? fs.readFileSync(dataFile, "utf8") : null;
-  const data = before === null ? { note: "A fact counts only with value, source and date.", records: {} } : json(dataFile);
-  data.records ||= {};
   const report = { pages: [], unmatched: [], noLocation: [], short: [], listed: [], leftOut: {}, sources: {}, keptOther: 0, unproven: [], allowIgnored: [...allow].filter((id) => sourceRule(id).permission === "no") };
   const seen = new Set(), unproven = new Set();
   const source = (id) => (report.sources[id] ||= { permission: sourceRule(id).permission, written: 0, held: 0 });
-  for (const page of sitemap.pages || []) {
+  for (const page of store.pages) {
     if (!page.location) { if (page.programmatic) report.noLocation.push(page.path); continue; }
     const at = parseLocation(page.location);
     const key = townKey(at.name, at.state);
@@ -56,30 +46,14 @@ export function importTowns({ pewp, from, allow = new Set(), state = null, today
       facts = r.facts.map((f) => ({ ...f, importedFrom: folder + "/" + f.importedFrom }));
       for (const x of r.leftOut) if (LISTED.test(x.why)) report.listed.push({ path: page.path, id: x.id, why: x.why });
     }
-    // this tool's facts from the folder read now are replaced; of another folder's facts only one past its age limit goes
-    const rec = data.records[page.path];
-    const kept = (rec?.facts || []).filter((f) => {
-      if (!f.importedFrom) return true;
-      if (path.posix.dirname(f.importedFrom) === folder) return false;
-      if (!(ageInDays(f.period, today) > (held.entries.get(f.sourceId)?.maxPeriodAgeDays ?? sourceRule(f.sourceId).age))) return true;
-      report.listed.push({ path: page.path, id: f.id, why: OLD });
-      return false;
-    });
-    const written = facts.filter((f) => !kept.some((k) => k.importedFrom && k.id === f.id && !newer(f, k)));
-    const all = [...kept.filter((k) => !k.importedFrom || !written.some((f) => f.id === k.id)), ...written];
+    const { written, total, old, short } = store.put(page, at.name, facts, { folder, today, ageLimit: (id) => held.entries.get(id)?.maxPeriodAgeDays ?? sourceRule(id).age });
+    report.listed.push(...old);
     if (first) { for (const f of written) source(f.sourceId).written++; report.keptOther += facts.length - written.length; }
-    if (rec) rec.facts = all;
-    else if (all.length) data.records[page.path] = { facts: all };
-    report.pages.push({ path: page.path, town: at.name, state: at.state, written: written.length, total: all.length });
-    if (page.programmatic !== false && all.length < need) report.short.push({ path: page.path, town: at.name, facts: all.length, need });
+    report.pages.push({ path: page.path, town: at.name, state: at.state, written: written.length, total });
+    if (short) report.short.push(short);
   }
   report.unproven = [...unproven].sort();
-  const after = JSON.stringify(data, null, 1) + "\n";
-  if (after !== before) {
-    const tmp = dataFile + ".tmp-" + process.pid;
-    fs.writeFileSync(tmp, after);
-    fs.renameSync(tmp, dataFile);
-  }
+  store.save();
   return report;
 }
 
@@ -99,7 +73,7 @@ export function reportLines(r, allow) {
   for (const x of r.listed) L.push("REFUSED " + x.path + " " + x.id + ": " + x.why);
   for (const x of r.unmatched) L.push("UNMATCHED " + x.path + " " + x.location + ": " + x.why);
   for (const p of r.noLocation) L.push("NO LOCATION " + p);
-  for (const x of r.short) L.push("SHORT " + x.path + " " + x.town + ": " + x.facts + " of " + x.need + " facts");
+  for (const x of r.short) L.push(shortLine(x));
   return L;
 }
 
