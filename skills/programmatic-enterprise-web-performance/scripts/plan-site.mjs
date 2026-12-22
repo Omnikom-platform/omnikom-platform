@@ -31,6 +31,8 @@ import * as approveLib from "./approve.mjs";
 import { writePlanDigest } from "./lib-plan-digest.mjs";
 import { PromptMapError, loadPromptMap, routeRows, loadFacts, factLine, coverageDoc, mentionId, NO_FACTS, FACTS_FILE } from "./lib-prompt-plan.mjs";
 import { pageTitle, pageWords, planFromData } from "./lib-plan-data.mjs";
+import { newestExport, exportDays, byDayOf, automatedIn } from "./lib-loop-needs.mjs";
+import { automatedPhrases } from "./lib-machine-showings.mjs";
 import * as research from "./research-lib.mjs";
 const { knownPlaces } = research;
 
@@ -187,11 +189,15 @@ const serp = optJson("research/serp.json"), checked = optJson("research/phrases-
 // research-lib's demandCaptures (where the run has it) also reads the Google pages taken from outside the area, for demand only
 const results = research.demandCaptures ? research.demandCaptures(serp, business) : serp?.captures || [];
 const signed = new Set((pm?.rows || []).filter((r) => r.fix?.kind === "improve-page").map((r) => normPath(r.fix.target)));
+// the newest Search Console export that holds rows: research/gsc.json can be blocked while a measure run holds a good one
+const shownExport = newestExport(pewp);
+// showings that look automated stand behind no page on their own (lib-machine-showings)
+const machine = automatedPhrases(automatedIn(shownExport?.rows, business, byDayOf(pewp, shownExport)));
 const chosen = planFromData({
   groups: clusters,
   data: {
     kept: checked?.kept, notMeasured: checked?.notMeasured, dropped: optJson("research/phrases-dropped.json")?.dropped,
-    suggestions: optJson("research/autocomplete.json")?.rows, results, searchConsole: optJson("research/gsc.json")?.rows,
+    suggestions: optJson("research/autocomplete.json")?.rows, results, searchConsole: shownExport?.rows.filter((r) => !machine.has(r.query)),
     readRows: basis.audiences.length ? [basis.siteType, ...basis.audiences].flatMap((x) => [x.value, ...x.rows.map((r) => r.quote).filter(Boolean)]) : [],
     townFacts: pages.flatMap((x) => (x.cluster.location ? (records[x.path]?.facts || []).map((f) => ({ town: x.cluster.location, source: f.source })) : [])),
   },
@@ -525,6 +531,7 @@ fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.
   "This is the page plan (the file plan/sitemap.json): which pages the site should have and which search each one targets. It is not the sitemap file search engines read (sitemap.xml); that file is made later from the pages that are built.", "",
   "| Rank | Item | Impact | Effort | Quick win |", "|---|---|---|---|---|", ...order.map((x) => `| ${x.rank} | ${x.what} | ${x.impact} | ${x.effort} | ${x.quickWin ? "yes" : ""} |`), "",
   ...(found.causes.length ? ["Fixes from the analysis (task rows):"] : []), ...findLines, ...(found.unread.length ? [`Not read (cannot be parsed): ${found.unread.join(", ")}`] : []), "",
+  ...(shownExport ? [`Search Console rows: ${exportDays(shownExport)}.`, ""] : ["Search Console rows: none held.", ""]),
   ...gapLines, ...(aiLeftOut ? [`left out ${aiLeftOut} AI question${aiLeftOut === 1 ? "" : "s"} (not pages)`] : []), "",
   ...listed("Left out (no page), with the reason:", leftOut.map((x) => `- ${x.phrase} (${x.id}): ${x.reason}`)),
   ...listed("Merged into another page:", merged.map((x) => `- ${x.phrase} -> ${x.intoPath}: ${x.reason}`)),

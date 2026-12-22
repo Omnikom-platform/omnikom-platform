@@ -15,6 +15,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { locate, markStage, load as loadState } from "./state.mjs";
 import { diffGrid } from "./local-grid.mjs";
+import { readShown, townsOf, industryOf, byDayOf } from "./lib-loop-needs.mjs";
 import { resolveInputs } from "./approve.mjs";
 import { ENGINES, observationsFrom, fillEngines, isIsoDate } from "./lib-prompt-map.mjs";
 import { loadPromptMap, PromptMapError } from "./lib-prompt-plan.mjs";
@@ -408,6 +409,15 @@ export function evaluateRules(cur, prev, diff, cfg, tInfo, loc, ctr) {
   // MSR-003
   if (!tInfo.present) block("MSR-003", "targets.json", "no targets.json: unplanned demand cannot be told from planned demand", "Run the research stage.");
   else if (gsc.status !== "ok") block("MSR-003", gsc.blocked.source, gsc.blocked.reason, gsc.blocked.unblock);
+  else if (industryOf(readJson(path.join(loc.pewp, "business.json")))?.intents) {
+    // added up by need and town before the bar (the same read as iterate.mjs); a job, a rental, an address or a town not served is no finding
+    const business = readJson(path.join(loc.pewp, "business.json"));
+    const read = readShown({ rows: rowsOf("current", "query").map((r) => ({ query: r.keys[0], impressions: r.impressions, clicks: r.clicks, position: r.position })), business, towns: townsOf(loc.pewp, business).towns, planned: tInfo.queries, minShowings: th.minImpressions, byDay: byDayOf(loc.pewp, gsc.windows?.current) });
+    for (const g of read.needs.filter((x) => !x.phrases.some((p) => p.planned)).slice(0, 50)) {
+      const at = g.phrases.reduce((n, p) => n + p.place * p.showings, 0) / g.showings, where = g.label + (g.town ? " in " + g.town.label : "");
+      add("MSR-003", `Unplanned demand: "${g.phrases[0].phrase}"`, `${g.showings} showings (not searches) and ${g.clicks} clicks for ${where}, over ${g.phrases.length} phrases, and no planned page is about it.`, { impressions: sf(g.showings, "query"), clicks: sf(g.clicks, "query"), position: sf(at, "query", { estimate: true }), need: g.need, town: g.town?.label || null, phrases: g.phrases.map((p) => p.phrase) }, `>= ${th.minImpressions} showings in the window when added up by need and town, matches no cluster query (whole words)`, "Proposed for the next research run.");
+    }
+  }
   else {
     const un = rowsOf("current", "query").filter((r) => r.impressions >= th.minImpressions && !tInfo.queries.some((q) => containsWords(r.keys[0], q))).sort((a, b) => b.impressions - a.impressions).slice(0, 50);
     for (const r of un) add("MSR-003", `Unplanned demand: "${r.keys[0]}"`, `${r.impressions} impressions and ${r.clicks} clicks, and no planned page is about it.`, { impressions: sf(r.impressions, "query"), clicks: sf(r.clicks, "query"), position: sf(r.position, "query", { estimate: true }) }, `>= ${th.minImpressions} impressions in the window, matches no cluster query (whole words)`, "Proposed for the next research run.");

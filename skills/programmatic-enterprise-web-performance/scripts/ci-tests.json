@@ -154,6 +154,7 @@
   { "file": "test-city-centres.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 31 },
   { "file": "test-crux.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 121 },
   { "file": "test-iterate.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 75 },
+  { "file": "test-loop-needs.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 40 },
   { "file": "test-plan-merge.mjs", "plain": [], "mutants": [], "weight": 2 },
   { "file": "test-prompt-map.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 28 },
   { "file": "test-prompt-plan.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 63 },
