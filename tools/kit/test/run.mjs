@@ -51,6 +51,7 @@ for (const need of ['git', 'gitleaks']) {
 }
 
 let pass = 0, fail = 0, skip = 0;
+class Skip extends Error {}   // ctx.skip(why): the test could not run here; counted as skipped, never as passed
 for (const t of picked) {
   if (winOnly(t) && process.platform !== 'win32') { skip++; console.log('SKIP windows-only ' + t.id); continue; }
   const D = mkdtempSync(join(tmpdir(), 'kit-test-'));
@@ -58,6 +59,7 @@ for (const t of picked) {
   const ctx = {
     dir: D, env, real: REAL, runner: join(HERE, 'run.mjs'),
     ok(cond, msg) { if (!cond) throw new Error(msg); },
+    skip(why) { throw new Skip(why); },
     eq(a, b, msg) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(msg + ': got ' + JSON.stringify(a).slice(0, 400) + ' want ' + JSON.stringify(b).slice(0, 400)); },
     // kit <args> as a child, HOME = opts.home (inside D), PATH = opts.path first
     kit(a, opts = {}) {
@@ -69,7 +71,10 @@ for (const t of picked) {
     },
   };
   try { await t.run(ctx); pass++; console.log('ok   ' + t.id); }
-  catch (e) { fail++; console.log('FAIL ' + t.id + ': ' + String(e.message).slice(0, 600)); }
+  catch (e) {
+    if (e instanceof Skip) { skip++; console.log('SKIP ' + t.id + ': ' + e.message); }
+    else { fail++; console.log('FAIL ' + t.id + ': ' + String(e.message).slice(0, 600)); }
+  }
   finally { rmSync(D, { recursive: true, force: true, maxRetries: 3 }); }
 }
 console.log(pass + ' passed, ' + fail + ' failed, ' + skip + ' skipped');

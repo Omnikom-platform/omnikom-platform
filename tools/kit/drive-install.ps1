@@ -1,7 +1,8 @@
 # tools/kit/drive-install.ps1 [-NoWait]: installs Google Drive for desktop from Google's own installer (trusted vendor, latest, no sha pin).
 # Exit: 0 PASS | 3 BLOCKED drive: <what>; unblocks: <what>. UAC and the Drive sign-in are OWNER CLICKS on a real machine.
-# -InstallRoot and -WaitSeconds are parameters (never environment switches) so a test can point the present check and the wait elsewhere.
-param([switch]$NoWait, [string]$InstallRoot = 'C:\Program Files\Google\Drive File Stream', [int]$WaitSeconds = 900)
+# -InstallRoot and the three waits are parameters (never environment switches) so a test can point the present check and the waits elsewhere.
+# -InstallSeconds caps the installer itself, -AppSeconds the wait for GoogleDriveFS.exe after it, -WaitSeconds the wait for the sign-in.
+param([switch]$NoWait, [string]$InstallRoot = 'C:\Program Files\Google\Drive File Stream', [int]$WaitSeconds = 900, [int]$InstallSeconds = 600, [int]$AppSeconds = 120)
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 # a PowerShell 7 parent leaves its own PSModulePath: Windows PowerShell 5.1 then cannot autoload Microsoft.PowerShell.Security (Get-AuthenticodeSignature)
@@ -10,7 +11,8 @@ function Say($m) { Write-Host "[kit] $m" }
 function Stop-Drive($what, $unblock) { Write-Host "BLOCKED drive: $what; unblocks: $unblock"; exit 3 }
 
 # (1) already installed: GoogleDriveFS.exe under <root>\<version>\
-$fs = Get-ChildItem -Path (Join-Path $InstallRoot '*\GoogleDriveFS.exe') -ErrorAction SilentlyContinue | Sort-Object { $_.Directory.Name } | Select-Object -Last 1
+function Get-DriveApp { Get-ChildItem -Path (Join-Path $InstallRoot '*\GoogleDriveFS.exe') -ErrorAction SilentlyContinue | Sort-Object { $_.Directory.Name } | Select-Object -Last 1 }
+$fs = Get-DriveApp
 if ($fs) { Say "drive present $($fs.Directory.Name)" }
 else {
   # (2) download; KIT_DRIVE_URL changes only where the file comes from, never the signer rule in (3)
@@ -25,8 +27,16 @@ else {
     Remove-Item -LiteralPath $f -Force -ErrorAction SilentlyContinue
     Stop-Drive "signer $subject (status $($sig.Status))" 'TOOLS checks the installer' }
   Say 'ONE CLICK: allow the Windows prompt (UAC) for the Google Drive installer.'
-  $p = Start-Process $f -ArgumentList '--silent', '--desktop_shortcut' -Verb RunAs -Wait -PassThru
+  # never -Wait: it also waits for every process the installer leaves running (Drive itself)
+  $p = Start-Process $f -ArgumentList '--silent', '--desktop_shortcut' -Verb RunAs -PassThru
+  if (-not $p) { Stop-Drive 'the installer did not start' 'run again; UAC must be allowed' }
+  $null = $p.Handle   # without the handle 5.1 loses ExitCode
+  if (-not $p.WaitForExit($InstallSeconds * 1000)) { Stop-Drive "installer still running after $InstallSeconds s" 'finish or close the installer window; run again' }
   if ($p.ExitCode -ne 0) { Stop-Drive "installer exit $($p.ExitCode)" 'run again; UAC must be allowed' }
+  # the installer may hand over to a process of its own: the program itself must arrive
+  $end = (Get-Date).AddSeconds($AppSeconds)
+  while (-not (Get-DriveApp) -and (Get-Date) -lt $end) { Start-Sleep -Seconds 1 }
+  if (-not (Get-DriveApp)) { Stop-Drive "no GoogleDriveFS.exe under $InstallRoot after $AppSeconds s" 'run again; TOOLS checks the installer' }
 }
 
 # (4) the sign-in: Drive creates its folder on the first free letter from G:

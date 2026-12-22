@@ -26,7 +26,7 @@ export function snap(env = process.env) {
   const home = env.USERPROFILE || homedir(), claude = join(home, '.claude');
   let ws = null;   // WS = machine.local.json workspaceDir; no guess (no machine file = the WS files are not hashed, POSITION count -1)
   try { ws = JSON.parse(readFileSync(env.OMNIKOM_MACHINE_FILE || join(claude, 'machine.local.json'), 'utf8')).workspaceDir || null; } catch { /* none */ }
-  const files = [join(claude, 'machine.local.json'), join(claude, 'lean', 'lean-head.settings.json'),
+  const files = [join(claude, 'machine.local.json'), join(claude, 'lean', 'lean-head.settings.json'), join(claude, 'state', 'sync-conflict.txt'),
     ...(ws ? [join(ws, 'resume', 'resume-head-new-device.cmd'), join(ws, 'head-of-operations', '.claude', 'RESUME-BRIEF.md')] : []), 'G:\\My Drive\\omnikom-kit\\head-pack.json.gz'];
   const hashes = {}; for (const f of files) hashes[f] = sha(f);
   const kitDir = []; const kd = join(home, '.omnikom-kit');
