@@ -6645,7 +6645,8 @@
    "tests": [
     "supabase/ops/test/bring-up.test.mjs",
     "supabase/ops/test/promote-check.test.mjs",
-    "supabase/ops/test/order-proof.test.mjs"
+    "supabase/ops/test/order-proof.test.mjs",
+    "supabase/ops/test/pg-client.test.mjs"
    ],
    "reads": [
     {
@@ -9636,7 +9637,8 @@
     "supabase/migrations/20261209000069_finish_link.sql",
     "supabase/migrations/20261213000070_engine_part_steps_local_rank_import.sql",
     "supabase/migrations/20261213000071_run_claim.sql",
-    "supabase/migrations/20261219000072_engine_part_steps_google_crawl.sql"
+    "supabase/migrations/20261219000072_engine_part_steps_google_crawl.sql",
+    "supabase/migrations/20261222000073_confirm_profile_place.sql"
    ],
    "tests": [
     "supabase/tests/run-local.mjs",
@@ -10417,6 +10419,7 @@
     "tools/kit/slot-paths.txt",
     "tools/kit/lib/pack-list.mjs",
     "tools/kit/lib/kit-errors.mjs",
+    "tools/kit/lib/git-identity.mjs",
     "tools/kit/e2e/"
    ],
    "tests": [
@@ -10430,7 +10433,8 @@
     "tools/kit/test/lib.mjs",
     "tools/kit/test/run.mjs",
     "tools/kit/test/pack-merge.test.mjs",
-    "tools/kit/test/run-e2e-blocks.test.mjs"
+    "tools/kit/test/run-e2e-blocks.test.mjs",
+    "tools/kit/test/identity.test.mjs"
    ],
    "reads": [
     {
@@ -11533,7 +11537,7 @@
     "osv-scanner",
     "lock age"
    ],
-   "what": "Checks every locked outside package against the public list of known holes.",
+   "what": "Checks every locked outside package against the public list of known holes, and that every newly locked version is at least 7 days old.",
    "stage": "build-tools",
    "owner": "cli-and-testing",
    "state": "runs",
@@ -11542,11 +11546,16 @@
    "run": "node tools/test/dep-scan.mjs",
    "code": [
     "tools/test/dep-scan.mjs",
-    "tools/test/dep-scan-allow.json"
+    "tools/test/dep-scan-allow.json",
+    "tools/test/lock-age.mjs",
+    "tools/test/lock-age-allow.json",
+    "tools/omnikom-cli/lib/lockfiles.mjs"
    ],
    "tests": [
     "tools/test/test-dep-scan.mjs",
-    "tools/test/mutate-dep-scan.mjs"
+    "tools/test/mutate-dep-scan.mjs",
+    "tools/test/test-lock-age.mjs",
+    "tools/test/mutate-lock-age.mjs"
    ],
    "reads": [
     {
