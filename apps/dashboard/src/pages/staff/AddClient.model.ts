@@ -81,6 +81,7 @@ export function placeProblem(p: Place): string | null {
   if (text(p.city).length < 1 || text(p.city).length > 80) return t('DP-1.7-13', 'A place needs a city.');
   if (!/^[A-Z]{2}$/.test(text(p.state))) return t('DP-1.7-13', 'Give the state as two capital letters.');
   if (p.kind === 'branch' && (text(p.address).length < 1 || text(p.address).length > 300)) return t('DP-1.7-13', 'A branch needs an address.');
+  if (text(p.profile).length > 500) return t('DP-1.7-13', 'Keep the Google profile link to 500 characters.');   // private.place_ok (migration 56) takes 1 to 500
   return null;
 }
 
