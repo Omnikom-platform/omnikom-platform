@@ -77,7 +77,7 @@ export const STEPS = [
   S('Search skill tests', SKILL + 'ci-tests.mjs', { owns: 'skill' }),
   S('Collector tests', 'skills/programmatic-enterprise-web-performance/collector/test/run-offline.mjs'),
   S('Collector tests (installed packages)', 'skills/programmatic-enterprise-web-performance/collector/test/run-with-deps.mjs', { npm: 'skills/programmatic-enterprise-web-performance/collector' }),
-  S('CLI unit tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--unit'], reads: SKILL_COPIED }),
+  S('CLI unit tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--unit'], reads: [...SKILL_COPIED, '.github/workflows/restore-drill.yml', '.github/workflows/keepalive.yml'] }),   // reads: the two workflows job-alarm.mjs checks
   S('CLI changed-parts mutants', 'tools/omnikom-cli/test/mutate.mjs', { changedOnly: true }),
   S('Function changed-parts mutants', 'tools/omnikom-cli/test/ci-functions.mjs', { args: ['--changed-parts'], fnParts: true, postgres: true, deno: true }),
   S('Search skill changed-parts mutants', SKILL + 'ci-tests.mjs', { skillMutants: true }),

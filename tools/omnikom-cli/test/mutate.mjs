@@ -1383,6 +1383,7 @@ const MUTANTS = [
   ['[entities] C2 a pickPack fallback is not listed open', 'commands/entities.mjs', "if (picked.via === 'fallback') open.push", "if (false) open.push", 'unit'],
   ['[entities] C3 position.industry beats --industry', 'commands/entities.mjs', 'const industry = fromFlag || fromPosition;', 'const industry = fromPosition || fromFlag;', 'unit'],
   ["select: every checkout shares one temp ICM folder", "lib/select.mjs", "'omnikom-icm-select-' + createHash('sha256').update(import.meta.url).digest('hex').slice(0, 12)", "'omnikom-icm-select-0'", 'unit', ['selectTests']],
+  ["job alarm: a red restore drill or keepalive lands in the nightly's issue, no label of its own [ci-runners]", "lib/full-alert.mjs", "full ? 'nightly-red' : 'job-red:' + workflow.replace(/\\.yml$/, '')", "'nightly-red'", 'unit', ['selectTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

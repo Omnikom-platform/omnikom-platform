@@ -437,6 +437,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const A = await tryImport(join(CLI_ROOT, 'lib', 'full-alert.mjs'));
   if (A.__error) check('T7 alert: lib/full-alert.mjs loads', false, A.__error);
   else {
+    // ---- T7c (RESTORE-DRILL): the same alarm for restore-drill.yml and keepalive.yml (job-alarm.mjs)
+    await (await import('./job-alarm.mjs')).jobAlarmTests({ check, A, repo: REPO_ROOT });
     const runs = [{ databaseId: 9, headSha: 'c'.repeat(40), conclusion: 'success', url: 'u9' }];
     const agh = makeFakeGh(() => ({ runs }));
     const range = await A.alertRange({ gh: agh, repo: 'o/r', sha: 'd'.repeat(40) });
