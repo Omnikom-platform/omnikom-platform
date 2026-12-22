@@ -1021,7 +1021,7 @@
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-proof-gates.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-psi.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-reach-engine.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
-    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-read-bing-browser.mjs","owner":"seo-and-audits","exports":["ownerBrowserRefusal"],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
+    {"path":"skills/programmatic-enterprise-web-performance/scripts/test-read-bing-browser.mjs","owner":"seo-and-audits","exports":["ownerBrowserRefusal","waitDevToolsPort"],"tests":["tools/omnikom-cli/test/select.mjs"],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-read-bing.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-ref.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
     {"path":"skills/programmatic-enterprise-web-performance/scripts/test-refactor.mjs","owner":"seo-and-audits","exports":[],"tests":[],"feature":""},
