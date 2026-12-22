@@ -206,5 +206,7 @@
   { "file": "test-grid-classify.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-stage-guard-mutants.mjs", "plain": [], "mutants": [], "weight": 23 },
   { "file": "test-phrase-families.mjs", "plain": [], "mutants": ["--mutants"], "weight": 2 },
-  { "file": "test-town-facts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 60 }
+  { "file": "test-town-facts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 60 },
+  { "file": "test-town-facts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 60 },
+  { "file": "test-town-census.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 12 }
 ]
