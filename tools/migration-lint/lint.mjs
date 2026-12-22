@@ -1,12 +1,14 @@
 // migration-lint (book row E19): a static lock lint over supabase/migrations/*.sql. READS the folder, never edits it.
 //   node tools/migration-lint/lint.mjs [--dir <migrations folder>] [--waivers <file>] [--json]
-// Exit 0 = every finding is waived and no waiver is stale; 1 = a finding with no waiver, or a stale or malformed waiver; 2 = the folder or
+// On the repository's own folder it also holds every file to the record of landed bytes (lib/landed.mjs, landed.tsv).
+// Exit 0 = every finding is waived, no waiver is stale and no record problem; 1 = a finding with no waiver, or a stale or malformed waiver; 2 = the folder or
 // a file could not be read or scanned (fails closed, never a pass). Rules, their reasons and the safe alternatives: lib/rules.mjs, README.md.
 // Waivers (waivers.json): one entry per finding { file, rule, line, date, reason }; a waiver that matches no finding is itself an error.
 import { readFileSync, readdirSync, existsSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { lintFiles, RULES, RULE_IDS } from './lib/rules.mjs';
+import { checkLanded } from './lib/landed.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_DIR = resolve(HERE, '..', '..', 'supabase', 'migrations');
@@ -75,11 +77,16 @@ export function report(r) {
   for (const e of r.errors) lines.push(`ERROR ${e}`);
   for (const e of r.waiverErrors) lines.push(`FAIL ${e}`);
   for (const e of r.applierProblems) lines.push(`FAIL ${e}`);
+  if (r.landed) {
+    for (const n of r.landed.notes) lines.push(`NOTE landed: ${n}`);
+    for (const p of r.landed.problems) lines.push(`FAIL landed: ${p}`);
+    lines.push(`landed record: ${r.landed.files} file(s), ${r.landed.problems.length} problem(s)`);
+  }
   lines.push(`migration-lint: ${r.files} files, ${r.open.length} finding(s), ${r.waived.length} waived, ${r.waiverErrors.length} waiver problem(s), ${r.applierProblems.length} applier problem(s), ${r.errors.length} unreadable`);
   return lines.join('\n') + '\n';
 }
 
-export const exitCode = r => (r.errors.length ? 2 : r.open.length || r.waiverErrors.length || r.applierProblems.length ? 1 : 0);
+export const exitCode = r => (r.errors.length ? 2 : r.open.length || r.waiverErrors.length || r.applierProblems.length || r.landed?.problems.length ? 1 : 0);
 
 const isMain = (() => { try { return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); } catch { return false; } })();
 if (isMain) {
@@ -93,6 +100,7 @@ if (isMain) {
   }
   try {
     const r = lintFolder(opt.dir, opt.waivers, opt.applier);
+    if (opt.dir === DEFAULT_DIR) r.landed = checkLanded({ repo: resolve(HERE, '..', '..'), dir: opt.dir });   // the record is of this repository's own folder
     process.stdout.write(opt.json ? JSON.stringify(r, null, 2) + '\n' : report(r));
     process.exit(exitCode(r));
   } catch (e) { console.error(`migration-lint: ${e.message}`); process.exit(2); }

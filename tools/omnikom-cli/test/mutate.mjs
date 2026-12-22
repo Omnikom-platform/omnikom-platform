@@ -402,6 +402,8 @@ const MUTANTS = [
   ["full.yml: master back in the push list is accepted [ci-runners]","test/impact-stamp-hooks.mjs","p.branches.length === FULL_PUSH.length && [...p.branches].sort().join() === [...FULL_PUSH].sort().join();","p.branches.includes('check/*/*-fullproof');",'unit', ['impactStampHooksTests']],
   ["full-alert: the full: prefix GitHub shows is not cut, so every red job goes to the fallback owner [ci-runners]","lib/full-alert.mjs","owners.get(bare(j.name)) ||","owners.get(j.name) ||",'unit', ['selectTests']],
   ["full-alert: the commit list is dropped from the mail [ci-runners]","lib/full-alert.mjs","...commitLines(range).flatMap((l, i, a) => i === 0 ? ['', l] : [l]), ","",'unit', ['selectTests']],
+  ["select: a deleted migration no longer picks the migration lint", "lib/select.mjs", "migrations: f => f.startsWith('supabase/migrations/') || ", "migrations: f => ", 'unit'],
+  ["select: the kit tests that scan the whole tree run only when a kit file changes", "lib/select.mjs", "args: ['--only', 'T-I3,T-I5'], always: true,", "args: ['--only', 'T-I3,T-I5'],", 'unit', ['selectTests']],
   ["ci-heavy: no base is not needed", "lib/ci-base.mjs", "if (!base) return { ok: false,", "if (!base) return { ok: true, changed: [],", 'unit'],
   ["ci: the checkout is not removed after a failed job", "lib/checkout.mjs", "finally { info.removed = removeCheckout(git, dir); }", "finally { if (value && value.ok) info.removed = removeCheckout(git, dir); }", 'unit'],
   ["ci: --staged is the tree of HEAD, not the index", "lib/checkout.mjs", "const r = git.run(['write-tree']);", "const r = git.run(['rev-parse', 'HEAD^{tree}']);", 'unit'],

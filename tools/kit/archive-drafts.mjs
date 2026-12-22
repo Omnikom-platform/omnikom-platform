@@ -24,6 +24,12 @@ export function volumeOf(p) {
   return parse(q).root.toLowerCase() + '#' + statSync(q).dev;
 }
 
+// KIT2-MIG1 (HEAD 2026-12-22 10:24): a landed migration is never moved or edited by a tool. True when the path is supabase/migrations, is inside it, or holds it.
+export function touchesMigrations(p) {
+  const s = resolve(p);
+  return /[\\/]supabase[\\/]migrations([\\/]|$)/i.test(s) || existsSync(join(s, 'supabase', 'migrations')) || (/[\\/]supabase$/i.test(s) && existsSync(join(s, 'migrations')));
+}
+
 // rename only: a cross-volume move would be copy-then-delete, and nothing is ever deleted
 function move(src, dst, rename) {
   mkdirSync(dirname(dst), { recursive: true });
@@ -40,6 +46,7 @@ export async function runArchiveDrafts(argv, env = process.env, say = l => proce
   const entries = [...new Set(listEntries(readFileSync(f.list, 'utf8')).map(e => e.split('/').filter(p => p && p !== '.').join('/')))];
   if (entries.length === 0) throw new Usage('the list holds no entry');
   for (const e of entries) { const why = refusal(e); if (why) throw new Usage('refused ' + e + ': ' + why); }
+  for (const e of entries) if (touchesMigrations(join(D, e)) || touchesMigrations(join(T, e))) throw new Usage('refused ' + e + ': supabase/migrations is never moved or written (a landed migration is never changed)');
   const missing = entries.filter(e => !existsSync(join(D, e)));
   if (missing.length) throw new Failed('not under the drafts folder: ' + missing.join(', '));
   const taken = entries.filter(e => existsSync(join(T, e)));

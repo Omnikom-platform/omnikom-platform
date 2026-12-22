@@ -218,6 +218,25 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check(`T11 every test file a job runs: a change to it alone picks its step (${want.length} files, ${miss.length} miss)`, want.length > 20 && miss.length === 0, miss.slice(0, 8).join(' | '));
   } else check('T11 every test file a job runs: lib/select.mjs loads', false, sel.__error);
 
+  // ---- MIG1 (HEAD 2026-12-22 10:24): the real folder's lint, which holds the landed record, is picked for any migration, the record and the check
+  if (!sel.__error) {
+    const noTestM = sel.parseNoTest(realSrc.read(sel.NO_TEST) || '');
+    const LINT = 'Migration lint (the real folder)';
+    const picks = changed => sel.select({ changed, graph: realGraph, source: realSrc, noTest: noTestM, entries }).steps.some(s => s.name === LINT);
+    const M26 = 'supabase/migrations/20990101000001_changed_one.sql';   // made-up names: a real one would add a read edge from this test to it
+    const one = [M26, 'supabase/migrations/20990101000000_deleted_one.sql', 'tools/migration-lint/landed.tsv', 'tools/migration-lint/lib/landed.mjs', 'tools/migration-lint/lint.mjs', 'tools/omnikom-cli/lib/ci-base.mjs'];
+    const missed = one.filter(f => !picks([f]));
+    check('MIG1 select: a change to a migration (deleted too), to the record or to the check itself picks the migration lint', missed.length === 0, missed.join(' '));
+    check('MIG1 select: a train-shaped diff with one migration among many files picks the migration lint; one without does not', picks(['docs/none-x.md', 'work/none-x.md', 'archive/none-x.md', M26, 'tools/none-x/x.mjs']) && !picks(['docs/none-x.md', 'work/none-x.md', 'tools/none-x/x.mjs']), 'picks wrong');
+    // HEAD 2026-12-22 11:01: his restore of migration 26 (bddd615e, one .sql file) was green in CI with T-I3 red: T-I3 and T-I5 git-grep the whole tree, so any file can break them
+    const scanStep = changed => sel.select({ changed, graph: realGraph, source: realSrc, noTest: noTestM, entries }).steps.find(s => s.cmd.join(' ').startsWith('node tools/kit/test/run.mjs --only '));
+    const anyFile = [[M26], ['docs/none-x.md'], ['work/none-x.md'], ['factory/none-x.json'], ['tools/none-x/x.mjs']].filter(c => !scanStep(c));
+    check('MIG1 select: every change picks the kit tests that scan the whole tree, a one-migration change like bddd615e too', anyFile.length === 0, anyFile.join(' '));
+    const kitText = realSrc.read('tools/kit/test/icm-work.test.mjs') || '', ids = kitText.split(/\{ id: '/).slice(1).filter(b => /\['-C', REPO, 'grep'/.test(b)).map(b => b.slice(0, b.indexOf("'")));
+    const ran = ((scanStep(['docs/none-x.md']) || { cmd: [] }).cmd.at(-1) || '').split(',');
+    check(`MIG1 select: that step runs each test of icm-work.test.mjs that greps the repository (${ids.join(' ')})`, ids.length >= 2 && ids.every(i => ran.includes(i)), 'step runs ' + ran.join(' '));
+  } else check('MIG1 select: lib/select.mjs loads', false, sel.__error);
+
   // ---- T3: entryPoints reads full.yml, matrix include commands included
   const fakeEntries = G.entryPoints(G.buildGraph(memSource(tree)), memSource(tree));
   const crm = fakeEntries.find(e => e.label === 'job crm');

@@ -66,6 +66,19 @@ export const tests = [
     ctx.ok(/p1\/a\.md/.test(rec) && /p2/.test(rec) && /3/.test(rec), 'ARCHIVED.txt: ' + rec);
     ctx.ok(['p4/order.tsv', 'p5/HAND-OVER.md', 'hive/x.md'].every(p => existsSync(join(D, p))), 'protected files stay');
   } },
+  { id: 'T-I6', async run(ctx) {
+    // KIT2-MIG1: a landed migration file is never moved or edited by a tool; archive-drafts refuses any source or target in or above supabase/migrations
+    const R = join(ctx.dir, 'repo'), T = join(ctx.dir, 'ARCH'), L = join(ctx.dir, 'list.txt'), M = join(R, 'supabase', 'migrations'), f = join(M, '1_a.sql');
+    put(f, 'select 1;\n'); put(join(R, 'supabase', 'seed.sql'), 's\n');
+    const go = (drafts, entry, to = T) => { put(L, entry + '\n'); return run('archive-drafts.mjs', ['--list', L, '--to', to, '--drafts', drafts]); };
+    for (const [drafts, entry, to] of [[R, 'supabase/migrations/1_a.sql'], [R, 'Supabase\\Migrations\\1_a.sql'], [R, 'supabase/migrations'], [R, 'supabase'], [ctx.dir, 'repo'], [join(R, 'supabase'), 'migrations/1_a.sql'], [M, '1_a.sql'], [R, 'supabase/seed.sql', M]]) {
+      const r = go(drafts, entry, to);
+      ctx.ok(r.status === 2 && /supabase\/migrations/.test(r.out), 'refused ' + entry + ' from ' + drafts + ': exit ' + r.status + ' ' + r.out);
+      ctx.ok(existsSync(f) && existsSync(join(R, 'supabase', 'seed.sql')) && !existsSync(T), 'nothing moved for ' + entry);
+    }
+    const r = go(R, 'supabase/seed.sql');
+    ctx.ok(r.status === 0 && existsSync(f), 'a neighbour of the folder still moves: ' + r.status + ' ' + r.out);
+  } },
   { id: 'T-I3', async run(ctx) {
     const REPO = join(KIT, '..', '..');
     const moved = readdirSync(join(REPO, 'archive', 'work-icm-2026-11')).filter(n => /^\d\d-/.test(n));

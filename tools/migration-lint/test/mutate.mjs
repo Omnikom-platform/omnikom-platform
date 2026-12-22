@@ -108,6 +108,17 @@ const MUTANTS = [
   ['lint: the applier wall never fires', 'lint.mjs', '!APPLIER_MARKER.test(applierText)', 'false'],
   ['lint: a missing applier is a failure of the wall', 'lint.mjs', 'applierText !== null &&', 'true &&'],
   ['lint: an unknown flag is accepted', 'lint.mjs', 'else usage();', 'else {}'],
+  ['landed: the record check is never run', 'lint.mjs', 'if (opt.dir === DEFAULT_DIR)', 'if (false)'],
+  ['landed: a record problem does not make the exit code 1', 'lint.mjs', '|| r.landed?.problems.length', ''],
+  ['landed: a changed file passes', 'lib/landed.mjs', 'else if (row !== sha) problems', 'else if (false) problems'],
+  ['landed: a new file needs no row', 'lib/landed.mjs', 'if (row === undefined) problems', 'if (false) problems'],
+  ['landed: a row with no file passes', 'lib/landed.mjs', 'if (!files.has(name)) problems', 'if (false) problems'],
+  ['landed: the record may lose or change rows', 'lib/landed.mjs', 'if (row !== sha) problems.push(`${name}: the record only', 'if (false) problems.push(`${name}: the record only'],
+  ['landed: line endings decide the hash', 'lib/landed.mjs', ".replace(/\\r\\n/g, '\\n'), 'latin1')", ", 'latin1')"],
+  ['landed: no readable merge base passes', 'lib/landed.mjs', 'if (!c.ok) unread.push(', 'if (!c.ok) notes.push('],
+  ['landed: a second row for one file passes', 'lib/landed.mjs', 'else if (rows.has(m[1]))', 'else if (false)'],
+  ['landed: a junk line in the record passes', 'lib/landed.mjs', 'if (!m) bad.push', 'if (!m) void'],
+  ['landed: a missing record is read as empty without a word', 'lib/landed.mjs', 'record === null ? [', 'record === undefined ? ['],
   ['lint: the waivers are read but never applied (every waiver is stale)', 'lint.mjs', 'const w = wErrors.length === 0 && waivers.find(', 'const w = false && waivers.find('],
 ];
 
@@ -117,7 +128,13 @@ const cleanup = () => rmSync(root, { recursive: true, force: true });
 process.on('SIGINT', () => { cleanup(); process.exit(130); });
 process.on('SIGTERM', () => { cleanup(); process.exit(143); });
 
-const copyOf = id => { const d = join(root, id, 'migration-lint'); cpSync(TOOL, d, { recursive: true }); return d; };
+const copyOf = id => {
+  const d = join(root, id, 'migration-lint'), lib = join(root, id, 'omnikom-cli', 'lib');   // lib/landed.mjs imports the two CLI files beside the tool
+  cpSync(TOOL, d, { recursive: true });
+  cpSync(join(TOOL, '..', 'omnikom-cli', 'lib', 'ci-base.mjs'), join(lib, 'ci-base.mjs'));
+  cpSync(join(TOOL, '..', 'omnikom-cli', 'lib', 'git.mjs'), join(lib, 'git.mjs'));
+  return d;
+};
 function runCopy(dir) {
   return new Promise(done => {
     const child = spawn(process.execPath, [join(dir, 'test', 'run.mjs')], { env: { ...process.env, OMNIKOM_MIGRATIONS_DIR: REAL, OMNIKOM_LINT_FAILFAST: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });

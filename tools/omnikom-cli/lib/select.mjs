@@ -84,6 +84,8 @@ export const STEPS = [
   S('Team kit hook tests', 'tools/omnikom-cli/test/ci-team-kit.mjs'),
   // reads: the runner lists the *.test.mjs of tools/kit/test at run time and the tests run the .ps1 files; a change anywhere under tools/kit runs it
   S('New-machine kit tests', 'tools/kit/test/run.mjs', { reads: ['tools/kit/'], group: 'departments' }),
+  // always: these two tests git-grep the whole tree, so a change to any file can turn them red (bddd615e, one migration, was green in CI while T-I3 was red); a new test of that kind is added here
+  S('Whole-tree path tests (kit T-I3, T-I5)', 'tools/kit/test/run.mjs', { args: ['--only', 'T-I3,T-I5'], always: true, group: 'departments' }),
   S('Dashboard tests', 'apps/dashboard/scripts/ci.mjs', { owns: 'dashboard' }),
   // rows: the rows of apps/dashboard/tests/unit-mutants.json whose file or test a change touches (--files); every row under full=true and in full.yml; no all-trigger runs them
   S('Dashboard unit mutants', 'apps/dashboard/tests/unit-mutants.mjs', { owns: 'dashmut', rows: true }),
@@ -98,7 +100,8 @@ export const STEPS = [
   S('Secret receiver tests', 'tools/test/test-secret-receiver.mjs'),
   S('Site backup URL tests', 'tools/site-backup/test-urls.mjs'),
   S('Client files', 'clients/check.mjs'),
-  S('Migration lint (the real folder)', 'tools/migration-lint/lint.mjs'),
+  // owns: the lint also holds every migration to the record of landed bytes (KIT2-MIG1); a deleted migration is in no graph, so the path picks it
+  S('Migration lint (the real folder)', 'tools/migration-lint/lint.mjs', { owns: 'migrations' }),
   S('Migration lint tests', 'tools/migration-lint/test/run.mjs'),
   S('Dependency scan tests', 'tools/test/test-dep-scan.mjs'),
   ADV('Advisor flow tests', 'test/test-flows.mjs'), ADV('Advisor budget test', 'test/test-budget.mjs'), ADV('Advisor pack validator tests', 'test/test-validate.mjs'),
@@ -157,6 +160,7 @@ const OWNS = {
   dashmut: f => /^apps\/dashboard\/src\//.test(f),
   skill: (f, c) => c.skillFiles.has(f),
   db: (f, c) => c.dbFiles.has(f),
+  migrations: f => f.startsWith('supabase/migrations/') || f === 'tools/migration-lint/landed.tsv',
 };
 
 // the import closure of the roots; plus every file they read or declare (a folder = every file under it); plus the import closure of those (a copied module brings its imports)

@@ -54,6 +54,15 @@ anywhere else (after a statement, inside a string) is not one. This is the rule 
 - `-- contract: expanded in 20261029000002_crm.sql`: the file names an EARLIER migration of this folder that added what replaces the dropped or
   renamed thing. A name that does not exist, or that sorts at or after this file, does not count.
 
+## The landed record (`landed.tsv`)
+
+One row per migration: file name, a TAB, the sha256 of the bytes git stores (CRLF counts as LF). On the repository's own folder the lint
+(`lib/landed.mjs`) is red for a file that differs from its row, a file with no row (it prints the row to add), a row with no file
+(deleted or renamed), and a row of the merge base's record that is changed or gone: the record only gains rows. A new migration's row may
+still change with its file until it lands. The merge base is `tools/omnikom-cli/lib/ci-base.mjs`'s; without a readable one the lint is red.
+A landed migration is never edited: put the change in a new migration. A change under `supabase/migrations/` or to the record picks this
+step (`lib/select.mjs`).
+
 ## Waivers
 
 `waivers.json`: a list of `{ "file", "rule", "line", "date", "reason" }`, ONE per finding (a migration is immutable once applied: the ledger refuses an

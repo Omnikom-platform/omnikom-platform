@@ -5,7 +5,8 @@
 // Fixtures (test/fixtures/<RULE>-red|green-<case>.sql): a case is linted as the second file after base.sql, which makes accounts and
 // orders exist. A red fixture must produce findings of exactly its rule id; a green one none. GEN-green-*: the scanner must not read
 // comments, strings or function bodies as statements.
-import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { readFileSync, readdirSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, cpSync, renameSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -213,10 +214,71 @@ const realFiles = readdirSync(REAL_DIR).filter(f => f.endsWith('.sql')).sort().m
     return yes.every(t => re.test(lead(t)) && scan(t).header.some(h => /^\s*no-transaction\s*$/.test(h.text))) && no.every(t => !re.test(lead(t)) && !scan(t).header.some(h => /^\s*no-transaction\s*$/.test(h.text)));
   })());
 }
+// ---------------------------------------------------------------------------------------------------------- the landed record (KIT2-MIG1)
+// HEAD 2026-12-22 10:24: "no landed migration file can change content without CI going red before the land". Run as CI runs it: the CLI with
+// no argument, inside a throwaway repository that holds a copy of this tool, its record and two migrations; origin/master is the merge base.
+{
+  const d = mkdtempSync(join(tmpdir(), 'migration-lint-landed-'));
+  try {
+    const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.invalid', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.invalid' };
+    for (const k of Object.keys(env)) if (/^(OMNIKOM_CI_|GIT_(DIR|WORK_TREE|INDEX_FILE|CONFIG))/.test(k)) delete env[k];
+    const git = (...a) => { const r = spawnSync('git', ['-c', 'core.autocrlf=false', '-c', 'commit.gpgsign=false', ...a], { cwd: d, env, encoding: 'utf8', timeout: 60000 }); if (r.status !== 0) throw new Error(`git ${a.join(' ')}: ${r.stderr}`); return r.stdout.trim(); };
+    const put = (p, t) => { mkdirSync(dirname(join(d, p)), { recursive: true }); writeFileSync(join(d, p), t); };
+    const lint = (extra = {}) => { const r = spawnSync(process.execPath, [join(d, 'tools', 'migration-lint', 'lint.mjs')], { cwd: d, env: { ...env, ...extra }, encoding: 'utf8', timeout: 60000 }); return { status: r.status, out: (r.stdout || '') + (r.stderr || '') }; };
+    mkdirSync(join(d, 'tools', 'migration-lint'), { recursive: true });
+    mkdirSync(join(d, 'tools', 'omnikom-cli', 'lib'), { recursive: true });
+    cpSync(join(TOOL, 'lint.mjs'), join(d, 'tools', 'migration-lint', 'lint.mjs'));
+    cpSync(join(TOOL, 'lib'), join(d, 'tools', 'migration-lint', 'lib'), { recursive: true });
+    cpSync(join(TOOL, '..', 'omnikom-cli', 'lib', 'ci-base.mjs'), join(d, 'tools', 'omnikom-cli', 'lib', 'ci-base.mjs'));
+    cpSync(join(TOOL, '..', 'omnikom-cli', 'lib', 'git.mjs'), join(d, 'tools', 'omnikom-cli', 'lib', 'git.mjs'));
+    put('tools/migration-lint/waivers.json', '[]\n');
+    put('.gitattributes', '* text=auto eol=lf\n');
+    const M = 'supabase/migrations/', REC = 'tools/migration-lint/landed.tsv';
+    const A = '20260101000001_a.sql', B = '20260102000000_b.sql', C = '20260103000000_c.sql';
+    const textA = '-- a: see work/26-x/note.md\nselect 1;\n', badA = '-- a: see archive/26-x/note.md\nselect 1;\n', textB = 'select 2;\n', textC = 'select 3;\n';
+    const sha = t => createHash('sha256').update(t).digest('hex');
+    const record = rows => '# name<TAB>sha256\n' + rows.map(([n, t]) => `${n}\t${sha(t)}\n`).join('');
+    const good = record([[A, textA], [B, textB]]);
+    const reset = () => { git('checkout', '-q', '-f', '-B', 'work', 'refs/remotes/origin/master'); git('clean', '-q', '-f', '-d'); };
+    const master = msg => { git('add', '-A'); git('commit', '-q', '-m', msg); git('update-ref', 'refs/remotes/origin/master', 'HEAD'); };
+    put(M + A, textA); put(M + B, textB); put(REC, good);
+    git('init', '-q', '-b', 'work'); master('base');
+    const red = (name, want, extra) => { const r = lint(extra); check(`landed: ${name}`, r.status === 1 && want.every(w => r.out.includes(w)), `exit ${r.status}: ${r.out.split('\n').filter(l => /landed|FAIL/.test(l)).join(' | ') || r.out}`); reset(); };
+    const green = (name, want = []) => { const r = lint(); check(`landed: ${name}`, r.status === 0 && want.every(w => r.out.includes(w)), `exit ${r.status}: ${r.out}`); reset(); };
+
+    green('the untouched folder is green and the check says it ran', ['landed record: 2 file(s), 0 problem(s)']);
+    put(M + A, textA.replace(/\n/g, '\r\n')); green('a CRLF copy of a landed file is the same content (Windows and Linux agree)');
+    put(M + A, badA); red('a changed landed file is red, with its name and both hashes', [A, sha(textA), sha(badA)]);
+    put(M + A, badA); put(REC, record([[A, badA], [B, textB]])); red('file and row changed together is red (the record only gains rows)', [A, 'only gains rows', sha(textA), sha(badA)]);
+    put(REC, record([[A, badA], [B, textB]])); red('a changed row alone is red', [A, 'only gains rows']);
+    put(REC, record([[B, textB]])); red('a deleted row is red', [A, 'only gains rows']);
+    rmSync(join(d, M + B)); put(REC, record([[A, textA]])); red('a deleted file with its row deleted is red', [B, 'only gains rows']);
+    rmSync(join(d, M + B)); red('a deleted file with its row kept is red', [B, 'no file']);
+    renameSync(join(d, M + B), join(d, M + C)); red('a renamed file is red (the old row has no file, the new name has no row)', [B, 'no file', `${C}\t${sha(textB)}`]);
+    put(M + C, textC); red('a new file with no row is red and prints the exact row to add', [`${C}\t${sha(textC)}`]);
+    put(M + C, textC); put(REC, good + `${C}\t${sha(textC)}\n`); green('a new file with its row is green');
+    put(M + C, textC); put(REC, good + `${C}\t${sha(textC)}\n`); git('add', '-A'); git('commit', '-q', '-m', 'add c');
+    put(M + C, badA); put(REC, good + `${C}\t${sha(badA)}\n`); green('a new file not yet landed may change with its row');
+    put(REC, good + `${A}\t${sha(badA)}\n`); red('a second row for one file is red', [A, 'two rows']);
+    put(REC, good + 'junk line\n'); red('a line that is not name<TAB>sha256 is red', ['junk line']);
+    rmSync(join(d, REC)); red('a missing record is red', ['no record']);
+    red('a base that is not a commit is red, never a silent pass', ['no readable merge base'], { OMNIKOM_CI_BASE: 'no-such-ref' });
+    git('update-ref', '-d', 'refs/remotes/origin/master'); const nb = lint(); git('update-ref', 'refs/remotes/origin/master', 'HEAD');
+    check('landed: with no origin/master and no backup-gh/master it is red, never a silent pass', nb.status === 1 && nb.out.includes('no readable merge base'), `exit ${nb.status}: ${nb.out}`);
+    put(M + A, badA); master('the bad bytes reach master');   // the KIT2-S25b case: master holds a changed file, the record holds the landed one
+    red('the bad bytes on master stay red', [A, sha(textA), sha(badA)]);
+    put(M + A, textA); green('restoring a file to its recorded bytes is green, though the merge base holds the bad ones');
+    rmSync(join(d, REC)); put(M + A, textA); master('a base with no record');
+    put(REC, good); green('a merge base with no record yet (the change that brings it) is green and says so', ['has no record yet']);
+    rmSync(join(d, '.git'), { recursive: true, force: true }); const ng = lint();
+    check('landed: outside a git repository it is red', ng.status === 1 && ng.out.includes('no readable merge base'), `exit ${ng.status}: ${ng.out}`);
+  } catch (e) { check('landed: the fixture repository runs', false, e.message); }
+  finally { rmSync(d, { recursive: true, force: true }); }
+}
 check('rules: every rule states a reason and a safe alternative (the message teaches the fix)', RULE_IDS.every(id => RULES[id].reason.length > 30 && RULES[id].safe.length > 30));
 check('no em dash in this tool (CLAUDE.md)', (() => {
   const dash = String.fromCharCode(0x2014);
-  const files = [join(TOOL, 'lint.mjs'), join(TOOL, 'lib', 'scan.mjs'), join(TOOL, 'lib', 'rules.mjs'), WAIVERS, join(TOOL, 'README.md'), ...all.map(f => join(FIX, f))].filter(existsSync);
+  const files = [join(TOOL, 'lint.mjs'), join(TOOL, 'lib', 'scan.mjs'), join(TOOL, 'lib', 'rules.mjs'), join(TOOL, 'lib', 'landed.mjs'), join(TOOL, 'landed.tsv'), WAIVERS, join(TOOL, 'README.md'), ...all.map(f => join(FIX, f))].filter(existsSync);
   return files.every(f => !readFileSync(f, 'utf8').includes(dash));
 })());
 
