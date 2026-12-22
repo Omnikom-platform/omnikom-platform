@@ -188,6 +188,9 @@ jobs:
               node tools/test/test-dep-scan.mjs
               node tools/test/mutate-dep-scan.mjs
               node tools/test/dep-scan.mjs
+              node tools/test/test-lock-age.mjs
+              node tools/test/mutate-lock-age.mjs
+              node tools/test/lock-age.mjs
           - id: advisor
             # owner: platform-build
             name: advisor engine (tests, mutants, both packs)

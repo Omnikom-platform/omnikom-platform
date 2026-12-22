@@ -6,10 +6,13 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { findLockfiles } from '../omnikom-cli/lib/lockfiles.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SUT = process.env.DEP_SCAN_UNDER_TEST || join(HERE, 'dep-scan.mjs');
-const { parseOsv, judgeRun, checkAllow, evaluate, denoToPackageLock, LOCKFILES } = await import(pathToFileURL(SUT).href);
+const { parseOsv, judgeRun, checkAllow, evaluate, denoToPackageLock } = await import(pathToFileURL(SUT).href);
+// the lockfiles a fixture root holds: the script finds them itself (git ls-files), this list only builds the root
+const FILES = ['apps/dashboard/package-lock.json', 'factory/advisor/package-lock.json', 'factory/runner/package-lock.json', 'tools/site-backup/package-lock.json', 'deno.lock'];
 let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok || !detail ? '' : ': ' + detail}`); if (!ok) failed++; };
 const TODAY = '2026-11-09';
@@ -128,13 +131,15 @@ writeFileSync(fake, FAKE);
 let n = 0;
 const mkRoot = ({ lodashIn, deno, allow } = {}) => {
   const root = join(scratch, `root${++n}`);
-  for (const f of LOCKFILES) { mkdirSync(join(root, dirname(f)), { recursive: true }); writeFileSync(join(root, f), f === 'deno.lock' ? (deno || '{"version":"5","specifiers":{},"npm":{"postgres@3.4.5":{}}}') : JSON.stringify({ lockfileVersion: 3, packages: { '': {}, ...(lodashIn === f ? { 'node_modules/lodash': { version: '4.17.15', resolved: 'https://registry.npmjs.org/lodash/-/lodash-4.17.15.tgz' } } : {}) } })); }
+  for (const f of FILES) { mkdirSync(join(root, dirname(f)), { recursive: true }); writeFileSync(join(root, f), f === 'deno.lock' ? (deno || '{"version":"5","specifiers":{},"npm":{"postgres@3.4.5":{}}}') : JSON.stringify({ lockfileVersion: 3, packages: { '': {}, ...(lodashIn === f ? { 'node_modules/lodash': { version: '4.17.15', resolved: 'https://registry.npmjs.org/lodash/-/lodash-4.17.15.tgz' } } : {}) } })); }
   mkdirSync(join(root, 'tools', 'omnikom-cli'), { recursive: true });
   writeFileSync(join(root, 'tools', 'omnikom-cli', 'tools.json'), JSON.stringify({ tools: { 'osv-scanner': { version: '9.9.9' } } }));
   writeFileSync(join(root, 'allow.json'), JSON.stringify(allow || []));
+  track(root);
   return root;
 };
-const go = (root, mode = 'clean', extra = [], env = {}) => {
+const track = root => { for (const args of [['init', '-q'], ['add', '-A']]) spawnSync('git', args, { cwd: root, timeout: 60000 }); };
+  const go = (root, mode = 'clean', extra = [], env = {}) => {
   const p = spawnSync(process.execPath, [SUT, '--root', root, '--osv', fake, '--allow', join(root, 'allow.json'), ...(extra.includes('--today') ? [] : ['--today', TODAY]), ...extra], { encoding: 'utf8', timeout: 60000, env: { ...process.env, FAKE_MODE: mode, ...env } });
   return { code: p.status, out: (p.stdout || '') + (p.stderr || '') };
 };
@@ -181,11 +186,24 @@ if (!realOsv) console.log('skip  the real osv-scanner is not installed here (omn
 else {
   root = mkRoot({ deno: '{"version":"5","specifiers":{},"npm":{"lodash@4.17.15":{}}}' });
   writeFileSync(join(root, 'tools', 'omnikom-cli', 'tools.json'), readFileSync(join(HERE, '..', 'omnikom-cli', 'tools.json')));
-  for (const f of LOCKFILES.filter(f => f !== 'deno.lock')) writeFileSync(join(root, f), readFileSync(join(HERE, '..', '..', f)));
+  const realFiles = findLockfiles(join(HERE, '..', '..')).files.filter(f => f !== 'deno.lock');
+  for (const f of realFiles) { mkdirSync(join(root, dirname(f)), { recursive: true }); writeFileSync(join(root, f), readFileSync(join(HERE, '..', '..', f))); }
+  track(root);
   g = spawnSync(process.execPath, [SUT, '--root', root, '--osv', realOsv, '--allow', join(root, 'allow.json'), '--today', TODAY], { encoding: 'utf8', timeout: 170000 });
-  check('real osv-scanner: lodash 4.17.15 in a deno.lock is found (exit 1, labelled deno.lock) and the four real package-lock.json files are clean', g.status === 1 && /dep-scan: deno\.lock lodash@4\.17\.15 GHSA-35jh-r3h4-6jhm Command Injection in lodash/.test(g.stdout) && /5 lockfile\(s\), 5 finding\(s\), 0 allowed/.test(g.stdout) && !g.stdout.includes('package-lock.json'), `${g.status} ${g.stdout} ${g.stderr}`.slice(0, 600));
+  check('real osv-scanner: lodash 4.17.15 in a deno.lock is found (exit 1, labelled deno.lock) and the real package-lock.json files are clean', g.status === 1 && /dep-scan: deno\.lock lodash@4\.17\.15 GHSA-35jh-r3h4-6jhm Command Injection in lodash/.test(g.stdout) && new RegExp(`${realFiles.length + 1} lockfile\\(s\\), 5 finding\\(s\\), 0 allowed`).test(g.stdout) && !g.stdout.includes('package-lock.json'), `${g.status} ${g.stdout} ${g.stderr}`.slice(0, 600));
 }
-check('the lockfile list is the five lockfiles the platform installs from', JSON.stringify(LOCKFILES) === JSON.stringify(['apps/dashboard/package-lock.json', 'factory/advisor/package-lock.json', 'factory/runner/package-lock.json', 'tools/site-backup/package-lock.json', 'deno.lock']), LOCKFILES.join());
+root = mkRoot({ lodashIn: 'apps/dashboard/package-lock.json' });
+mkdirSync(join(root, 'skills', 'new', 'collector'), { recursive: true });
+writeFileSync(join(root, 'skills', 'new', 'collector', 'package-lock.json'), readFileSync(join(root, 'apps', 'dashboard', 'package-lock.json')));
+track(root);
+g = go(root);
+check('script, a lockfile in a folder no list names is found by itself and scanned', g.code === 1 && g.out.includes('dep-scan: skills/new/collector/package-lock.json lodash@4.17.15') && /6 lockfile\(s\)/.test(g.out), `${g.code} ${g.out}`);
+root = mkRoot();
+rmSync(join(root, '.git'), { recursive: true, force: true });
+g = go(root);
+check('script, no list of tracked files: exit 2', g.code === 2 && /ERROR git ls-files failed/.test(g.out), `${g.code} ${g.out}`);
+const tracked = findLockfiles(join(HERE, '..', '..')).files;
+check('the tracked lockfiles hold the two the fixed list missed', ['factory/kits/cinema/deps/package-lock.json', 'skills/programmatic-enterprise-web-performance/collector/package-lock.json', 'deno.lock'].every(f => tracked.includes(f)), tracked.join());
 check('the committed allow file parses and is valid today', (() => { try { return checkAllow(JSON.parse(readFileSync(join(HERE, 'dep-scan-allow.json'), 'utf8')), new Date().toISOString().slice(0, 10)).ok; } catch { return false; } })());
 
 }

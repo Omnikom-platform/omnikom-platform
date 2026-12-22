@@ -1385,6 +1385,9 @@ const MUTANTS = [
   ['[entities] C2 a pickPack fallback is not listed open', 'commands/entities.mjs', "if (picked.via === 'fallback') open.push", "if (false) open.push", 'unit'],
   ['[entities] C3 position.industry beats --industry', 'commands/entities.mjs', 'const industry = fromFlag || fromPosition;', 'const industry = fromPosition || fromFlag;', 'unit'],
   ["select: every checkout shares one temp ICM folder", "lib/select.mjs", "'omnikom-icm-select-' + createHash('sha256').update(import.meta.url).digest('hex').slice(0, 12)", "'omnikom-icm-select-0'", 'unit', ['selectTests']],
+  ["ci: the lockfile age steps are not mapped [lock-age]", "commands/ci.mjs", "const LOCK_AGE_STEPS = ['secrets: node tools/test/test-lock-age.mjs', 'secrets: node tools/test/mutate-lock-age.mjs', 'secrets: node tools/test/lock-age.mjs'];", "const LOCK_AGE_STEPS = [];", 'unit', ['toolsAndCi']],
+  ["select: a changed lockfile does not run the lockfile age check [lock-age]", "lib/select.mjs", "if (s.lockfiles) { if (isLockfile(f) || reach.get(s).has(f)) {", "if (s.lockfiles) { if (reach.get(s).has(f)) {", 'unit', ['selectTests']],
+  ["select: a changed finder or list of yeses does not run the lockfile age check [lock-age]", "lib/select.mjs", "if (s.lockfiles) { if (isLockfile(f) || reach.get(s).has(f)) {", "if (s.lockfiles) { if (isLockfile(f)) {", 'unit', ['selectTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

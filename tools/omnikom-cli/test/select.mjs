@@ -49,6 +49,9 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     'tools/omnikom-cli/commands/staging.mjs': 'export {};\n',
     'tools/omnikom-cli/test/harness.mjs': 'export {};\n',
     'tools/listed.mjs': 'export {};\n',
+    'tools/test/lock-age.mjs': "import { isLockfile } from '../omnikom-cli/lib/lockfiles.mjs';\nexport const l = isLockfile;\n",
+    'tools/omnikom-cli/lib/lockfiles.mjs': 'export const isLockfile = () => false;\n',
+    'tools/test/lock-age-allow.json': '[]\n',
     'docs/a.md': '# a\n',
     'supabase/functions/staff-beta/plan.ts': 'export const p = 1;\n',
     'supabase/functions/staff-beta/index.ts': "import { p } from './plan.ts';\nexport const i = p;\n",
@@ -83,6 +86,10 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     rmSync(copy, { recursive: true, force: true });
   }
   check('T1 select: two checkouts never share the temp ICM folder (parallel runs in two worktrees)', folders[0] !== folders[1] && folders.every(f => /omnikom-icm-select-[0-9a-f]+$/.test(f)), folders.join(' | '));
+    const lockA = pick(['factory/new/deps/package-lock.json']), lockB = pick(['deno.lock']);
+    check('T1 select: a changed lockfile, at any depth, runs the lockfile age check (LOCK-AGE)', [lockA, lockB].every(r => names(r) === 'ICM index is fresh,ICM index is generated,lockfile age (new versions are 7 days old)' && r.unmapped.length === 0), `${names(lockA)} | ${names(lockB)}`);
+    const lockC = pick(['tools/omnikom-cli/lib/lockfiles.mjs']), lockD = pick(['tools/test/lock-age-allow.json']);
+    check('T1 select: a change to the lockfile finder or to the list of the owner\'s yeses runs the lockfile age check', [lockC, lockD].every(r => r.steps.some(s => s.name === 'lockfile age (new versions are 7 days old)') && r.unmapped.length === 0), `${names(lockC)} | ${names(lockD)}`);
   check('T1 select: a *.md -> only the always-on ICM check, nothing unmapped', names(md) === 'ICM index is fresh,ICM index is generated' && md.unmapped.length === 0, names(md));
     check('T1 select: a fixture under test/fixtures/ -> its test folder\'s tests', names(fx) === 'ICM index is fresh,ICM index is generated,Migration lint tests' && fx.unmapped.length === 0, names(fx));
     check('T1 select: a migration -> the walls it reaches, with the postgres flag', names(mig) === 'ICM index is fresh,ICM index is generated,database walls' && mig.postgres === true && mig.unmapped.length === 0, names(mig));
