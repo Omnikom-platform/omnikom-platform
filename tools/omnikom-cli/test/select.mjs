@@ -399,6 +399,12 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     /concurrency:\n  group: full\n  cancel-in-progress: false/.test(fullText) && /cron: '17 2 \* \* \*'/.test(fullText) && /workflow_dispatch:/.test(fullText) && /check\/\*\/\*-fullproof/.test(fullText) && /branches: \['check\/\*\/\*-fullproof'\]/.test(fullText) &&
     /\n  alert:\n(?:.*\n)*?    needs: \[checks, mutants, reports-g-mutants\]\n/.test(fullText) && fullText.includes("\n    if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))\n") && !/if: failure\(\)/.test(fullText), 'full.yml');
 
+  // GitHub matches a required check by the job NAME on the commit, whichever workflow it came from: a full run on the commit of a land held 4 of the 9 required checks
+  // (2026-12-22, run 51035794234), and a green full job could stand in for a red ci.yml one
+  const jobNames = t => [...t.matchAll(/^ {4}name: (.+)$/gm)].map(m => m[1]);
+  check('T6 full.yml: every job name GitHub shows starts with "full: " and no ci.yml job name does, so a full run can neither hold nor satisfy a required check',
+    jobNames(fullText).length === 4 && jobNames(fullText).every(n => /^"full: .+"$/.test(n)) && jobNames(ciText).length >= 11 && !jobNames(ciText).some(n => /^"?full: /.test(n)), JSON.stringify({ full: jobNames(fullText), ci: jobNames(ciText) }));
+
   // ---- T12: the book says what the land run proves and what the nightly proves (rule 25), and the workflows agree
   const rulesText = (() => { try { return readFileSync(join(REPO_ROOT, 'docs', 'product', '11-rules.md'), 'utf8'); } catch { return ''; } })();
   if (sel.__error || !sel.landRunProblems) check('T12 land rule: lib/select.mjs exports landRunProblems', false, sel.__error || 'no landRunProblems');
@@ -457,7 +463,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
         '          - id: cli-mutants-1', '            # owner: cli-and-testing', '            name: platform CLI mutants, shard 1 of 15',
         '          - id: cli-mutants-2', '            # owner: cli-and-testing', '            name: platform CLI mutants, shard 2 of 15',
         '          - id: functions-mutants-2', '            # owner: platform-build', '            name: functions mutants, shard 2 of 4',
-        '  alert:', '    # owner: head-of-operations', '    name: alert (mail ALERTS_TO when the full run is red)', ''].join('\n');
+        '  alert:', '    # owner: head-of-operations', '    name: "full: alert (mail ALERTS_TO when the full run is red)"', ''].join('\n');
       const own = A.ownersByName ? A.ownersByName(YML) : null;
       check('T7b alert: ownersByName reads the owner comment of each entry and of the alert job, by the job name GitHub shows',
         own && own.get('platform CLI mutants, shard 2 of 15') === 'cli-and-testing' && own.get('audit engine (tests and mutants)') === 'seo-and-audits' && own.get('functions mutants, shard 2 of 4') === 'platform-build' && own.get('alert (mail ALERTS_TO when the full run is red)') === 'head-of-operations' && own.size === 5, own && JSON.stringify([...own]));
@@ -465,10 +471,10 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
       const LOGS = { 11: [ts(0) + 'start', ts(1) + 'the failing check text', ts(2) + '##[error]Process completed with exit code 1.'].join('\n'),
         12: [ts(0) + 'start', ts(1) + 'secretco failed here', ts(2) + '##[error]Process completed with exit code 1.'].join('\n'),
         13: [ts(1) + 'audit step broke', ts(2) + '##[error]exit 2'].join('\n') };
-      const JOBS = [{ name: 'platform CLI mutants, shard 1 of 15', conclusion: 'failure', databaseId: 11, url: 'https://github.com/o/r/actions/runs/5/job/11' },
-        { name: 'functions mutants, shard 2 of 4', conclusion: 'failure', databaseId: 12, url: 'https://github.com/o/r/actions/runs/5/job/12' },
-        { name: 'platform CLI mutants, shard 2 of 15', conclusion: 'failure', databaseId: 14, url: 'https://github.com/o/r/actions/runs/5/job/14' },
-        { name: 'audit engine (tests and mutants)', conclusion: 'failure', databaseId: 13, url: 'https://github.com/o/r/actions/runs/5/job/13' },
+      const JOBS = [{ name: 'full: platform CLI mutants, shard 1 of 15', conclusion: 'failure', databaseId: 11, url: 'https://github.com/o/r/actions/runs/5/job/11' },
+        { name: 'full: functions mutants, shard 2 of 4', conclusion: 'failure', databaseId: 12, url: 'https://github.com/o/r/actions/runs/5/job/12' },
+        { name: 'full: platform CLI mutants, shard 2 of 15', conclusion: 'failure', databaseId: 14, url: 'https://github.com/o/r/actions/runs/5/job/14' },
+        { name: 'full: audit engine (tests and mutants)', conclusion: 'failure', databaseId: 13, url: 'https://github.com/o/r/actions/runs/5/job/13' },
         { name: 'gates part walls (database walls and mutants)', conclusion: 'success', databaseId: 15, url: 'u' }];
       const SECRETS = { RESEND_API_KEY: 'k', LEAD_ALERT_FROM: 'f@example.invalid', ALERTS_TO: 'a@example.invalid' };
       const NOKEY = n => async line => ({ ok: !/secretco/.test(line) });

@@ -4,6 +4,7 @@
 # branches (the proof of this file before a land); not on every push to master. One run at a time, one waiting (group full, never cancelled): lands coalesce. A red run mails
 # ALERTS_TO (job alert, tools/omnikom-cli/lib/full-alert.mjs) with the run link, the red entries and the commits since the last green run;
 # it is the landing department's first job before its next land. lib/graph.mjs reads the entries' commands as job roots (omnikom impact, select).
+# Every job name starts with "full: ": GitHub matches a required check by name on the commit, so a name shared with ci.yml let a full run hold (or satisfy) a land.
 name: full
 
 on:
@@ -27,7 +28,7 @@ concurrency:
 
 jobs:
   checks:
-    name: ${{ matrix.name }}
+    name: "full: ${{ matrix.name }}"
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -243,7 +244,7 @@ jobs:
         run: ${{ matrix.command }}
 
   mutants:
-    name: ${{ matrix.name }}
+    name: "full: ${{ matrix.name }}"
     runs-on: ubuntu-24.04
     timeout-minutes: ${{ matrix.timeout }}
     strategy:
@@ -684,7 +685,7 @@ jobs:
 
   reports-g-mutants:
     # owner: seo-and-audits
-    name: test-reports mutants, group G (Windows)
+    name: "full: test-reports mutants, group G (Windows)"
     # the one job off ubuntu: the G scenarios and mutants of test-reports.mjs read the real job holder seam (PowerShell, System32 WindowsPowerShell); ci-tests.json lists the file with --no-mutants, so no other job runs them
     runs-on: windows-2025
     timeout-minutes: 45
@@ -703,7 +704,7 @@ jobs:
 
   alert:
     # owner: head-of-operations
-    name: alert (mail ALERTS_TO when the full run is red)
+    name: "full: alert (mail ALERTS_TO when the full run is red)"
     needs: [checks, mutants, reports-g-mutants]
     # not failure(): a job past its time limit ends as cancelled, failure() is then false and a red run mailed nobody (run 50805559840, 2026-12-21)
     if: always() && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))

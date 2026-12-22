@@ -32,7 +32,10 @@ export async function alertRange({ gh, repo, sha }) {
   return { from: last.headSha, to: sha, commits, text: `${short(last.headSha)}..${short(sha)}` };
 }
 
-// the owner of each job by the name GitHub shows: the "# owner: <slug>" comment inside a matrix entry or under a job key, paired with the next name: line
+// the name of a job without the "full: " every job of full.yml carries on GitHub (a matrix entry's own name: line does not hold it)
+const bare = n => String(n).replace(/^"?full: /, '').replace(/"$/, '');
+
+// the owner of each job by the name GitHub shows, less "full: ": the "# owner: <slug>" comment inside a matrix entry or under a job key, paired with the next name: line
 export function ownersByName(ymlText) {
   const map = new Map();
   let owner = null;
@@ -40,7 +43,7 @@ export function ownersByName(ymlText) {
     const o = /^\s*# owner: (\S+)\s*$/.exec(l);
     if (o) { owner = o[1]; continue; }
     const n = /^\s*name:\s*(.+?)\s*$/.exec(l);
-    if (n && owner && !n[1].includes('${{')) { map.set(n[1], owner); owner = null; }
+    if (n && owner && !n[1].includes('${{')) { map.set(bare(n[1]), owner); owner = null; }
   }
   return map;
 }
@@ -72,7 +75,7 @@ export async function defaultNamesCheck(line, { env = process.env, guardPath = G
 // -> [{ dept, title, body, labels }]: one per owning department. red: [{ name, url, line }] (line: the failing line already cleared, '' for none, null for an unreadable log)
 export function alertIssues({ red, owners, runUrl, runId }) {
   const by = new Map();
-  for (const j of red) { const d = owners.get(j.name) || FALLBACK_OWNER; if (!by.has(d)) by.set(d, []); by.get(d).push(j); }
+  for (const j of red) { const d = owners.get(bare(j.name)) || FALLBACK_OWNER; if (!by.has(d)) by.set(d, []); by.get(d).push(j); }
   return [...by].sort(([a], [b]) => a.localeCompare(b)).map(([dept, jobs]) => ({
     dept, labels: ['nightly-red', 'dept:' + dept], title: 'full.yml red: ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') + ' of ' + dept + ', run ' + runId,
     body: ['The nightly full sweep is red: ' + runUrl, '', 'Red jobs of ' + dept + ':', ...jobs.map(j => '- ' + j.name + ': ' + (j.url || runUrl) + (j.line === null ? ' (log not read)' : j.line ? '\n  ' + j.line : '')), '',
