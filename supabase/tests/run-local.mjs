@@ -1282,7 +1282,8 @@ const MUTANTS = [
   ["profile73: an item may name any place", "if new.item <> '' and not exists (", "if false and not exists ("],   // T73b
   ["profile73: another client's place is taken", "where p.workspace_id = new.workspace_id and p.question = 'position.place' and p.item = new.item)", "where p.question = 'position.place' and p.item = new.item)"],   // T73b
   ["profile73: any answer shape is taken", "and private.profile_answer_ok(value)\n", "and true\n"],   // T73c
-  ["profile73: every question takes a place", "else item = '' end);", "else true end);"],   // T73d
+  ["profile73: every question takes a place", "else item = '' end) not valid;", "else true end) not valid;"],   // T73d
+  ["profile73: held answers are not checked", "alter table public.business_answers validate constraint business_answers_place;", ""],   // T73a
   ["intake68: the snapshot has no confirmed_at", "'confirmed_at', to_char(a.confirmed_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')) order by a.question, a.item)", "'confirmed_at', null::text) order by a.question, a.item)"],   // T68a
   ["intake68: a delegation stamp written with no confirmed_at (the name rides, the time is gone)", "'confirmed_at', to_char(a.confirmed_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')", "'confirmed_at', to_char(a.at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')"],   // T68a the time is the answer's, not the confirmation's
   ["intake68: an unconfirmed answer gets a confirmed_at", "'confirmed_at', to_char(a.confirmed_at at time zone 'UTC',", "'confirmed_at', to_char(coalesce(a.confirmed_at, a.at) at time zone 'UTC',"],   // T68a
