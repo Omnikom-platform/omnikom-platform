@@ -40,7 +40,8 @@ const has = tool => { const r = spawnSync(tool, ['--version'], { encoding: 'utf8
 const BIN = join(HERE, '..', '..', '..', '.tools', 'bin');
 const needsGitleaks = picked.some(t => !(winOnly(t) && process.platform !== 'win32') && (t.needs || []).includes('gitleaks'));
 if (needsGitleaks && spawnSync('gitleaks', ['--version'], { encoding: 'utf8', timeout: 20000 }).error) {
-  spawnSync(process.execPath, [join(HERE, '..', '..', 'omnikom-cli', 'omnikom.mjs'), 'tools', 'ensure', '--only', 'gitleaks'], { encoding: 'utf8', timeout: 300000, cwd: join(HERE, '..', '..', '..') });
+  const r = spawnSync(process.execPath, [join(HERE, '..', '..', 'omnikom-cli', 'omnikom.mjs'), 'tools', 'ensure', '--only', 'gitleaks'], { encoding: 'utf8', timeout: 300000, cwd: join(HERE, '..', '..', '..') });
+  if (r.status !== 0) console.error('tools ensure gitleaks, exit ' + r.status + ': ' + String(r.stdout || r.stderr || r.error || '').slice(0, 900));   // the reason was lost in CI 51174604997
   process.env.PATH = BIN + delimiter + (process.env.PATH || '');
 }
 for (const need of ['git', 'gitleaks']) {

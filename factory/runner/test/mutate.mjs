@@ -104,9 +104,9 @@ const ALL_MUTANTS = [
   ['media: a failed upload is ignored', `${R}media.mjs`, 'if (put.status < 200 || put.status >= 300) die(', 'if (false) die(', 'media', 'sharp'],
   ['media: an upload url on another host is accepted', `${R}media.mjs`, ' || !sameHost(m.uploads[w]))', ')', 'media', 'sharp'],
   // the workflow files
-  ['workflows: an action is pinned by a tag, not a SHA', '.github/workflows/keepalive.yml', 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1', 'actions/checkout@v7', 'workflows'],
+  ['workflows: an action is pinned by a tag, not a SHA', '.github/workflows/keepalive.yml', '    timeout-minutes: 10\n    steps:\n      - name: Check out the repository\n        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1', '    timeout-minutes: 10\n    steps:\n      - name: Check out the repository\n        uses: actions/checkout@v7', 'workflows'],
   ['workflows: ci.yml has no permissions block', '.github/workflows/ci.yml', 'permissions:\n  contents: read\n\nconcurrency:\n  group: ci-', 'concurrency:\n  group: ci-', 'workflows'],
-  ['workflows: a job has no timeout', '.github/workflows/keepalive.yml', '    timeout-minutes: 10\n', '', 'workflows'],
+  ['workflows: a job has no timeout', '.github/workflows/keepalive.yml', '    timeout-minutes: 10\n    steps:\n', '    steps:\n', 'workflows'],
   ['workflows: a secret is put on a command line', '.github/workflows/publish.yml', 'node factory/runner/publish.mjs "${args[@]}"', 'node factory/runner/publish.mjs "${args[@]}" ${{ secrets.RUNNER_KEY }}', 'workflows'],
   ['workflows: the payload is expanded inside the script', '.github/workflows/media.yml', 'run: node factory/runner/media.mjs', 'run: node factory/runner/media.mjs ${{ github.event.client_payload.media_id }}', 'workflows'],
   ['workflows: the backup job is not switched off', '.github/workflows/backup.yml', "    if: ${{ vars.BACKUP_ENABLED == 'true' }}\n", '', 'workflows'],

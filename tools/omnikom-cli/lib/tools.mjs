@@ -120,14 +120,14 @@ async function ensureOne(ctx, manifest, name) {
   const have = installState(dir, name, entry, platKey);
   if (have.state === 'present') return { ...base, status: 'present', bin: `bin/${bin}` };
 
-  // one bounded retry after a short wait, for a network error or an HTTP 5xx; a failed fetch prints its cause (code and message)
+  // one bounded retry after a short wait, for a network error, an HTTP 5xx or a "too many requests" answer (403, 408, 429); a failed fetch prints its cause (code and message)
   let buf = null, lastWhy = '', tries = 0;
   for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS && !buf; attempt++) {
     if (attempt > 1) await new Promise(r => setTimeout(r, retryMs(ctx)));
     tries = attempt;
     try {
       const res = await ctx.fetch(plat.url, { redirect: 'follow', signal: AbortSignal.timeout(600000) });
-      if (!res.ok) { lastWhy = `the download answered HTTP ${res.status}`; if (res.status < 500) break; continue; }
+      if (!res.ok) { lastWhy = `the download answered HTTP ${res.status}`; if (res.status < 500 && ![403, 408, 429].includes(res.status)) break; continue; }
       buf = Buffer.from(await res.arrayBuffer());
     } catch (e) { lastWhy = `the download failed: ${failText(e)}`; }
   }
