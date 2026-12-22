@@ -5,7 +5,8 @@
 // branch the subject is marked as a test. --dry-run prints the mail and sends nothing.
 // --workflow <file> (restore-drill.yml, keepalive.yml) is the same alarm for one other workflow: owners and commit range read from that file,
 // and one open issue per job of it and department (labels job-red:<name> + dept:<slug>), so it never lands in the nightly's issue.
-//   node tools/omnikom-cli/lib/full-alert.mjs [--workflow <file>] --repo <owner/name> --run <id> --sha <sha> [--ref <branch>] [--dry-run]
+// With --green (the same alert job after a green run on master) it closes that workflow's open issues with a comment, and sends nothing.
+//   node tools/omnikom-cli/lib/full-alert.mjs [--workflow <file> [--green]] --repo <owner/name> --run <id> --sha <sha> [--ref <branch>] [--dry-run]
 import { createHmac } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -74,15 +75,17 @@ export async function defaultNamesCheck(line, { env = process.env, guardPath = G
   } catch (e) { return { ok: false, reason: 'list not read' }; }
 }
 
+const jobLabel = workflow => (workflow === FULL ? 'nightly-red' : 'job-red:' + workflow.replace(/\.yml$/, ''));
+
 // -> [{ dept, title, body, labels }]: one per owning department. red: [{ name, url, line }] (line: the failing line already cleared, '' for none, null for an unreadable log)
 export function alertIssues({ red, owners, runUrl, runId, workflow = FULL }) {
   const by = new Map();
   for (const j of red) { const d = owners.get(bare(j.name)) || FALLBACK_OWNER; if (!by.has(d)) by.set(d, []); by.get(d).push(j); }
   const full = workflow === FULL;
   return [...by].sort(([a], [b]) => a.localeCompare(b)).map(([dept, jobs]) => ({
-    dept, labels: [full ? 'nightly-red' : 'job-red:' + workflow.replace(/\.yml$/, ''), 'dept:' + dept], title: workflow + ' red: ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') + ' of ' + dept + ', run ' + runId,
+    dept, labels: [jobLabel(workflow), 'dept:' + dept], title: workflow + ' red: ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') + ' of ' + dept + ', run ' + runId,
     body: [(full ? 'The nightly full sweep is red: ' : workflow + ' is red: ') + runUrl, '', 'Red jobs of ' + dept + ':', ...jobs.map(j => '- ' + j.name + ': ' + (j.url || runUrl) + (j.line === null ? ' (log not read)' : j.line ? '\n  ' + j.line : '')), '',
-      full ? "Fix it before the department's next land." : "The job's log says why. Close this issue once a run is green."].join('\n'),
+      full ? "Fix it before the department's next land." : "The job's log says why. The next green run on master closes this issue."].join('\n'),
   }));
 }
 
@@ -118,6 +121,10 @@ export async function main(argv, { gh = defaultGh, env = process.env, log = cons
   const workflow = arg('--workflow') || FULL;
   if (!repo || !run || !sha || !/^[a-z0-9-]+\.yml$/.test(workflow)) { log('usage: full-alert.mjs [--workflow <file.yml>] --repo <owner/name> --run <id> --sha <sha> [--ref <branch>] [--dry-run]'); return 2; }
   const dry = argv.includes('--dry-run');
+  if (argv.includes('--green')) {
+    if (workflow === FULL) { log('--green is for a --workflow other than full.yml: the nightly issues are closed by hand'); return 2; }
+    return closeIssues({ gh, repo, run, workflow, dry, log });
+  }
   const v = await gh(['run', 'view', String(run), '--repo', repo, '--json', 'jobs']);
   let jobs = [];
   try { jobs = JSON.parse(v.out).jobs || []; } catch { jobs = []; }
@@ -133,6 +140,22 @@ export async function main(argv, { gh = defaultGh, env = process.env, log = cons
   const s = await sendAlert(mail, { env, dryRun: dry, fetchImpl });
   log(s.line);
   return s.sent || dry ? 0 : 1;
+}
+
+// a green run: the open issues of this workflow are closed with the run's address (every department's: all its jobs are green). Exit 1 when one stays open
+async function closeIssues({ gh, repo, run, workflow, dry, log }) {
+  const found = await gh(['issue', 'list', '--repo', repo, '--label', jobLabel(workflow), '--state', 'open', '--json', 'number']);
+  let open = null;
+  try { open = found.ok ? JSON.parse(found.out) : null; } catch { open = null; }
+  if (!Array.isArray(open)) { log('issue read FAILED: ' + String(found.err).slice(0, 100)); return 1; }
+  let failed = 0;
+  for (const { number } of open) {
+    if (dry) { log('close (dry run) #' + number); continue; }
+    const c = await gh(['issue', 'close', String(number), '--repo', repo, '--comment', workflow + ' is green again: https://github.com/' + repo + '/actions/runs/' + run]);
+    if (!c.ok) failed++;
+    log(c.ok ? 'closed #' + number : 'issue close FAILED (#' + number + '): ' + String(c.err).slice(0, 100));
+  }
+  return failed ? 1 : 0;
 }
 
 async function writeIssues({ gh, repo, run, runUrl, redJobs, test, dry, env, log, ymlText, namesCheck, workflow }) {

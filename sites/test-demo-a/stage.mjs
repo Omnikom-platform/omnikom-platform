@@ -3,7 +3,8 @@
 // takes this over later (head of operations: it reads this file and the versions this run wrote, PROGRESS.md "4.5").
 //
 //   node tools/with-env.mjs "creds and accounts login/omnikom.env" -- node sites/test-demo-a/stage.mjs --logo-media <uuid> [--dry-run]
-//        [--db-url-env STAGING_DB_URL] [--out <file.json>]
+//        [--actor <staff | address | id>] [--db-url-env STAGING_DB_URL] [--out <file.json>]
+// --actor: the staff login the new rows are written as; needed when the database has more than one (it never picks one, and never prints it).
 //
 // What it does, in order, idempotent (a re-run writes nothing when nothing changed, a changed row gets a NEW VERSION, never a duplicate):
 // 1. contract: `contract.json` (validated, core merged) becomes the active site_contracts row of workspace A as version max+1, unless the
@@ -26,6 +27,8 @@ import { fileURLToPath } from 'node:url';
 import { validateContract, validateItem, mergeCore, leadColumns } from '../../contracts/validate.mjs';
 import { makeSql, lit, uuidLit, jsonLit } from '../../tools/omnikom-cli/lib/sql.mjs';
 import { PERSONS } from '../../tools/omnikom-cli/lib/identity.mjs';
+import { staffActor } from '../../tools/omnikom-cli/lib/staff-actor.mjs';
+import { Usage } from '../../tools/omnikom-cli/lib/errors.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const WS = 'aaaaaaaa-0000-0000-0000-000000000000';   // workspace A of `omnikom seed test` (slug test-demo-a)
@@ -55,9 +58,10 @@ if (cProblems.length) die(1, `contract.json does not validate: ${cProblems[0].co
 const resolved = { ...contract, collections: mergeCore(contract), leadColumns: leadColumns(contract) };
 
 // ---- state
-const staff = q('select user_id from staff');
-if (staff.length !== 1) die(1, `seeding needs exactly one staff actor; ${staff.length} staff logins exist`);
-const actor = staff[0].user_id;
+let who;
+try { who = staffActor(sql, flag('actor')); } catch (e) { die(e instanceof Usage ? 2 : 1, `${e.message}${e.unblock ? ` (${e.unblock})` : ''}`); }
+if (!who.ok) die(1, `database: ${who.code} ${who.message}`);
+const actor = who.actor;
 const ws = q(`select id, slug from workspaces where id = ${uuidLit(WS)}`);
 if (ws.length !== 1) die(1, 'workspace A is not on this database (run `omnikom seed test` first)');
 const active = q(`select version, contract = ${jsonLit(contract)} as same from site_contracts where workspace_id = ${uuidLit(WS)} and active`);

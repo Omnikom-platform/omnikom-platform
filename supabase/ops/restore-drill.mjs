@@ -111,7 +111,8 @@ export const WALLS_REFERENCE_TABLES = [['storage', 'buckets'], ['public', 'platf
 // The reasons of a stopped factory build that may go in the log (this repo is public): the gate and the page, nothing the gate quoted, no
 // message, no row id. A page deeper than its first segment is masked (/team/*): a slug is a person's name or a street address.
 export function buildReasons(stderr) {
-  const page = p => { const s = p.split('/').filter(Boolean); return s.length > 1 ? `/${s[0]}/*` : p; };
+  const plain = s => /^[a-z]+(-[a-z]+)*$/.test(s) || s === '404';   // letters and hyphens: no house number, no file, no key, no address
+  const page = p => { const s = p.split('/').filter(Boolean); return s.length === 0 ? '/' : !plain(s[0]) ? '/*' : s.length > 1 ? `/${s[0]}/*` : p; };
   const out = [];
   for (const line of String(stderr).split(/\r?\n/)) {
     let m;
@@ -119,8 +120,9 @@ export function buildReasons(stderr) {
       const pages = [];
       for (const word of m[2].split(' ')) { if (!word.startsWith('/')) break; pages.push(page(word.replace(/:$/, ''))); if (word.endsWith(':')) break; }
       out.push(`gate ${m[1]} on ${[...new Set(pages)].join(' ')}`);
-    } else if (/^\(\d+ gate failure\(s\); nothing was written\)$/.test(line)) out.push(line);
-    else if ((m = /^(?:contract|[0-9a-f-]{36}) ([A-Za-z][A-Za-z0-9_-]*) ([A-Za-z_][A-Za-z0-9_.[\]]*)? ?/.exec(line))) out.push(`validation ${m[1]}${m[2] ? ` at ${m[2]}` : ''}`);
+    } else if ((m = /^BUILD STOPPED: gate ([A-Za-z][A-Za-z0-9-]*) /.exec(line))) out.push(`gate ${m[1]}`);
+    else if (/^\(\d+ gate failure\(s\); nothing was written\)$/.test(line)) out.push(line);
+    else if ((m = /^(?:contract|[0-9a-f-]{36}) ([A-Za-z][A-Za-z0-9_-]*) (?:([A-Za-z_][A-Za-z0-9_.[\]]*) )?/.exec(line))) out.push(`validation ${m[1]}${m[2] ? ` at ${m[2]}` : ''}`);
     else if ((m = /^BUILD STOPPED: (design|render|media|content does not validate)\b/.exec(line))) out.push(`stopped: ${m[1]}`);
     else if (/^BUILD STOPPED: /.test(line)) out.push('stopped before the gates');
     else if ((m = /^([A-Za-z]*Error)\b/.exec(line))) out.push(`stopped: ${m[1]}`);

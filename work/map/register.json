@@ -9472,7 +9472,7 @@
    "calledBy": [
     {
      "who": "staging keepalive",
-     "at": ".github/workflows/keepalive.yml:39"
+     "at": ".github/workflows/keepalive.yml:43"
     },
     {
      "who": "command line",
@@ -9579,6 +9579,7 @@
    "tests": [
     "supabase/ops/test/backup.test.mjs",
     "supabase/ops/test/6b-drill.test.mjs",
+    "supabase/ops/test/test-site.mjs",
     "supabase/ops/test/6b-fake-s3.mjs",
     "supabase/ops/test/6b-cluster.mjs",
     "supabase/ops/test/cluster.mjs",
@@ -10207,6 +10208,7 @@
    "run": "omnikom seed test | lead send | content save | publish",
    "code": [
     "tools/omnikom-cli/commands/seed.mjs",
+    "tools/omnikom-cli/lib/staff-actor.mjs",
     "tools/omnikom-cli/commands/key.mjs",
     "tools/omnikom-cli/commands/contract.mjs",
     "tools/omnikom-cli/commands/lead.mjs",
@@ -10992,6 +10994,7 @@
    ],
    "tests": [
     "tools/omnikom-cli/test/select.mjs",
+    "tools/omnikom-cli/test/job-alarm.mjs",
     "tools/omnikom-cli/test/check-targets.mjs",
     "tools/omnikom-cli/test/ci-heavy.mjs",
     "tools/omnikom-cli/test/ci-guard.mjs",
@@ -12359,7 +12362,7 @@
     },
     {
      "who": "staging keepalive",
-     "at": ".github/workflows/keepalive.yml:39"
+     "at": ".github/workflows/keepalive.yml:43"
     }
    ],
    "features": []
