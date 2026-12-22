@@ -24,8 +24,9 @@ import { knownPlaces, classifyIntent, placeInQuery } from "./research-lib.mjs";
 import { fact } from "./cache.mjs";
 import { isDay, stripBom } from "./measure-sources.mjs";
 import { automatedPhrases } from "./lib-machine-showings.mjs";
-import { SHOWINGS, newestExport, exportDays, readShown, neverShown, byDayOf, automatedIn, townOf } from "./lib-loop-needs.mjs";
+import { SHOWINGS, newestExport, exportDays, readShown, neverShown, byDayOf, automatedIn, townOf, oldConsoleLine } from "./lib-loop-needs.mjs";
 import { contextOf, readPhrases } from "./lib-phrase-worth.mjs";
+import { loadMarks, changedMarks, unknownMarks, notSure, notReadLine, heldBy, marksNote } from "./lib-question-marks.mjs";
 
 const jr = (p, d = null) => { try { return JSON.parse(stripBom(fs.readFileSync(p, "utf8"))); } catch { return d; } };
 const norm = (s) => String(s ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
@@ -83,6 +84,12 @@ export function run(opts) {
 
   // ----- cluster lookup -----
   const clusters = targets.clusters;
+  // MONTHLY-RUN: two runs that asked other questions are not compared where the questions count (lib-question-marks)
+  const was = prev ? loadMarks(path.join(mroot, prev.date)) : null, is = prev ? loadMarks(path.join(mroot, cur.date)) : null;
+  const changed = prev ? changedMarks(was, is) : [], unknown = unknownMarks(was, is), held = heldBy(changed), marks = prev ? marksNote(changed, prev.date, unknown) : null;
+  const notRead = [];   // the same read as last month's, or no row now: nothing to judge
+  const ofConsole = (r) => r.source === "search-console" || /Search Console/.test(r.position?.source || "");
+  const oldConsole = prev ? oldConsoleLine(pewp, cur.date, prev.date) : null;   // the newest read is no newer than last month's run
   const pageOf = (c) => sitemap?.pages.find((p) => p.cluster === c.id)?.path || (c.targetPage !== "new" ? normPath(c.targetPage) : null);
   const cq = new Map(clusters.map((c) => [c.id, new Set([c.primaryQuery, ...(c.queries || [])].map(norm))]));
   const cqs = new Map(clusters.map((c) => [c.id, new Set((c.questions || []).map(norm))]));
@@ -98,7 +105,7 @@ export function run(opts) {
 
   // ----- rankings: lost positions, no impressions -----
   const rkey = (r) => [norm(r.query), norm(r.location), r.device, norm(r.language), r.engine, r.position?.source || ""].join("|");
-  if (prev) {
+  if (prev && !held.rank) {
     const pm = new Map(prev.rankings.map((r) => [rkey(r), r]));
     const aboveBy = new Map((cur.diff?.rankChanges || []).map((x) => [norm(x.query) + "|" + x.device, x.above]));
     const persist = new Map();
@@ -107,6 +114,7 @@ export function run(opts) {
       if (!cs.length || byMachine.has(norm(r.query))) continue;
       const o = pm.get(rkey(r));
       if (!o) { noise.notComparable++; continue; }
+      if (!ofConsole(r) && o.position?.fetchedAt && o.position.fetchedAt === r.position?.fetchedAt && o.position.value === r.position.value) { notRead.push(`"${r.query}" [${r.location}, ${r.device}]`); continue; }
       const from = o.position?.value ?? null, to = r.position?.value ?? null;
       const impOk = !(typeof o.impressions === "number" && typeof r.impressions === "number") || (o.impressions >= MI && r.impressions >= MI);
       for (const c of cs) {
@@ -122,16 +130,19 @@ export function run(opts) {
         if (to != null) { const p = persist.get(c.id) || { rows: 0, ev: [] }; p.hasValue = true; persist.set(c.id, p); }
       }
     }
+    const nowRank = new Set(cur.rankings.map(rkey));
+    for (const [k, o] of pm) if (!nowRank.has(k) && !ofConsole(o)) notRead.push(`"${o.query}" [${o.location}, ${o.device}]`);
     for (const [id, p] of persist) if (p.rows && !p.hasValue) reasons.get(id).push({ kind: "no-impressions", rule: "MSR-002", significance: `no position for any of its queries in both runs (${prev.date} and ${cur.date}): no impressions in the window`, evidence: { rowsChecked: p.rows, queries: [...new Set(p.ev.map((e) => e.query))], measured: { from: prev.date, to: cur.date } } });
   }
 
   // ----- AI citations: a drop of >= 2 of the samples -----
   const ckey = (r) => [norm(r.question), r.engine, norm(r.location)].join("|");
   const countOf = (r) => Math.round((r.citedShare?.value ?? 0) * (r.runs || 1));
-  if (prev) {
+  if (prev && !held.ai) {
     const pm = new Map(prev.citations.map((r) => [ckey(r), r]));
     for (const r of cur.citations) {
       const o = pm.get(ckey(r)); if (!o) continue;
+      if (o.citedShare?.fetchedAt && o.citedShare.fetchedAt === r.citedShare?.fetchedAt && o.citedShare.value === r.citedShare.value && o.runs === r.runs) { notRead.push(`the ${r.engine} answer to "${r.question}"`); continue; }
       const cs = clusterOfQuestion(r.question); if (!cs.length) continue;
       const drop = o.runs === r.runs ? countOf(o) - countOf(r) : (o.citedShare.value - r.citedShare.value) * Math.max(o.runs, r.runs);
       if (drop >= TH.aiSampleDelta) {
@@ -140,6 +151,8 @@ export function run(opts) {
         for (const c of cs) reasons.get(c.id).push({ kind: "citation-dropped", rule: "MSR-005", significance: `06 9.8: cited in ${countOf(o)} of ${o.runs} answers, now ${countOf(r)} of ${r.runs} (differs by >= ${TH.aiSampleDelta})`, evidence: { question: r.question, engine: r.engine, model: r.model, from: o.citedShare.value, to: r.citedShare.value, runs: { previous: o.runs, current: r.runs }, lostSources: lost, citedInstead: instead, measured: { from: prev.date, to: cur.date } } });
       } else if (countOf(o) !== countOf(r)) noise.citations++;
     }
+    const nowAi = new Set(cur.citations.map(ckey));
+    for (const [k, o] of pm) if (!nowAi.has(k)) notRead.push(`the ${o.engine} answer to "${o.question}"`);
   }
 
   // ----- Core Web Vitals: a status that got worse -----
@@ -264,8 +277,11 @@ export function run(opts) {
   const L = [`# Iterate ${today}: ${nU} cluster${nU === 1 ? "" : "s"} underperform${nU === 1 ? "s" : ""}, ${nN} new cluster${nN === 1 ? "" : "s"} proposed, ${order.length} action${order.length === 1 ? "" : "s"} ranked; nothing in approved/ changed`, ""];
   L.push(`Compared ${prev ? `measure runs ${prev.date} and ${cur.date}` : `only one measure run (${cur.date}): no change can be judged yet, only unplanned demand`}, against ${inp.approved.targets ? `the approved targets (signed by ${lockT?.approvedBy || "unknown"} on ${String(lockT?.approvedAt || "").slice(0, 10)})` : "the UNAPPROVED working targets"}. ${inp.approved.targets ? "" : "Approve them before acting on this. "}These are proposals: they take effect only after the owner approves them (approve.mjs).`, "");
   L.push("A change is only raised when it is big enough not to be chance (06 9.8): a result position moving 3 or more places, an AI answer citing us in 2 or more fewer of the samples, or a Core Web Vitals status getting worse. Smaller moves are counted and ignored.", "");
+  if (marks) L.push(marks, "");
+  if (oldConsole) L.push(oldConsole, "");
+  if (notReadLine(notRead)) L.push(notReadLine(notRead), "");
   L.push("## Clusters that underperform", "");
-  if (!pageChanges.length) L.push(prev ? "None. No cluster lost ground by the rules above." : "Not judged: needs two measure runs.", "");
+  if (!pageChanges.length) L.push(prev ? (notSure(changed, unknown) ? "None seen, but it is not known whether the questions were the same in both runs." : "None. No cluster lost ground by the rules above.") : "Not judged: needs two measure runs.", "");
   for (const pc of pageChanges) { L.push(`### ${pc.primaryQuery} (${pc.cluster}, page ${pc.path || "not built"}, impact ${band.get(pc.cluster)})`); for (const c of pc.changes) { L.push(`- **${c.title}** (effort ${c.effort}, ${c.rule}). Why: ${c.significance}.`); L.push(`  Evidence: ${evidenceLine(c)}`); for (const w of c.what) L.push(`  - ${w}`); } L.push(""); }
   if (siteWide.length) L.push("### Site-wide field speed", "", ...siteWide.map((c) => `- ${String(c.metric).toUpperCase()} on ${c.target}: ${c.from} -> ${c.to} (MSR-006).`), "");
   const stepText = (n) => (n.next.step === "improve" ? `improve ${n.next.page} (Google already shows it, ${n.pageShowings} showings)` : n.next.step === "wait" ? `no page work yet: ${n.answering ? `Google shows the page that answers it (${n.answering}) ${n.pageShowings} times, under ${MI}` : "no page Google shows answers it"}; it mostly shows ${n.shownPage} (${n.shownPageShowings} showings). Read the phrases first` : n.next.step === "planned" ? `already planned (${n.next.cluster}${n.next.page ? ", page " + n.next.page : ""}): check that the page is built and linked` : `plan a page: ${n.shownPage ? `Google shows no page that answers it (it shows ${n.shownPage}, ${n.shownPageShowings} showings)` : "the export names no page for it"}`);

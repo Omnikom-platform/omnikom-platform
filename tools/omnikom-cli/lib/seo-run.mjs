@@ -9,7 +9,7 @@
 // runs; it is WAITING with its brief until its outputs are written after the run began; a script that exits 3 with a NEEDS-INPUT line is WAITING too, for the owner's answers), PARTIAL (exit 0
 // with `PARTIAL: <what is missing>` as the last line: what was read is kept, a resume runs the step again), FAILED (any other exit, a timeout, exit 0 without evidence). NOT RUN is the seventh
 // label: a step no run has reached (filtered out by --only/--from/--module, or never started).
-import { mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync, existsSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, renameSync, rmSync, unlinkSync, existsSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { join, relative, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -279,7 +279,9 @@ export async function runSeo(o) {
   const mode = wholeFresh ? 'FRESH' : 'RESUME';
   const discarded = wholeFresh ? steps.filter(s => (prior && prior.steps.some(e => e.id === s.id && e.state === 'RUN')) || evidenceState(s, vars, { since: 0 }).state === 'done').map(s => s.id) : [];
   if (wholeFresh) prior = null;
-  const forcedFor = id => Boolean(o.fresh || o.from !== undefined || (o.again || []).includes(id));   // --again: only the named steps are redone
+  // the monthly snapshot opened no browser: outside the monthly run its missing lab speed is read again
+  const noLab = () => { try { return JSON.parse(readFileSync(join(JSON.parse(readFileSync(`${vars.runDir}/snapshots/latest.json`, 'utf8')).dir, '_site.json'), 'utf8')).neverBrowser === true; } catch { return false; } };
+  const forcedFor = id => Boolean(o.fresh || o.from !== undefined || (o.again || []).includes(id) || (id === 'snapshot' && (!inMonth || (o.only || []).includes(id)) && noLab()));   // --again: only the named steps are redone
   const fileVars = o.envFile ? envFileVars(o.envFile) : {};
   const secrets = { ...env, ...fileVars };   // for redaction only: a value of the env file is masked like one of the environment
   const keyPresent = n => { const v = Object.hasOwn(fileVars, n) ? fileVars[n] : env[n]; return typeof v === 'string' && v !== ''; };
@@ -303,6 +305,10 @@ export async function runSeo(o) {
   mkdirSync(vars.work, { recursive: true });
   if (slug && !o.resume) writeFileSync(`${pewp}/run-key.json`, JSON.stringify({ key: url, client }, null, 1) + '\n');   // the key only (a resume finds it there; without it the folder is refused above); that the business has no site is position.json's
   if (newSlug) writeFileSync(posPath, JSON.stringify({ position: { site: 'none' }, answers: [] }, null, 1) + '\n');   // a new run for a client with no site: the same file position.mjs writes, never a "site" in run-key.json
+  // MONTHLY-RUN: a whole full run is a new gather, so it ends what month.json holds back (lib/seo-month.mjs); a resume, and a run of named steps, leaves it
+  const monthFile = `${pewp}/month.json`;
+  if (!o.resume && !o.only && o.from === undefined && o.module === undefined) rmSync(monthFile, { force: true });
+  const inMonth = existsSync(monthFile);
   const runStartMs = prior && Date.parse(prior.runStartedAt) ? Date.parse(prior.runStartedAt) : Date.now();
   const entries = new Map((prior ? prior.steps : []).map(e => [e.id, e]));
   const { rulings, problem: rulingsProblem } = readRulings(pewp);   // once, here: what a ruling does to the run is decided by these, never by a file read later
@@ -392,6 +398,13 @@ export async function runSeo(o) {
     if (pr && pr.mode === 'BLOCKED') return { final: { entry: blocked(step, pr.reason), how: null, store: true } };   // nothing runs on a guessed fact; the row names the question
     if (!selected.has(step.id)) return { final: { entry: entries.get(step.id) || null, how: null, store: false } };   // not selected: neither run nor judged; the table says what the run log says, and the log is not touched
     if (step.hold) return { final: { entry: { id: step.id, module: step.module, state: HELD, line: step.hold, endedAt: iso(Date.now()) }, how: null, store: true } };   // HOLDCOPY: before any evidence, adoption or run: a held step is never started, --only and --fresh do not lift it; taking `hold` off the manifest step does
+    // MONTHLY-RUN: once a client is on the monthly run, a resume never asks the AI assistants on its own: the answer of the full run stays, else a person's turn (--only or --again names the step to run it)
+    if (step.hits === 'third-party:ai-engines' && inMonth && !(o.only || []).includes(step.id) && o.module === undefined && !forcedFor(step.id)) {
+      const e = entries.get(step.id);
+      if (e && e.state === 'RUN') return { final: { entry: e, how: 'already done', store: false } };
+      const waiting = { who: ['a person'], brief: 'the monthly run asks no assistant: a person asks the two locked questions', inputs: step.inputs, outputs: step.outputs, evidence: step.evidence, runStartedAt: iso(runStartMs) };
+      return { final: { entry: { id: step.id, module: step.module, state: 'WAITING', waiting, endedAt: iso(Date.now()) }, how: null, store: true } };
+    }
     if (step.waiting) {
       const ev = waitingDone(step);
       if (ev) return { final: { entry: runEntry(step, ev, { startedAt: iso(runStartMs), endedAt: iso(Date.now()) }), how: 'outputs written', store: true } };

@@ -758,6 +758,8 @@ export const KILLER_COVERS = {
   'commands/session.mjs': 'sessionTests',
   'commands/skill.mjs': 'skillCheckTests',
   'commands/seo.mjs': 'seoRunTests',
+  'commands/improve.mjs': 'improveTests',
+  'lib/seo-month.mjs': 'improveTests',
   'lib/seo-run.mjs': 'seoRunTests',
   'commands/journey.mjs': 'journeyTests',
   'sessions/kinds.json': 'sessionCheckTests',

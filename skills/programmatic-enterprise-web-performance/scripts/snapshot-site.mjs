@@ -1,5 +1,5 @@
 // Usage: node snapshot-site.mjs <url> <out dir> [--max-pages 16] [--per-group 2] [--include /a,/b]
-//        [--exclude "<regex>"]... [--gap-ms 4000] [--retry-wait-ms 90000] [--ignore-robots] [--no-browser]
+//        [--exclude "<regex>"]... [--gap-ms 4000] [--retry-wait-ms 90000] [--ignore-robots] [--no-browser] [--never-browser]
 //        [--desktop] [--runs 3] [--page-cap-s 180] [--max-minutes 90] [--busy-threshold 35] [--note "<text>"]
 // Never hangs: every Chrome command has a time limit, one page measurement is capped (--page-cap-s; on failure Chrome
 // is restarted and the run moves on), and the whole run stops at --max-minutes (exit 4, what was saved is kept).
@@ -75,7 +75,10 @@ if (mangled.length) {
 }
 const excludes = excludeSrc.map((r) => new RegExp(r));
 const ignoreRobots = args.includes("--ignore-robots");
-const useBrowser = !args.includes("--no-browser");
+// --never-browser (the monthly run): no lab pass and no Edge read, a wall stays a wall
+const neverBrowser = args.includes("--never-browser");
+const useBrowser = !neverBrowser && !args.includes("--no-browser");
+const orderOf = (wall) => pathsFor(country, wall).filter((p) => !(neverBrowser && p.endsWith("-edge")));
 const profiles = args.includes("--desktop") ? ["mobile", "desktop"] : ["mobile"];
 const note = opt("--note", "");
 // --country US: a US client's site is read by the US exits and the real Edge when the plain request meets a wall (lib-snapwall.mjs pathsFor)
@@ -87,7 +90,8 @@ const LIMIT = 190 * 1024;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // PEWP_SNAPWALL_SEAM (tests only): a module whose `readers` replace every real reader (plain, socks, usEdge, laptopEdge), so no test reaches the network or Edge
-const seam = process.env.PEWP_SNAPWALL_SEAM ? (await import(process.env.PEWP_SNAPWALL_SEAM)).readers : null;
+const seamModule = process.env.PEWP_SNAPWALL_SEAM ? await import(process.env.PEWP_SNAPWALL_SEAM) : null;
+const seam = seamModule?.readers || null, launch = seamModule?.launchBrowser || launchBrowser;
 const readers = seam || realReaders({ ua: UA });
 const origin = start.origin;
 const log = (s) => console.log(s);
@@ -270,14 +274,14 @@ try {
     const tried = [];
     let chosen = null;
     gateMode = true;
-    let order = pathsFor(country);
+    let order = orderOf();
     for (let i = 0; i < order.length; i++) {
       const p = order[i];
       readPath = p;
       const ch = await getChain(start.href), f = ch.final;
       const w = f.error || f.excluded ? null : wallOf({ status: f.status, body: f.body, headers: f.headers });
       tried.push({ path: p, status: f.status ?? ("error: " + f.error), ...(w ? { wall: w.kind, text: w.text } : {}) });
-      if (w) { if (i === 0) order = pathsFor(country, w); continue; }   // CLOUDFLARE_LOCAL_EDGE (lib-snapwall.mjs): a Cloudflare wall shortens the list to the laptop Edge
+      if (w) { if (i === 0) order = orderOf(w); continue; }   // CLOUDFLARE_LOCAL_EDGE (lib-snapwall.mjs): a Cloudflare wall shortens the list to the laptop Edge
       if (f.error && p !== "plain") continue;   // that reader could not run (no Edge, no tunnel): the next path is tried
       chosen = p; gateHome = ch; break;          // clean, or a site that did not answer at all (plain error: the old behaviour, no escalation)
     }
@@ -387,7 +391,7 @@ try {
   // Browser pass: real Chrome, one page at a time, the same 429 rule.
   if (useBrowser && readPath !== "plain") { site.browserSkipped = `the site was read by ${readPath} (the plain request was walled): the headless Chrome pass would only see the wall, so no lab speed was taken; use PageSpeed Insights`; log(site.browserSkipped); }
   else if (useBrowser) {
-    browser = await launchBrowser();
+    browser = await launch();
     site.browser = browser.version;
     site.browserFailures = [];
     // One page can never hold the run: a measurement that errors or passes the page cap is recorded, Chrome is
@@ -401,7 +405,7 @@ try {
         site.browserFailures.push({ url, profile, error: String(err.message || err).slice(0, 200) });
         log(`  browser failed on ${url}: ${err.message}; restarting Chrome`);
         try { await Promise.race([browser.close(), sleep(10000)]); } catch {}
-        browser = await launchBrowser();
+        browser = await launch();
         return null;
       } finally { clearTimeout(timer); }
     };
@@ -457,7 +461,7 @@ try {
     site.machineLoad = { cpuPctAvg: avg == null ? null : Number(avg.toFixed(1)), cpuPctMax: max == null ? null : Number(max.toFixed(1)), samples: v.length, thresholdPct: busyPct };
     if (v.length) log(`machine load during speed runs: avg ${Math.round(avg)}% max ${Math.round(max)}% -> speed ${avg > busyPct ? "UNTRUSTED" : "trusted"}`);
     else log("machine load during speed runs: not sampled -> speed UNTRUSTED");
-  } else site.machineLoad = null;
+  } else { site.machineLoad = null; if (neverBrowser) site.neverBrowser = true, site.browserSkipped = "no browser was opened (--never-browser): no lab speed was taken"; }
   Object.assign(site, { finishedAt: new Date().toISOString(), requests, rateLimited });
   // REF-013: every service worker any measured page registered, in the shape ref-sw.mjs reads.
   if (useBrowser) {

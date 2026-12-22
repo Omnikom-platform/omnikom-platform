@@ -447,14 +447,18 @@ export function evidenceState(step, vars, { since = 0, allFresh = false, io } = 
 
 // An input (or a staleOn file: optional key, read ONLY here, so a missing one is no error and no preflight reads it) newer than the evidence: the newest input file against the oldest of the patterns' newest files (only the evidence the step writes counts), by more than the slack. For a person approval an input with the bytes of one of the step's evidence files is not newer (SKILL-ADOPT-1).
 // `files` is evidenceState's. -> null | { input, inputMtime, evidenceMtime } (ISO times)
+// month.json (omnikom improve): the files a monthly run made, by their path in the run folder, with their file time. Such a file makes no step of the full run stale
+// while its time is that one; any later change counts again.
+const monthMade = (vars, fs) => { try { return JSON.parse(fs.readFileSync(path.join(vars.pewp, "month.json"), "utf8")).made || {}; } catch { return {}; } };
 export function inputNewer(step, vars, files, { io } = {}) {
   const fs = ioOf(io), newestOf = new Map();
   for (const f of files) if (f.out) newestOf.set(f.glob, Math.max(newestOf.get(f.glob) || 0, f.mtimeMs));
   if (newestOf.size === 0) return null;
   const evidenceAt = Math.min(...newestOf.values());
   const approved = step.needsPerson === true ? files.filter((f) => f.out) : [];   // a person approval: an input with the approved copy's own bytes is not newer
+  const made = vars?.pewp ? monthMade(vars, fs) : null, isMade = (f) => !!made && made[path.relative(path.dirname(vars.pewp), f.path).split(path.sep).join("/")] === f.mtimeMs;
   let newest = null;
-  for (const i of [...(step.inputs || []), ...(step.staleOn || [])]) for (const f of liveFiles(substitute(i, vars), fs)) if ((!newest || f.mtimeMs > newest.mtimeMs) && !approved.some((e) => sameBytes(e.path, f.path, fs))) newest = f;
+  for (const i of [...(step.inputs || []), ...(step.staleOn || [])]) for (const f of liveFiles(substitute(i, vars), fs)) if (!isMade(f) && (!newest || f.mtimeMs > newest.mtimeMs) && !approved.some((e) => sameBytes(e.path, f.path, fs))) newest = f;
   if (!newest || newest.mtimeMs - evidenceAt <= SLACK_MS) return null;
   return { input: newest.path, inputMtime: new Date(newest.mtimeMs).toISOString(), evidenceMtime: new Date(evidenceAt).toISOString() };
 }

@@ -33,12 +33,12 @@ export const streetAddress = (phrase, need, industry) => isAddress(phrase, need,
 // it holds the pages per query). upTo: only measure runs up to that day. -> {source, start, end, fetchedAt, rows, pages} or null.
 export function newestExport(pewp, { upTo = null } = {}) {
   const found = [], root = path.join(pewp, "measure");
-  for (const d of fs.existsSync(root) ? fs.readdirSync(root).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && (!upTo || x <= upTo)) : []) {
+  for (const d of fs.existsSync(root) ? fs.readdirSync(root).filter((x) => /^\d{4}-\d{2}-\d{2}/.test(x) && (!upTo || x.slice(0, 10) <= upTo)) : []) {
     const g = jr(path.join(root, d, "gsc.json"));
     const q = g?.status === "ok" ? g.tables?.current?.query || [] : [];
     if (!q.length) continue;
     found.push({
-      source: "measure/" + d + "/gsc.json", start: g.windows?.current?.start || null, end: g.windows?.current?.end || d, fetchedAt: g.fetchedAt || null, rank: 1,
+      source: "measure/" + d + "/gsc.json", start: g.windows?.current?.start || null, end: g.windows?.current?.end || d.slice(0, 10), fetchedAt: g.fetchedAt || null, rank: 1,
       rows: q.map((r) => ({ query: r.keys[0], impressions: r.impressions, clicks: r.clicks, position: r.position })),
       pages: (g.tables.current.queryPage || []).map((r) => ({ query: r.keys[0], page: r.keys[1], impressions: r.impressions })),
     });
@@ -54,6 +54,13 @@ export function newestExport(pewp, { upTo = null } = {}) {
     found.push({ source: "research/gsc.json", start: res.range?.start || null, end: res.range?.end || "", fetchedAt: res.generatedAt || null, rank: 0, rows: [...byQuery.values()].map(({ at, ...q }) => ({ ...q, position: q.impressions ? at / q.impressions : null })), pages: [...byPage.values()] });
   }
   return found.sort((a, b) => String(b.end).localeCompare(String(a.end)) || b.rank - a.rank)[0] || null;
+}
+
+// the sentence when the newest Search Console read (the run's own, else any export on file) is that old; null = it is newer, or there never was one
+export function oldConsoleLine(pewp, date, previousDate) {
+  const own = jr(path.join(pewp, "measure", date, "gsc.json")), newest = newestExport(pewp);
+  const day = [own?.status === "ok" ? own.fetchedAt : null, newest?.fetchedAt || newest?.end].filter(Boolean).map((x) => String(x).slice(0, 10)).sort().at(-1);
+  return day && day <= previousDate ? `Search Console was last read on ${day}, not since last month's run of ${previousDate}: its numbers are not this month's.` : null;
 }
 // the same export by day and device, when a file measure/<date>.../query-date-device.json covers all its days: [{query, day, device, impressions, clicks}]
 // cut to those days, else null (only totals are held)

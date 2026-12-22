@@ -5,6 +5,7 @@
 //   build <url> [--max-questions 8]     the two texts from business.json (kind, vocabulary, places, name) and ai-oneshot-ask.md / ai-oneshot-follow-up.md:
 //                                       research/ai-oneshot-prompt.json and ai-oneshot-1.txt / -2.txt. Every question names its place in full (city, state,
 //                                       country); a US place without its state is BLOCKED; the business's name or address in message 1 is REFUSED.
+//   lock <url> --new-sitting            a new dated folder for the SAME locked texts (a month later): nothing is read again, older replies stay untouched.
 //   lock <url> --by "<who read both>"   the texts as read: captures/ai-oneshot/prompt-lock.json. Every later command builds the texts again and refuses
 //                                       when they differ from the lock (nothing is sent or saved under a changed text).
 //   clip <url> <engine> <1|2>           puts the locked text on the clipboard (Windows) and reads it back. The text is pasted, never typed.
@@ -136,7 +137,22 @@ function build(ctx, a) {
 // of its own prompt-lock.json's lockedAt date) and every later sitting in captures/ai-oneshot/<YYYY-MM-DD>/ (the day its lock was written). The CURRENT sitting is the newest
 // dated folder, else the flat folder. lock makes a new dated folder only when the current sitting holds replies to another prompt; nothing is ever moved or deleted.
 const sittingDir = (ctx) => sittingDirOf(ctx.pewp);
+// MONTHLY-RUN: a new dated sitting for the SAME locked questions, so a later month can ask them again; every older sitting's files stay as they are
+const SITTING_DAYS = 20;   // a sitting with replies younger than this is still this month's
+function newSitting(ctx) {
+  const f = F(ctx), was = J(f.lock);
+  if (!was) throw new Blocked("the two texts were never locked | unblocks: node ai-oneshot.mjs build <url>, then lock <url> --by \"<who read both texts>\"");
+  if (compose(ctx, was.max).promptHash !== was.promptHash) throw new Refused("the questions changed since they were locked: build the texts, read them and lock them again by hand");
+  const today = iso().slice(0, 10), day = String(was.lockedAt).slice(0, 10);
+  const replies = fs.existsSync(f.dir) ? fs.readdirSync(f.dir).filter((x) => /-(1|2)\.json$/.test(x)) : [];
+  if (!replies.length || (Date.parse(today) - Date.parse(day)) / 864e5 < SITTING_DAYS) return `OK ai-oneshot lock: the sitting of ${day} is still open (${replies.length} reply file(s)); no new one`;
+  const next = F(ctx, path.join(ctx.pewp, "captures", "ai-oneshot", today));
+  W(next.lock, { ...was, lockedAt: iso() });
+  return `OK ai-oneshot lock: a new sitting for the same locked questions (${was.promptHash.slice(0, 8)}); the sitting of ${day} is untouched\n  -> ${next.lock}`;
+}
+
 function lock(ctx, a) {
+  if (a.has("new-sitting")) return newSitting(ctx);
   let f = F(ctx);
   const built = J(f.prompt), by = a.get("by");
   if (!built) throw new Blocked("no built prompt | unblocks: node ai-oneshot.mjs build <url>");
@@ -440,7 +456,7 @@ function adopt(ctx, a) {
 
 // ---------------------------------------------------------------- command line
 const USAGE = "usage: node ai-oneshot.mjs build|lock|clip|box|save|blocked|count|adopt <url> [engine] [1|2] [--file F | --from-clipboard] [--by WHO] [--reason WHY] [--retire-old] [--now ISO] [--signed-in] [--browser B] [--mode M] [--max-questions N] [--cwd DIR]";
-const FLAGS = new Set(["retire-old", "signed-in", "from-clipboard", "owner-pasted"]), CMDS = { build, lock, clip, box, save, blocked, count, adopt };
+const FLAGS = new Set(["retire-old", "signed-in", "from-clipboard", "owner-pasted", "new-sitting"]), CMDS = { build, lock, clip, box, save, blocked, count, adopt };
 if (isMain(import.meta.url)) {
 try {
   const argv = process.argv.slice(2), pos = [], opt = new Map();

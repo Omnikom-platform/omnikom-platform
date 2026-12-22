@@ -47,7 +47,9 @@ if (isMain(import.meta.url)) {
   catch (e) { console.error(`usage: node live-target.mjs <url> [--fresh] [--max-age-days 7] [--cwd DIR] [-- <snapshot-site options>]: ${e.message}`); process.exit(2); }
   const last = latestComplete(loc.snapshots);
   const pointer = (dir, finishedAt, reused) => { fs.mkdirSync(loc.snapshots, { recursive: true }); fs.writeFileSync(path.join(loc.snapshots, "latest.json"), JSON.stringify({ dir, finishedAt, reused, at: new Date().toISOString() }, null, 1) + "\n"); };
-  if (last && !a.includes("--fresh") && Date.now() - Date.parse(last.finishedAt) < maxAge) { pointer(last.dir, last.finishedAt, true); console.log(`REUSE ${last.dir} (finished ${last.finishedAt})`); process.exit(0); }
+  // a snapshot the monthly run took (no browser, so no lab speed) is reused only by a run that opens no browser either
+  const noLab = last?.site.neverBrowser === true && !pass.includes("--never-browser") && !pass.includes("--no-browser");
+  if (last && !noLab && !a.includes("--fresh") && Date.now() - Date.parse(last.finishedAt) < maxAge) { pointer(last.dir, last.finishedAt, true); console.log(`REUSE ${last.dir} (finished ${last.finishedAt})`); process.exit(0); }
   let name = new Date().toISOString().slice(0, 10);
   for (let n = 2; fs.existsSync(path.join(loc.snapshots, name)); n++) name = `${new Date().toISOString().slice(0, 10)}-${n}`;
   const dir = path.join(loc.snapshots, name);

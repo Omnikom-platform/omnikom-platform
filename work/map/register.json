@@ -7526,6 +7526,11 @@
    "code": [
     "skills/programmatic-enterprise-web-performance/scripts/measure.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/measure-sources.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-question-marks.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-monthly.mjs",
+    "tools/omnikom-cli/commands/improve.mjs",
+    "tools/omnikom-cli/lib/seo-month.mjs",
+    "tools/omnikom-cli/test/improve.mjs",
     "skills/programmatic-enterprise-web-performance/measure/run.mjs",
     "skills/programmatic-enterprise-web-performance/schemas/measure-methods.json",
     "skills/programmatic-enterprise-web-performance/rules/ctr-curve.json",

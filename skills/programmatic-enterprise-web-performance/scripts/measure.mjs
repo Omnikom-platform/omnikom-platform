@@ -15,8 +15,11 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { locate, markStage, load as loadState } from "./state.mjs";
 import { diffGrid } from "./local-grid.mjs";
-import { readShown, byDayOf } from "./lib-loop-needs.mjs";
+import { readShown, byDayOf, automatedIn, oldConsoleLine } from "./lib-loop-needs.mjs";
 import { contextOf, industryOf } from "./lib-phrase-worth.mjs";
+import { automatedPhrases } from "./lib-machine-showings.mjs";
+import { MARKS_FILE, marksOf, loadMarks, changedMarks, unknownMarks, notSure, notReadLine, holdBack } from "./lib-question-marks.mjs";
+import { sittingName } from "./lib-sitting.mjs";
 import { resolveInputs } from "./approve.mjs";
 import { ENGINES, observationsFrom, fillEngines, isIsoDate } from "./lib-prompt-map.mjs";
 import { loadPromptMap, PromptMapError } from "./lib-prompt-plan.mjs";
@@ -125,7 +128,7 @@ export const promptObserved = (r) => ENGINES.some((e) => r.engines?.[e] && (r.en
 // The diff of two months. A flip needs a real observation on BOTH sides: first looks (null -> value) and lost looks (value -> null) are listed, never called changes.
 export function diffPromptMonths(prev, cur) {
   if (!prev) return { baseline: true, note: "First prompt-map run: nothing to compare yet. This month is the baseline for the next." };
-  const d = { baseline: false, previousDate: prev.date, currentDate: cur.date, changes: [], firstLooks: [], lostLooks: [], rowsAdded: [], rowsRemoved: [] };
+  const d = { baseline: false, previousDate: prev.date, currentDate: cur.date, changes: [], firstLooks: [], lostLooks: [], rowsAdded: [], rowsRemoved: [], notRead: [] };
   const was = new Map((prev.rows || []).map((r) => [r.id, r])), now = new Map((cur.rows || []).map((r) => [r.id, r]));
   for (const r of cur.rows || []) {
     const o = was.get(r.id);
@@ -135,6 +138,7 @@ export function diffPromptMonths(prev, cur) {
       const sawA = a.named != null || a.cited != null, sawB = b.named != null || b.cited != null;
       if (!sawA && sawB) { d.firstLooks.push({ id: r.id, prompt: r.prompt, engine: e, named: b.named ?? null, cited: b.cited ?? null }); continue; }
       if (sawA && !sawB) { d.lostLooks.push({ id: r.id, prompt: r.prompt, engine: e, named: a.named ?? null, cited: a.cited ?? null, lastSeen: a.at ?? null }); continue; }
+      if (sawA && sawB && a.at && a.at === b.at && a.named === b.named && a.cited === b.cited && a.pageCited === b.pageCited) { d.notRead.push(`the ${e} answer to "${r.prompt}"`); continue; }   // the same look, not this month's
       for (const f of ["named", "cited"]) if (a[f] != null && b[f] != null && a[f] !== b[f]) d.changes.push({ id: r.id, prompt: r.prompt, engine: e, field: f, from: a[f], to: b[f], kind: b[f] ? "gained" : "lost" });
       if (a.cited === true && b.cited === true && a.pageCited && b.pageCited && a.pageCited !== b.pageCited) d.changes.push({ id: r.id, prompt: r.prompt, engine: e, field: "pageCited", from: a.pageCited, to: b.pageCited, kind: "page" });
     }
@@ -327,7 +331,9 @@ async function collectRankings(cfg, loc, tInfo, gsc, capDir) {
 const AI_WAIT_BRIEF = "1) node scripts/ai-oneshot.mjs <target> build; 2) node scripts/ai-oneshot.mjs <target> lock --by NAME; 3) the ai-ask step (or clip, box and save the reply by hand); 4) node scripts/ai-oneshot.mjs <target> count; 5) node scripts/import-ai.mjs <target>";
 async function collectAi(ctx, cfg, tInfo, capDir, competitors, plan) {
   const out = { status: "ok", rows: [], notes: [], rejected: [], competitors };
-  const { caps, skippedMd } = await loadAiCaptures(capDir);
+  const loaded = await loadAiCaptures(capDir), skippedMd = loaded.skippedMd;
+  // MONTHLY-RUN: a counted reply of an earlier sitting (ai-oneshot count stamps promptHash) is not this month's answer
+  const sitting = sittingName(ctx.pewp), caps = sitting ? loaded.caps.filter((c) => !(c.promptHash && String(c.capturedAt).slice(0, 10) < sitting)) : loaded.caps;
   const ar = aiRowsFromCaptures(caps, { domain: cfg.domain, aliases: cfg.aliases, competitors }); out.rows.push(...ar.rows); out.rejected.push(...ar.rejected, ...skippedMd);
   // the saved replies are the only source (owner 2026-12-06): no reply counted yet = waiting for a person, never blocked
   if (!out.rows.length) return { status: "waiting", blocked: { source: "ai-replies", reason: "no counted AI reply is saved in captures/ai yet", unblock: AI_WAIT_BRIEF }, rows: [], rejected: out.rejected, notes: ["no saved AI replies in " + capDir] };
@@ -371,7 +377,7 @@ function gridRuns(loc) {
   const dir = path.join(loc.pewp, "local"); if (!fs.existsSync(dir)) return { cur: null, prev: null };
   const ds = fs.readdirSync(dir).filter((d) => /^\d{4}-\d{2}-\d{2}/.test(d) && fs.existsSync(path.join(dir, d, "grid.json"))).sort();
   const rd = (d) => { const j = readJson(path.join(dir, d, "grid.json")); return j?.status === "ok" ? j : null; };
-  return { cur: ds.length ? rd(ds.at(-1)) : null, prev: ds.length > 1 ? rd(ds.at(-2)) : null };
+  return { cur: ds.length ? rd(ds.at(-1)) : null, prev: ds.length > 1 ? rd(ds.at(-2)) : null, curDay: ds.length ? ds.at(-1).slice(0, 10) : null };
 }
 function latestLocal(loc, kind) {
   const dir = path.join(loc.pewp, "local");
@@ -382,7 +388,7 @@ function latestLocal(loc, kind) {
 
 // ---------- rules MSR-001..010 ----------
 export function evaluateRules(cur, prev, diff, cfg, tInfo, loc, ctr) {
-  const th = cfg.thresholds; const findings = [], blockedRules = [];
+  const th = cfg.thresholds; const findings = [], blockedRules = [], notes = [];
   const block = (rule, source, reason, unblock) => blockedRules.push({ rule, status: "BLOCKED", source, reason, unblock });
   const add = (rule, title, detail, evidence, significance, fix) => findings.push({ rule, severity: "W", title, detail, evidence, significance, fix });
   const gsc = cur.gsc, tq = new Set(tInfo.queries.map(nfkc));
@@ -429,7 +435,13 @@ export function evaluateRules(cur, prev, diff, cfg, tInfo, loc, ctr) {
   else {
     const topPage = new Map();
     for (const r of rowsOf("current", "queryPage")) { const k = nfkc(r.keys[0]); if (!topPage.has(k) || topPage.get(k).impressions < r.impressions) topPage.set(k, { page: r.keys[1], impressions: r.impressions }); }
-    for (const r of rowsOf("current", "query")) {
+    // showings that look automated (lib-machine-showings) are not a person who chose not to click
+    const all = rowsOf("current", "query"), byDay = byDayOf(loc.pewp, gsc.windows?.current);
+    const machine = automatedPhrases(automatedIn(all.map((r) => ({ query: r.keys[0], impressions: r.impressions, clicks: r.clicks })), readJson(path.join(loc.pewp, "business.json")), byDay));
+    const left = all.filter((r) => machine.has(r.keys[0])), showings = left.reduce((n, r) => n + r.impressions, 0);
+    if (left.length) notes.push({ rule: "MSR-004", showings, phrases: left.length, note: `MSR-004 (low click-through) leaves out ${showings} showings in ${left.length} phrases that look automated (an inference, not proven).` });
+    for (const r of all) {
+      if (machine.has(r.keys[0])) continue;
       if (!tq.has(nfkc(r.keys[0])) || r.position > 5 || r.impressions < th.minImpressions) continue;
       const exp = ctr.positions[Math.min(10, Math.max(1, Math.round(r.position))) - 1];
       if (r.ctr < th.ctrFloorRatio * exp) add("MSR-004", `Low click-through: "${r.keys[0]}"`, `Position ${r.position.toFixed(1)} but only ${fmtPct(r.ctr)} click (expected about ${fmtPct(exp)} at that position). Look at the title and description of ${topPage.get(nfkc(r.keys[0]))?.page || "the ranking page"}.`, { ctr: sf(r.ctr, "query"), position: sf(r.position, "query", { estimate: true }), impressions: sf(r.impressions, "query"), expectedCtr: fact(exp, ctr.source, null, null, { estimate: true }), page: topPage.get(nfkc(r.keys[0]))?.page || null }, `CTR < ${th.ctrFloorRatio} x expected CTR at position <= 5 with >= ${th.minImpressions} impressions`, "Rewrite the title and meta description to match the search intent.");
@@ -500,7 +512,7 @@ export function evaluateRules(cur, prev, diff, cfg, tInfo, loc, ctr) {
     }
     for (const c of diff.grid?.perCity || []) if (c.left3 >= 2 || c.net3 <= -2) add("MSR-010", `Lost map-pack positions: "${c.query}" around ${c.city}`, `${c.left3} grid points left the 3-pack and ${c.entered3} entered it since the previous grid (share of local voice ${c.solv3From == null ? "?" : Math.round(c.solv3From * 100) + "%"} -> ${c.solv3To == null ? "?" : Math.round(c.solv3To * 100) + "%"}).`, { perCity: c, file: grid._file }, "06 9.8 style: the 3-pack points changed by 2 or more between identical points (same query, city, coordinates, device, language)", "Check the listing, recent reviews and what the competitors in the pack changed.");
   }
-  return { findings, blocked: blockedRules };
+  return { findings, blocked: blockedRules, notes };
 }
 
 // ---------- diff against the last earlier run ----------
@@ -566,22 +578,27 @@ export function diffRuns(prev, cur, cfg) {
   // rankings: only identical (query, engine, source, place, device, language) are compared; never across places
   // a pair read by two methods is never a change (A4): it is one "method changed" line
   const pRank = methodRows(prev.rankings?.rows, "rank"), cRank = methodRows(cur.rankings?.rows, "rank"), pAi = methodRows(prev.ai?.rows, "ai"), cAi = methodRows(cur.ai?.rows, "ai");
+  d.notRead = [];   // a read of the same day as last month's is that read again, and a place with no row now was not read
   d.methodChanges = []; d.methodRejected = [...pRank.rejected, ...cRank.rejected, ...pAi.rejected, ...cAi.rejected];
   const pr = new Map(pRank.rows.map((r) => [rankKey(r), r])); d.rankChanges = []; d.rankingsNotComparable = 0;
   for (const r of cRank.rows) {
     const o = pr.get(rankKey(r)); if (!o) { d.rankingsNotComparable++; continue; }
     if (o.method !== r.method) { d.methodChanges.push({ kind: "rank", key: `${r.query} [${r.source}, ${r.location}, ${r.device}]`, from: o.method, to: r.method }); continue; }
+    if (o.position.fetchedAt && o.position.fetchedAt === r.position.fetchedAt && o.position.value === r.position.value) { d.notRead.push(`"${r.query}" [${r.location}, ${r.device}]`); continue; }   // the same read again, Search Console's too
     const from = o.position.value, to = r.position.value; if (from == null && to == null) continue;
     const delta = from == null ? null : to == null ? null : to - from;
     const significant = delta != null && Math.abs(delta) >= th.positionDelta && (r.source !== "search-console" || (r.impressions >= th.minImpressions && (o.impressions || 0) >= th.minImpressions));
     d.rankChanges.push({ query: r.query, source: r.source, location: r.location, device: r.device, language: r.language, from, to, delta, significant, entered: from == null && to != null, dropped: from != null && to == null, above: r.above || null });
   }
+  const nowRank = new Set(cRank.rows.map(rankKey));
+  for (const [k, o] of pr) if (!nowRank.has(k) && (o.source !== "search-console" || cur.gsc?.status !== "ok")) d.notRead.push(`"${o.query}" [${o.location}, ${o.device}]`);
   d.rankGains = d.rankChanges.filter((c) => c.significant && c.delta < 0 || c.entered); d.rankLosses = d.rankChanges.filter((c) => c.significant && c.delta > 0 || c.dropped);
   // AI citations: shares, not single answers; new / lost citations
   const pa = new Map(pAi.rows.map((r) => [nfkc(r.question) + "|" + r.engine, r])); d.aiChanges = []; d.newCitations = []; d.lostCitations = [];
   for (const r of cAi.rows) {
     const o = pa.get(nfkc(r.question) + "|" + r.engine); if (!o) continue;
     if (o.method !== r.method) { d.methodChanges.push({ kind: "ai", key: `${r.question} [${r.engine}]`, from: o.method, to: r.method }); continue; }
+    if (o.citedShare.fetchedAt && o.citedShare.fetchedAt === r.citedShare.fetchedAt && o.citedCount === r.citedCount && o.runs === r.runs) { d.notRead.push(`the ${r.engine} answer to "${r.question}"`); continue; }
     const countDelta = r.citedCount - o.citedCount;
     const sig = o.runs === r.runs ? Math.abs(countDelta) >= th.aiSampleDelta : Math.abs(r.citedShare.value - o.citedShare.value) * Math.max(o.runs, r.runs) >= th.aiSampleDelta;
     d.aiChanges.push({ question: r.question, engine: r.engine, from: { cited: o.citedCount, runs: o.runs, share: o.citedShare.value }, to: { cited: r.citedCount, runs: r.runs, share: r.citedShare.value }, countDelta, significant: sig, fromDate: o.citedShare.fetchedAt, toDate: r.citedShare.fetchedAt });
@@ -589,6 +606,8 @@ export function diffRuns(prev, cur, cfg) {
     for (const x of B) if (!A.has(x)) d.newCitations.push({ question: r.question, engine: r.engine, domain: x, ours: isOurs(x, cfg.domain, cfg.aliases) });
     for (const x of A) if (!B.has(x)) d.lostCitations.push({ question: r.question, engine: r.engine, domain: x, ours: isOurs(x, cfg.domain, cfg.aliases) });
   }
+  const nowAi = new Set(cAi.rows.map((r) => nfkc(r.question) + "|" + r.engine));
+  for (const [k, o] of pa) if (!nowAi.has(k)) d.notRead.push(`the ${o.engine} answer to "${o.question}"`);
   d.methodChanged = d.methodChanges.length;
   // authority: referring domains gained / lost (only meaningful when the Common Crawl release differs)
   const pa2 = prev.authority, ca = cur.authority;
@@ -632,6 +651,9 @@ export function writeReport(dir, ctx) {
   headline += `. ${rules.findings.length} things to look at, ${blockedAll.length} parts not measured yet.`;
   L.push(`# How ${cfg.domain} is doing in search, ${date}`, "", `**${headline}**`, "");
   L.push(`This is the measurement run of ${date}${diff.baseline ? " (the first one: it is the starting point for the next)" : `, compared with ${diff.previousDate}`}. Every number below comes from a named source and a date in \`report.json\`.`, "");
+  if (diff.questions?.note) L.push(diff.questions.note, "");
+  if (diff.oldConsole) L.push(diff.oldConsole, "");
+  if (notReadLine(diff.notRead)) L.push(notReadLine(diff.notRead), "");
   if (g.status === "ok") {
     L.push("## What Google shows", "", `${term("A click", "someone visited our page from Google")}, ${term("an impression", "our page was shown in the results")}, ${term("position", "where we sit in the results, 1 is the top")}.`, "",
       `| | last 28 days | the 28 days before |`, "|---|---|---|", `| clicks | ${g.totals.current.clicks} | ${g.totals.previous.clicks} |`, `| impressions | ${g.totals.current.impressions} | ${g.totals.previous.impressions} |`,
@@ -643,13 +665,14 @@ export function writeReport(dir, ctx) {
     const fm = (a) => a.map((x) => `${x.key} (${x.clicksFrom} -> ${x.clicksTo} clicks${x.significant ? ", real change" : ""})`).join("; ") || "none";
     L.push(`- Searches that brought more visits: ${fm(q.gains.slice(0, 5))}`, `- Searches that brought fewer: ${fm(q.losses.slice(0, 5))}`, `- New searches: ${q.newKeys.slice(0, 5).map((x) => x.key).join("; ") || "none"}; lost searches: ${q.lostKeys.slice(0, 5).map((x) => x.key).join("; ") || "none"}`,
       `- Pages gaining: ${fm(p.gains.slice(0, 5))}; pages losing: ${fm(p.losses.slice(0, 5))}`);
-    if (diff.rankChanges?.length) L.push(`- Rank moves (same place and device only): ${diff.rankChanges.filter((c) => c.significant || c.entered || c.dropped).slice(0, 6).map((c) => `"${c.query}" ${c.from ?? "-"} -> ${c.to ?? "-"} (${c.device}, ${c.location})`).join("; ") || "no real moves"}`);
+    if (diff.rankChanges?.length) L.push(`- Rank moves (same place and device only): ${diff.rankChanges.filter((c) => c.significant || c.entered || c.dropped).slice(0, 6).map((c) => `"${c.query}" ${c.from ?? "-"} -> ${c.to ?? "-"} (${c.device}, ${c.location})`).join("; ") || (notSure(diff.questions?.changed, diff.questions?.unknown) ? "none seen, but it is not known whether the questions were the same" : "no real moves")}`);
     if (diff.grid && !diff.grid.baseline) L.push(`- Map-pack grid (same points only): ${diff.grid.perCity.map((c) => `"${c.query}" around ${c.city}: ${c.entered3} points entered the 3-pack, ${c.left3} left it`).join("; ") || "no comparable points"}`);
     if (diff.newCitations?.length || diff.lostCitations?.length) L.push(`- AI answers: new sources cited ${diff.newCitations.slice(0, 5).map((c) => c.domain).join(", ") || "none"}; no longer cited ${diff.lostCitations.slice(0, 5).map((c) => c.domain).join(", ") || "none"}`);
     if (diff.authority?.comparable !== undefined) L.push(`- ${term("Referring domains", "other websites that link to us")}: ${diff.authority.comparable ? `${diff.authority.gainedCount} gained, ${diff.authority.lostCount} lost` : diff.authority.note}`);
     L.push("");
   }
   L.push("## What to look at", "");
+  for (const x of rules.notes || []) L.push(x.note, "");
   if (!rules.findings.length) L.push("No finding this run.", "");
   for (const f of rules.findings.slice(0, 40)) L.push(`- **${f.title}** (${f.rule}). ${f.detail} Fix: ${f.fix}`);
   if (rules.findings.length > 40) L.push(`- ... and ${rules.findings.length - 40} more in findings.json`);
@@ -702,6 +725,9 @@ function promptDiffMarkdown(pd) {
 function diffMarkdown(diff) {
   if (diff.baseline) return [`# Diff`, "", diff.note, ...promptDiffMarkdown(diff.promptMap)].join("\n") + "\n";
   const L = [`# Diff ${diff.previousDate} -> ${diff.currentDate}`, ""];
+  if (diff.questions?.note) L.push(diff.questions.note, "");
+  if (diff.oldConsole) L.push(diff.oldConsole, "");
+  if (notReadLine(diff.notRead)) L.push(notReadLine(diff.notRead), "");
   if (diff.gsc?.queries) { for (const [n, t] of [["Queries", diff.gsc.queries], ["Pages", diff.gsc.pages]]) { L.push(`## ${n}: gains and losses (clicks)`, ""); for (const x of t.gains) L.push(`- + ${x.key}: ${x.clicksFrom} -> ${x.clicksTo}${x.significant ? " (significant)" : ""}`); for (const x of t.losses) L.push(`- - ${x.key}: ${x.clicksFrom} -> ${x.clicksTo}${x.significant ? " (significant)" : ""}`); for (const x of t.newKeys) L.push(`- new: ${x.key} (${x.clicks} clicks)`); for (const x of t.lostKeys) L.push(`- lost: ${x.key} (was ${x.clicks} clicks)`); L.push(""); } }
   L.push("## Rankings (same query, source, place, device, language)", ""); for (const c of diff.rankChanges) L.push(`- ${c.query} [${c.source}, ${c.location}, ${c.device}]: ${c.from ?? "-"} -> ${c.to ?? "-"}${c.significant ? " (significant)" : ""}`);
   L.push("", "## Method changes (two reads by two methods are not compared)", ""); for (const c of diff.methodChanges || []) L.push(`- ${c.key}: method changed: ${c.from} -> ${c.to}`);
@@ -768,17 +794,27 @@ export async function runMeasure(target, opts = {}) {
   }
   const prevDir = previousRunDir(path.join(loc.pewp, "measure"), date);
   const prev = loadRun(prevDir);
+  const marks = marksOf(loc.pewp, { targets: tInfo, questions: plan.questions, promptMapSha: pinfo.present ? pinfo.sha : null });
+  writeJson(path.join(dir, MARKS_FILE), marks);
   const curLoaded = { ...cur, date, dir };
   const diff = diffRuns(prev, curLoaded, cfg);
   const grids = gridRuns(loc); // the latest local grid against the one before it (local-grid.mjs import writes local/<date>/grid.json)
   diff.grid = grids.cur ? diffGrid(grids.prev, grids.cur, { positionDelta: cfg.thresholds.positionDelta }) : null;
   if (prompts.doc) diff.promptMap = diffPromptMonths(previousPromptMonth(path.join(loc.pewp, "measure"), date), prompts.doc);
+  if (prev) {
+    const last = readJson(path.join(prevDir, "summary.json")), lastGrid = last && "gridDay" in last ? last.gridDay : prev.date;
+    if (lastGrid && grids.cur && grids.curDay <= lastGrid) { diff.grid = null; diff.notRead.push("the map grid"); }   // no newer grid than the last run's: not told twice
+    diff.notRead.push(...(diff.promptMap?.notRead || []));
+    diff.oldConsole = oldConsoleLine(loc.pewp, date, prev.date);
+    const before = loadMarks(prevDir);
+    holdBack(diff, changedMarks(before, marks), prev.date, unknownMarks(before, marks));
+  }
   writeJson(path.join(dir, "diff.json"), diff); fs.writeFileSync(path.join(dir, "diff.md"), diffMarkdown(diff));
   const ctrFile = cfg.ctrCurvePath || path.join(SKILL_DIR, "rules", "ctr-curve.json");
   const ctr = readJson(ctrFile) ? { source: `ruleset ${ctrFile}`, positions: readJson(ctrFile).positions } : DEFAULT_CTR_CURVE;
   const rules = evaluateRules(curLoaded, prev, diff, cfg, tInfo, loc, ctr);
   writeJson(path.join(dir, "findings.json"), rules);
-  const summary = { date, target: cfg.target, domain: cfg.domain, windows: w, previousRun: prev?.date || null, ctrCurve: ctr.source,
+  const summary = { date, gridDay: grids.curDay || null, target: cfg.target, domain: cfg.domain, windows: w, previousRun: prev?.date || null, ctrCurve: ctr.source,
     parts: Object.fromEntries(Object.entries(cur).map(([k, v]) => [k, { status: v.status === "ok" ? "ok" : v.status === "partial" ? "partial" : v.status === "waiting" ? "waiting" : "BLOCKED", reason: v.blocked?.reason || null, unblock: v.blocked?.unblock || null }])),
     findings: rules.findings.length, rulesBlocked: rules.blocked.map((b) => b.rule), apiCalls: ctx.budget.used };
   if (pinfo.present) summary.parts.promptMap = { status: prompts.part ? (prompts.part.status === "partial" || prompts.part.status === "waiting" ? prompts.part.status : "BLOCKED") : "ok", reason: prompts.part?.blocked.reason || null, unblock: prompts.part?.blocked.unblock || null };

@@ -38,7 +38,10 @@ const HOME = await importRepo('skills/programmatic-enterprise-web-performance/sc
 export const dataOf = (url, env = process.env, skillDir) => {
   try { return HOME.runFolderOf(url, { env: skillDir && !env.PEWP_ENGINE_DIR ? { ...env, PEWP_ENGINE_DIR: skillDir } : env }).data; } catch (e) { if (e instanceof HOME.HomeError) throw new Blocked(e.message); throw e; }
 };
+// 'client' or 'engine': where the run of this address lies (two homes: BLOCKED in dataOf)
+export const homeOfRun = (url, env, skillDir) => { dataOf(url, env, skillDir); return HOME.runFolderOf(url, { env: skillDir && !env.PEWP_ENGINE_DIR ? { ...env, PEWP_ENGINE_DIR: skillDir } : env }).home; };
 import { makeRunSink } from '../lib/run-sink.mjs';
+import { baselineMeasure } from '../lib/seo-month.mjs';
 
 const VERBS = ['run', 'resume', 'status', 'vantage', 'station', 'rule', 'ledger', 'proof-gates', 'confirm-profile', 'google-crawl', 'gsc-inspect', 'take'];
 const VANTAGE_VERBS = ['status'];
@@ -59,7 +62,7 @@ export const skillDirOf = ctx => (ctx.seo && ctx.seo.skillDir ? resolve(ctx.seo.
 
 // the repo's own key file is the env file when --env-file is not given and the file exists (the test injects ctx.seo.defaultEnvFile)
 
-function loadManifest(ctx, skillDir) {
+export function loadManifest(ctx, skillDir) {
   const file = join(skillDir, 'pipeline.json');
   if (!existsSync(file)) throw new Usage(`the manifest is not at ${norm(file)} (SEO's skills/programmatic-enterprise-web-performance/pipeline.json, in this repository)`);
   const read = readManifest(file);
@@ -157,7 +160,14 @@ const seoVerb = async ctx => {
     kill: ctx.seo && ctx.seo.killTree, listProcs: ctx.seo && ctx.seo.listProcs, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
     lockWaitMin: ctx.seo && ctx.seo.lockWaitMin, lockSlackMs: ctx.seo && ctx.seo.lockSlackMs,   // tests only: a short wait for the machine lock
   });
-  return fromData(held ? await held.finish(work) : await work);
+  const data = held ? await held.finish(work) : await work;
+  // MONTHLY-RUN: the end of a client's first full run measures once, the baseline omnikom improve is compared with (a run that waits or failed has not ended)
+  if (!f.only && !f.from && !f.module && data.failed === 0 && !data.steps.some(s => s.state === 'WAITING')) {
+    const dir = dataOf(url, ctx.env, skillDir), pewp = makeVars({ url, client: f.client || 'client', skillDir, data: dir }).pewp;
+    const baseline = await baselineMeasure(ctx, { skillDir, url, data: dir, pewp, envFile: f['env-file'] !== undefined ? resolve(f['env-file']) : defaultEnvIfThere(ctx) });
+    if (baseline) data.baseline = baseline;
+  }
+  return fromData(data);
 };
 // job 5a-2: the ONE place the run writer is built: only when OMNIKOM_RUN_ID is set (the taker's child); a local seo run writes nothing, makes no sink and no outbox file.
 // The sink is the run sink (staging only); a test hands its own in ctx.seo.makeSink.
