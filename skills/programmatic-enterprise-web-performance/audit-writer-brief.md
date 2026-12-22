@@ -59,7 +59,7 @@ One JSON object with exactly these keys: business, verdict, numbers, have, back,
 - have: 0 to 5 items of { "value", "text" }: what already works, shown by a number.
 - back: 1 to 5 texts, each with a pointer: what holds the business back.
 - sections: {{MINMAX}} items of { "topic", "title", "lede", "points", "table" }. Topic from the list above, each once. Title 5 to 70 characters. Lede 20 to 200 characters, pointers included (a {{file#path}} counts in full): one sentence, at most one pointer. Points 1 to 6. The table is optional: { "columns", "rows" }, 2 to 5 columns, 1 to 12 rows.
-- plan: 1 to 8 items of { "fix", "why" }. The why has pointers into a kind of source named beside the fix.
+- plan: 1 to 10 items of { "fix", "why" }. The why has pointers into a kind of source named beside the fix, and into one a section of this report is about: the printed plan says which page each row comes from.
 - charts: 0 to 4 items of { "kind", "title", "items" } as in part 10 of the playbook (V9). Items are { "label", "value" } (a chart of kind ai adds "other"); label and value are whole pointers, 2 to 12 items.
 
 ## An example (an invented bakery; the files, the topics and the fix words are made up)

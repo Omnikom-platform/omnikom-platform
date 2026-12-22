@@ -15,12 +15,14 @@ import { locate } from "./state.mjs";
 import { stop, fmt } from "./client-copy-data.mjs";
 import { CSS } from "./client-copy-design.mjs";
 import { gates, visible } from "./client-copy-gates.mjs";
-import { writeSign, signProblem, signerProblem } from "./client-copy-final.mjs";
+import { writeSign, signProblem, signerProblem, withdrawCopies } from "./client-copy-final.mjs";
+import { readerPassed } from "./lib-second-reader.mjs";
 import { writeFacts } from "./domain-facts.mjs";
 import { drawChart, CHART_KINDS } from "./client-copy-charts.mjs";
 import { checkAnalysis } from "./analysis-check.mjs";
 import { mapPoints, printPlace } from "./lib-read-area.mjs";
-import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, fileTopicsOf, fixesProblem, WRITER_MAX_SECTIONS } from "./analysis-shape.mjs";
+import { planSection } from "./lib-writer-check.mjs";
+import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, writerTopicsOf, fixesProblem, WRITER_MAX_SECTIONS, WRITER_MAX_PLAN } from "./analysis-shape.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(here, "..");
@@ -165,7 +167,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   const profile = readJson(pewp, "profile.json");
   if (!isObj(analysis) || !isObj(checked) || !isObj(sheetFile) || !Array.isArray(sheetFile.rows) || !isObj(profile)) stop("STOP: the analysis files are not of the form analysis-check.mjs writes");
   const gatheredStations = (Array.isArray(profile.stations) ? profile.stations : []).filter((st) => (Array.isArray(st?.steps) ? st.steps : []).some((sp) => sp.bucket === "gathered")).map((st) => String(st.id));
-  const bad = checkShape(analysis, { gatheredStations, fixIds: fixes.map((f) => f.id), floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: fileTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS }); // the floor of pages is stopped on below, in the copy's own words
+  const bad = checkShape(analysis, { gatheredStations, fixIds: fixes.map((f) => f.id), floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: writerTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS, maxPlan: WRITER_MAX_PLAN }); // the floor of pages is stopped on below, in the copy's own words
   if (bad.length) stop("STOP: the analysis has the wrong shape (" + bad[0] + ")");
   const byAt = new Map();
   for (const r of sheetFile.rows) if (r && typeof r.at === "string" && typeof r.pointer === "string" && !byAt.has(r.at + "\u0001" + r.pointer)) byAt.set(r.at + "\u0001" + r.pointer, r);
@@ -247,10 +249,12 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     const byPhrases = isText(fx.fixByPhrases) ? phrasedFix(fx.fixByPhrases, pewp) : null;
     const fixText = byPhrases || fx.fix;
     const who = fx.who;
+    const si = planSection(p, sections, Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), writerTopicsOf(profile)), from = si < 0 ? "" : String(3 + packed.findIndex((pg) => pg.sections.includes(si)));
+    if (from) add([page, "plan row " + fx.id + ", see page", from, "writer.answer.json", "the page of the section this row rests on", from, "(not dated)", "STANDARD COPY"]);
     add([page, "plan row " + fx.id, fixText, byPhrases ? "client-copy/fixes.json + phrases.json + business.json" : "client-copy/fixes.json", byPhrases ? "id=" + fx.id + " fixByPhrases" : "id=" + fx.id, fixText, "(not dated)", "STANDARD COPY"]);
-    return "<tr" + (i === 0 ? ' class="first"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(fixText) + "</td><td>" + F(p.why, "$.plan[" + i + "].why") + "</td><td>" + esc(who) + "</td></tr>";
+    return "<tr" + (i === 0 ? ' class="first"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(fixText) + "</td><td>" + F(p.why, "$.plan[" + i + "].why") + "</td><td>" + esc(who) + "</td><td>" + from + "</td></tr>";
   }).join("");
-  all.push(sheetPage(page, head("Action plan", "What to fix, in this order", "") + '<table class="plan"><tr><th>#</th><th>What to do</th><th>Why</th><th>Who</th></tr>' + planRows + "</table>" + readAt("$.plan"), 3 + 3 * plan.length));
+  all.push(sheetPage(page, head("Action plan", "What to fix, in this order", "") + '<table class="plan"><tr><th>#</th><th>What to do</th><th>Why</th><th>Who</th><th>See page</th></tr>' + planRows + "</table>" + readAt("$.plan"), 3 + 3 * plan.length));
 
   // the last page: a line of what is in the draft stands only if every product book row behind it reads WORKS
   page = 4 + printed;
@@ -283,6 +287,8 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   }
   ourWords(html);
   gates({ html, tsv, pages, logoUrl, internal, title, topics: sections.map((s) => s.topic) });
+  // the last word: only an answer the second reader passed, unchanged since, is printed (an older answer on disk was never read by it)
+  if (!readerPassed(pewp)) held("no second reader passed this answer (it is older than the second reader, or it was changed after); run the audit writer again");
   const stem = String(name).replace(/[^A-Za-z0-9.-]/g, "-") + "-audit-" + date + "-draft";
   return { html, tsv, pages, date, stem, leftOut, notes };
 }
@@ -333,7 +339,7 @@ function cli() {
     console.log("sections: " + r.pages);
   } catch (e) {
     if (e && e.isStop) { console.error(e.message); process.exit(1); }
-    if (e && e.isHeld) { console.log(e.message); process.exit(3); }
+    if (e && e.isHeld) { for (const f of withdrawCopies(path.resolve(opt["--pewp"]))) console.log("NOT WITHDRAWN: an older report is open or locked, close it and delete it by hand: client-copy/" + f); console.log(e.message); process.exit(3); }
     throw e;
   }
 }

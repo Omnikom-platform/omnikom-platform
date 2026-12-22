@@ -5,6 +5,7 @@
 // Not here: the 200 character limit, the pointer rules, digits outside a pointer: those are analysis-check.mjs's.
 export const MIN_SECTIONS = 2;   // the floor: fewer gathered kinds of source than this and judge.mjs asks no model (exit 4)
 export const MAX_SECTIONS = 4;   // the judge's own limit
+export const WRITER_MAX_PLAN = 10;   // the audit writer's plan (REPORT-ONE-PASS 5)
 export const WRITER_MAX_SECTIONS = 6;   // the audit writer's limit: one section per gathered topic (HEAD for the owner, 2026-12-13 14:30)
 // The size of a page, in lines (AB-8c; measured on the printed bakery: a section of 13 lines takes about 30 percent of the page's height)
 export const PAGE_LINES = 40;
@@ -57,6 +58,11 @@ export const PLAIN_TOPIC = { site: "your website", demand: "what buyers search f
 const plainList = (ts) => ts.map((t) => PLAIN_TOPIC[t] || t).join(", ");
 const slash = (p) => String(p).replace(/\\/g, "/");
 
+// report.json is the report station's own file (never gathered as a topic): its first question holds the facts of the site (the AI robots shut out, wrong page addresses, missing descriptions),
+// so those are site evidence when the site was gathered; nothing else in it may be pointed to (it holds research estimates and ranks)
+export const SITE_REPORT = "report.json", SITE_REPORT_PATH = /^questions\[0\]\.facts\./;
+export const siteGathered = (profile) => (Array.isArray(profile?.stations) ? profile.stations : []).some((st) => st?.id === "site" && (Array.isArray(st.steps) ? st.steps : []).some((sp) => sp?.bucket === "gathered"));
+
 /** { "<file>": [topics] }: for each .json file (jsonFiles) of a gathered step, the topic stations whose gathered steps name it. A step that gathered nothing and a station that is not a topic give nothing. */
 export function fileTopicsOf(profile) {
   const map = {};
@@ -74,6 +80,8 @@ export function fileTopicsOf(profile) {
   }
   return map;
 }
+/** fileTopicsOf and the facts of the site in report.json: what the writer's answer is checked and printed by. */
+export const writerTopicsOf = (profile) => ({ ...fileTopicsOf(profile), ...(siteGathered(profile) ? { [SITE_REPORT]: ["site"] } : {}) });
 
 /** The fixes' own check: every row names its evidence (a list of topics, not empty, every one a topic). Returns the first problem as a text, or "". */
 export function fixesProblem(fixes) {
@@ -85,7 +93,7 @@ export function fixesProblem(fixes) {
 
 // floor: false leaves the floor of pages to the caller (analysis-copy.mjs stops on it in its own words)
 // fixEvidence ({ fix id: [topics] }) and fileTopics (fileTopicsOf) together switch on the check that a plan row rests on its own kind of evidence
-export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = true, fixEvidence = null, fileTopics = null, maxSections = MAX_SECTIONS } = {}) {
+export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = true, fixEvidence = null, fileTopics = null, maxSections = MAX_SECTIONS, maxPlan = 8 } = {}) {
   const bad = [];
   const say = (at, what) => bad.push(at + ": " + what);
   // a text: not empty, no space at its start or end, within bounds; returns whether it is a usable text
@@ -160,7 +168,7 @@ export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = tr
     if (k < MIN_PAGES) say("$.sections", "the sections fill " + k + " page(s) at least half full and the report needs " + MIN_PAGES + " (a page is about " + PAGE_LINES + " lines: a section's heading and lede 5, a point 1 or 2, a table 2 plus its rows): use more of what the files hold");
   }
 
-  if ("plan" in obj && list(obj.plan, "$.plan", 1, 8)) {
+  if ("plan" in obj && list(obj.plan, "$.plan", 1, maxPlan)) {
     const seen = new Set();
     obj.plan.forEach((p, i) => {
       const at = "$.plan[" + i + "]";

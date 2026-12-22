@@ -6,6 +6,14 @@ import path from "node:path";
 import crypto from "node:crypto";
 
 export const sha256 = (s) => crypto.createHash("sha256").update(s).digest("hex");
+/** A report that is held or written again may not lie where it is sent from: the older copies of the run (html, pdf, numbers sheet) move from client-copy/ to internal/withdrawn/. Nothing is deleted. Returns the names that could not be moved. */
+export function withdrawCopies(pewp) {
+  const from = path.join(pewp, "client-copy"), to = path.join(pewp, "internal", "withdrawn"), stuck = [];
+  let names = []; try { names = fs.readdirSync(from).filter((f) => /\.(html|pdf|tsv)$/i.test(f)); } catch { return stuck; }
+  for (const f of names) { try { fs.mkdirSync(to, { recursive: true }); fs.renameSync(path.join(from, f), path.join(to, f)); } catch { stuck.push(f); } }
+  return stuck;
+}
+
 export const signFile = (pewp) => path.join(pewp, "approved", "report-sign.json");
 
 /** null when the name is on the fixed list <wordsDir>/signers.json (staff first names, nothing else), else the usage line that names the file. */

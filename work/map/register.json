@@ -4097,7 +4097,8 @@
     "skills/programmatic-enterprise-web-performance/audit-writer-brief.md",
     "skills/programmatic-enterprise-web-performance/audit-writer-playbook.md",
     "skills/programmatic-enterprise-web-performance/scripts/lib-writer-check.mjs",
-    "skills/programmatic-enterprise-web-performance/scripts/client-copy-charts.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/client-copy-charts.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-second-reader.mjs"
    ],
    "tests": [
     "skills/programmatic-enterprise-web-performance/scripts/test-audit-writer.mjs",

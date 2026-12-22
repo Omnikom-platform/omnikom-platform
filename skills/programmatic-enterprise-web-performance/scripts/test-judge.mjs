@@ -37,7 +37,7 @@ const GOOD = {
 };
 const GOOD_VALUES = 8;
 // AB-8d: the evidence of each fix (pinned here, row by row), the plain words of a topic, the order of the topics
-const EV = { site: ["search", "local", "rivals", "demand", "assistants"], words: ["site"], "top-page": ["demand", "search"], "other-pages": ["site", "demand", "search", "rivals"], speed: ["site"], card: ["site", "standing", "local"], analytics: ["site"], application: ["site"], "profile-link": ["local", "standing"], address: ["local"], listings: ["assistants", "local"], chambers: ["standing"], licence: ["site", "standing"], mail: ["site", "standing"] };
+const EV = { site: ["search", "local", "rivals", "demand", "assistants"], words: ["site"], "top-page": ["demand", "search"], "other-pages": ["site", "demand", "search", "rivals"], speed: ["site"], card: ["site", "standing", "local"], analytics: ["site"], application: ["site"], "profile-link": ["local", "standing"], address: ["local"], listings: ["assistants", "local"], chambers: ["standing"], licence: ["site", "standing"], mail: ["site", "standing"], "ai-robots": ["site", "assistants"], reviews: ["local", "standing", "rivals"], "google-listing": ["local", "search"], "page-addresses": ["site"], "picture-text": ["site"] };
 const PLAIN = { site: "your website", demand: "what buyers search for", search: "the search results", assistants: "the AI answers", local: "the map listing", rivals: "what rivals do", standing: "who links to you" };
 const ORDER = ["site", "demand", "search", "assistants", "local", "rivals", "standing"];
 // the end of a SKIPPED line, from the topics that were gathered
@@ -365,12 +365,12 @@ async function scenarios(dir) {
 
     // ---- 20 to 25 (AB-8d): an action rests on its own evidence, and a skipped report says what is missing
     { const bad = [], rows = JSON.parse(fs.readFileSync(path.join(SKILL, "client-copy", "fixes.json"), "utf8"));
-      if (rows.length !== 14) bad.push("rows " + rows.length);
+      if (rows.length !== 19) bad.push("rows " + rows.length);
       if (rows.map((r) => r.id).join() !== Object.keys(EV).join()) bad.push("ids " + rows.map((r) => r.id).join());
       for (const r of rows) { if (JSON.stringify(r.evidence) !== JSON.stringify(EV[r.id])) bad.push(r.id + ": evidence " + JSON.stringify(r.evidence)); if (!Array.isArray(r.evidence) || !r.evidence.length || !r.evidence.every((t) => ORDER.includes(t))) bad.push(r.id + ": an empty or unknown evidence list"); if (/[{}\d]/.test(r.fix + r.who)) bad.push("a brace or a digit in " + r.id); }
       const nl = rows.find((r) => r.id === "listings");
       if (nl?.fix !== "Get listed on the sites that AI answers and local searches lean on." || nl?.who !== "You and Omnikom") bad.push("the listings row " + JSON.stringify(nl));
-      check("20: client-copy/fixes.json: 14 rows, each with an evidence list of known topics, the rows exactly those of the design (each id pinned with its list), the new sentence about listings is there, no digit and no brace in any text", bad.length === 0, bad.join(" | ")); }
+      check("20: client-copy/fixes.json: 19 rows, each with an evidence list of known topics, the rows exactly those of the design (each id pinned with its list), the new sentence about listings is there, no digit and no brace in any text", bad.length === 0, bad.join(" | ")); }
     { const bad = [], same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
       const base = Shape.fileTopicsOf ? Shape.fileTopicsOf(PROFILE) : null;
       if (typeof Shape.fileTopicsOf !== "function") bad.push("fileTopicsOf is not exported");

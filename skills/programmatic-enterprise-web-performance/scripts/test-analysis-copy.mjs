@@ -13,6 +13,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { mkTmp, rmTmp, checker, main, W as writeFile, J as readJson } from "./lib-test-kit.mjs";
+import { readStamp } from "./lib-second-reader.mjs";
 
 const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -74,6 +75,7 @@ async function scenarios(dir) {
     if (c.code !== 0) throw new Error("fixture refused by the real check: " + c.stdout.slice(0, 300) + c.stderr.slice(0, 200));
     // the copy prints only the audit writer's answer (owner via HEAD 19:19): the checked analysis stands in as the writer's three files (the same shape, no charts)
     for (const [from, to] of [["analysis.json", "writer.answer.json"], ["analysis.checked.json", "writer.json"], ["analysis.sheet.json", "writer.sheet.json"]]) fs.copyFileSync(path.join(pewp, from), path.join(pewp, to));
+    fs.mkdirSync(path.join(pewp, "writer"), { recursive: true }); fs.writeFileSync(path.join(pewp, "writer", "run.json"), JSON.stringify({ outcome: "checked", reader: { passed: readStamp(pewp) } }));   // the second reader passed this answer
     return { key, pewp };
   };
   const copy = (r, over = {}) => {
@@ -532,7 +534,7 @@ const MUTANTS = [
   { name: "the plan's fix is taken from the analysis", patches: [{ file: AC, from: "const fixText = byPhrases || fx.fix;", to: "const fixText = p.fix;" }], expect: [/^case 7:/] },
   { name: "the month row is left out", patches: [{ file: AC, from: 'add([1, "month of the audit", MONTH, "profile.json", "generatedAt", gen, gen, "RUN"]);', to: "" }], expect: [/^case 1:/] },
   { name: "the already-have heading is printed when the list is empty", patches: [{ file: AC, from: "have.length > 0 ?", to: "true ?" }], expect: [/^case 2:/] },
-  { name: "the copy does not make the plan check", patches: [{ file: AC, from: "floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: fileTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS });", to: "floor: false });" }], expect: [/^case 19:/] },
+  { name: "the copy does not make the plan check", patches: [{ file: AC, from: "floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: writerTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS, maxPlan: WRITER_MAX_PLAN });", to: "floor: false });" }], expect: [/^case 19:/] },
   { name: "the WORKS rule is not applied", patches: [{ file: AC, from: 'state === "WORKS"', to: "true" }], expect: [/^case 8:/] },
 ];
 

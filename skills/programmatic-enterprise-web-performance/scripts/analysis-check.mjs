@@ -17,6 +17,7 @@ import path from "node:path";
 import { isMain } from "./lib-main.mjs";
 import { locate } from "./state.mjs";
 import { parsePath, walk } from "./client-copy-data.mjs";
+import { SITE_REPORT, SITE_REPORT_PATH, siteGathered } from "./analysis-shape.mjs";
 import { buildPlaces, writePlaces, printPlace, clientOf, slotProblem, saidProblem, slotWord, isPageWording, readLine } from "./lib-read-area.mjs";
 
 const SAFE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
@@ -31,6 +32,7 @@ export function outputsOf(profile) {
   const outs = [];
   for (const st of Array.isArray(profile?.stations) ? profile.stations : []) for (const sp of Array.isArray(st?.steps) ? st.steps : []) for (const out of Array.isArray(sp?.outputs) ? sp.outputs : []) if (typeof out === "string") outs.push({ step: sp.id, out, gathered: sp.bucket === "gathered", state: sp.state });
   for (const st of Array.isArray(profile?.stations) ? profile.stations : []) for (const sp of Array.isArray(st?.steps) ? st.steps : []) for (const f of Array.isArray(sp?.jsonFiles) ? sp.jsonFiles : []) if (typeof f === "string" && isKnownAbove(f)) outs.push({ step: sp.id, out: f, gathered: sp.bucket === "gathered", state: sp.state });
+  if (siteGathered(profile)) outs.push({ step: "report-live", out: SITE_REPORT, gathered: true, state: "RUN" });
   return outs;
 }
 
@@ -112,6 +114,7 @@ export function checkAnalysis({ pewp, profile, analysis }) {
       if (p === "") { slotBad("the path is empty"); continue; }
       const fc = fileCheck(file, outs);
       if (fc.error) { slotBad(fc.error); continue; }
+      if (file === SITE_REPORT && !SITE_REPORT_PATH.test(p)) { slotBad("of report.json only the facts of the site may be used (questions[0].facts)"); continue; }
       const v = valueOf(pewp, file, p, cache);
       if (v.error) { slotBad(v.error); continue; }
       const area = slotProblem({ pewp, client, file, segs: v.segs, json: v.json, value: v.value });

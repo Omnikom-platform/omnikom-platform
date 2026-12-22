@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { main, checker, W, testTmp } from "./lib-test-kit.mjs";
+import { readStamp } from "./lib-second-reader.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const argv = process.argv.slice(2);
@@ -226,6 +227,7 @@ async function scenarios(dir) {
     check("print: the writer's answer passes with a place mark and a search section", !c2.lines.length, c2.lines.join(" | "));
     const print = (a, checked, rows) => {
       for (const [f, o] of [["profile.json", profile], ["writer.answer.json", a], ["writer.json", checked], ["writer.sheet.json", { rows }]]) W(path.join(x.pewp, f), o);
+      fs.mkdirSync(path.join(x.pewp, "writer"), { recursive: true }); fs.writeFileSync(path.join(x.pewp, "writer", "run.json"), JSON.stringify({ outcome: "checked", reader: { passed: readStamp(x.pewp) } }));   // the second reader passed this answer
       const book = path.join(x.pewp, "book.md"), words = path.join(here, "..", "client-copy");
       W(book, Object.values(JSON.parse(fs.readFileSync(path.join(words, "backing.json"), "utf8"))).flat().map((i) => "| " + i + " a row | WORKS |").join("\n"));
       try { return build({ pewp: x.pewp, name: "marlow", wordsDir: words, assetsDir: path.join(here, "..", "assets", "client-copy"), bookAbs: book }).html; } catch (e) { return "THREW " + e.message; }

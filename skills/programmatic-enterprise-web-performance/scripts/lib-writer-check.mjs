@@ -5,7 +5,7 @@
 // file, no digit and no number word outside a pointer (analysis-check.mjs checkAnalysis, the same guard the judge uses); P1 the report is 5 to 8 pages (four fixed pages and the
 // analysis pages); S4/S5 no gap word (status words, words in capitals, code and file names; the gate words of client-copy-gates.mjs); V1 to V7 the charts: one of four kinds, each once,
 // only for a kind that was gathered and has a section of its own, 2 to 12 items, every label and value a whole pointer.
-import { checkShape, pagesOf, TOPICS, WRITER_MAX_SECTIONS } from "./analysis-shape.mjs";
+import { checkShape, pagesOf, writerTopicsOf, TOPICS, WRITER_MAX_SECTIONS, WRITER_MAX_PLAN } from "./analysis-shape.mjs";
 import { checkAnalysis } from "./analysis-check.mjs";
 import { gapWord } from "./client-copy-gates.mjs";
 import { buildPlaces, mapPoints } from "./lib-read-area.mjs";
@@ -20,11 +20,22 @@ const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 /** The pages of the report: the four fixed pages and the analysis pages the sections fill. */
 export const pagesFor = (sections) => FIXED_PAGES + pagesOf(sections).length;
 
+/** The topics a plan row's reason rests on: those of the files it points into (only the fix's own kinds of evidence when they are given). */
+const planTopics = (why, fix, fixEvidence, fileTopics) => {
+  const into = [...String(why ?? "").matchAll(/\{\{([^{}#]*)#[^{}]*\}\}/g)].flatMap((m) => fileTopics?.[m[1].trim().replace(/\\/g, "/")] || []);
+  return fixEvidence?.[fix] ? into.filter((t) => fixEvidence[fix].includes(t)) : into;
+};
+/** The index of the section whose page a plan row comes from, or -1. */
+export const planSection = (row, sections, fixEvidence, fileTopics) => {
+  for (const t of planTopics(row?.why, row?.fix, fixEvidence, fileTopics)) { const i = sections.findIndex((s) => s?.topic === t); if (i >= 0) return i; }
+  return -1;
+};
+
 export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = null, fileTopics = null, gatheredStations = [] }) {
   const lines = [], say = (at, what) => { const l = at + ": " + what; if (!lines.includes(l)) lines.push(l); };
   if (!isObj(answer)) return { lines: ["$: the answer is not a JSON object"], checked: null, rows: [], pages: 0 };
   const { charts = [], ...base } = answer;
-  for (const l of checkShape(base, { gatheredStations, fixIds, floor: true, fixEvidence, fileTopics, maxSections: WRITER_MAX_SECTIONS })) say("shape", l);
+  for (const l of checkShape(base, { gatheredStations, fixIds, floor: true, fixEvidence, fileTopics, maxSections: WRITER_MAX_SECTIONS, maxPlan: WRITER_MAX_PLAN })) say("shape", l);
   // coverage (HEAD for the owner 2026-12-13): a gathered topic among these four has a section of its own
   const have = new Set((Array.isArray(base.sections) ? base.sections : []).map((s) => s?.topic));
   for (const t of COVER) if (gatheredStations.includes(t) && !have.has(t)) say("$.sections", "a gathered topic has no section: " + t);
@@ -36,6 +47,13 @@ export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = 
   if (Array.isArray(base.plan)) base.plan.forEach((p, i) => claim(p?.why, "$.plan[" + i + "].why"));
   const sections = Array.isArray(base.sections) ? base.sections.filter(isObj) : [];
   sections.forEach((s, i) => { claim(s.lede, "$.sections[" + i + "].lede"); (Array.isArray(s.points) ? s.points : []).forEach((v, j) => claim(v, "$.sections[" + i + "].points[" + j + "]")); });
+
+  // every row of the plan comes from a page of the report: its reason points into a source one of the sections is about
+  const topicsOfFile = fileTopics || writerTopicsOf(profile);
+  if (Array.isArray(base.plan)) base.plan.forEach((p, i) => {
+    if (!planTopics(p?.why, p?.fix, fixEvidence, topicsOfFile).length) return;
+    if (planSection(p, sections, fixEvidence, topicsOfFile) < 0) say("$.plan[" + i + "]", "no page of this report shows what this row rests on: take a row whose evidence has a section, or leave the row out");
+  });
 
   // P1: 5 to 8 pages
   const pages = sections.length ? pagesFor(sections) : 0;

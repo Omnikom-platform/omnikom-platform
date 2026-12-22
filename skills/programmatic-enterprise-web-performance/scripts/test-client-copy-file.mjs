@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { mkTmp, rmTmp, checker, main, W as writeFile, J as readJson } from "./lib-test-kit.mjs";
+import { readStamp } from "./lib-second-reader.mjs";
 
 const A = process.argv.slice(2);
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -62,6 +63,7 @@ async function scenarios(dir) {
     if (c.code !== 0) throw new Error("fixture refused by the real check: " + c.out.slice(0, 300) + c.err.slice(0, 200));
     // the copy prints only the audit writer's answer (owner via HEAD 19:19): the checked analysis stands in as the writer's three files (the same shape, no charts)
     for (const [from, to] of [["analysis.json", "writer.answer.json"], ["analysis.checked.json", "writer.json"], ["analysis.sheet.json", "writer.sheet.json"]]) fs.copyFileSync(path.join(pewp, from), path.join(pewp, to));
+    fs.mkdirSync(path.join(pewp, "writer"), { recursive: true }); fs.writeFileSync(path.join(pewp, "writer", "run.json"), JSON.stringify({ outcome: "checked", reader: { passed: readStamp(pewp) } }));   // the second reader passed this answer
     return { key, pewp };
   };
   const run = (r, extra = []) => {

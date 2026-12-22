@@ -12,5 +12,10 @@
   { "id": "listings", "fix": "Get listed on the sites that AI answers and local searches lean on.", "who": "You and Omnikom", "evidence": ["assistants", "local"] },
   { "id": "chambers", "fix": "Join your local chambers and ask for listings.", "who": "You and Omnikom", "evidence": ["standing"] },
   { "id": "licence", "fix": "Publish your company history and your license details.", "who": "You and Omnikom", "evidence": ["site", "standing"] },
-  { "id": "mail", "fix": "Prove your email is yours: fix the email records.", "who": "Whoever runs your domain", "evidence": ["site", "standing"] }
+  { "id": "mail", "fix": "Prove your email is yours: fix the email records.", "who": "Whoever runs your domain", "evidence": ["site", "standing"] },
+  { "id": "ai-robots", "fix": "Let the robots of the AI assistants read your site.", "who": "Omnikom, in the site we draft", "evidence": ["site", "assistants"] },
+  { "id": "reviews", "fix": "Ask every happy customer for a review, and answer each one.", "who": "You, then Omnikom", "evidence": ["local", "standing", "rivals"] },
+  { "id": "google-listing", "fix": "Claim your own Google listing and fill in every part of it.", "who": "You, then Omnikom", "evidence": ["local", "search"] },
+  { "id": "page-addresses", "fix": "Correct the address each page names as its own.", "who": "Omnikom, in the site we draft", "evidence": ["site"] },
+  { "id": "picture-text", "fix": "Describe every picture in words that search engines can read.", "who": "Omnikom, in the site we draft", "evidence": ["site"] }
 ]

@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
-const COUNT = 152;
+const COUNT = 154;
 const ALLOW = [
   ["ai-oneshot.mjs",83,"a2b3bb05"],
   ["ai-oneshot.mjs",92,"485baa1b"],
@@ -46,6 +46,8 @@ const ALLOW = [
   ["phrases-check.mjs",44,"fcd70267"],
   ["test-phrase-hand.mjs",14,"5dfe9a2e"],
   ["test-phrase-worth.mjs",18,"2a5177ff"],
+  ["test-audit-writer.mjs",610,"452eba31"],
+  ["test-report-truth.mjs",15,"40657ce2"],
   ["plan-site.mjs",184,"9b39f2e3"],
   ["plan-site.mjs",359,"681c8ad1"],
   ["profile-inputs.mjs",80,"baad70e6"],

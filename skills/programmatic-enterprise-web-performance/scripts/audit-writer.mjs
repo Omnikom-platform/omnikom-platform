@@ -6,26 +6,34 @@
 //   {pewp}/writer.sheet.json    where each value came from (one row per pointer, the rows of the numbers sheet and of the chart rows)
 //   {pewp}/writer.answer.json   the answer with its pointers (analysis-copy.mjs fills each from its row of the sheet; it prints from these three files when writer.json holds an answer)
 //   {pewp}/writer/run.json      model, effort, times, attempts, outcome, pages, the charts, one row per ask, the refusal lines (never the prompt's or the answer's text)
+//   {pewp}/internal/withdrawn/  the older printed copies of the run (client-copy/*.html, .pdf, .tsv): moved there at every clear, so a held report leaves none to send
 //   {pewp}/writer/refused.txt   only after two refusals
 // The prompt is audit-writer-brief.md with {{PLAYBOOK}} (audit-writer-playbook.md), {{PEWP}}, {{FILES}} (the .json files of the GATHERED steps), {{TOPICS}}, {{CHARTS}}, {{FIXES}}, {{MINMAX}} and {{PAGES}} filled.
 // Fewer gathered topics than the floor: exit 4 SKIPPED, no model call. A refused answer gets ONE more ask with its refusal lines, never a third: a second refusal is exit 3 BLOCKED.
+// Then the second reader (lib-second-reader.mjs): one short question holds every free sentence. A standing (yes or not sure) or a sentence that is not English goes back to the writer once
+// (one ask of its own, beside the one above); the second time, or with no usable answer from the reader, the report is held for a person: exit 3, writer.json {}.
 // The model may only read (Read, Grep, Glob); its folder is {pewp}. Every outside thing (the model, the brief, the playbook, the clock, the output) comes in through one io object, so
 // test-audit-writer.mjs asks no Claude. Exit 0 "WRITER OK: ...". Exit 2 usage. Exit 3 "BLOCKED: <what> | unblocks: <what>". Exit 4 SKIPPED.
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { ask as askModel, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { locate } from "./state.mjs";
-import { TOPICS, MIN_SECTIONS, WRITER_MAX_SECTIONS, PLAIN_TOPIC, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
+import { TOPICS, MIN_SECTIONS, WRITER_MAX_SECTIONS, PLAIN_TOPIC, SITE_REPORT, siteGathered, writerTopicsOf, fixesProblem } from "./analysis-shape.mjs";
 import { checkWriter, MIN_REPORT_PAGES, MAX_REPORT_PAGES } from "./lib-writer-check.mjs";
 import { CHART_KINDS } from "./client-copy-charts.mjs";
 import { buildPlaces, writePlaces, placeLines, mapPoints } from "./lib-read-area.mjs";
+import { freeSentences, readerPrompt, readReply, flagged, noteInternal, readStamp } from "./lib-second-reader.mjs";
+import { withdrawCopies } from "./client-copy-final.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(here, "..");
 export const WRITER_ASK = { tools: ["Read", "Grep", "Glob"], restricted: true, supervise: true };
+export const READER_ASK = { effort: "low", tools: [], supervise: true };   // the second reader reads only the sentences in its question
+const READER_RETURNS = 1;
 const MAX_ASKS = 2, MAX_REFUSAL_LINES = 40, MAX_ANSWER_CHARS = 20000;
 const USAGE = "usage: node audit-writer.mjs <url or profile:slug> [--cwd DIR] [--model sonnet] [--effort high] [--timeout-min 15]";
 const CHART_WORDS = { map: "where the business stands on Google Maps at each point around a town: title, and items with one item { \"value\": \"{place:<id>}\" }, a mark the list says may stand in a map chart; the program draws every point of that search and town", rivals: "the business against the approved rivals on one measure (text on the site, reviews, sites that link): you: true marks the business", demand: "each product and how often buyers search for it", ai: "for each engine, the answers that name the business (value) and those that name rivals instead (other)" };
@@ -65,7 +73,7 @@ export async function write(io, argv) {
   if ((model !== undefined && (!model || String(model).startsWith("--"))) || (effort !== undefined && (!effort || String(effort).startsWith("--"))) || !(minutes > 0)) return usage("an option has no usable value");
   let loc; try { loc = locate(key, { cwd }); } catch (e) { return usage(e.message); }
   // a file is never deleted here: an older answer is overwritten with an empty object (and a missing one is written as one), so a failed or skipped run leaves no readable answer (writer/run.json says what happened)
-  const pewp = loc.pewp, outputs = ["writer.json", "writer.sheet.json", "writer.answer.json"].map((f) => path.join(pewp, f)), clear = () => { for (const f of outputs) fs.writeFileSync(f, "{}\n"); };   // also where none was before: the copy builder reads {} as a writer that ran and wrote nothing, and holds the copy
+  const pewp = loc.pewp, outputs = ["writer.json", "writer.sheet.json", "writer.answer.json"].map((f) => path.join(pewp, f)), clear = () => { for (const f of outputs) fs.writeFileSync(f, "{}\n"); for (const f of withdrawCopies(pewp)) out("NOT WITHDRAWN: an older report is open or locked, close it and delete it by hand: " + norm(path.join(pewp, "client-copy", f))); };   // also where none was before: the copy builder reads {} as a writer that ran and wrote nothing, and holds the copy
   // every stop clears an older answer too (a stop before the ask left the last run's answer for the copy to print), when the run's folder is there
   const blocked = (what, unblocks) => { if (fs.existsSync(pewp)) clear(); out("BLOCKED: " + what + " | unblocks: " + unblocks); return 3; };
   if (!model || !effort) return blocked("schemas/models.json has no model and effort for audit-writer or analysis-judge", "add the keys audit-writer and audit-writer.effort to schemas/models.json");
@@ -78,21 +86,24 @@ export async function write(io, argv) {
   const topicStations = stationsGathered(profile).filter((s) => TOPICS.includes(s.id)), gatheredStations = topicStations.map((s) => s.id);
   const places = buildPlaces({ pewp, today: profile.generatedAt });
   const chartKinds = Object.keys(CHART_KINDS).filter((k) => gatheredStations.includes(CHART_KINDS[k]) && (k !== "map" || places.rows.some((r) => mapPoints(places, r.id))));   // a map chart only when the list holds its points
-  const asks = [], refusals = [];
+  const asks = [], refusals = [], reader = { asks: [], returns: 0, unsure: [] };
   let outcome = "failed", pages = null, kinds = [], values = null;
-  const finish = () => { fs.mkdirSync(path.join(pewp, "writer"), { recursive: true }); fs.writeFileSync(path.join(pewp, "writer", "run.json"), JSON.stringify({ model, effort, startedAt, endedAt: new Date(io.now()).toISOString(), attempts: asks.length, outcome, pages, charts: kinds, values, asks, refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)) }, null, 1) + "\n"); };
+  const finish = () => { fs.mkdirSync(path.join(pewp, "writer"), { recursive: true }); fs.writeFileSync(path.join(pewp, "writer", "run.json"), JSON.stringify({ model, effort, startedAt, endedAt: new Date(io.now()).toISOString(), attempts: asks.length, outcome, pages, charts: kinds, values, asks, refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)), reader }, null, 1) + "\n"); };
   if (topicStations.length < MIN_SECTIONS) { outcome = "skipped"; clear(); finish(); out("SKIPPED: too little was gathered for a client report (" + topicStations.length + " of the " + TOPICS.length + " kinds of source); the run stays an internal draft"); return 4; }
   if ((Array.isArray(profile.stations) ? profile.stations : []).some((st) => (Array.isArray(st?.steps) ? st.steps : []).some((sp) => sp.bucket === "gathered" && !Array.isArray(sp.jsonFiles)))) return blocked("the profile is older than the writer (it names no jsonFiles)", "run client-profile again");
   clear();
-  const fixIds = fixes.map((f) => f.id), fixEvidence = Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics = fileTopicsOf(profile);
+  const fixIds = fixes.map((f) => f.id), fixEvidence = Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics = writerTopicsOf(profile);
   writePlaces(pewp, places);   // research/places.json for the run, and the internal sheet of what was left out
-  const prompt = fill(io.brief(), io.playbook(), pewp, filesOf(profile), topicStations, fixes, chartKinds, placeLines(places));
+  const siteFacts = siteGathered(profile) && fs.existsSync(path.join(pewp, SITE_REPORT)) ? ["- " + SITE_REPORT + " (the facts of the site, questions[0].facts and nothing else of this file: aiCrawlersBlocked, pagesWithoutCanonical, pagesWithoutDescription and the like)"] : [];
+  const prompt = fill(io.brief(), io.playbook(), pewp, [...filesOf(profile), ...siteFacts], topicStations, fixes, chartKinds, placeLines(places));
   const opts = { model, effort, ...WRITER_ASK, cwd: pewp, addDirs: [pewp], timeoutMs: Math.round(minutes * 60_000) };
   const failed = (reason) => { outcome = "failed"; finish(); return blocked("the model did not answer (" + reason + ")", 'run it again; if it repeats, run "claude --version" in a terminal'); };
   const failedWith = (what, unblocks) => { outcome = "failed"; finish(); return blocked(what, unblocks); };
   let lastAnswer = "", result = null, answerObj = null;
-  for (let n = 1; n <= MAX_ASKS; n++) {
-    const text = n === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[n - 2].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nKeep every other part as it was.\nGive the whole answer again and change only what these lines refuse.\n";
+  const refusedTxt = () => fs.writeFileSync(path.join(pewp, "writer", "refused.txt"), refusals.map((l, i) => "ask " + (i + 1) + ":\n" + l.join("\n")).join("\n\n") + "\n");
+  let gateRefused = 0;   // the answers the number gate refused: two of them end the run; the second reader's one return is counted apart
+  for (let n = 1; gateRefused < MAX_ASKS; n++) {
+    const text = n === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[refusals.length - 1].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nKeep every other part as it was.\nGive the whole answer again and change only what these lines refuse.\n";
     const r = await io.ask({ ...opts, prompt: text });
     const cli = isObj(r.cli) ? r.cli : null;
     asks.push({ seconds: r.seconds, exitCode: typeof r.exitCode === "number" ? r.exitCode : null, promptChars: text.length, answerChars: 0, usage: cli?.usage ?? null, costUsd: r.costUsd });
@@ -107,19 +118,37 @@ export async function write(io, argv) {
     if (typeof cli.result !== "string") return failed("the CLI's JSON has no result text");
     lastAnswer = cli.result; asks[asks.length - 1].answerChars = lastAnswer.length;
     const l = look(lastAnswer);
-    if (l.lines) { refusals.push(l.lines); continue; }
+    if (l.lines) { refusals.push(l.lines); gateRefused++; continue; }
     const c = checkWriter({ pewp, profile, answer: l.object, fixIds, fixEvidence, fileTopics, gatheredStations });
-    if (c.lines.length) { refusals.push(c.lines); continue; }
-    result = c; answerObj = l.object; break;
+    if (c.lines.length) { refusals.push(c.lines); gateRefused++; continue; }
+
+    // the second reader: every free sentence, no file. No usable answer from it holds the report: never passed.
+    const sentences = freeSentences(l.object, c.rows);
+    const q = readerPrompt(c.rows.find((x) => x.at === "$.business")?.value ?? "", sentences);
+    let rr; try { rr = await io.ask({ ...READER_ASK, model, cwd: os.tmpdir(), timeoutMs: opts.timeoutMs, prompt: q }); } catch (e) { rr = { kind: "it failed: " + String(e?.message).slice(0, 120), exitCode: null }; }
+    reader.asks.push({ seconds: rr.seconds, exitCode: typeof rr.exitCode === "number" ? rr.exitCode : null, promptChars: q.length, usage: rr.cli?.usage ?? null, costUsd: rr.costUsd });
+    const reply = (!rr.kind || rr.kind === "ok") && rr.exitCode === 0 && isObj(rr.cli) && rr.cli.is_error !== true && typeof rr.cli.result === "string" ? readReply(rr.cli.result, sentences.length) : null;
+    if (!reply) { outcome = "held"; finish(); noteInternal(pewp, reader.unsure); return blocked("held: the second reader gave no usable answer (" + (rr.exitCode === 0 ? "not one verdict for each sentence" : String(rr.kind || "it failed")) + "), so no sentence of this report is passed", "press Resume on the Run page to have it read again"); }
+    const bad = flagged(sentences, reply);
+    for (const b of bad) if (!reader.unsure.some((u) => u.text === b.text)) reader.unsure.push({ at: b.at, text: b.text, standing: b.standing, english: b.english });
+    if (!bad.length) { result = c; answerObj = l.object; break; }
+    refusals.push(bad.map((b) => b.at + ": " + (b.english !== "yes" ? "the report is English and this sentence is not" : "a second reader says this sentence says or suggests how the business stands (" + b.standing + "): say a standing only with a {place:} mark, or leave it out") + ': "' + b.text + '"'));
+    if (reader.returns >= READER_RETURNS) {
+      outcome = "held"; finish(); refusedTxt(); noteInternal(pewp, reader.unsure);
+      return blocked('held for a person: the second reader still refuses "' + bad[0].text + '"' + (bad.length > 1 ? " and " + (bad.length - 1) + " more" : ""), "read " + norm(path.join(pewp, "writer", "refused.txt")) + ", then press Resume on the Run page");
+    }
+    reader.returns++;
   }
   if (!result) {
     clear(); outcome = "refused"; finish();
-    fs.writeFileSync(path.join(pewp, "writer", "refused.txt"), refusals.map((l, i) => "ask " + (i + 1) + ":\n" + l.join("\n")).join("\n\n") + "\n");
+    refusedTxt(); noteInternal(pewp, reader.unsure);
     return blocked("the writer's answer was refused twice (" + refusals[refusals.length - 1][0] + ")", "read " + norm(path.join(pewp, "writer", "refused.txt")) + ", then correct audit-writer-brief.md or the playbook");
   }
   fs.writeFileSync(outputs[0], JSON.stringify(result.checked, null, 1) + "\n");
   fs.writeFileSync(outputs[1], JSON.stringify({ rows: result.rows }, null, 1) + "\n");
   fs.writeFileSync(outputs[2], JSON.stringify(answerObj, null, 1) + "\n");   // the answer with its pointers: the copy builder fills each one from its row of writer.sheet.json
+  reader.passed = readStamp(pewp);   // the copy builder prints only the three files the second reader passed
+  noteInternal(pewp, reader.unsure);   // the person who reads the report before it goes out finds them on the internal sheet's first lines
   outcome = "checked"; pages = result.pages; values = result.rows.length; kinds = (result.checked.charts || []).map((c) => c.kind);
   finish();
   out("WRITER OK: the client copy was written and checked (" + values + " values, " + pages + " pages, " + kinds.length + " charts, " + asks.length + (asks.length === 1 ? " ask)" : " asks)"));
