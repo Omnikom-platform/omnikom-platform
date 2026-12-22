@@ -952,6 +952,7 @@ try {
     { file: /^stages\/research\.md$/, re: /Scripts never fetch Google, Bing, DuckDuckGo, ChatGPT or Perplexity pages/, why: "a ban on fetching" },
     { file: /^scripts\/lib-browse-guard\.mjs$/, re: /perplexity\W+ai/, why: "the repo guard's list of engine hosts that no script may load" },
     { file: /^scripts\/vantage\.mjs$/, re: /perplexity\W+ai/, why: "ENGINE_HOST: the hosts openTab refuses to load" },
+    { file: /^scripts\/lib-read-area\.mjs$/, re: /^const ASSISTANT = \/\^\(chatgpt\|gemini\|perplexity\|copilot/, why: "names of assistants, so that a report never takes one for a rival; it asks nobody" },
     { file: /^scripts\/work-browser-engines\.json$/, re: /perplexity/i, why: "J28-5b (dormant page description behind LEFT_OUT)" },
     { file: /^scripts\/ask-assistants\.mjs$/, re: /a HUMAN check on ChatGPT and Perplexity|"ring" \(chatgpt, perplexity\)/, why: "J28-5b (stale comment)" },
     { file: /^scripts\/lib-ask-pace\.mjs$/, re: /on ChatGPT and Perplexity a/, why: "J28-5b (stale comment)" },
