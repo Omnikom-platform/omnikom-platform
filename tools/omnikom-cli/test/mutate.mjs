@@ -1401,7 +1401,6 @@ const MUTANTS = [
   ["gate1: a file the dashboard reads outside its folder does not pick its tests", "lib/select.mjs", " || DASHBOARD_READS.some(d => (d.endsWith('/') ? f.startsWith(d) : f === d)),", ",", 'unit', ['selectTests']],
   ["gate1: what a file the dashboard reads imports does not pick its tests", "lib/select.mjs", "{ owns: 'dashboard', reads: DASHBOARD_READS }", "{ owns: 'dashboard' }", 'unit', ['selectTests']],
   ["gate1: a dashboard step runs without its packages", "lib/select.mjs", "!== 'apps/dashboard/scripts/ci.mjs') s.npm = 'apps/dashboard';", "!== 'apps/dashboard/scripts/ci.mjs') s.npm = null;", 'unit', ['selectTests']],
-  ["job alarm: a red restore drill or keepalive lands in the nightly's issue, no label of its own [ci-runners]", "lib/full-alert.mjs", "full ? 'nightly-red' : 'job-red:' + workflow.replace(/\\.yml$/, '')", "'nightly-red'", 'unit', ['selectTests']],
   ["job alarm: a red restore drill or keepalive lands in the nightly's issue, no label of its own [ci-runners]", "lib/full-alert.mjs", "(workflow === FULL ? 'nightly-red' : 'job-red:' + workflow.replace(/\\.yml$/, ''))", "'nightly-red'", 'unit', ['selectTests']],
 ];
 
