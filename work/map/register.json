@@ -13393,6 +13393,99 @@
     }
    ],
    "features": []
+  },
+  {
+   "id": "plan-to-site",
+   "name": "Page plan to built seller page",
+   "aka": [
+    "site page",
+    "plan-to-site"
+   ],
+   "what": "Turns an approved page plan, a facts file with a source per fact and a design sheet into a built seller page for a town.",
+   "stage": "build",
+   "owner": "platform-build",
+   "state": "by-hand",
+   "verdict": "keep",
+   "why": "The one command from the page plan to a built page; it stops on a missing fact or a contact detail the client record does not hold.",
+   "run": "omnikom site page --plan <dir> --facts <file> --sheet <file> --out <dir> --page <path>",
+   "code": [
+    "factory/plan-to-site.mjs",
+    "factory/lib/scaffold-design.mjs",
+    "factory/lib/scaffold/",
+    "contracts/client-record.mjs",
+    "contracts/rows-from-plan.mjs",
+    "contracts/page-types/seller-town.json"
+   ],
+   "tests": [
+    "factory/test/plan-to-site.test.mjs",
+    "factory/test/fixtures/plan-to-site/"
+   ],
+   "reads": [
+    {
+     "what": "approved page plan",
+     "path": "--plan <dir>/sitemap.json"
+    },
+    {
+     "what": "facts and client record",
+     "path": "--facts <file>"
+    },
+    {
+     "what": "design sheet",
+     "path": "--sheet <file>"
+    }
+   ],
+   "writes": [
+    {
+     "what": "built site, the stopped sections and the work files",
+     "path": "--out <dir>"
+    }
+   ],
+   "calledBy": [
+    {
+     "who": "omnikom site page",
+     "at": "tools/omnikom-cli/registry.json:220"
+    }
+   ],
+   "features": []
+  },
+  {
+   "id": "reference-sheet",
+   "name": "Design sheet from a reference",
+   "aka": [
+    "ref-sheet",
+    "design sheet"
+   ],
+   "what": "Measures a reference (an address, or two long page pictures) into a design sheet and a side-by-side page.",
+   "stage": "design",
+   "owner": "platform-build",
+   "state": "by-hand",
+   "verdict": "keep",
+   "why": "Gives the build a measured design sheet without copying the words, photos or logo of the reference.",
+   "run": "node factory/looks/ref-sheet.mjs --ref <address> --out <folder> [--beat <file>]",
+   "code": [
+    "factory/looks/ref-sheet.mjs",
+    "factory/looks/lib/ref-html.mjs",
+    "factory/looks/lib/ref-page.mjs",
+    "factory/looks/lib/ref-picture.mjs",
+    "factory/looks/lib/ref-sheet.mjs"
+   ],
+   "tests": [
+    "factory/looks/test/ref-sheet.test.mjs"
+   ],
+   "reads": [
+    {
+     "what": "reference page or two pictures",
+     "path": "--ref / --desktop --phone"
+    }
+   ],
+   "writes": [
+    {
+     "what": "design sheet and its page",
+     "path": "--out <folder>/design-sheet.json, sheet.html"
+    }
+   ],
+   "calledBy": [],
+   "features": []
   }
  ]
 }
