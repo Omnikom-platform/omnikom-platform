@@ -72,6 +72,9 @@ async function scenarios(dir) {
     // ---- the stop ----
     const thin = mk("thin", { groups: [G("c-buy", "homes for sale elmford ca"), G("c-tour", "condo tours elmford ca")], extra: ["--as-step"] });
     check("W7: too few supported pages: BLOCKED (exit 3), the searches to gather one per line, nothing written", thin.r.status === 3 && /^BLOCKED: .*first audience.*\| unblocks: /m.test(thin.r.stdout) && /^search: homes for sale oakton ca$/m.test(thin.r.stdout) && !fs.existsSync(path.join(thin.pewp, "plan")), thin.r.status + " " + thin.out);
+    const said = thin.r.stdout.trim().split("\n"), asked = said.filter((l) => l.startsWith("search: ")).length;
+    const line = /^BLOCKED: .*first audience.* \| unblocks: gather the (\d+) searches listed above this line .*seo-run\/page-plan\.log/.exec(said.at(-1) || "");
+    check("W16: the runner reads the last line of a step: the stop ends with its BLOCKED line, which says how many searches stand above it and which file keeps them", !!line && asked > 0 && Number(line[1]) === asked && said.filter((l) => l.startsWith("BLOCKED:")).length === 1, thin.out);
     const thin2 = mk("thin2", { groups: [G("c-tour", "condo tours elmford ca")] });
     check("W8: without --as-step the refusal exits 1 and still prints the searches", thin2.r.status === 1 && /^search: /m.test(thin2.out) && !fs.existsSync(path.join(thin2.pewp, "plan")), thin2.r.status + " " + thin2.out);
 
@@ -81,7 +84,7 @@ async function scenarios(dir) {
     const again = node("plan-site.mjs", [old.pewp, ...PLAN_FLAGS, "--as-step"]);
     for (const what of ["business", "targets"]) node("approve.mjs", [path.dirname(old.pewp), what, "--by", "Test Person"]);
     const signOld = node("approve.mjs", [path.dirname(old.pewp), "plan", "--by", "Test Person"]);
-    check("W13: a stop over an older plan leaves its pages as they were, says it is older, and that plan can no longer be signed", old.r.status === 0 && again.status === 3 && old.rd("sitemap.json") === oldMap && /earlier run/.test(again.stdout) && signOld.status === 1 && /digest\.json is missing/.test(signOld.stdout) && !fs.existsSync(path.join(old.pewp, "approved", "plan")), again.status + " " + again.stdout + " / " + signOld.status + " " + signOld.stdout);
+    check("W13: a stop over an older plan leaves its pages as they were, says it is older, and that plan can no longer be signed", old.r.status === 0 && again.status === 3 && old.rd("sitemap.json") === oldMap && /earlier run/.test(again.stdout) && /^BLOCKED: /.test(again.stdout.trim().split("\n").at(-1)) && signOld.status === 1 && /digest\.json is missing/.test(signOld.stdout) && !fs.existsSync(path.join(old.pewp, "approved", "plan")), again.status + " " + again.stdout + " / " + signOld.status + " " + signOld.stdout);
 
     // ---- addresses ----
     const live = G("c-live", "condo tours elmford ca", { targetPage: "/best-sell-my-condo-elmford-ca/" });
@@ -151,6 +154,7 @@ async function scenarios(dir) {
 const M = (name, file, from, to, expect) => ({ name, patches: [{ file, from, to }], expect: [expect] });
 const MUTANTS = [
   M("the plan never stops", "plan-site.mjs", "if (chosen.blocked) {", "if (false) {", /^W7:/),
+  M("the stop's contract line is not the last line", "plan-site.mjs", ', ...lines]).join("\\n")', ', ...lines]).reverse().join("\\n")', /^W16:/),
   M("the older plan can still be signed after a stop", "plan-site.mjs", "fs.rmSync(older, { force: true });", "", /^W13:/),
   M("a new address keeps the words its title dropped", "plan-site.mjs", "slugify(pageWords(c.primaryQuery))", "slugify(c.primaryQuery)", /^W14:/),
   M("a merged group still holds its address", "plan-site.mjs", "usedPaths.clear();", "", /^W14:/),

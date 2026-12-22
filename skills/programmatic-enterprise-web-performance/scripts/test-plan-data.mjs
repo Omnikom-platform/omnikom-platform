@@ -152,6 +152,10 @@ async function scenarios(dir) {
   }
   const odd = run(sv, {}, { audience: "people relocating" });
   check("A3: an audience no intent matches is said, never passed silently", (odd.unmatched || []).join() === "people relocating" && run(sv, {}, { audience: "home sellers" }).unmatched?.length === 0, JSON.stringify(odd.unmatched));
+  // buying or selling something else is not buying or selling a home; words that only say when or how do not name another thing
+  const wants = (who) => { const r = run(sv, {}, { audience: who, served: [who] }); return [r.unmatched.length, r.blocked ? "stop" : "plan", r.pages.filter((p) => p.audienceUnsure).length].join(); };
+  for (const who of ["people who buy bread", "shops selling used cars"]) check("A9: \"" + who + "\" names no home: no intent is taken for it, that is said, the plan is not stopped for home searches and no page is marked", wants(who) === "1,plan,0", wants(who));
+  for (const [who, want] of [["people who want to sell fast", "0,plan,0"], ["owners selling their first condo in Elmford", "0,plan,0"], ["families buying a new home", "0,stop,0"], ["people ready to buy in Elmford", "0,stop,0"]]) check("A10: \"" + who + "\" is still a home audience", wants(who) === want, wants(who));
   const office = [G("j", "join a real estate brokerage elmford ca", vol), G("jo", "join a real estate brokerage oakton ca", vol), G("b", "homes for sale elmford ca", vol), G("s", "sell my house elmford ca", vol), G("x", "condo tours elmford ca", vol), G("e", "houses for sale oakton ca", { targetPage: "/houses/" }), G("p", "home value elmford ca", vol)];
   const off = run(office, {}, { audience: "real estate agents", served: ["real estate agents"], keep: ["p"] });
   const gone = off.leftOut.filter((x) => x.kind === "audience");
@@ -205,11 +209,14 @@ const MUTANTS = [
   M("home and about count for the audience", "!isUtility(d.g) && (", "(", /^B6:/),
   M("searches are asked for every intent", "const asked = wanted.flatMap(", "const asked = Object.keys(intents).flatMap(", /^B4:/),
   M("a short audience word matches no intent", "(KEY_INTENTS[audienceKey(t)] || [])", "[]", /^A1:/),
+  M("a buyer of anything is a home buyer", "if (!things.length) return text;", "return text;", /^A9:/),
+  M("a word that says when or how is read as another thing", ".filter((w) => w && !NO_THING.test(w))", ".filter(Boolean)", /^A10:/),
+  M("pages are marked though the first audience is unknown", " && !unmatched.includes(read[0]) &&", " &&", /^A9:/),
   M("an audience no intent matches passes silently", "!intentsFor(w, intents).length))]", "false))]", /^A3:/),
   M("a page for nobody the business serves is made", "else if (!d.protected && narrow && outside(d))", "else if (false)", /^A4:/),
   M("an unsure audience still removes pages", "const narrow = !unsure &&", "const narrow =", /^A6:/),
   M("an unmatched audience still removes pages", " && !read.some((w) => unmatched.includes(w));", ";", /^A8:/),
-  M("audiences leave pages out without a read", "read.length > 0 && !!d.intent", "!!d.intent", /^A7:/),
+  M("audiences leave pages out without a read", "read.length > 0 && !unmatched", "!unmatched", /^A7:/),
   M("best stays before a verb", "const BEST_VERB = /^best (?=", "const BEST_VERB = /^never (?=", /^D13:/),
 ];
 

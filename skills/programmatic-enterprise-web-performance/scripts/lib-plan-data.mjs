@@ -158,8 +158,20 @@ function leftOutOf(d, ix) {
 // The intents an audience's words ask for. The industry's audience words first; a short plural the business read writes ("real estate agents") matches
 // none of them, so the sheet's own audience key decides then. No intent at all: the caller says so.
 const KEY_INTENTS = { buy: ["buy", "agent"], sell: ["sell", "value", "agent"], recruit: ["join"] };
+// "people who buy bread" are not home buyers: where the industry names what is bought and sold ("things"), buying or selling another thing asks for no
+// intent. A verb with nothing after it, or only words that say when or how ("sell fast"), names no other thing.
+const DEAL = /\b(?:buy|buying|purchase|purchasing|sell|selling)\b((?:\s+(?!(?:in|near|around|at|on|from|to|with|for|and|or|who|that|by|through|before|after)\b)[\p{L}\p{N}'-]+)*)/gu;
+const NO_THING = /^(a|an|the|their|his|her|its|our|your|my|this|that|next|new|first|second|last|own|one|more|fast|faster|quickly|quick|now|soon|today|early|later|again|here|locally|online|directly|privately|year|month|week|spring|summer|fall|autumn|winter|time)$/;
+function ofThisTrade(text, intents) {
+  const things = Object.values(intents).flatMap((i) => i.things || []);
+  if (!things.length) return text;
+  return text.replace(DEAL, (all, object) => {
+    const named = plain(object).split(" ").filter((w) => w && !NO_THING.test(w)).join(" ");
+    return !named || things.some((x) => (" " + named + " ").includes(" " + x + " ")) ? all : " ";
+  });
+}
 function intentsFor(who, intents) {
-  const t = String(who || "").toLowerCase();
+  const t = ofThisTrade(String(who || "").toLowerCase(), intents);
   const byWords = Object.keys(intents).filter((k) => (intents[k].audience || []).some((w) => new RegExp("\\b" + esc(w)).test(t)));
   return byWords.length ? byWords : (KEY_INTENTS[audienceKey(t)] || []).filter((k) => intents[k]);
 }
@@ -204,7 +216,8 @@ export function planFromData({ groups, data = {}, places = [], intents = {}, riv
   const read = (served || []).filter(Boolean), byIntent = Object.keys(intents).length > 0;
   const unmatched = byIntent ? [...new Set([audience, ...read].filter((w) => w && !intentsFor(w, intents).length))] : [];
   const wantedByRead = new Set(read.flatMap((w) => intentsFor(w, intents)));
-  const outside = (d) => read.length > 0 && !!d.intent && !wantedByRead.has(d.intent);
+  // when no intent matches the first audience, nobody can say which pages are not for it: none is marked
+  const outside = (d) => read.length > 0 && !unmatched.includes(read[0]) && !!d.intent && !wantedByRead.has(d.intent);
   // an unsure second audience, or one no intent matches, may be the one a page is for: then nothing is left out, the pages are marked instead
   const narrow = !unsure && !read.some((w) => unmatched.includes(w));
   const out = (d, kind, reason) => leftOut.push({ id: d.g.id, phrase: d.g.primaryQuery, kind, reason, intent: d.intent });

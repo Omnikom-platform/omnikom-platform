@@ -205,12 +205,14 @@ const unmatched = chosen.unmatched.map((w) => `audience no intent matches, so no
 if (chosen.blocked) {
   const [why, ...rest] = chosen.blocked.message.replace(/^BLOCKED plan: /, "").split("\n");
   const asStep = args.includes("--as-step");
-  console.log(asStep ? `BLOCKED: ${why} | unblocks: gather the searches below, one per line, then run the plan again` : `plan refused: ${why}`);
-  for (const line of [...rest, ...unmatched]) console.log(line);
+  const lines = [...rest, ...unmatched];
   // an older plan stays readable, but it is not this run's plan: without its digest approve.mjs refuses it
   const older = path.join(pewp, "plan", "digest.json");
-  if (fs.existsSync(path.join(pewp, "plan", "sitemap.json"))) console.log("the plan in plan/ is from an earlier run, not from this data: it can no longer be signed");
+  if (fs.existsSync(path.join(pewp, "plan", "sitemap.json"))) lines.push("the plan in plan/ is from an earlier run, not from this data: it can no longer be signed");
   fs.rmSync(older, { force: true });
+  // the runner reads and shows the LAST line of a step and keeps the whole output in {pewp}/seo-run/<step>.log: the searches come first, the contract line last
+  const asked = rest.filter((l) => l.startsWith("search: ")).length;
+  console.log((asStep ? [...lines, `BLOCKED: ${why} | unblocks: gather the ${asked} searches listed above this line (a run keeps them in ${path.join(pewp, "seo-run", "page-plan.log").split(path.sep).join("/")}), then run the plan again`] : [`plan refused: ${why}`, ...lines]).join("\n"));
   process.exit(asStep ? 3 : 1);
 }
 const uniq = (list) => [...new Set(list)];
