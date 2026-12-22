@@ -3,9 +3,11 @@
 // For each industry: a paper plan (the page families and entities a typical plan for that business would declare; no
 // real client) -> generated contract -> validated -> dashboard screens -> one synthetic row per collection that must
 // pass the PUBLISH checks (proves every generated collection can hold valid content) -> the lead form's CRM map checked
-// against that niche's OmniSuite custom fields (read from the niche pack files). Writes contracts/, screens/, RESULTS.md.
+// against that niche's OmniSuite custom fields (read from the niche pack files). The contracts and screens stay in memory (nothing
+// reads them from the repository; contracts/real-estate.json is a kept copy that others read). Writes RESULTS.md, and only when
+// the niche files are there (without them the CRM column would say only that they are missing).
 // Exit 0 = every industry valid and every row publishable; 1 = at least one failed.
-import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 // Write only when the content differs, so running the gates leaves an unchanged tree untouched (dry run 2).
 const writeIfChanged = (p, s) => { if (!existsSync(p) || readFileSync(p, 'utf8') !== s) writeFileSync(p, s); };
 import { join, dirname } from 'node:path';
@@ -89,17 +91,13 @@ function nicheFields(niche) {
 const CRM_ONLY = new Set(['Last Intent Signal', 'Retainer Tier', 'Account Manager', 'Contract Renewal Date', 'Deal Stage Notes', 'Care Plan Stage',
   'Application Status', 'Onboarding Stage', 'Attendance Streak Weeks', 'Cancellation Requested', 'Quote Amount', 'Case Value Estimate', 'Conflict Check Status']);
 
-mkdirSync(join(HERE, 'contracts'), { recursive: true });
-mkdirSync(join(HERE, 'screens'), { recursive: true });
 const rows = [];
 let bad = 0;
 for (const ind of INDUSTRIES) {
   const { sitemap, entities } = paper(ind);
   const contract = generate({ sitemap, business: { industry: ind.id }, existing: null, entities, planDir: 'paper plan' });
-  writeIfChanged(join(HERE, 'contracts', `${ind.id}.json`), JSON.stringify(contract, null, 1) + '\n');
   const problems = validateContract(contract);
   const md = screens(contract);
-  writeIfChanged(join(HERE, 'screens', `${ind.id}.md`), md);
   const cols = mergeCore(contract);
   const refs = to => `ref:${to}`;
   const publishFails = [];
@@ -138,17 +136,18 @@ for (const ind of INDUSTRIES) {
 }
 
 const out = ['# Industry run: one contract procedure, 15 industries', '',
-  `Run: \`node contracts/industry-run/run.mjs\` (${new Date().toISOString().slice(0, 10)}). Generated, not hand-written: each row below is the output of the same`,
+  'Run: `node contracts/industry-run/run.mjs`. Generated, not hand-written: each row below is the output of the same',
   'generator, validator and screen builder used for ELEV8, Birch Hollow and Harbor Pine. The plans are **paper plans** (what a typical plan for that',
   'business declares; no real client), so this proves the contract can express each industry, not that a real plan for it was run.', '',
   'Per industry: contract valid · one synthetic row per collection and per page passes the **publish** checks · the lead form feeds the',
   'OmniSuite niche custom fields a website can ask for (fields the CRM keeps itself, like Last Intent Signal or Conflict Check Status, are excluded).', '',
-  '| Industry | Result | Site collections (type) | Pages / types | Placements (derived) | Locked fields | Lead form -> OmniSuite | Screens |',
-  '|---|---|---|---|---|---|---|---|'];
-for (const r of rows) out.push(`| ${r.ind.id}${r.ind.note ? ` (${r.ind.note})` : ''} | ${r.ok ? 'PASS' : 'FAIL'} | ${r.site.join(', ')} | ${r.contract.pages.length} / ${Object.keys(r.contract.pageTypes).length} | ${r.contract.placements.length} (${r.derived}) | ${r.lockedFields.length} | ${r.crm} | [screens/${r.ind.id}.md](screens/${r.ind.id}.md) |`);
+  '| Industry | Result | Site collections (type) | Pages / types | Placements (derived) | Locked fields | Lead form -> OmniSuite |',
+  '|---|---|---|---|---|---|---|'];
+for (const r of rows) out.push(`| ${r.ind.id}${r.ind.note ? ` (${r.ind.note})` : ''} | ${r.ok ? 'PASS' : 'FAIL'} | ${r.site.join(', ')} | ${r.contract.pages.length} / ${Object.keys(r.contract.pageTypes).length} | ${r.contract.placements.length} (${r.derived}) | ${r.lockedFields.length} | ${r.crm} |`);
 out.push('', `Result: ${rows.length - bad}/${rows.length} industries PASS.`, '',
   'Locked fields present in every industry (core): settings.legalName, settings.licences, settings.footerNotice, pages.path, pages.type, team.licence, notices.text, notices.approvedBy, notices.approvedOn. Industry extras: ' +
   rows.map(r => `${r.ind.id}: ${r.lockedFields.filter(f => !/^(settings\.(legalName|licences|footerNotice)|pages\.(path|type)|team\.licence|notices\.(text|approvedBy|approvedOn))$/.test(f)).join(', ') || 'none'}`).join('; ') + '.', '');
-writeIfChanged(join(HERE, 'RESULTS.md'), out.join('\n'));
-console.log(`\n${rows.length - bad}/${rows.length} PASS; wrote industry-run/RESULTS.md, contracts/, screens/`);
+const niches = existsSync(NICHES);
+if (niches) writeIfChanged(join(HERE, 'RESULTS.md'), out.join('\n'));
+console.log(`\n${rows.length - bad}/${rows.length} PASS; ${niches ? 'wrote industry-run/RESULTS.md' : 'niche files not found, RESULTS.md left as it is'}`);
 process.exit(bad ? 1 : 0);

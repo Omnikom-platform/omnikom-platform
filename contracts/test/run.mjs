@@ -2,7 +2,10 @@
 // Fixture is synthetic ("Demo Homes", towns Alpha and Beta), never client content.
 // CONTRACTS_DIR points the tests at another copy of the modules (test/mutate.mjs uses it to run broken copies).
 import { pathToFileURL } from 'node:url';
-import { resolve, dirname } from 'node:path';
+import { resolve, dirname, join } from 'node:path';
+import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
 const DIR = process.env.CONTRACTS_DIR || resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -617,6 +620,20 @@ check('public data: internal fields never reach the site', !('order' in publicDa
   });
 }
 
+
+// ---------- the industry run leaves the repository as it found it (its contracts and screens are made in memory) ----------
+if (!process.env.CONTRACTS_DIR) {
+  const tmp = mkdtempSync(join(tmpdir(), 'industry-clean-'));
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_')));
+  const sh = (cmd, a) => spawnSync(cmd, a, { cwd: tmp, env, encoding: 'utf8', timeout: 60000 });
+  cpSync(DIR, join(tmp, 'contracts'), { recursive: true });
+  sh('git', ['init', '-q']);
+  sh('git', ['add', '-A']);
+  const r = sh(process.execPath, [join(tmp, 'contracts', 'industry-run', 'run.mjs'), '--niches', join(tmp, 'no-niches')]);
+  const changed = sh('git', ['diff', '--name-only']).stdout + sh('git', ['ls-files', '--others', '--exclude-standard']).stdout;
+  check('industry run: exit 0 and afterwards git status is clean', r.status === 0 && changed === '', `exit ${r.status}; changed or new: ${changed.trim().split('\n').join(' ')} ${(r.stderr || '').slice(0, 200)}`);
+  rmSync(tmp, { recursive: true, force: true });
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
