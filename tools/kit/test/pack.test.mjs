@@ -2,11 +2,20 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync, readdirSync, realpathSync, statSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { makeSource, readPack, packText, sha256, ghStub, put, wsKeyOf } from './lib.mjs';
+import { age, makeSource, readPack, packText, sha256, ghStub, put, wsKeyOf } from './lib.mjs';
 
 const keys = p => p.files.map(f => f.area + ':' + f.rel).sort();
 const pack = (ctx, s, extra = [], opts = {}) => ctx.kit(['pack', '--out', join(ctx.dir, 'out', 'head-pack.json.gz'), ...extra], { home: s.home, ...opts });
 const OUT = ctx => join(ctx.dir, 'out', 'head-pack.json.gz');
+
+// a source head with a kitDevice (publish copies the position archive), a Drive dir and an empty archive dir
+function deviceSource(ctx) {
+  const s = makeSource(ctx.dir);
+  const mk = JSON.parse(readFileSync(s.machineFile, 'utf8')); mk.kitDevice = 'KITA-aaaaaa'; writeFileSync(s.machineFile, JSON.stringify(mk) + '\n');
+  mkdirSync(join(ctx.dir, 'drive'));
+  const arcSrc = join(s.hoo, '.claude', 'position-archive'); mkdirSync(arcSrc, { recursive: true });
+  return { s, arcSrc, kitDir: join(ctx.dir, 'drive', 'omnikom-kit') };
+}
 
 export const tests = [
   { id: 'T-P1', needs: ['git', 'gitleaks'], async run(ctx) {
@@ -120,6 +129,79 @@ export const tests = [
     const kept = readdirSync(packs).filter(n => n.endsWith('.json.gz'));
     ctx.eq(kept.length, 10, 'newest 10 packs kept beside a clock-ahead device');
     ctx.ok(kept.some(n => sha256(readFileSync(join(packs, n))) === d3), 'the pack just written was pruned: ' + kept.join(','));
+  } },
+
+  // S18b: the position-archive copy on the Drive goes through the same redaction and gitleaks stage as the pack
+  { id: 'T-P6', needs: ['git', 'gitleaks'], async run(ctx) {
+    const { s, kitDir, arcSrc } = deviceSource(ctx);
+    const mail = 'ann' + '@clientdomain.com', us = '925-555-' + '0142';
+    writeFileSync(join(arcSrc, 'POSITION-2026-11.md'), 'mail ' + mail + '\ncall ' + us + '\nkept amer@omnikom.io 2026-11-20\n');
+    const r = pack(ctx, s, ['--publish']);
+    ctx.ok(r.status === 0, 'publish exit ' + r.status + ': ' + r.out.slice(0, 300));
+    ctx.eq(readFileSync(join(kitDir, 'position-archive', 'POSITION-2026-11.md'), 'utf8'), 'mail [email]\ncall [phone]\nkept amer@omnikom.io 2026-11-20\n', 'the published archive copy is not the redacted text');
+  } },
+
+  { id: 'T-P7', needs: ['git', 'gitleaks'], async run(ctx) {
+    const { s, kitDir, arcSrc } = deviceSource(ctx);
+    writeFileSync(join(arcSrc, 'POSITION-2026-10.md'), 'clean history\n');
+    let r = pack(ctx, s, ['--publish']);
+    ctx.ok(r.status === 0, 'clean publish exit ' + r.status + ': ' + r.out.slice(0, 300));
+    const state = join(s.home, '.omnikom-kit', 'state.json');
+    const drive = () => readdirSync(kitDir, { recursive: true }).map(n => String(n).replace(/\\/g, '/')).sort().map(n => n + ' ' + (statSync(join(kitDir, n)).isFile() ? sha256(readFileSync(join(kitDir, n))) : 'dir'));
+    const before = drive(), stateBefore = readFileSync(state, 'utf8');
+    // a publish now would write a new pack, a changed archive file and a new state
+    const body = ['aB3dE5', 'gH7jK9', 'mN1pQ3', 'sT5vX7', 'zA9cD1', 'fG3hJ5'].join('');
+    writeFileSync(join(s.hoo, 'README.md'), 'readme two\n');
+    writeFileSync(join(arcSrc, 'POSITION-2026-10.md'), 'clean history\nmore\n');
+    writeFileSync(join(arcSrc, 'POSITION-2026-11.md'), 'the key is ghp_' + body + '\n');
+    const out2 = join(ctx.dir, 'out', 'second.json.gz');
+    r = ctx.kit(['pack', '--out', out2, '--publish'], { home: s.home });
+    ctx.ok(r.status === 1, 'planted secret in the archive: exit ' + r.status + ' (want 1): ' + r.out.slice(0, 300));
+    ctx.ok(/gitleaks/.test(r.out) && r.out.includes('position-archive/POSITION-2026-11.md'), 'the refusal does not name the archive file: ' + r.out.slice(0, 300));
+    ctx.ok(!r.out.includes(body) && !r.out.includes('ghp_'), 'key text was printed');
+    ctx.eq(drive(), before, 'the Drive folder changed on a refused publish');
+    ctx.eq(readFileSync(state, 'utf8'), stateBefore, 'state.json changed on a refused publish');
+    ctx.ok(!existsSync(out2), 'the pack file was written on a refused publish');
+    ctx.eq(readdirSync(ctx.dir).filter(n => n.startsWith('kit-pack-')), [], 'stage left behind');
+  } },
+
+  // S18b: what gitleaks passes over without a word (an allow comment, UTF-16, a file it takes for a binary) must refuse too
+  { id: 'T-P8', needs: ['git', 'gitleaks'], async run(ctx) {
+    const { s, kitDir, arcSrc } = deviceSource(ctx);
+    const key = 'ghp_' + ['aB3dE5', 'gH7jK9', 'mN1pQ3', 'sT5vX7', 'zA9cD1', 'fG3hJ5'].join('');
+    const file = join(arcSrc, 'POSITION-2026-11.md'), passed = [];
+    for (const [name, buf] of [
+      ['allow comment', Buffer.from('the key is ' + key + ' gitleaks' + ':allow\n')],
+      ['UTF-16', Buffer.from('\ufeffthe key is ' + key + '\n', 'utf16le')],
+      ['binary-looking head', Buffer.from('%PDF-1.4\nthe key is ' + key + '\n')],
+    ]) {
+      writeFileSync(file, buf);
+      const r = pack(ctx, s, ['--publish']);
+      if (r.status !== 1 || existsSync(kitDir)) passed.push(name + ' exit ' + r.status);
+      else ctx.ok(r.out.includes('position-archive/POSITION-2026-11.md') && !r.out.includes(key), name + ': the refusal does not name the file, or prints the key');
+    }
+    ctx.eq(passed, [], 'an archive the scan cannot judge was published');
+    ctx.ok(!existsSync(join(s.home, '.omnikom-kit', 'state.json')), 'state.json was written on a refused publish');
+  } },
+
+  { id: 'T-P9', needs: ['git', 'gitleaks'], async run(ctx) {
+    const { s, kitDir, arcSrc } = deviceSource(ctx);
+    const secret = 'the key is ghp_' + ['aB3dE5', 'gH7jK9', 'mN1pQ3', 'sT5vX7', 'zA9cD1', 'fG3hJ5'].join('') + '\n';
+    // only the .md files directly in the archive folder travel
+    put(join(arcSrc, 'POSITION-2026-11.md'), 'clean\n'); put(join(arcSrc, 'raw.txt'), secret); put(join(arcSrc, 'sub', 'deep.md'), secret);
+    // the stage of a run that was killed is removed by the next run; a stage in use is not
+    const dead = join(ctx.dir, 'kit-pack-dead'), live = join(ctx.dir, 'kit-pack-live');
+    put(join(dead, 'position-archive', 'x.md'), secret); age(dead, 1); mkdirSync(live);
+    let r = pack(ctx, s, ['--publish']);
+    ctx.ok(r.status === 0, 'publish exit ' + r.status + ': ' + r.out.slice(0, 300));
+    ctx.eq(readdirSync(join(kitDir, 'position-archive'), { recursive: true }), ['POSITION-2026-11.md'], 'the published archive files');
+    ctx.eq(readdirSync(ctx.dir).filter(n => n.startsWith('kit-pack-')), ['kit-pack-live'], 'stages after the run');
+    // without a kitDevice no archive file is copied
+    const mk = JSON.parse(readFileSync(s.machineFile, 'utf8')); delete mk.kitDevice; writeFileSync(s.machineFile, JSON.stringify(mk) + '\n');
+    mkdirSync(join(ctx.dir, 'drive2')); put(join(arcSrc, 'POSITION-2026-11.md'), secret);
+    r = pack(ctx, s, ['--publish'], { env: { KIT_DRIVE_DIR: join(ctx.dir, 'drive2') } });
+    ctx.ok(r.status === 0, 'publish without kitDevice exit ' + r.status + ': ' + r.out.slice(0, 300));
+    ctx.eq(readdirSync(join(ctx.dir, 'drive2', 'omnikom-kit')).sort(), ['head-pack.json.gz', 'head-pack.json.gz.sha256'], 'no kitDevice: the Drive files');
   } },
 
   { id: 'T-P4', needs: ['git', 'gitleaks'], async run(ctx) {
