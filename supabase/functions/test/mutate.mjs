@@ -491,14 +491,18 @@ const MUTANTS = [
   ["replan overwrites a manager's hold", "supabase/functions/staff-beta/index.ts", "const count = await c.sql.begin(async (tx: Ctx['sql']) => await replan(tx, c.jwtClaims, ws));", "const count = await c.sql.begin(async (tx: Ctx['sql']) => { await tx`select service.set_part(${c.jwtClaims}::jsonb, ${ws}::uuid, 'maps'::public.engine_part, 'off', 'overwritten')`; return await replan(tx, c.jwtClaims, ws); });", "staff-beta-plan.test.ts"],
 ];
 
-{
+function targetFaults(rows) {
   const text = new Map(), bad = [];
-  for (const [name, file, find] of MUTANTS) {
+  for (const [name, file, find] of rows) {
     if (!text.has(file)) text.set(file, readFileSync(join(REPO, file), 'utf8'));
     const counts = [];   // a list of [find, to] pairs is applied in order, as the run below does
     (Array.isArray(find) ? find : [[find, '']]).reduce((t, [x, y]) => { counts.push(t.split(x).length - 1); return t.split(x).join(y); }, text.get(file));
     if (counts.some(n => n !== 1)) bad.push(`TARGET TEXT MISSING (${counts.join('/')} matches): ${name}`);
   }
+  return bad;
+}
+{
+  const bad = targetFaults(MUTANTS);
   if (process.argv.includes('--targets') || (bad.length && !process.argv.includes('--list'))) {
     console.log([...bad, `targets: ${MUTANTS.length} rows, ${bad.length} missing (no mutant run)`].join('\n'));
     process.exit(bad.length ? 1 : 0);
