@@ -247,7 +247,7 @@ const MUTANTS = [
   M("a group is worth 0", "iterate.mjs", "value: g.showings, valueIs", "value: 0, valueIs", /^A3:/),
   M("the need is read from the cues alone", L, "let need = j.known;", 'let need = Object.entries(intents).find(([, v]) => (v.cues || []).some((c) => (" " + plain(r.query) + " ").includes(" " + c + " ")))?.[0] ?? null;', /^N1:/),
   M("what is not sold is raised", L, "if (refused) {", "if (false) {", /^C1:/),
-  M("a partner's work is raised", L, 'j.own.value.startsWith("no")', 'j.own.value === "no"', /^N2:/),
+  M("a partner's work is raised", L, 'if (!j.own.value.startsWith("no")) return null;', 'if (j.own.value !== "no") return null;', /^N2:/),
   M("an address is a need", L, "if (isAddress(r.query, need, trade))", "if (false)", /^C2:/),
   M("a shop is a need", L, "if (needWords.size && !trade)", "if (false)", /^C2:/),
   M("an unserved town is added", L, "if (j.elsewhere) {", "if (false) {", /^D1:/),
