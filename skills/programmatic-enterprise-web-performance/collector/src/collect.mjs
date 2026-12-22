@@ -4,6 +4,7 @@ import { ensureExits, ensureBridge, stopBridge } from './net.mjs';
 import { setLiveExits, swapOnCatch } from './transport.mjs';
 import { pool } from './pool.mjs';
 import { laneCap } from './exits.mjs';
+import fs from 'node:fs';
 import path from 'node:path';
 import { runStage2, runBeside, boundFromEnv, liveLogger, MIN_GAP_MS } from './stage2.mjs';
 import { boundedJob, BROWSER_JOB_MS } from './stage-guard.mjs';   // BROWSER-STAGE2: the cross-cutting jobs keep their deadline (stage 2 itself is bounded by stage2.mjs)
@@ -129,17 +130,20 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
     // PASS rows of an earlier run (captures/collect/jobs/<key>.json) are kept: only the jobs without one are read; each PASS is written as its job ends
     const jobsDir = pewpDir ? path.join(pewpDir, 'captures', 'collect', 'jobs') : null;
     const { todo, kept } = splitKept(jobsDir, [...jobs, ...dirJobs]);
-    if (kept.size) clog('kept ' + kept.size + ' PASS records of an earlier run; reading ' + todo.length + ' jobs');
-    const todoSet = new Set(todo);
+    // GATHER-SLICE-1: a results page held in captures/serp and fresh is not asked again (held-pages.mjs); loaded only where that folder is
+    const hp = pewpDir && fs.existsSync(path.join(pewpDir, 'captures', 'serp')) ? (await import('./held-pages.mjs')).splitHeld(pewpDir, todo, clog, jobs) : { todo, held: new Set(), records: [] };
+    const asked = jobs.filter((j) => !hp.held.has(j));
+    if (kept.size) clog('kept ' + kept.size + ' PASS records of an earlier run; reading ' + hp.todo.length + ' jobs');
+    const todoSet = new Set(hp.todo);
     const [stage, [, mapsOut]] = await runBeside(() => runStage2({ jobs: jobs.filter((j) => todoSet.has(j)), dirJobs: dirJobs.filter((j) => todoSet.has(j)), concurrency: laneCap(concurrency, exits.length), rest: makeExitRest(), minGapMs, exits, prepareExit: src.prepareExit, boundS: boundS == null ? null : boundS - (Date.now() - t0) / 1000, browserJob: recordingJob(keepingJob(src.browserJob, keepRoot), jobsDir), swap, log: clog }), [localPart, mapsPart]);
-    const gpool = mergeKept(jobs, kept, stage.gpool), dpool = mergeKept(dirJobs, kept, stage.dpool);
+    const gpool = mergeKept(asked, kept, stage.gpool), dpool = mergeKept(dirJobs, kept, stage.dpool);
     const mp = mapsOut && mapsOut.maps ? mapsOut : { maps: [], note: mapsOut && mapsOut.error };
     snap.data.browser = [...gpool, ...dpool];
     snap.timing.stage2_discover_s = +((Date.now() - s2) / 1000).toFixed(1);
     clog('stage2 discover done');
 
     // who actually ranks = the real competitors eating #1-5 (from serp + bing-serp organic), minus the client and the platforms
-    const discovered = discoverCompetitors(gpool, clientDomain, competitorsMax);
+    const discovered = discoverCompetitors([...gpool, ...hp.records], clientDomain, competitorsMax);
     snap.data.discoveredCompetitors = discovered;
 
     // ---------- STAGE 3 — PROFILE COMPETITORS (depends on stage 2) ----------

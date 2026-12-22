@@ -210,7 +210,9 @@ function runFamilyRun(fam, wanted) {
     else if (c.status !== 0) failed = typeof c.status === 'number' ? c.status : 1;
   }
   let read = 0; const why = [];
-  for (const [f, at] of captureFiles(fam, root)) {
+  const after = captureFiles(fam, root), held = readJson(path.join(root, 'seo-run', 'held-pages.json'));
+  if (held && Date.parse(held.at) >= started) read += held.files.filter((n) => { const f = path.join(root, 'captures', 'serp', n); return before.get(f) === after.get(f); }).length;   // GATHER-SLICE-1: held and fresh, not asked again = read
+  for (const [f, at] of after) {
     if (before.get(f) === at) continue;
     const data = readJson(f);
     for (const row of Array.isArray(data) ? data : [data]) {
