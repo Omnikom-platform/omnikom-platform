@@ -21,6 +21,7 @@ begin
   return new;
 end $$;
 revoke all on function private.confirm_profile_own_place() from public, anon, authenticated, service_role, omnikom_fn;
+set lock_timeout = '5s';
 create trigger business_answers_profile_place before insert or update of value, item, question, workspace_id on public.business_answers
   for each row when (new.question = 'confirm.profile') execute function private.confirm_profile_own_place();
 
@@ -28,4 +29,5 @@ create trigger business_answers_profile_place before insert or update of value, 
 alter table public.business_answers drop constraint business_answers_place;
 alter table public.business_answers add constraint business_answers_place check (case
   when question = 'confirm.profile' then item ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and private.profile_answer_ok(value)
-  when question = 'position.place' then item ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and private.place_ok(value) else item = '' end);
+  when question = 'position.place' then item ~ '^[a-z0-9]+(-[a-z0-9]+)*$' and private.place_ok(value) else item = '' end) not valid;
+alter table public.business_answers validate constraint business_answers_place;   -- a held answer that breaks the rule stops the migration

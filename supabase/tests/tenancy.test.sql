@@ -5978,6 +5978,7 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   a2 := service.set_answer(s, w, 'confirm.profile', 'fl-tampa', '{"answer":"no","link":"https://maps.app.goo.gl/abc"}'::jsonb, 'told');
   perform service.confirm_answer(s, a2);
   assert (select count(*) from business_answers where workspace_id = w and question = 'confirm.profile' and confirmed_at is not null) = 2, 'T73a two answers for two places are saved and confirmed';
+  assert (select convalidated from pg_constraint where conname = 'business_answers_place'), 'T73a the answers held before migration 73 were checked too';
   -- (b) only one of the client's own places
   perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'ga-macon', '{"answer":"yes"}'::jsonb, 'told')$q$, s, w), 'I-ANSWER profile');
   perform test.expect_error(format($q$select service.set_answer(%L::jsonb, %L::uuid, 'confirm.profile', 'tx-nowhere', '{"answer":"yes"}'::jsonb, 'told')$q$, s, w), 'I-ANSWER profile');
