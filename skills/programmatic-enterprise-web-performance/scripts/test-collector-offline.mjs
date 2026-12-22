@@ -53,6 +53,7 @@ const OFFLINE = [
   'test/collect-fit.test.mjs',   // COLLECT-FIT: keep gathered pages, fit the queue, Google never reads one exit twice inside the gap (fakes)
   'test/collect-pin.test.mjs',   // COLLECT-FIT PIN: local queries typed "City, ST"; PASS only when the page is for the typed query (synthetic rows)
   'test/exit-warm.test.mjs',   // ensureExits retries a slow first answer from the base us exit (fakes)
+  'test/held-pages.test.mjs',   // GATHER-SLICE-1: a held fresh results page is not asked again (fakes, temp folders)
   'test/snapshot-captures.test.mjs',   // SNAPSHOT-CAPTURES: one finished snapshot replays into the capture files (synthetic client, temp folders)
 ];
 const SKIP_BROWSER = [

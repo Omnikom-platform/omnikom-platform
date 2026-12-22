@@ -21,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Blocked, J, stripBom, iso, context, needBusiness, runCli, writeStep, writeBlocked, factor, normQuery, domainOf, ageDays, isLocalBusiness, isNationalPlace, footerOutsideUS, demandRefusal, otherStateOf } from "./research-lib.mjs";
 
+export const MAX_AGE_DAYS = 30; // the one home of the age limit; collector/src/held-pages.mjs asks by it too
 const UNBLOCK = "the main session captures the target queries in the owner's browser (claude-in-chrome): one page at a time, at least 45 s apart, stop at the first robot check, each saved as <pewp>/captures/serp/<id>.<engine>.json (format in stages/research.md); see research/capture-requests.json for the list";
 const ROBOT = /BLOCKED:\s*(Google\s*)?robot|unusual traffic|captcha|are you a robot|verify you are (a )?human|before you continue to google/i;
 
@@ -133,7 +134,7 @@ export function nationalReading(pewp) {
   try { return JSON.parse(fs.readFileSync(path.join(pewp, "vantage.json"), "utf8")).reading === "national"; } catch { return false; }
 }
 
-export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, maxAgeDays = 30 } = {}) {
+export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, maxAgeDays = MAX_AGE_DAYS } = {}) {
   const b = needBusiness(ctx);
   const roots = [...(dir ? [dir] : []), ...dirs];
   if (!roots.length) roots.push(path.join(ctx.pewp, "captures", "serp"));
@@ -191,6 +192,6 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
 
 await runCli(import.meta.url, "node research-serp-import.mjs <target> [--dir DIR] [--device desktop|mobile] [--max-age-days 30] [--cwd DIR]", [], async (a) => {
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
-  const r = await run(ctx, { dir: a.get("dir"), defaultDevice: a.get("device"), maxAgeDays: a.num("max-age-days", 30) });
+  const r = await run(ctx, { dir: a.get("dir"), defaultDevice: a.get("device"), maxAgeDays: a.num("max-age-days", MAX_AGE_DAYS) });
   return `OK serp: ${JSON.stringify(r.counts)} -> ${path.join(ctx.rdir, "serp.json")}${r.rejected.length ? "\nREJECTED:\n" + r.rejected.map((x) => `  ${path.basename(x.file)}: ${x.reason}`).join("\n") : ""}`;
 });
