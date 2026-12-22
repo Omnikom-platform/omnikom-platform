@@ -17,6 +17,7 @@ import { need, isUuid, SLUG } from '../lib/args.mjs';
 import { lit, uuidLit, jsonLit } from '../lib/sql.mjs';
 import { result, fromSql } from '../lib/ctx.mjs';
 import { PERSONS } from '../lib/identity.mjs';
+import { staffActor } from '../lib/staff-actor.mjs';
 import { importRepo, repoPath } from '../lib/repo.mjs';
 
 export const WS_A = 'aaaaaaaa-0000-0000-0000-000000000000';
@@ -69,7 +70,7 @@ const SITE_DIR = ['sites', 'test-demo-a'];
 const SEED_ORDER = ['settings', 'team', 'areas', 'notices', 'pages', 'listings'];   // references point backwards
 const AGENT_ONE = 'team-agent-one';                                                 // the symbolic id in rows.json that member A1 is linked to
 // Agent Two is the CLI's fixture for member A2, not site content (it is not in rows.json)
-const AGENT_TWO = { id: 'team-agent-two', collection: 'team', data: { name: 'Agent Two', slug: 'agent-two', role: 'Agent' } };
+export const AGENT_TWO = { id: 'team-agent-two', collection: 'team', data: { name: 'Agent Two', slug: 'agent-two', role: 'Agent' } };
 
 // The resolved contract the database reads: the contract, the core collections merged in, and the CRM's ordered industry columns (jsonb keeps no
 // key order; migration 14 reads the form order from leadColumns). seed test and seed workspace both build it here, so they cannot drift apart, and
@@ -329,14 +330,9 @@ async function seedWorkspace(ctx) {
   if (f['dry-run']) return result(true, 'ok', { dryRun: true, workspace: slug, ...plan, contractCollections: Object.keys(contract.collections).length, leadColumns: (resolved.leadColumns || []).map(c => c.key) });
 
   const sql = ctx.sql();
-  let actor = f.actor;
-  if (actor) { if (!isUuid(actor)) throw new Usage('--actor must be a uuid'); }
-  else {
-    const s = sql.rows('select user_id from staff');
-    if (!s.ok) return fromSql(s);
-    if (s.rows.length !== 1) throw new Blocked(`seeding needs a staff actor: ${s.rows.length} staff logins exist`, 'pass --actor <staff user uuid>');
-    actor = s.rows[0].user_id;
-  }
+  const s = staffActor(sql, f.actor);
+  if (!s.ok) return fromSql(s);
+  const actor = s.actor;
   const before = sql.fingerprint();
   const script = `begin;
 set client_min_messages = warning;

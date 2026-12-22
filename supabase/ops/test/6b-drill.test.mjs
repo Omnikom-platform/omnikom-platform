@@ -214,12 +214,17 @@ const check = (name, ok, detail = '') => { if (ok) { passed++; console.log(`PASS
     `BUILD STOPPED: gate family-frame /areas/north /areas/south: frame share 0.9 in family ${key}`,
     `BUILD STOPPED: PRV-045: /listings/12-oak-street no age line ${key}`,
     `11111111-2222-3333-4444-555555555555 E_LEN sections[0].heading "${key}" is too long`,
+    `22222222-2222-3333-4444-555555555555 E_REF jane@example.com is not a row`,
+    `22222222-2222-3333-4444-555555555555 E_TYPE  12 Oak Street`,
+    `BUILD STOPPED: gate photo /about: /jane.doe.jpg`,
+    `BUILD STOPPED: gate link /about /12-oak-street /${key} /a@b.example: x`,
+    `BUILD STOPPED: gate sources Jane Doe has no source`,
     `BUILD STOPPED: design: ${key} 12 Oak Street`,
     `TypeError: ${key}`,
     '(5 gate failure(s); nothing was written)',
   ].join('\n');
   const got = typeof D.buildReasons === 'function' ? D.buildReasons(stderr) : [];
-  const want = ['gate canonical on /contact', 'gate machine-phrase on /team/*', 'gate family-frame on /areas/*', 'gate PRV-045 on /listings/*', 'validation E_LEN at sections[0].heading', 'stopped: design', 'stopped: TypeError', '(5 gate failure(s); nothing was written)'];
+  const want = ['gate canonical on /contact', 'gate machine-phrase on /team/*', 'gate family-frame on /areas/*', 'gate PRV-045 on /listings/*', 'validation E_LEN at sections[0].heading', 'validation E_REF', 'validation E_TYPE', 'gate photo on /about', 'gate link on /about /*', 'gate sources', 'stopped: design', 'stopped: TypeError', '(5 gate failure(s); nothing was written)'];
   check('reasons: every shape of a stopped build gives its gate and page, and no quoted text, row id, person or address', JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
 
   // the drill itself: a made-up export (factory/test's test-demo-a) with one broken field, served by a stand-in export_bundle in a tiny database
@@ -247,6 +252,9 @@ const check = (name, ok, detail = '') => { if (ok) { passed++; console.log(`PASS
     check('reasons: the planted key and address of the broken field are not printed', !!text && !text.includes(key) && !text.includes('broker@example.com'), build);
   } finally { cluster.stop(); rmSync(root, { recursive: true, force: true }); }
 }
+
+// ---- the drill's test site: its staff actor and the weekly check of what is published (not for the mutants of restore-drill.mjs)
+if (!process.env.OMNIKOM_6B_DRILL) (await import('./test-site.mjs')).testSiteTests({ check, repo: join(HERE, '..', '..', '..') });
 
 console.log(`drill tests: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

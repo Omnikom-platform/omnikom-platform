@@ -59,8 +59,8 @@ jobs:
   alert:
     name: "restore-drill: alert"
     needs: [drill]
-    # not failure(): a job past its time limit ends as cancelled and failure() is then false. A run on a check/ branch is a trial: no issue, no mail
-    if: always() && !startsWith(github.ref_name, 'check/') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    # A run on a check/ branch is a trial: no issue, no mail
+    if: always() && !startsWith(github.ref_name, 'check/')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -81,5 +81,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24.22.1
+      # not failure(): a job past its time limit ends as cancelled and failure() is then false
       - name: One open issue per job, and the mail
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
         run: node tools/omnikom-cli/lib/full-alert.mjs --workflow restore-drill.yml --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --ref "$GITHUB_REF_NAME"
+      - name: Close the open issue, green again
+        if: github.ref_name == 'master' && needs.drill.result == 'success'
+        run: node tools/omnikom-cli/lib/full-alert.mjs --workflow restore-drill.yml --green --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA"
