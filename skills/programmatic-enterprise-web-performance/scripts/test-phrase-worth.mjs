@@ -231,13 +231,13 @@ async function scenarios(dir) {
   });
   const quiet = await CMD.judgeRun(run1.p, { skillDir, noModel: true, ask: async () => { throw new Error("no model may run"); } });
   const d0 = run1.out(), ALL = ["homes for sale fresno", "tiny cabins fresno", "tiny cabins elmford", "new restaurants fresno", "sell my house fresno", "the village elmford", "home values fresno", "realtor fresno"];
-  check("E1: the command judges every phrase of the run folder, with town, sells and near, each with its reason and source", ALL.every((q) => d0.phrases.some((r) => r.phrase === q && r.sells.reason && r.sells.source && "town" in r)) && d0.phrases.length === ALL.length, JSON.stringify(d0.phrases.map((r) => r.phrase)));
-  check("E2: with no model it says how many needs wait for an answer, and keeps them", /3 needs wait for an answer/.test(quiet.line) && JSON.stringify([...d0.waiting].sort()) === JSON.stringify(["new restaurants", "the village", "tiny cabins"]), quiet.line + " " + JSON.stringify(d0.waiting));
+  check("E1: the command judges every phrase of the run folder, with town, sells and near, each with its reason and source", ALL.every((q) => d0.phrases.some((r) => r.phrase === q && r.sells.reason && r.sells.source && "town" in r)) , JSON.stringify(d0.phrases.map((r) => r.phrase))); // slice 2: the sheet's own search lines are judged in the same file
+  check("E2: with no model it says how many needs wait for an answer, and keeps them", quiet.line.includes(d0.waiting.length + " needs wait for an answer") && ["new restaurants", "the village", "tiny cabins"].every((n) => d0.waiting.includes(n)), quiet.line + " " + JSON.stringify(d0.waiting));
   const calls = [];
   const rec = async (a) => { calls.push(a); return { kind: "ok", structured: { needs: [{ need: "new restaurants", sells: "no", near: "not a client", reason: "local news" }, { need: "tiny cabins", sells: "yes", near: "choosing", reason: "small homes" }] } }; };
   const r1 = await CMD.judgeRun(run1.p, { skillDir, ask: rec });
   const d1 = run1.out(), row = (d, q) => d.phrases.find((r) => r.phrase === q);
-  check("E3: a recorded answer is written for every phrase of its need", row(d1, "tiny cabins elmford").sells.value === "yes" && /claude/.test(row(d1, "tiny cabins fresno").sells.source) && row(d1, "new restaurants fresno").sells.value === "no" && /1 needs? waits? for an answer/.test(r1.line) && calls.length === 1 && calls[0].model === M2["phrase-worth"] && calls[0].effort === M2["phrase-worth.effort"], r1.line + " " + JSON.stringify(row(d1, "tiny cabins fresno")));
+  check("E3: a recorded answer is written for every phrase of its need", row(d1, "tiny cabins elmford").sells.value === "yes" && /claude/.test(row(d1, "tiny cabins fresno").sells.source) && row(d1, "new restaurants fresno").sells.value === "no" && d1.waiting.includes("the village") && !d1.waiting.includes("tiny cabins") && !d1.waiting.includes("new restaurants") && calls.length === 1 && calls[0].model === M2["phrase-worth"] && calls[0].effort === M2["phrase-worth.effort"], r1.line + " " + JSON.stringify(row(d1, "tiny cabins fresno")));
   await CMD.judgeRun(run1.p, { skillDir, ask: rec });
   check("E4: a need is asked once per client: the second run asks only the one still open", calls.length === 2 && !calls[1].prompt.includes("tiny cabins") && calls[1].prompt.includes("the village") && row(run1.out(), "tiny cabins fresno").sells.value === "yes", String(calls.length) + " " + (calls[1]?.prompt || "").slice(-300));
   run1.w("business.json", { ...BIZ, notOffer: "not a cash home buyer, not a lender" });
@@ -245,8 +245,23 @@ async function scenarios(dir) {
   check("E5: an answer given for another record is not reused", calls[2]?.prompt.includes("tiny cabins"), String(calls.length));
   const run2 = mk("cmd2", PLUMBER, { "research/seeds.json": { queries: [{ query: "water heater repair fresno" }, { query: "drain cleaning fresno" }] } });
   const r2 = await CMD.judgeRun(run2.p, { skillDir, ask: async () => ({ kind: "ok", structured: { needs: [{ need: "water heater repair", sells: "yes", near: "now", reason: "the offer names it" }] } }) });
-  check("E6: another trade: the command judges it the same way", run2.out().phrases.map((r) => r.sells.value).join() === "yes,no" && /0 needs wait/.test(r2.line), r2.line + " " + JSON.stringify(run2.out().phrases));
+  check("E6: another trade: the command judges it the same way", ["water heater repair fresno", "drain cleaning fresno"].map((q) => row(run2.out(), q).sells.value).join() === "yes,no" && !run2.out().waiting.includes("water heater repair"), r2.line + " " + JSON.stringify(run2.out().phrases));
   const { spawnSync } = await import("node:child_process");
+  // no answer, half an answer, a thrown error and a time-out: the step ends in its time, the needs stay maybe and it says how many wait
+  const many = Array.from({ length: 130 }, (_, i) => "zorb" + String.fromCharCode(97 + (i % 26)) + String.fromCharCode(97 + Math.floor(i / 26)) + " fresno");
+  const slow = async (name, answer) => { let t = Date.parse("2026-12-20T00:00:00Z"); const r = mk(name, BIZ, { "research/seeds.json": { queries: many.map((query) => ({ query })) } }), limits = [];
+    const res = await CMD.judgeRun(r.p, { skillDir, now: () => t, ask: async (o) => { limits.push(o.timeoutMs); t += Math.min(o.timeoutMs, 14 * 60000); return answer(o); } }).catch((e) => ({ line: "THREW " + e.message, waiting: [], problems: [] }));
+    let rows = []; try { rows = r.out().phrases.filter((x) => x.phrase.startsWith("zorb")); } catch { /* red below */ }
+    return { res, limits, rows, spent: t - Date.parse("2026-12-20T00:00:00Z") }; };
+  const stepMs = JSON.parse(fs.readFileSync(path.join(here, "..", "pipeline.json"), "utf8")).steps.find((s) => s.id === "phrase-worth").timeoutMinutes * 60000;
+  const waits = (x) => x.res.waiting.filter((n) => n.startsWith("zorb")).length; // the sheet's own lines may wait too
+  const late = await slow("late", () => ({ kind: "timeout" }));
+  check("E10: calls that time out end inside the step's own time limit; every need stays maybe and the line says how many wait", late.spent < stepMs && late.limits.every((ms) => ms > 0) && late.rows.length === 130 && late.rows.every((r) => r.sells.value === "maybe") && waits(late) === 130 && late.res.line.includes(late.res.waiting.length + " needs wait") && late.res.problems.some((p) => /time/.test(p)), late.res.line + " spent " + late.spent / 60000 + " min, limits " + late.limits.join());
+  const threw = await slow("threw", () => { throw new Error("the program is gone"); });
+  check("E11: a model call that throws is no answer, never the end of the step", threw.rows.length === 130 && waits(threw) === 130 && threw.res.line.includes(threw.res.waiting.length + " needs wait") && threw.res.problems.some((p) => /the program is gone/.test(p)), threw.res.line);
+  const half = await slow("half", ({ prompt }) => { const ns = JSON.parse(prompt.slice(prompt.indexOf("<<<BUSINESS-DATA") + 16, prompt.lastIndexOf("BUSINESS-DATA>>>"))).needs; return { kind: "ok", structured: { needs: ns.slice(0, 10).map((need) => ({ need, sells: "yes", near: "now", reason: "recorded" })) } }; });
+  check("E12: half an answer: the answered needs hold, the others stay maybe and are counted", half.rows.filter((r) => r.sells.value === "yes").length === 130 - waits(half) && waits(half) >= 100 && waits(half) < 130 && half.rows.every((r) => ["yes", "maybe"].includes(r.sells.value)) && half.res.line.includes(half.res.waiting.length + " needs wait"), half.res.line);
+
   const cli = spawnSync(process.execPath, [path.join(dir, "phrase-worth.mjs"), run1.p, "--no-model"], { encoding: "utf8", timeout: 120000 });
   check("E7: the command runs from a terminal without the model", cli.status === 0 && /wait/.test(cli.stdout), cli.status + " " + cli.stdout + cli.stderr);
 
@@ -269,6 +284,18 @@ async function scenarios(dir) {
   check("G3: a list file of towns or page addresses works too, dated by the file", JSON.stringify([...l2.towns].sort()) === JSON.stringify(["Reedley, CA", "Selma, CA"]) && /^\d{4}-\d{2}-\d{2}$/.test(l2.at) && /towns\.txt/.test(l2.source), JSON.stringify(l2));
   let none = null; try { ST.writeSiteTowns(run3.p, { folder: path.join(tmp, "cmd") }); } catch (e) { none = e.message; }
   check("G4: a folder with no town page writes nothing and says so", /no town/.test(none || "") && JSON.parse(fs.readFileSync(path.join(run3.p, "site-towns.json"), "utf8")).towns.length === 2, String(none));
+
+  // a folder whose pages are mostly towns is a folder of towns, whatever it is called; a team page, an about page and a blog post make no town
+  const PAGES = ["", "about/", "about/selma/", "team/", "team/madison/", "team/dana-quill/", "team/jordan/", "blog/", "blog/porterville/", "blog/dinuba/", "blog/living-in-lemoore/", "blog/moving-to-tulare-ca/", "terms/", "buy/", "buy/visalia/", "buy/los-banos/", "buy/reedley/", "buy/first-steps/", "sell/", "sell/visalia/", "sell/kingsburg/", "listings/12-oak-street-hanford-ca/", "services/", "services/staging/", "services/pricing/", "services/photos/", "services/coalinga/", "services/mendota/"];
+  const TOWNS = ["Kingsburg, CA", "Los Banos, CA", "Reedley, CA", "Visalia, CA"];
+  fs.writeFileSync(listFile, PAGES.map((p) => "https://www.pinefield.example/" + p).join("\n"));
+  const written = (o) => { try { return ST.writeSiteTowns(run3.p, o); } catch (e) { return { towns: [e.message] }; } };
+  const l3 = written({ list: listFile });
+  check("G5: a list of addresses: a folder of mostly town pages gives its towns, and no other page gives one", JSON.stringify(l3.towns) === JSON.stringify(TOWNS), JSON.stringify(l3.towns));
+  const nested = path.join(tmp, "nested"), snap = path.join(tmp, "snap");
+  for (const p of PAGES.filter(Boolean)) for (const f of [path.join(nested, p, "index.html"), path.join(snap, p.replace(/\/$/, "").replace(/\//g, "__"), "body.html")]) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, "x"); }
+  const l4 = written({ folder: nested }), l5 = written({ folder: snap });
+  check("G6: a folder of the site and a snapshot's pages folder (buy__visalia) give the same towns", JSON.stringify(l4.towns) === JSON.stringify(TOWNS) && JSON.stringify(l5.towns) === JSON.stringify(TOWNS), JSON.stringify([l4.towns, l5.towns]));
 
   } catch (e) { check("G9: the writer section runs to its end", false, e.message); }
   rmTmp(tmp);
@@ -316,6 +343,11 @@ const MUTANTS = [
   M("[rv] renting to own is renting", "lib-phrase-worth.mjs", " && !holdsAny(have, e.judge.unless)", "", /^V6:/),
   M("[rv] the kind of home alone is no need", "lib-phrase-worth.mjs", "e.judge.only && said.length", "false && said.length", /^V9:/),
   M("[r1] the site list loses the date it was given", "site-towns.mjs", "at: at || day(", "at: day(", /^G1:/),
+  M("[r2] a folder of towns is not known", "site-towns.mjs", "townFolders.has(dir)", "false", /^G5:/),
+  M("[r2] a blog or team folder makes towns", "site-towns.mjs", "trailed.some((x) => NO_TOWN_FOLDER.test(x))", "false", /^G5:/),
+  M("[r2] one town page makes a folder of towns", "site-towns.mjs", "n > names.size / 2", "n > 0", /^G5:/),
+  M("[r2] the snapshot's folder names are not taken apart", "site-towns.mjs", 'split("__")', 'split("//")', /^G6:/),
+  M("[r2] the step has no time limit of its own", "phrase-worth.mjs", "if (left <= 0) {", "if (false) {", /^E10:/),
   M("[r1] an empty list of towns is written", "site-towns.mjs", "if (!found.size) throw", "if (false) throw", /^G4:/),
 ];
 

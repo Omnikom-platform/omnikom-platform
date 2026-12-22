@@ -27,6 +27,7 @@
   { "file": "test-ai-oneshot-intents.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 5 },
   { "file": "test-ai-intents-prompts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-orphan-1748.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 3 },
+  { "file": "test-phrase-hand.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 2 },
   { "file": "test-phrase-sheet-shape.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-phrases-wire.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 2 },
   { "file": "test-phrases-readers-c.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 62 },

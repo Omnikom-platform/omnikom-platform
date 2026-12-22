@@ -250,6 +250,38 @@ function nearOf(key, need, industry) {
   return { value: when ? when.near : j.near, reason: when ? "the words say it (" + holdsAny(have, when.words) + ")" : j.why, source: "industry table: " + key };
 }
 
+// ---------------------------------------------------------------- the client's own name
+// Does the search hold the client's own name ("pine realty" for a firm named "Valley Pine Realty")? Then it is "brand": no need and no town, kept apart.
+// It takes the whole name, or two words of it in the name's order, side by side in the search, at least one not a word of the trade ("real estate" is nobody's name). A region or a
+// served town in the search is a place, not the name ("central valley home values"). A name that holds a served town or a region counts only written whole and alone.
+// -> "business" (the firm's name), "agent" (the agent's own name) or null
+function brandOf(phrase, business, known, regions, towns) {
+  if (firmIn(phrase, business, known, regions, towns)) return "business";
+  if (personIn(phrase, business, known, regions, towns)) return "agent";
+  return null;
+}
+// The record has no field for the agent's own name; its approved profile addresses hold it ("facebook.com/dana.quillfeather7"): two words side by side in the search
+// that open such an address, neither a word of the trade nor a place.
+function personIn(phrase, business, known, regions, towns) {
+  const handles = [business?.existing?.socials || []].flat().map((u) => String(u?.url ?? u).replace(/[?#].*$/, "").replace(/\/+$/, "").split("/").pop().toLowerCase().replace(/[^\p{L}]/gu, "")).filter(Boolean);
+  if (!handles.length) return false;
+  const gaz = gazetteer("US", { locale: "en-US" }), isPlace = (p) => regions.has(p) || towns.some((t) => t.city === p) || gaz.set.has(p);
+  const said = words(phrase);
+  return said.some((a, i) => { const b = said[i + 1]; if (!b || a.length < 2 || b.length < 2 || FILLER.has(a) || FILLER.has(b)) return false;
+    return !known.has(one(a)) && !known.has(one(b)) && !isPlace(a + " " + b) && (a + b).length >= 8 && handles.some((h) => h.startsWith(a + b)); });
+}
+function firmIn(phrase, business, known, regions, towns) {
+  const name = words(business?.name).filter((w) => !FILLER.has(w));
+  if (!name.length) return false;
+  let said = " " + words(phrase).filter((w) => !FILLER.has(w)).join(" ") + " ";
+  if (words(business.name).length > 1 && said.includes(" " + words(business.name).join("") + " ")) return true;
+  const places = [...regions.keys(), ...towns.map((t) => t.city)].map((p) => words(p).filter((w) => !FILLER.has(w)).join(" "));
+  if (places.some((p) => (" " + name.join(" ") + " ").includes(" " + p + " "))) return said.trim().replace(/ reviews?$/, "") === name.join(" ");
+  for (const p of places) if (!(" " + name.join(" ") + " ").includes(" " + p + " ")) said = said.split(" " + p + " ").join(" | ");
+  if (said.includes(" " + name.join(" ") + " ")) return true;
+  return name.some((a, i) => name.slice(i + 1).some((b) => (!known.has(one(a)) || !known.has(one(b))) && said.includes(" " + a + " " + b + " ")));
+}
+
 // ---------------------------------------------------------------- the judgments of a list of phrases
 // ctx: { industry: {intents, needWords}, business, towns: townList(), partners: [{relation:"partner", sells:[]}], answers: askNeeds().answers }
 // -> [{ phrase, need, known (need key of the table or null), town (the towns it names), area (the region or state it names), sells: {value, reason, source, towns}, near: {...} | null }]
@@ -281,6 +313,12 @@ export function readPhrases(phrases, ctx) {
     return { known: key, sells, near };
   };
   return phrases.map((phrase) => {
+    const whose = brandOf(phrase, business, known, regions, towns.towns);
+    if (whose) {
+      const sells = whose === "agent" ? { value: "yes", reason: "the search holds the agent's own name: brand, kept apart", source: "business record: profile addresses" }
+        : { value: "yes", reason: "the search holds the business's own name: brand, kept apart", source: "business record: name" };
+      return { phrase, need: "", known: null, brand: true, brandOf: whose, town: [], area: null, sells: { ...sells, towns: towns.label }, near: null, own: sells, served: null, elsewhere: null };
+    }
     const s = split(phrase, towns.towns, known, regions);
     if (!done.has(s.need)) done.set(s.need, judgeNeed(s.need));
     const j = done.get(s.need), place = placeVerdict(s, towns), v = place.verdict;
@@ -316,7 +354,9 @@ export function checkNeeds(answer, needs, { partner = false } = {}) {
 // ask: lib-model's ask (a test hands in a recorded answer). -> { answers: Map need -> {sells, near, reason}, problems: [] }
 export async function askNeeds({ needs, business, partners = [], playbook, model, effort, ask = askModel, cwd, env = process.env, timeoutMs, kill }) {
   if (!needs.length) return { answers: new Map(), problems: [] };
-  const r = await ask({ prompt: buildNeedsPrompt(playbook, business, needs, partners), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd, env, timeoutMs, kill });
+  let r;
+  try { r = await ask({ prompt: buildNeedsPrompt(playbook, business, needs, partners), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd, env, timeoutMs, kill }); }
+  catch (e) { r = { kind: "failed", said: e.message }; }
   let answer = r?.structured ?? null;
   if (!answer) { try { answer = JSON.parse(String(r?.answer ?? "")); } catch { answer = null; } }
   if (r?.kind !== "ok" && !answer) return { answers: new Map(), problems: ["the needs step gave no answer (" + (r?.kind ?? "no result") + (r?.said ? ": " + r.said : "") + "): every need stays maybe"] };

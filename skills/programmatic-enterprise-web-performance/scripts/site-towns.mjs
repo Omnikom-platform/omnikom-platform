@@ -14,23 +14,39 @@ const title = (s) => s.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase());
 const day = (ms) => new Date(ms).toISOString().slice(0, 10);
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
 
-// the town a page name ends with -> { city, state | null } | null. Without a state code a gazetteer name alone is not enough: the form must name the
-// town, or the words before it say a place ("in", "near"), or the page sits in a folder of areas.
-function townOfName(name, { known, gaz, folder = "" }) {
-  let w = words(name), state = null;
-  if (w.length > 1 && CODES.has(w[w.length - 1])) { state = w[w.length - 1]; w = w.slice(0, -1); }
+// pages that may carry a town's name and are no town page: about, the team (people are called Madison), a blog
+const NO_TOWN_FOLDER = /^(our-|the-)?(about|team|people|staff|authors?|blog|news|posts?|articles?|stories|insights|tags?|categor(y|ies)|testimonials?|reviews?)(-us)?$/i;
+
+const parted = (name) => { const w = words(name); return w.length > 1 && CODES.has(w[w.length - 1]) ? { w: w.slice(0, -1), state: w[w.length - 1] } : { w, state: null }; };
+// the town a page name ends with -> { city, state | null } | null. trail: the folders above it, areas: it sits in a folder of towns. Without a state code a
+// gazetteer name alone is not enough: the form must name the town, or the words before it say a place ("in", "near"), or it is the whole name in a folder of towns.
+function townOfName(name, { known, gaz, trail, areas }) {
+  const { w, state } = parted(name), trailed = [...trail, name], noTown = trailed.some((x) => NO_TOWN_FOLDER.test(x)) || /^\d/.test(w[0] || "");
   for (let i = 0; i < w.length; i++) {
     const city = w.slice(i).join(" ");
-    if (known.has(city) || (gaz.set.has(city) && (state || ["in", "near"].includes(w[i - 1]) || (i === 0 && AREA_FOLDER.test(folder))))) return { city, state };
+    if (known.has(city) || (!noTown && gaz.set.has(city) && (state || ["in", "near"].includes(w[i - 1]) || (i === 0 && areas)))) return { city, state };
   }
   return null;
 }
-function walk(dir, depth = 0, out = []) {
+// pages: [{ trail: [folder names], time }], a page's own name last. A folder of towns: it is called so ("areas"), or two or more of its pages and more than half
+// of them are named after a town ("/buy/visalia/", "/sell/visalia/"), whatever the folder is called.
+function townsOfPages(pages, { known, gaz }) {
+  const under = new Map(); // folder -> the names in it
+  for (const { trail } of pages) trail.forEach((name, i) => { const dir = trail.slice(0, i).join("/"); under.set(dir, (under.get(dir) || new Set()).add(name)); });
+  const townFolders = new Set([...under].filter(([, names]) => { const n = [...names].filter((x) => { const c = parted(x).w.join(" "); return known.has(c) || gaz.set.has(c); }).length; return n >= 2 && n > names.size / 2; }).map(([dir]) => dir));
+  return pages.flatMap(({ trail, time }) => trail.map((name, i) => {
+    const above = trail.slice(0, i), dir = above.join("/");
+    return { town: townOfName(name, { known, gaz, trail: above, areas: townFolders.has(dir) || AREA_FOLDER.test(above.at(-1) || "") }), time };
+  }));
+}
+// a saved snapshot names a page's folder by its whole address: "buy__visalia" is /buy/visalia/
+function walk(dir, depth = 0, out = [], above = []) {
   for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
     if (e.name.startsWith(".") || e.name.startsWith("_") || e.name === "node_modules") continue;
     const full = path.join(dir, e.name), name = e.isDirectory() ? e.name : e.name.replace(/\.[a-z0-9]+$/i, "");
-    if (name !== "index") out.push({ full, name, folder: path.basename(dir) });
-    if (e.isDirectory() && depth < 4) walk(full, depth + 1, out);
+    const trail = [...above, ...name.split("__").filter(Boolean)];
+    if (name !== "index") out.push({ full, trail });
+    if (e.isDirectory() && depth < 4) walk(full, depth + 1, out, trail);
   }
   return out;
 }
@@ -44,15 +60,17 @@ export function writeSiteTowns(pewp, { folder = null, list = null, at = null, so
   const gaz = gazetteer("US", { locale: "en-US" });
   const found = new Map(); // "City, ST" -> newest time of a page that names it
   const add = (t, time) => { if (!t) return; const st = t.state || home, label = title(t.city) + (st ? ", " + st.toUpperCase() : ""); found.set(label, Math.max(found.get(label) || 0, time)); };
-  if (folder) for (const p of walk(folder)) add(townOfName(p.name, { known, gaz, folder: p.folder }), fs.statSync(p.full).mtimeMs);
+  let pages = [];
+  if (folder) { const top = path.basename(path.resolve(folder)); pages = walk(folder).map((p) => ({ trail: AREA_FOLDER.test(top) ? [top, ...p.trail] : p.trail, time: fs.statSync(p.full).mtimeMs })); }
   else {
     const time = fs.statSync(list).mtimeMs;
     for (const line of fs.readFileSync(list, "utf8").split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
       const pair = /^([^/]+?),\s*([A-Za-z]{2})$/.exec(line);
       if (pair) add({ city: words(pair[1]).join(" "), state: pair[2].toLowerCase() }, time);
-      else for (const part of line.replace(/^https?:\/\/[^/]+/i, "").split(/[?#]/)[0].split("/").filter(Boolean)) add(townOfName(part.replace(/\.[a-z0-9]+$/i, ""), { known, gaz }), time);
+      else pages.push({ trail: line.replace(/^https?:\/\/[^/]+/i, "").split(/[?#]/)[0].split("/").filter(Boolean).map((part) => part.replace(/\.[a-z0-9]+$/i, "")), time });
     }
   }
+  for (const p of townsOfPages(pages, { known, gaz })) add(p.town, p.time);
   if (!found.size) throw new Error("no town page found in " + (folder || list) + ": site-towns.json is not written");
   const doc = { at: at || day(Math.max(...found.values())), source: source || (folder ? "town pages in the folder " + path.basename(folder) : "the list " + path.basename(list)), towns: [...found.keys()].sort() };
   fs.mkdirSync(pewp, { recursive: true });

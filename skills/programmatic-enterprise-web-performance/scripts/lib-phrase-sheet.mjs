@@ -12,7 +12,8 @@ import { aiLines, intakeOf } from "./lib-ai-intents.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const COLUMNS = ["engine", "kind", "template", "audience", "place", "phrase", "vars"];
 const KINDS = new Set(["query", "ai-question", "ai-follow-up"]);
-const SRC = /^(answers\.[A-Za-z]+(\[\d+\])?(\.[A-Za-z]+)?|claude phrases\.md)$/; // where a value came from: answers.name, answers.brokerage, answers.places[0] ...; or the Claude PHRASES step (engine claude, template claude)
+const WORTH_FILE = "research/phrase-worth.json"; // the judgments of every phrase (phrase-worth.mjs), written before the sheet is built
+const SRC = /^(answers\.[A-Za-z]+(\[\d+\])?(\.[A-Za-z]+)?|claude phrases\.md|research\/phrase-worth\.json)$/; // where a value came from: answers.name, answers.brokerage, answers.places[0] ...; the Claude PHRASES step (engine claude, template claude); or a held phrase the judging chose
 const OPERATOR = /["“”]|\b(site|inurl|intitle|intext|filetype|cache|related):|https?:|www\.|\.(com|net|org|io|ai|test)\b|[()*]|(^|\s)-\S/i;
 export const SOURCE_MAP = { name: "business.json name", brokerage: "business.json credentials.brokerage", kind: "business.json kind", offer: "business.json offer",
   places: "business.json locations[] service-area list, then rankTracking.locations[] (city part)", vocabulary: "business.json vocabulary[]", competitors: "business.json competitors[]", audiences: "business.json audiences[] (optional; a second audience such as recruit; no home in intake.mjs yet)" };
@@ -221,14 +222,71 @@ export function knownRivalsOf(runDir) {
   for (const [name, v] of Object.entries(j && typeof j === "object" ? j : {})) { const h = hostOf(v?.domain || v?.url || ""); if (h && clean(name) && !looksDomain(name)) out[h] = clean(name); }
   return out;
 }
-export async function buildRunSheet(runDir, record) {
+// ---- PHRASE-WORTH: the cut. With judgments held, the google lines are the HAND LIST (a person reads them in a normal browser, best first), the bing lines are the
+// "yes" and "maybe" phrases by worth (Bing's own API only), and what does not go in stands in the footer with its reason.
+export const worthOf = (runDir) => { try { const d = JSON.parse(fs.readFileSync(path.join(runDir, WORTH_FILE), "utf8")); return Array.isArray(d.phrases) ? d.phrases : null; } catch { return null; } };
+const phraseKey = (s) => clean(s).toLowerCase();
+const NEARNESS = { now: 0, choosing: 1, learning: 2 };
+const nearness = (r) => NEARNESS[r.near?.value] ?? 3;
+const held = (r) => r.evidence?.length || 0;
+// "yes" before "maybe", then how near, then the least evidence held, then the most showings in the newest Search Console read
+export const byWorth = (a, b) => (a.sells.value === "yes" ? 0 : 1) - (b.sells.value === "yes" ? 0 : 1) || nearness(a) - nearness(b) || held(a) - held(b) || (b.showings || 0) - (a.showings || 0) || a.phrase.localeCompare(b.phrase);
+// why a judged phrase is never on the lists, or null
+export function neverAsked(r) {
+  if (r.brand) return "brand: kept apart" + (r.brandOf === "agent" ? " (the agent's own name)" : "");
+  if (r.sells.value === "no, partner") return "sold by a partner: " + r.sells.reason;
+  if (r.sells.value === "no") return "not sold: " + r.sells.reason;
+  if (r.near?.value === "not a client") return "not a client: " + r.near.reason;
+  return null;
+}
+function cutSheet(sheet, rows, templates, intake) {
+  const caps = templates.caps || {}, limit = templates.handList ?? caps.google, dropped = [];
+  const own = sheet.lines.filter((l) => l.engine === "google" || l.engine === "bing"), tpl = new Map();
+  for (const l of own) if (!tpl.has(phraseKey(l.phrase))) tpl.set(phraseKey(l.phrase), l);
+  const lineFor = (engine, r) => {
+    const t = tpl.get(phraseKey(r.phrase));
+    if (t) return { ...t, engine };
+    const place = (intake.places || []).map((p) => p.value).find((p) => r.town?.includes(p.toLowerCase())) || "";
+    return { engine, kind: "query", template: "held", audience: "", place, phrase: clean(r.phrase), vars: { phrase: { value: clean(r.phrase), source: WORTH_FILE } } };
+  };
+  const good = [];
+  for (const r of rows) {
+    const why = r.address ? "a street address: never read by hand" : neverAsked(r) || lineProblem(lineFor("google", r), caps);
+    if (why) dropped.push({ phrase: r.phrase, reason: why }); else good.push(r);
+  }
+  // one line per need and town: its other wordings show the same results page, a person reads it once. The line kept is the wording most people were shown for
+  const seen = new Map(), distinct = [], shows = (r) => r.showings || 0;
+  for (const r of [...good].sort((a, b) => (a.sells.value === "yes" ? 0 : 1) - (b.sells.value === "yes" ? 0 : 1) || nearness(a) - nearness(b) || shows(b) - shows(a) || byWorth(a, b))) {
+    const same = (r.known || r.need || r.phrase) + "|" + (r.town?.[0] || ""), first = seen.get(same);
+    if (first) dropped.push({ phrase: r.phrase, reason: "next month: same need and town as " + first });
+    else { seen.set(same, r.phrase); distinct.push(r); }
+  }
+  good.sort(byWorth); distinct.sort(byWorth);
+  const hand = distinct.slice(0, limit);
+  for (const r of distinct.slice(limit)) dropped.push({ phrase: r.phrase, reason: "next month" });
+  // the own-name and rival searches stay, apart, after the needs
+  const brands = [...new Map(own.filter((l) => l.audience === "brand").map((l) => [phraseKey(l.phrase), { ...l, engine: "bing" }])).values()].slice(0, caps.bing);
+  const bing = good.filter((r) => !tpl.has(phraseKey(r.phrase)) || tpl.get(phraseKey(r.phrase)).audience !== "brand").slice(0, Math.max(0, caps.bing - brands.length)).map((r) => lineFor("bing", r));
+  const google = hand.map((r) => lineFor("google", r));
+  const note = ["a person reads these in a normal browser: the google lines, best first", ...hand.map((r, i) => (i + 1) + " " + clean(r.phrase) + " (" + r.sells.value + ", " + (r.near?.value || "nearness not judged") + "; " + r.sells.reason + "; evidence held: " + (r.evidence?.join(", ") || "none") + "; " + (r.showings || 0) + " showings)")];
+  return { ...sheet, lines: [...google, ...bing, ...brands, ...sheet.lines.filter((l) => l.engine !== "google" && l.engine !== "bing")], hand: note,
+    dropped: [...sheet.dropped.filter((d) => !/\b(google|bing)\b/.test(d.reason)), ...dropped], counts: { ...sheet.counts, google: google.length, bing: bing.length + brands.length } };
+}
+
+// the sheet as the templates and the intake make it, written nowhere (phrase-worth.mjs judges its lines before the sheet is built)
+export async function draftSheet(runDir, record, templates = loadTemplates()) {
   const b = withBusinessRead(runDir, record);
-  const templates = loadTemplates(), producers = [], extra = { missing: [], dropped: [] };
+  const producers = [], extra = { missing: [], dropped: [] };
   for (const m of templates.producers || []) producers.push((await import(pathToFileURL(path.join(HERE, m)).href)).produce);
   producers.push(aiProducer(extra));
-  const sheet = buildSheet(intakeFromBusiness(b, templates, knownRivalsOf(runDir)), templates, producers);
+  const intake = intakeFromBusiness(b, templates, knownRivalsOf(runDir)), sheet = buildSheet(intake, templates, producers);
   for (const m of extra.missing) if (!sheet.missing.some((x) => x.var === m.var && x.template === m.template)) sheet.missing.push(m);
   sheet.dropped.push(...extra.dropped);
+  return { sheet, intake };
+}
+export async function buildRunSheet(runDir, record, templates = loadTemplates()) {
+  const made = await draftSheet(runDir, record, templates), rows = worthOf(runDir);
+  const sheet = rows ? cutSheet(made.sheet, rows, templates, made.intake) : made.sheet;
   return { sheet, hash: writeSheet(runDir, sheet) };
 }
 
@@ -245,6 +303,7 @@ export function writeSheet(runDir, sheet) {
   const out = [COLUMNS.join("\t")];
   for (const l of sheet.lines) out.push(rowOf(l));
   out.push("");
+  for (const [i, h] of (sheet.hand || []).entries()) out.push("# HAND " + cell(h));
   for (const m of sheet.missing) out.push("# MISSING " + m.var + " (" + cell(m.template) + ")");
   for (const d of sheet.dropped) out.push("# DROPPED " + cell(d.phrase) + " (" + cell(d.reason) + ")");
   for (const [e, n] of Object.entries(sheet.counts)) out.push("# COUNT " + e + " " + n + " of " + sheet.caps[e]);

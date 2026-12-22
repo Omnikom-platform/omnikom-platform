@@ -29,6 +29,7 @@ import { matchPages, pageTypeOf, pageTypeOfPage, schemaInfoOf } from "./lib-grow
 import { demandCaptures, otherDeal, Blocked, Usage, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness, noSite, NO_SITE } from "./research-lib.mjs";
 import * as existing from "./research-existing.mjs";
 import * as seeds from "./research-seeds.mjs";
+import { worthOf, byWorth, readSheet } from "./lib-phrase-sheet.mjs";
 import * as gsc from "./research-gsc.mjs";
 import * as bing from "./research-bing.mjs";
 import * as kwp from "./research-kwp.mjs";
@@ -327,7 +328,8 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   const wn = S.winners?.clusters || [];
   if (wn.length) L.push(`Winner pages: ${wn.filter((c) => c.wordRange).length} of ${wn.length} top clusters have a word range from audited winners; ${S.winners.pagesFetched} page(s) were fetched this run; the rest came from competitor audits already cached (see research/winners.json for each cluster's basis).`, "");
   L.push("## 8. Still to do", "");
-  if (req?.items?.length) L.push(`- Capture ${req.items.length} results pages, one search per cluster: the request lane and the work browser run side by side (node run-lanes.mjs, or --lanes), Google results: NOT MEASURED, waits RESULTS-READER (at most 20 Google requests a run); list in research/capture-requests.json.`);
+  if (req?.items?.length && req.reader) L.push(`- A person reads ${req.items.length} results pages in a normal browser, best first: the google lines of phrases.tsv (list in research/capture-requests.json).`);
+  else if (req?.items?.length) L.push(`- Capture ${req.items.length} results pages, one search per cluster: the request lane and the work browser run side by side (node run-lanes.mjs, or --lanes), Google results: NOT MEASURED, waits RESULTS-READER (at most 20 Google requests a run); list in research/capture-requests.json.`);
   if (req?.autocompleteRequests?.length) L.push(`- Capture autocomplete for ${req.autocompleteRequests.length} seed x engine pairs (type the seed, do not press Enter, save the list); list in research/capture-requests.json.`);
   const nDropped = [S.existing, S.seeds, S.clusters].reduce((n, x) => n + (x?.droppedTemplates?.length || 0), 0);
   if (nDropped) L.push(`- ${nDropped} template rows (like "home value {city} ca") had no service-area city to fill, so they were dropped, not written (research/summary.json, droppedTemplates).`);
@@ -453,11 +455,18 @@ export function captureRequests(ctx, S, o) {
   const devices = b.rankTracking?.devices?.length ? b.rankTracking.devices : ["mobile"];
   const caps = (readStep(ctx, "serp")?.captures || []);
   const { queries: universe, ...source } = captureUniverse(ctx), fromSeeds = source.universe === "approved seeds";   // source: { universe, clustersPassedOver? }, written below
+  // PHRASE-WORTH: with judgments held the list follows the sheet's cut: the results pages are the hand list (the sheet's google lines, for a person; none of Bing's),
+  // and no seed the client does not sell is typed. A phrase with no judgment counts as "maybe": last.
+  const rows = worthOf(ctx.pewp), judged = rows && new Map(rows.map((r) => [normQuery(r.phrase), r])), dropped = {};
+  const hand = rows && fs.existsSync(path.join(ctx.pewp, "phrases.tsv")) ? readSheet(ctx.pewp).filter((l) => l.engine === "google").map((l) => l.phrase) : null;
+  const refused = (q) => { const r = judged.get(normQuery(q)); if (!r || r.brand) return null; return r.sells.value.startsWith("no") ? r.sells.value : r.near?.value === "not a client" ? "not a client" : null; };
+  const cut = (list) => !judged ? list : list.filter((q) => { const why = refused(q); if (why) dropped[why] = (dropped[why] || 0) + 1; return !why; })
+    .sort((a, b) => { const x = judged.get(normQuery(a)), y = judged.get(normQuery(b)); return x && y ? byWorth(x, y) : x ? -1 : y ? 1 : 0; });
   const heads = fromSeeds ? universe : (readStep(ctx, "clusters")?.clusters || []).map((c) => c.head);   // what the AI questions and autocomplete seeds are drawn from
   // AUDIT-MINUTES decision 4: ONE results search per cluster (its primary query), not one per seed; the seeds' own asks are the autocomplete list below
   const clusterHeads = (readStep(ctx, "clusters")?.clusters || []).map((c) => c.head).filter(Boolean), resultQs = clusterHeads.length ? clusterHeads : universe;
   const items = [];
-  for (const q of resultQs) for (const engine of ["google", "bing"]) for (const device of devices) {
+  for (const q of hand ? hand : resultQs) for (const engine of hand ? ["google"] : ["google", "bing"]) for (const device of hand ? devices.slice(0, 1) : devices) {
     const have = caps.find((c) => normQuery(c.query) === normQuery(q) && c.engine === engine && c.device === device && ageDays(c.capturedAt) <= age && c.status !== "BLOCKED");
     if (have) continue;
     items.push({ query: q, engine, device, location: placeInQuery(q, places)?.label || b.rankTracking?.locations?.[0] || null, language: b.market.language });
@@ -466,9 +475,9 @@ export function captureRequests(ctx, S, o) {
   const ac = readStep(ctx, "autocomplete"), covered = new Set((ac?.rows || []).filter((r) => !r.stale && r.use !== "demand").map((r) => `${r.engine}|${r.seed}`));
   // PHRASES: at most 10 of the seeds Claude proposed (source "claude" in seeds.json) are typed into the autocomplete boxes; the rest are measured by Bing only
   const claudeSeeds = new Set((readStep(ctx, "seeds")?.queries || []).filter((s) => s.source === "claude").map((s) => normQuery(s.query))); let claudeTaken = 0;
-  const askable = (fromSeeds ? heads : heads.slice(0, 20)).filter((q) => !claudeSeeds.has(normQuery(q)) || ++claudeTaken <= 10);
+  const askable = cut(fromSeeds ? heads : heads.slice(0, 20)).filter((q) => !claudeSeeds.has(normQuery(q)) || ++claudeTaken <= 10);
   const autocompleteRequests = askable.flatMap((q) => ["google", "bing"].filter((e) => !covered.has(`${e}|${normQuery(q)}`)).map((e) => ({ seed: q, engine: e, location: placeInQuery(q, places)?.label || b.rankTracking?.locations?.[0] || null, language: b.market.language, how: "type the seed slowly into the search box, do not press Enter, save the suggestion list", saveAs: `captures/autocomplete/<id>.${e}.json` })));
-  return { generatedAt: iso(), ...source, autocompleteRequests, rules: "one page at a time, at least 45 s apart, stop at the first robot check, never sign in or accept terms, record date/browser/location/device in each file", saveAs: "<pewp>/captures/serp/<id>.<engine>.json and <pewp>/captures/ai/<id>.json (formats in stages/research.md)", paceSeconds: 45, count: items.length, items: items.slice(0, cap), truncated: Math.max(0, items.length - cap), estimatedMinutes: Math.ceil((Math.min(items.length, cap) * 45) / 60) };   // owner M380: no AI question here; the assistants get the two locked texts (ai-oneshot)
+  return { generatedAt: iso(), ...source, autocompleteRequests, rules: "one page at a time, at least 45 s apart, stop at the first robot check, never sign in or accept terms, record date/browser/location/device in each file", saveAs: "<pewp>/captures/serp/<id>.<engine>.json and <pewp>/captures/ai/<id>.json (formats in stages/research.md)", paceSeconds: 45, count: items.length, items: items.slice(0, cap), truncated: Math.max(0, items.length - cap), ...(hand ? { reader: "the results pages are read by a person in a normal browser, best first", dropped } : { estimatedMinutes: Math.ceil((Math.min(items.length, cap) * 45) / 60) }) };   // owner M380: no AI question here; the assistants get the two locked texts (ai-oneshot)
 }
 
 // SKILL-ADOPT-1 R3: research/capture-requests.json is written only when what it asks for changes (its generatedAt apart), so the captures made from it stay adopted.

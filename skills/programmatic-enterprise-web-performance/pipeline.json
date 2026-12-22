@@ -513,6 +513,43 @@
    "brief": "The runner starts the Claude session itself with playbooks/business-read.md; nothing for a person to do. If the data is too thin the step is BLOCKED and names what is missing; the steps after it still run on the form's answers, and page-plan is BLOCKED until a read exists."
   },
   {
+   "id": "phrase-worth",
+   "station": "business",
+   "module": "keywords",
+   "what": "every held search phrase and every search line of the phrase sheet is judged before the sheet is built: does the business sell it, and how near is the searcher to hiring; a need the industry table does not know goes to one Claude step",
+   "script": "scripts/phrase-worth.mjs",
+   "args": [
+    "{pewp}"
+   ],
+   "inputs": [
+    "{pewp}/approved/business.json"
+   ],
+   "outputs": [
+    "{pewp}/research/phrase-worth.json"
+   ],
+   "dependsOn": [
+    "approve-business",
+    "business-read"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:anthropic.com",
+   "pace": null,
+   "timeoutMinutes": 25,
+   "evidence": [
+    "{pewp}/research/phrase-worth.json"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null,
+   "runsClaude": {
+    "playbook": "playbooks/needs.md",
+    "modelKey": "phrase-worth"
+   }
+  },
+  {
    "id": "seeds",
    "station": "business",
    "module": "keywords",
@@ -531,7 +568,8 @@
    ],
    "dependsOn": [
     "approve-business",
-    "business-read"
+    "business-read",
+    "phrase-worth"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -2370,6 +2408,7 @@
     "approve-business",
     "business-read",
     "city-centres",
+    "phrase-worth",
     "seeds",
     "phrases",
     "approve-seeds",

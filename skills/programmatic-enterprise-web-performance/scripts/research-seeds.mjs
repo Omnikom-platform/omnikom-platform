@@ -14,7 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Blocked, Usage, stripBom, context, needBusiness, runCli, writeStep, writeBlocked, knownPlaces, normQuery, expandTemplate } from "./research-lib.mjs";
 import { rulesDir } from "./lib-rules.mjs";
-import { sheetPhrases, buildSheet, intakeFromBusiness, loadTemplates, lineProblem, buildRunSheet, SHEET_WAIT, NEED_WORDS } from "./lib-phrase-sheet.mjs";
+import { sheetPhrases, buildSheet, intakeFromBusiness, loadTemplates, lineProblem, buildRunSheet, SHEET_WAIT, NEED_WORDS, worthOf } from "./lib-phrase-sheet.mjs";
 
 // The seed queries an industry pack ships (rules/industries/<slug>.json seeds.queries): recalled demand, no volume. A {city} template expands per service-area city.
 // The folder follows PEWP_RULES_DIR like every other ruleset (the mutants runner copies the scripts elsewhere and points it at the real rules).
@@ -48,7 +48,8 @@ export const sheetBingSeeds = (ctx) => [...new Set(fromSheet(ctx, ["bing"]).map(
 async function sheetSeeds(ctx, wait) { // wait false (research.mjs, which has no person to wait for): no sheet built, the old BLOCKED lines
   const out = new Map(), places = [];
   if (wait && !fs.existsSync(path.join(ctx.pewp, "phrases.tsv"))) await buildRunSheet(ctx.pewp, ctx.business);
-  for (const l of fromSheet(ctx, ["google", "claude"], wait)) {
+  // PHRASE-WORTH: in a cut sheet the google lines are the short hand list, so the bing lines (yes and maybe by worth) are seeds too
+  for (const l of fromSheet(ctx, worthOf(ctx.pewp) ? ["google", "bing", "claude"] : ["google", "claude"], wait)) {
     const q = normQuery(l.phrase); if (!q || out.has(q)) continue;
     if (l.place && !places.includes(l.place)) places.push(l.place);
     const svc = l.vars?.service?.value;

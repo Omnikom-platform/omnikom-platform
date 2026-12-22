@@ -26,6 +26,9 @@ const isAddress = (phrase, need, trade) => {
   return w.slice(1).some((x) => STREET.has(x)) || /\b\d{5}$/.test(plain(phrase)) || (!need && !trade);
 };
 
+// is this search one street address? need: its need key or null. The same answer for the monthly loop and the hand list (phrase-worth.mjs).
+export const streetAddress = (phrase, need, industry) => isAddress(phrase, need, isTrade(stems(phrase), new Set((industry?.needWords || []).flatMap(stems))));
+
 // the newest Search Console export that holds rows: measure/<date>/gsc.json or research/gsc.json, by the last day it covers (a measure export wins a tie,
 // it holds the pages per query). upTo: only measure runs up to that day. -> {source, start, end, fetchedAt, rows, pages} or null.
 export function newestExport(pewp, { upTo = null } = {}) {
@@ -119,7 +122,7 @@ export function readShown({ rows, pages = [], phrases, planned = [], minShowings
     if (machine.has(r.query)) continue;
     const j = read[i];
     const s = stems(r.query);
-    if (brandIn(r.query, business)) { skip("brand: a search for the business by name", r); branded++; continue; }
+    if (j.brand || brandIn(r.query, business)) { skip("brand: a search for the business by name", r); branded++; continue; }
     let need = j.known;
     const trade = isTrade(s, needWords);
     if (isAddress(r.query, need, trade)) { skip("address: a street address, not a need", r); continue; }

@@ -1709,6 +1709,7 @@
    "tests": [
     "skills/programmatic-enterprise-web-performance/scripts/test-phrases.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-phrase-sheet-shape.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-phrase-hand.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-phrases-check-fit.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-phrases-from-prep.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-phrases-readers-c.mjs",

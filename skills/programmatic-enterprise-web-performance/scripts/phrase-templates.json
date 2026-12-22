@@ -1,6 +1,7 @@
 {
  "note": "Phrase templates: no client word here. Every placeholder in braces is filled only from the intake answers (lib-phrase-sheet.mjs). Vars: name, brokerage, kind, offer, place, service. Order inside an engine is the audience order: buy, sell, brand, then a second audience (recruit) that exists only when the intake names it. caps are upper limits per engine, not targets (HEAD 2026-12-12 14:00). producers: modules in scripts/ that export produce(intake, templates) and return sheet lines (P-C adds ai-intents). serviceNouns: a vocabulary word is a {service} only when its last word is listed for the business kind (else default). No offer sentence is ever a query.",
- "caps": {
+ "handList": 20,
+  "caps": {
   "google": 40,
   "maps": 40,
   "bing": 40,
