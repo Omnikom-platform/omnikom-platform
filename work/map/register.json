@@ -1896,7 +1896,8 @@
     "skills/programmatic-enterprise-web-performance/collector/src/us-browser-reader.mjs",
     "skills/programmatic-enterprise-web-performance/collector/src/us-browser-fallback.mjs",
     "skills/programmatic-enterprise-web-performance/collector/src/keep-pages.mjs",
-    "skills/programmatic-enterprise-web-performance/collector/src/kept-profile.mjs"
+    "skills/programmatic-enterprise-web-performance/collector/src/kept-profile.mjs",
+    "skills/programmatic-enterprise-web-performance/collector/src/held-pages.mjs"
    ],
    "tests": [
     "skills/programmatic-enterprise-web-performance/collector/test/us-browser-reader.test.mjs",
@@ -1910,7 +1911,8 @@
     "skills/programmatic-enterprise-web-performance/collector/test/fixtures/google-trends-429.html",
     "skills/programmatic-enterprise-web-performance/collector/test/fixtures/google-trends-empty.txt",
     "skills/programmatic-enterprise-web-performance/collector/test/fixtures/google-trends-payload-1.json",
-    "skills/programmatic-enterprise-web-performance/collector/test/fixtures/google-trends-robot.html"
+    "skills/programmatic-enterprise-web-performance/collector/test/fixtures/google-trends-robot.html",
+    "skills/programmatic-enterprise-web-performance/collector/test/held-pages.test.mjs"
    ],
    "reads": [
     {
