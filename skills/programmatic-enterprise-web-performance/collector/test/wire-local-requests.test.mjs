@@ -103,7 +103,7 @@ test('W6 localRequests loads google-local and bing-local only when called (no en
 
 // The collect() harness: collect.mjs is copied into a temp tree beside stubs for the network seams (net, transport, snapshot, sources);
 // mapsGrid is the real one unless globalThis.__wlrMaps is set (then the stub throws it). The written snapshot is kept in globalThis.__wlrSnap.
-async function runCollect({ localReaders, localRequests, mapsThrows = null, only = 'maps' }) {
+async function runCollect({ localReaders, localRequests, mapsThrows = null, only = 'maps', seeds = null }) {
   const SKILL = path.join(here, '..', '..'), SRC = path.join(here, '..', 'src');
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'wlr7-'));
   const put = (f, text) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
@@ -117,15 +117,14 @@ async function runCollect({ localReaders, localRequests, mapsThrows = null, only
     'sources-extra.mjs': X + " const mapsGrid = async (...a) => { if (globalThis.__wlrMaps) throw new Error(globalThis.__wlrMaps); return (await import(" + JSON.stringify(pathToFileURL(path.join(SRC, 'sources-extra.mjs')).href) + ")).mapsGrid(...a); }; " +
       ['trends', 'social', 'reputation', 'ads'].map((n) => X + ' const ' + n + ' = async () => ({});').join(' ') + " " + X + " const indexCoverage = async () => ({ type: 'index' });",
   };
-  for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'stage2.mjs', 'discover.mjs', 'index-tier.mjs', 'rival-reads.mjs', 'client-plan.mjs', 'exits.mjs', 'errors.mjs', 'keep-pages.mjs', 'reading.mjs', 'pin.mjs', 'stage-guard.mjs', 'browser-channel.mjs']) cp(f);
+  for (const f of ['collect.mjs', 'families.mjs', 'profile.mjs', 'pool.mjs', 'stage2.mjs', 'discover.mjs', 'index-tier.mjs', 'rival-reads.mjs', 'client-plan.mjs', 'exits.mjs', 'errors.mjs', 'keep-pages.mjs', 'reading.mjs', 'pin.mjs', 'stage-guard.mjs', 'own-listing.mjs', 'business-profile.mjs', 'mapsList.mjs', 'browser-channel.mjs']) cp(f);
   for (const [f, text] of Object.entries(stubs)) put(path.join(tmp, 'collector', 'src', f), text);
   put(path.join(tmp, 'scripts', 'lib-pace.mjs'), fs.readFileSync(path.join(SKILL, 'scripts', 'lib-pace.mjs'), 'utf8'));
-  put(path.join(tmp, 'scripts', 'lib-reach-engine.mjs'), fs.readFileSync(path.join(SKILL, 'scripts', 'lib-reach-engine.mjs'), 'utf8'));
-  put(path.join(tmp, 'scripts', 'research-lib.mjs'), X + ' * from ' + JSON.stringify(pathToFileURL(path.join(SKILL, 'scripts', 'research-lib.mjs')).href) + ';\n');
+  for (const f of ['research-lib.mjs', 'local-lib.mjs', 'lib-reach-engine.mjs']) put(path.join(tmp, 'scripts', f), X + ' * from ' + JSON.stringify(pathToFileURL(path.join(SKILL, 'scripts', f)).href) + ';\n');
   const P2 = { id: 'north', row: 0, col: 1, lat: 30.3, lng: -97.7, isCenter: false };
   const dir = plan([P1, P2]);
   const profile = { id: 'fixture-co', name: 'Fixture Plumbing Co', domain: 'fixture.test', business: { name: 'Fixture Plumbing Co' }, services: ['plumber'], ['service' + 'Areas']: [{ city: 'Austin', state: 'TX', lat: 30.2672, lng: -97.7431 }], competitors: [] };
-  const seedsOverride = [{ query: 'plumber Austin TX', service: 'plumber', city: 'Austin', state: 'TX', lat: 30.2672, lng: -97.7431, canonical: 'Austin,Texas,United States' }];
+  const seedsOverride = seeds || [{ query: 'plumber Austin TX', service: 'plumber', city: 'Austin', state: 'TX', lat: 30.2672, lng: -97.7431, canonical: 'Austin,Texas,United States' }];
   const was = process.env.OMNIFRAME_COLLECT_ONLY; delete process.env.OMNIFRAME_COLLECT_ONLY;
   globalThis.__wlrSnap = null; globalThis.__wlrMaps = mapsThrows;
   try {
@@ -160,6 +159,27 @@ test('W7 collect() calls googleLocal once for the own profile, then collectLocal
   assert.equal(snap.data.gbp.rating, 4.9);
   assert.deepEqual(snap.data.local, [ROW]);
   assert.equal(snap.data.bingLocal.length, 1);
+});
+
+test('W7b the own profile: another firm with the same first word is skipped; the name alone is "not sure" with no stars; a seed without a city asks with no town', async () => {
+  const gbp = async (rows) => (await runCollect({ localReaders: { ...readers([]), googleLocal: async () => rows }, localRequests: { google: async () => GROW, bing: async () => ({ status: 'ok', businesses: [] }) } })).snap.data.gbp;
+  const other = { name: 'Fixture Valley Roofing', rating: 3.1, reviews: 4, phone: '+1 512 555 0999', website: 'https://valley.example/' };
+  const mine = { name: 'Fixture Plumbing Co', rating: 4.9, reviews: 10, website: 'https://fixture.test/' };
+  const both = await gbp([other, mine]);
+  assert.equal(both.found, true); assert.equal(both.rating, 4.9); assert.deepEqual(both.own, { name: 'Fixture Plumbing Co', by: ['name', 'website'] });
+  const none = await gbp([other]);
+  assert.equal(none.found, false); assert.equal(none.rating, undefined);
+  const unsure = await gbp([other, { ...mine, website: null }]);
+  assert.equal(unsure.found, null, JSON.stringify(unsure)); assert.deepEqual(unsure.notSure, { name: 'Fixture Plumbing Co', by: ['name'] });
+  assert.match(unsure.note, /not sure/);
+  for (const k of ['rating', 'reviews', 'phone']) assert.equal(unsure[k], undefined, k);
+  for (const empty of [[], { error: 'walled', status: 'ERROR' }]) {
+    const g = await gbp(empty);
+    assert.equal(g.found, null, JSON.stringify(g)); assert.match(g.note, /no listings|walled/);
+  }
+  const seen = [];
+  await runCollect({ seeds: [{ query: 'plumber near me', service: 'plumber', state: 'TX', lat: 30.2672, lng: -97.7431 }], localReaders: { ...readers([]), collectLocal: async (lookups) => { seen.push(...lookups.map((l) => l.location)); return []; } }, localRequests: { google: async () => GROW, bing: async () => ({ status: 'ok', businesses: [] }) } });
+  assert.deepEqual(seen, [undefined]);   // a state alone is no town
 });
 
 test('W8 a throwing mapsGrid extra does not fail the run and is marked UNPROVEN in its note; the primary local rows stay', async () => {

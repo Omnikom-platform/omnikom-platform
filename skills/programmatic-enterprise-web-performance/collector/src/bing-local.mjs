@@ -38,7 +38,7 @@ export function parseBingLocal(body) {
 
 // Pull local businesses for a query at a point. The /maps page JS builds the real overlaybfpr request (with params a
 // hand-built URL lacks) and loads results on scroll; we capture THAT request and replay it via curl through the US exit
-// with the session cookies as a header. Proven 2026-12-02 (matches _bing-overlay-parse.mjs: 150 KB, real Fremont agents).
+// with the session cookies as a header. Proven 2026-12-02 (matches _bing-overlay-parse.mjs: 150 KB, real local agents).
 // NETR2 (owner 2026-12-12 16:52): master's request is back, the page carries the query and cp=lat~lon. launchFn and ensureUsExit are test seams.
 export async function bingLocal(query, lat, lon, { egress = 'us', socksPort = 1081, launchFn = null, ensureUsExit = null } = {}) {
   try { const ensure = ensureUsExit || (await import('./net.mjs')).ensureUsExit; await ensure(); } catch (e) {}

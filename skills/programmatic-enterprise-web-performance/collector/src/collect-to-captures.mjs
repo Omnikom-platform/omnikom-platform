@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { footerOutsideUS } from '../../scripts/research-lib.mjs';
 import { writeReading as wj, unread } from './reading.mjs';
 import { indexCountSource } from './rival-reads.mjs';
@@ -226,15 +227,19 @@ export function writeMapsCaptures(snapshot, pewpDir) {
   return { dir: gridDir, count: written.length, files: written, profile };
 }
 
-// WIRE-0825: the primary local signal. snapshot.data.local[] / bingLocal[] (the rows of stream-collect, the live payload's shape) -> captures/local/rank/<engine>-<query>.json,
-// snapshot.data.gbp (the client's own profile read) -> captures/local/rank/own-profile.json. Each row keeps its keys (query, city, count, err, myRank, top5, ...).
+// WIRE-0825: the primary local signal. snapshot.data.local[] / bingLocal[] (the rows of stream-collect, the live payload's shape) -> captures/local/rank/<engine>-<query>_<lat>_<lng>.json,
+// one file per engine, search and point of the search, so a second point never overwrites the first (a row without a point: <engine>-<query>.json).
+// snapshot.data.gbp (the client's own profile read) -> captures/local/rank/own-profile.json. Each row keeps its keys (query, city, lat, lng, count, err, myRank, top5, ...).
 export function writeLocalCaptures(snapshot, pewpDir) {
   const dir = path.join(pewpDir, 'captures', 'local', 'rank'), written = [];
   const at = new Date(Date.parse(snapshot.at) || Date.now()).toISOString();
   const slug = (q) => String(q || 'x').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').toLowerCase().slice(0, 64);
   const put = (f, cap) => { wj(path.join(dir, f), cap); written.push(path.join(dir, f)); };
+  // a phrase the short name does not hold whole (over 64 characters, or signs and accents) gets a hash: two phrases never share a file
+  const phrase = (q) => { const t = String(q || 'x').trim().toLowerCase(); return slug(q) + (t.length <= 64 && /^[a-z0-9]+( [a-z0-9]+)*$/.test(t) ? '' : '-' + createHash('sha256').update(t).digest('hex').slice(0, 12)); };
+  const point = (r) => (Number.isFinite(r.lat) && Number.isFinite(r.lng) ? '_' + r.lat + '_' + r.lng : '');
   for (const [engine, rows] of [['google', snapshot.data.local], ['bing', snapshot.data.bingLocal]]) {
-    for (const r of rows || []) put(engine + '-' + slug(r.query) + '.json', { ...r, engine, capturedAt: at, capturedIn: 'omnikom collector (plain request, US exit)' });
+    for (const r of rows || []) put(engine + '-' + phrase(r.query) + point(r) + '.json', { ...r, engine, capturedAt: at, capturedIn: 'omnikom collector (plain request, US exit)' });
   }
   if (snapshot.data.gbp) put('own-profile.json', { ...snapshot.data.gbp, engine: 'google', capturedAt: at, capturedIn: 'omnikom collector (plain request, US exit)' });
   return { dir, count: written.length, files: written };

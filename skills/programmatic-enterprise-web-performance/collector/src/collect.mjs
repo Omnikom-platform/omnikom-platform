@@ -107,14 +107,19 @@ export async function collect(profile, { tiers = ['A', 'B'], concurrency = null,
       clog('local start');
       const rd = localReaders || { ...(await safe(import('./google-local.mjs'), 'local-import-google')), ...(await safe(import('./stream-collect.mjs'), 'local-import-stream')) };
       const socksPort = Number(process.env.OMNIFRAME_SOCKS_PORT) || 1081;
-      const nameKey = (name || '').split(/\s+/)[0], pt = seeds.find(s => typeof s.lat === 'number' && typeof s.lng === 'number') || {};
-      const business = { domain: clientDomain, nameKey, phone: String((profile.business && profile.business.phone) || profile.phone || '').replace(/\D/g, '') };
-      const lookups = capped(seeds).map(s => ({ query: s.query, location: [s.city, s.state].filter(Boolean).join(', ') || undefined, lat: s.lat, lng: s.lng }));
+      const pt = seeds.find(s => typeof s.lat === 'number' && typeof s.lng === 'number') || {};
+      // OWN-RANK: name AND a second fact (own-listing.mjs); loaded only when a reader is there (a partial copy of the collector has none)
+      const matching = typeof rd.googleLocal === 'function' || typeof rd.collectLocal === 'function';
+      const { clientFacts, ownListing } = matching ? await import('./own-listing.mjs') : {};
+      const business = matching ? clientFacts(profile, pewpDir) : null;
+      const lookups = capped(seeds).map(s => ({ query: s.query, location: s.city ? [s.city, s.state].filter(Boolean).join(', ') : undefined, lat: s.lat, lng: s.lng }));
       if (typeof rd.googleLocal === 'function' && pt.lat != null) {
         const rows = await safe(rd.googleLocal(name, pt.lat, pt.lng, { socksPort }), 'gbp-local');
-        const own = Array.isArray(rows) ? rows.find(r => (clientDomain && (r.website || '').toLowerCase().includes(clientDomain)) || (nameKey && (r.name || '').toLowerCase().includes(nameKey.toLowerCase())) || (business.phone && (r.phone || '').replace(/\D/g, '').endsWith(business.phone.slice(-7)))) : null;
-        snap.data.gbp = own ? { found: true, name: own.name, rating: own.rating, reviews: own.reviews, placeId: own.placeId, categories: own.categories, phone: own.phone, website: own.website, lat: own.lat, lon: own.lon }
-          : { found: false, note: Array.isArray(rows) ? 'no profile matched this name and place' : (rows && rows.error) || 'not read' };
+        const m = Array.isArray(rows) ? ownListing(rows, business) : null, own = m && rows[m.index], unsure = m && m.notSure;
+        snap.data.gbp = own ? { found: true, own: m.own, name: own.name, rating: own.rating, reviews: own.reviews, placeId: own.placeId, categories: own.categories, phone: own.phone, website: own.website, lat: own.lat, lon: own.lon }
+          : unsure ? { found: null, notSure: unsure, note: 'not sure: "' + unsure.name + '" agrees by ' + unsure.by.join(' and ') + ' only' }
+          : Array.isArray(rows) && rows.length ? { found: false, note: 'no profile matched this name and place' }
+          : { found: null, note: (rows && rows.error) || 'not read: no listings came back' };   // nothing was read: never "not found"
       }
       const [lo, bi] = typeof rd.collectLocal === 'function' ? [await safe(rd.collectLocal(lookups, business, { socksPort, gapMs: localGapMs, log: clog }), 'local-pack'), await safe(rd.collectLocalBing(lookups, business, { socksPort, gapMs: localGapMs, log: clog }), 'local-bing')] : [null, null];
       snap.data.local = Array.isArray(lo) ? lo : []; snap.data.bingLocal = Array.isArray(bi) ? bi : [];

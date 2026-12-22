@@ -33,6 +33,7 @@ const OFFLINE = [
   'test/browse-collector.test.mjs',   // B2: typed reads reach the engine through the start page (fake CDP, seams)
   'test/net-restore-r2.test.mjs',   // NETR2: Bing Maps cp=lat~lon, overlaybfpr request, site: index request (fakes)
   'test/geofor-seed.test.mjs',   // D2/D3: local requests use the seed's own lat/lon; no coordinates = BLOCKED
+  'test/own-listing.test.mjs',   // OWN-RANK: name AND a second fact or "not sure"; the town from the search (fakes, temp folder)
   'test/bing-no-patchright.test.mjs',   // BINGNODEP: no patchright = Bing local rows BLOCKED (internal only), Google rows and the run go on
   'test/wire-local-requests.test.mjs',   // NETR3: the grid by googleLocal/bingLocal (fakes), importer accepts the capture
   'test/browse-collector-2.test.mjs',   // B2B: Bing Maps, Maps, own-profile search, review sites, kept wall, index label (fake CDP)
