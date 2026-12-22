@@ -76,16 +76,18 @@ function readPlace(ctx, known, name) {
 }
 
 // The one place whose numbers stand for a phrase.
-// The phrase names a town: the widest place held (people outside the town search it too), the named town first among equals.
+// The phrase names a town: the widest place held (people outside the town search it too).
 // It names none: the smallest place held that the client serves, in the client's own order.
-// A place that cannot hold the searches (a town not served, a county or state of another state) comes last. When the chosen place
-// shows no number, the next one that can hold them and shows one stands in, and the source says so.
+// A place that cannot hold the searches (a town not served, another town than the one named, a county or state of another state) is
+// never used: with only such places held there is no volume, and the source names them. When the chosen place shows no number, the
+// next one that can hold them and shows one stands in, and the source says so.
 function pick(entries, query, known, homeStates) {
   const named = placeInQuery(query, known), town = named && widthOf(named.city, named.state) === "town" ? named : null;
   const states = town ? [town.state].filter(Boolean) : homeStates;
   const holds = (e) => (e.width === "town" ? (town ? e.city === town.city.toLowerCase() : e.served) : !e.state || !states.length || states.includes(e.state));
-  const sorted = [...entries].sort((a, b) => holds(b) - holds(a) || (town ? -1 : 1) * (WIDTH[a.width] - WIDTH[b.width]) || a.turn - b.turn);
-  const chosen = sorted[0], best = sorted.find((e) => e.volume.value != null && holds(e) === holds(chosen)) || chosen;
+  const sorted = entries.filter(holds).sort((a, b) => (town ? -1 : 1) * (WIDTH[a.width] - WIDTH[b.width]) || a.turn - b.turn);
+  if (!sorted.length) return { volume: notMeasured(`no file for this client's place; held for: ${entries.map((e) => e.place).join(", ")}`), value: null, competition: null };
+  const chosen = sorted[0], best = sorted.find((e) => e.volume.value != null) || chosen;
   return best === chosen ? best : { ...best, volume: { ...best.volume, source: `${best.volume.source}; the ${chosen.place} file showed no number for this phrase` } };
 }
 
