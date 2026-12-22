@@ -1459,7 +1459,8 @@
     "skills/programmatic-enterprise-web-performance/collector/src/bing-local.mjs",
     "skills/programmatic-enterprise-web-performance/collector/src/local-requests.mjs",
     "skills/programmatic-enterprise-web-performance/collector/src/stream-collect.mjs",
-    "skills/programmatic-enterprise-web-performance/collector/src/collect-maps.mjs"
+    "skills/programmatic-enterprise-web-performance/collector/src/collect-maps.mjs",
+    "skills/programmatic-enterprise-web-performance/collector/src/own-listing.mjs"
    ],
    "tests": [
     "skills/programmatic-enterprise-web-performance/collector/src/mapsList.test.mjs",
@@ -1471,7 +1472,8 @@
     "skills/programmatic-enterprise-web-performance/collector/test/wire-local-requests.test.mjs",
     "skills/programmatic-enterprise-web-performance/collector/test/bing-no-patchright.test.mjs",
     "skills/programmatic-enterprise-web-performance/collector/test/browse-collector-2.test.mjs",
-    "skills/programmatic-enterprise-web-performance/collector/src/__fixtures__/"
+    "skills/programmatic-enterprise-web-performance/collector/src/__fixtures__/",
+    "skills/programmatic-enterprise-web-performance/collector/test/own-listing.test.mjs"
    ],
    "reads": [
     {
