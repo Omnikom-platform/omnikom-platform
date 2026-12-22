@@ -76,6 +76,8 @@ try {
   const blank = run("blank-and-zero", { [TOWN]: csv("2026-10-10", [[Q, ""], [NAMED, "0"]]) });
   const none = (k) => k?.volume.value === null && /no number shown by the planner/.test(k.volume.source) && k.volume.location === "Alder Bay, CA";
   check("a blank and a 0 are kept as 'no number shown by the planner', never as zero demand", blank.r.status === 0 && none(blank.kw(Q)) && none(blank.kw(NAMED)), JSON.stringify([blank.kw(Q)?.volume, blank.kw(NAMED)?.volume]));
+  const zero = run("country-zero", { "all.csv": csv("2026-10-10", [[Q, "0"]]) });
+  check("a 0 in the country's own file is a measured 0, as before", zero.r.status === 0 && zero.kw(Q)?.volume.value === 0, JSON.stringify(zero.kw(Q)?.volume));
   const blank2 = run("blank-town", { [TOWN]: csv("2026-10-10", [[Q, ""]]), "all.csv": country });
   check("a place with no number does not hide another place's number; it stays in byPlace", blank2.kw(Q)?.volume.value === 40000 && blank2.kw(Q).volume.location === "US" && at(blank2.kw(Q)) === "Alder Bay, CA=null|US=40000", got(blank2, Q));
 
