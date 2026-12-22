@@ -26,6 +26,7 @@ import { loadIndustry, RULES_DIR, readFindings } from "./lib-plan.mjs";
 import { planAdds } from "./lib-ai-intents.mjs";
 import { compatibleTypes } from "./lib-growth.mjs";
 import * as state from "./state.mjs";
+import { latestComplete } from "./live-target.mjs";
 import * as approveLib from "./approve.mjs";
 import { writePlanDigest } from "./lib-plan-digest.mjs";
 import { PromptMapError, loadPromptMap, routeRows, loadFacts, factLine, coverageDoc, mentionId, NO_FACTS, FACTS_FILE } from "./lib-prompt-plan.mjs";
@@ -141,15 +142,18 @@ function rowHolds(row) { // a row counts only when its file is in the run, its f
   if (row.quote && !hay.toLowerCase().includes(String(row.quote).toLowerCase())) return false;
   return true;
 }
+// the read names the snapshot it was made from: a site saved again since then has not been read
+if (readDoc && typeof readDoc.snapshot === "string") { const now = latestComplete(path.join(pewp, "..", "snapshots")); if (now && path.resolve(pewp, readDoc.snapshot) !== path.resolve(now.dir)) blockPlan("the business read was made from an older snapshot of the site", "run the business-read step again"); }
 const basis = { state: "no business read", siteType: null, audiences: [], questions: [] };
 if (readDoc) {
   if (readDoc.bad) blockPlan(`business-read.json cannot be read (${readDoc.bad})`, "run the business-read step again");
   const withRows = (x) => (x && typeof x.value === "string" && x.value.trim() && Array.isArray(x.rows) ? { value: x.value.trim(), rows: x.rows.filter(rowHolds) } : null);
   const st = withRows(readDoc.read?.siteType);
   if (!st || !st.rows.length) blockPlan("the site type rests on no data row", "the business-read step names the file and field the site type comes from");
-  const auds = (readDoc.read?.audiences || []).slice(0, 2).map(withRows);
+  const auds = (readDoc.read?.audiences || []).slice(0, readDoc.read?.second?.state === "unsure" ? 1 : 2).map(withRows);
   if (!auds.length || auds.some((x) => !x || !x.rows.length)) blockPlan("an audience rests on no data row", "the business-read step names the file and field each audience comes from");
   basis.state = "from business read"; basis.siteType = st; basis.audiences = auds;
+  if (readDoc.read.second?.state === "unsure") basis.second = readDoc.read.second;   // unsure who comes second: the plan is for the first audience only, the candidates stay a question
   basis.questions = (readDoc.questions || []).filter((q) => q && q.form && q.data).map((q) => ({ field: q.field, form: q.form, data: q.data, rows: q.rows || [] }));
   if (basis.audiences.length) business.audience = basis.audiences.map((x) => x.value).join(" and ");
 }

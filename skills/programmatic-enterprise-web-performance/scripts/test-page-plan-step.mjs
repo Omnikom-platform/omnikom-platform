@@ -18,6 +18,12 @@ const argv = process.argv.slice(2);
 const scriptsDir = path.resolve(argv.includes("--scripts") ? argv[argv.indexOf("--scripts") + 1] : here);
 const lastLine = (s) => String(s || "").trim().split("\n").pop() || "";
 
+// an invented business read that holds: each row is a field of the run's own business.json
+const writeRead = (pewp) => {
+  const rows = [{ file: "business.json", field: "name", quote: JSON.parse(fs.readFileSync(path.join(pewp, "business.json"), "utf8")).name }];
+  fs.writeFileSync(path.join(pewp, "business-read.json"), JSON.stringify({ version: 1, step: "business-read", read: { siteType: { value: "bakery", rows }, audiences: [{ value: "people who buy bread", rows }] }, questions: [] }));
+};
+
 async function scenarios(dir, mu = null) {
   const R = [];
   const check = checker(R);
@@ -29,7 +35,7 @@ async function scenarios(dir, mu = null) {
   const pargs = (ps && ps.args) || [];
   check("S1: page-plan comes right after client-copy-pdf, in station report, and approve-plan is the last step", ps !== null && steps.indexOf(ps) === at + 1 && steps.length === at + 3 && steps[at + 2].id === "approve-plan" && ps.station === "report", "steps: " + steps.map((s) => s.id).join(","));
   check("S1b: page-plan depends on analysis-judge and targets-validate and has no skipWhen (a site-none business still runs it)", deps.includes("analysis-judge") && deps.includes("targets-validate") && !(ps && ps.skipWhen), JSON.stringify(deps));
-  check("S1c: page-plan runs plan-site.mjs with --require-approved-business and --as-step", ps !== null && ps.script === "scripts/plan-site.mjs" && pargs.includes("--require-approved-business") && pargs.includes("--as-step"), JSON.stringify(pargs));
+  check("S1c: page-plan runs plan-site.mjs with --require-approved-business and --as-step", ps !== null && ps.script === "scripts/plan-site.mjs" && pargs.includes("--require-approved-business") && pargs.includes("--require-business-read") && pargs.includes("--as-step"), JSON.stringify(pargs));
 
   const tmp = mkTmp("pageplan");
   try {
@@ -51,6 +57,7 @@ async function scenarios(dir, mu = null) {
 
     // the driver: the step as the manifest states it (its own args, its own evidence), run the way the runner runs it, then judged by the runner's own functions
     const lib = await import(pathToFileURL(path.join(here, "lib-pipeline.mjs")).href);
+    writeRead(pewp);   // BUSINESS-READ: the manifest's step now asks for the business read
     const stepArgs = lib.substitute(pargs, { pewp });
     fs.rmSync(path.join(pewp, "plan"), { recursive: true, force: true });
     const drv = spawnSync(process.execPath, [path.join(dir, path.basename((ps && ps.script) || "plan-site.mjs")), ...stepArgs], { encoding: "utf8", timeout: 120000 });
@@ -166,6 +173,7 @@ async function scenarios(dir, mu = null) {
     const sha7 = createHash("sha256").update(fs.readFileSync(path.join(pewp, "business.json"))).digest("hex");
     writeJ(path.join(pewp, "approved", "lock.json"), { business: { approvedBy: "Test Owner", files: { "business.json": sha7 } } });
     writeJ(path.join(pewp, "position.json"), { position: { site: "none" }, answers: [] });   // a bakery with no site: the real page-plan has no skipWhen, so it still runs
+    writeRead(pewp);   // BUSINESS-READ: the real page-plan asks for the business read
     fs.mkdirSync(path.join(d, "work"), { recursive: true });
     const St = (id, over) => Object.assign({ id, module: "report", what: "step " + id, script: "scripts/fx-step.mjs", args: [], inputs: [], outputs: [], dependsOn: [], needsBrowser: "none", needsAi: false, needsPerson: false, needsKeys: [], heavy: false, hits: "none", pace: null, timeoutMinutes: 2, evidence: [], kind: "derived", maxAgeDays: null }, over);
     const real = (id) => steps.find((s) => s.id === id);   // the loaded manifest (a mutant has edited it)

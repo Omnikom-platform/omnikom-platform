@@ -81,6 +81,17 @@ async function scenarios(dir, mu = null) {
     const e = mk("e", null, ["--require-business-read", "--as-step"]);
     check("P8: --require-business-read with no business-read.json: BLOCKED (exit 3), nothing written", e.r.status === 3 && /^BLOCKED: .*business-read\.json/m.test(e.r.stdout) && !e.wrote, e.r.status + " " + e.out);
 
+    // (g) unsure who comes second: the plan is for the first audience, the candidates stay a question
+    const ng = READ(); ng.read.second = { state: "unsure", candidates: [{ value: DATA_AUD2, rows: ng.read.audiences[1].rows }, { value: "home buyers", rows: [] }] };
+    ng.questions.push({ field: "second audience", form: "buyers", data: "unsure who comes second: " + DATA_AUD2 + " or home buyers" });
+    const g = mk("g", ng), gh = ((g.sm && g.sm.pages) || []).map((x) => x.metaDescription).join(" ");
+    check("P10: an unsure second audience: the plan is made for the first audience only and the question names both candidates", g.r.status === 0 && g.sm.basis.audiences.length === 1 && g.sm.basis.second.candidates.length === 2 && !gh.includes(DATA_AUD2) && g.sum.includes("unsure who comes second: " + DATA_AUD2 + " or home buyers"), g.r.status + " " + g.out);
+
+    // (h) the site was saved again after the read
+    const site = path.join(tmp, "h", "snapshots", "2026-11-01"); W(path.join(site, "_site.json"), { url: "https://x.test/", finishedAt: "2026-11-01T10:00:00.000Z", pages: [{ url: "https://x.test/", slug: "home", status: 200 }] });
+    const h = mk("h", READ({ snapshot: "../snapshots/2026-10-22" }), ["--as-step"]), h2 = mk("h", READ({ snapshot: "../snapshots/2026-11-01" }), ["--as-step"]);
+    check("P11: a read made from an older snapshot is BLOCKED, one made from the newest is used", h.r.status === 3 && /^BLOCKED: .*older snapshot/m.test(h.r.stdout) && !h.wrote && h2.r.status === 0, h.out + " | " + h2.out);
+
     // (f) no file and no flag: today's plan, marked as made without a business read
     const f = mk("f", null);
     check("P9: no business read and no flag: the plan is made and says it has no business read", f.r.status === 0 && f.sm && f.sm.basis && f.sm.basis.state === "no business read", f.r.status + " " + JSON.stringify(f.sm && f.sm.basis));
@@ -91,6 +102,8 @@ async function scenarios(dir, mu = null) {
 const MUTANTS = [
   { name: "the row's quote is never checked", patches: [{ file: "plan-site.mjs", from: "if (row.quote && !hay.toLowerCase().includes(String(row.quote).toLowerCase())) return false;", to: "" }], expect: [/^P6:/] },
   { name: "the form's audience kept in the page words", patches: [{ file: "plan-site.mjs", from: "if (basis.audiences.length) business.audience = ", to: "if (false) business.audience = " }], expect: [/^P2:/] },
+  { name: "an unsure second audience is planned for", patches: [{ file: "plan-site.mjs", from: 'readDoc.read?.second?.state === "unsure" ? 1 : 2', to: "2" }], expect: [/^P10:/] },
+  { name: "an older snapshot's read is used", patches: [{ file: "plan-site.mjs", from: "path.resolve(pewp, readDoc.snapshot) !== path.resolve(now.dir)", to: "false" }], expect: [/^P11:/] },
   { name: "the missing-file block dropped", patches: [{ file: "plan-site.mjs", from: 'args.includes("--require-business-read") && !readDoc', to: "false && !readDoc" }], expect: [/^P8:/] },
 ];
 

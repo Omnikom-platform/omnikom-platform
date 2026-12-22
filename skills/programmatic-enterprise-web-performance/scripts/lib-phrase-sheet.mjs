@@ -66,13 +66,64 @@ export function servicesOf(b, templates = loadTemplates()) {
   vocab.forEach((v, i) => take(v, "answers.vocabulary[" + i + "]"));
   return out;
 }
+// BUSINESS-READ: which people a phrase names: { head, mods }. A trailing clause ("looking for an office", "in Marlow") does not change them; behind a general word
+// ("people who want to buy a home") the act names them, as "home buyers" does.
+const ALIKE = [[/\bhome(?=(own|buy|sell)ers?\b)/g, "home "], [/\breal[- ]estate\b|\b(house|property|properties)\b/g, "home"], [/\brealtors?\b/g, "agent"], [/\bpurchas(ers?|ing|e)\b/g, "buy"]];
+const SMALL = new Set("the a an and or our your their its who that which are is to of new local first time experienced active licensed want wants wanting looking seeking planning ready thinking about interested need needs needing like trying in on for more some any other".split(" "));
+const ACT = new Set("who that looking seeking wanting needing planning ready thinking interested trying".split(" ")), PLACED = new Set("in with from near at across around within for of through on by".split(" "));
+const ANYONE = /^(people|persons?|anyone|anybody|someone|those|clients?|customers?|famil(y|ies)|households?|individuals?|folks?|visitors?|owners?)$/;
+export const stem = (w) => (w.length > 4 ? w.replace(/ies$/, "y").replace(/(ss|sh|ch|x)es$/, "$1").replace(/(ings?|ers?|(?<!s)s)$/, "") : w.replace(/(?<!s)s$/, ""));
+export function whoOf(text) {
+  const words = ALIKE.reduce((s, [re, to]) => s.replace(re, to), clean(text).toLowerCase()).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const cut = words.findIndex((w, i) => i > 0 && (ACT.has(w) || PLACED.has(w))), named = (cut < 0 ? words : words.slice(0, cut)).filter((w) => !SMALL.has(w));
+  let rest = cut >= 0 && ACT.has(words[cut]) ? words.slice(cut) : [];
+  rest = rest.filter((w, i) => !(i < 2 && PLACED.has(w))); const end = rest.findIndex((w) => PLACED.has(w)); if (end >= 0) rest = rest.slice(0, end);
+  rest = rest.filter((w) => !SMALL.has(w));
+  const last = named[named.length - 1] || "", id = (head, mods) => ({ head: stem(head), mods: [...new Set(mods.filter((w) => !ANYONE.test(w)).map(stem))], people: /[^s]s$/.test(last) });
+  if (ANYONE.test(last) && rest.length) return id(rest[0], [...named.slice(0, -1), ...rest.slice(1)]);
+  if (ANYONE.test(named[0] || "") && /ing$/.test(named[1] || "")) return id(named[1], named.slice(2));
+  return id(last, named.slice(0, -1));
+}
+const samePeople = (a, b) => !!a.head && a.head === b.head && (!a.mods.length || !b.mods.length || (a.mods.length === b.mods.length && a.mods.every((m) => b.mods.includes(m))));
+export const sameWho = (a, b) => samePeople(whoOf(a), whoOf(b));
+// "home buyers and sellers" names home buyers and home sellers: a part with no word of its own takes the one before it
+const partsOf = (text) => { let had = []; return splitAudiences(text).map((t) => { const w = { ...whoOf(t), text: t }; if (!w.mods.length && w.people) w.mods = had; if (w.people) had = w.mods; return w; }); };
+// the form agrees with the data when its first people are the data's first, it names every audience of the data, and it names no people the data does not show
+export function sameAudience(auds, text, places = []) {
+  const at = new Set(places.map((p) => clean(p).toLowerCase().replace(/,\s*[a-z]{2}$/, ""))), form = partsOf(text).filter((p) => !at.has(p.text.toLowerCase())), data = auds.flatMap(partsOf).filter((p, i) => i === 0 || p.people);
+  if (!form.length || !data.length || !samePeople(data[0], form[0])) return false;
+  return data.every((d) => form.some((p) => samePeople(d, p))) && form.filter((p) => p.people).every((p) => data.some((d) => samePeople(d, p)));
+}
+// the template sides (buy, sell, recruit) an audience of the read stands for. The templates speak of homes and brokerages: a business of another industry has none
+const HOMES = /real.?estate|realt|\bhomes?\b|propert|mortgage/i;
+const plainKind = (b) => clean(clean(b?.kind) + " " + clean(b?.industry)).replace(/[-_]/g, " ");
+const sidesOf = (value, b) => { if (!HOMES.test(plainKind(b))) return []; return [...new Set(partsOf(value).map((p) => (p.head === "buy" ? "buy" : p.head === "sell" ? "sell" : /^(agent|brok|recruit|team)$/.test(p.head) ? "recruit" : "")).filter(Boolean))]; };
+const keysOf = (w, b) => (b?.fromRead ? sidesOf(w, b) : [audienceKey(w)]);
+
 export function prepOf(b, templates = loadTemplates()) {
   const cities = new Set(placeList(b).map((p) => p.city.toLowerCase())); // R3: a place is never an audience
-  const words = splitAudiences(b?.audience).filter((w) => !cities.has(clean(w).toLowerCase().replace(/,\s*[a-z]{2}$/, ""))), intents = templates.intents || {};
-  const buyW = words.find((w) => audienceKey(w) === "buy"), sellW = words.find((w) => audienceKey(w) === "sell");
+  const words = (b?.fromRead ? b.audiences : splitAudiences(b?.audience)).filter((w) => !cities.has(clean(w).toLowerCase().replace(/,\s*[a-z]{2}$/, ""))), intents = templates.intents || {};
+  const buyW = words.find((w) => keysOf(w, b).includes("buy")), sellW = words.find((w) => keysOf(w, b).includes("sell"));
   const first = { label: buyW || sellW || null, sellLabel: sellW || null, buy: buyW ? intents.buy : null, sell: sellW ? intents.sell : null };
-  const rest = words.filter((w) => w !== buyW && w !== sellW).map((w) => ({ label: w, ask: audienceKey(w) === "recruit" ? intents.recruit : null }));
+  const rest = words.filter((w) => w !== buyW && w !== sellW).map((w) => ({ label: w, ask: keysOf(w, b).includes("recruit") ? intents.recruit : null }));
   return { company: clean(b?.credentials?.brokerage), audiences: [first, ...rest], services: (Array.isArray(b?.services) && b.services.length ? b.services.map((s) => clean(typeof s === "string" ? s : s?.name)).filter(Boolean) : servicesOf(b, templates).map((s) => s.value)) };
+}
+
+// BUSINESS-READ: where the run holds a business read ({pewp}/business-read.json, business-read.mjs), the audiences are the read's (the form's answer is a draft). No read: the record as it is.
+export function withBusinessRead(pewp, business) {
+  let read = null; try { read = JSON.parse(fs.readFileSync(path.join(pewp, "business-read.json"), "utf8")); } catch { read = null; }
+  const words = (read?.read?.audiences || []).map((a) => clean(a?.value)).filter(Boolean);
+  if (!business || !words.length) return business;
+  const next = { ...business, audience: words.join(" and "), audiences: words, fromRead: true };
+  // the form's services, words, description and offer name buyers or sellers only where the read does; the offer is the read's own where it has one
+  const sides = words.flatMap((w) => sidesOf(w, next)), nameOf = (x) => clean(typeof x === "string" ? x : x?.name), homes = HOMES.test(plainKind(next));
+  const fits = (t) => !homes || ((sides.includes("buy") || !/\bbuy|purchas|\b(homes?|houses?|property|properties) for sale\b/i.test(t)) && (sides.includes("sell") || !/\bsell/i.test(t)));
+  for (const k of ["services", "vocabulary"]) if (Array.isArray(business[k])) next[k] = business[k].filter((x) => fits(nameOf(x)));
+  next.offer = [read.read.offer?.value, business.offer].map(clean).find((t) => t && fits(t)) ?? "";
+  if (business.description && !fits(clean(business.description))) next.description = null;
+  const made = prepOf(next), short = (l) => (l ? clean(l.replace(/\s+who wants?\b.*$/i, "")) : l), wish = (a) => ({ ...a, label: short(a.label), ...("sellLabel" in a ? { sellLabel: short(a.sellLabel) } : {}) });
+  next.prep = { ...made, ...business.prep, services: (Array.isArray(business.prep?.services) ? business.prep.services : made.services).filter((x) => fits(nameOf(x))), audiences: made.audiences.map(wish) };
+  return next;
 }
 
 // business.json -> the intake the sheet is filled from; each value carries its answers.* source
@@ -93,7 +144,8 @@ export function intakeFromBusiness(b, templates = loadTemplates(), knownRivals =
     aiIntake: intakeOf({ ...b, prep: b?.prep && typeof b.prep === "object" ? b.prep : prepOf(b, templates) }, placesFull(b).map((full) => ({ full }))),
     competitors: rivals.filter((x) => x.value),
     noRivalName: rivals.filter((x) => !x.value && x.host).map((x) => x.host),
-    audiences: [...new Set(["buy", "sell", "brand", ...(Array.isArray(b?.audiences) ? b.audiences : splitAudiences(b?.audience)).map(audienceKey)])] };
+    ...(b?.fromRead ? { fromRead: true } : {}),
+    audiences: [...new Set([...(b?.fromRead ? [] : ["buy", "sell"]), "brand", ...(Array.isArray(b?.audiences) ? b.audiences : splitAudiences(b?.audience)).flatMap((w) => keysOf(w, b))])] };
 }
 
 const AI_ENGINES = ["chatgpt", "gemini", "claude"], AI_MAX = 8; // no Perplexity: owner ruling M332 (its terms bar it; test-research guard);  // AI_MAX = ai-oneshot's default --max-questions: the sheet shows the questions its build would lock
@@ -125,6 +177,7 @@ export function buildSheet(intake, templates, producers = []) {
   };
   for (const [engine, list] of Object.entries(templates.templates || {})) for (const t of list) {
     if (t.audience !== "buy" && t.audience !== "sell" && t.audience !== "brand" && !(intake.audiences || []).includes(t.audience)) continue; // a second audience only when the intake names it
+    if (intake.fromRead && (t.audience === "buy" || t.audience === "sell") && !intake.audiences.includes(t.audience) && !t.text.includes("{service}")) continue; // the read names no buyer (or no seller): no line that assumes one; a service search stays
     const names = [...t.text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
     const lack = names.find((n) => (SCALAR.includes(n) ? !intake[n] : !(intake[MULTI[n]] || []).length));
     if (lack) { addMissing(lack, t.text); continue; }
@@ -168,7 +221,8 @@ export function knownRivalsOf(runDir) {
   for (const [name, v] of Object.entries(j && typeof j === "object" ? j : {})) { const h = hostOf(v?.domain || v?.url || ""); if (h && clean(name) && !looksDomain(name)) out[h] = clean(name); }
   return out;
 }
-export async function buildRunSheet(runDir, b) {
+export async function buildRunSheet(runDir, record) {
+  const b = withBusinessRead(runDir, record);
   const templates = loadTemplates(), producers = [], extra = { missing: [], dropped: [] };
   for (const m of templates.producers || []) producers.push((await import(pathToFileURL(path.join(HERE, m)).href)).produce);
   producers.push(aiProducer(extra));

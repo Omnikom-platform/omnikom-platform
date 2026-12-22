@@ -469,6 +469,50 @@
    "maxAgeDays": null
   },
   {
+   "id": "business-read",
+   "station": "business",
+   "module": "setup",
+   "what": "who the business serves, read from its own saved pages and the held answers about it: a program collects the evidence, a Claude session with a written playbook proposes the site type, the audiences, the offer and the goal with exact quotes, the program checks every quote and writes only what holds; each difference from the form is a question for staff",
+   "script": null,
+   "args": [],
+   "inputs": [
+    "{pewp}/approved/business.json"
+   ],
+   "outputs": [
+    "{pewp}/business-read.json",
+    "{pewp}/business-read/evidence.json"
+   ],
+   "staleOn": [
+    "{runDir}/snapshots/*/_site.json",
+    "{pewp}/captures/ai-oneshot/asked.json",
+    "{pewp}/captures/ai-oneshot/*/asked.json",
+    "{pewp}/captures/reputation/client-*.json",
+    "{pewp}/captures/local/profile.json"
+   ],
+   "dependsOn": [
+    "approve-business"
+   ],
+   "needsBrowser": "none",
+   "needsAi": true,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:anthropic.com",
+   "pace": null,
+   "timeoutMinutes": 10,
+   "evidence": [
+    "{pewp}/business-read.json"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null,
+   "runsClaude": {
+    "playbook": "playbooks/business-read.md",
+    "modelKey": "business-read",
+    "runner": "business-read"
+   },
+   "brief": "The runner starts the Claude session itself with playbooks/business-read.md; nothing for a person to do. If the data is too thin the step is BLOCKED and names what is missing; the steps after it still run on the form's answers, and page-plan is BLOCKED until a read exists."
+  },
+  {
    "id": "seeds",
    "station": "business",
    "module": "keywords",
@@ -486,7 +530,8 @@
     "{pewp}/research/seeds.json"
    ],
    "dependsOn": [
-    "approve-business"
+    "approve-business",
+    "business-read"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -1690,7 +1735,8 @@
     "{pewp}/research/rivals/run.json"
    ],
    "dependsOn": [
-    "capture-maps"
+    "capture-maps",
+    "business-read"
    ],
    "needsBrowser": "none",
    "needsAi": true,
@@ -2676,6 +2722,7 @@
    "args": [
     "{pewp}",
     "--require-approved-business",
+    "--require-business-read",
     "--as-step"
    ],
    "inputs": [
@@ -2683,6 +2730,8 @@
     "{pewp}/approved/business.json"
    ],
    "staleOn": [
+    "{pewp}/business-read.json",
+    "{pewp}/business-read/evidence.json",
     "{pewp}/analysis.json",
     "{pewp}/position.json",
     "{pewp}/profile.json"

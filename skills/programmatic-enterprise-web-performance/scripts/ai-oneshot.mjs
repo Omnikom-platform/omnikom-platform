@@ -36,6 +36,7 @@ import { readPositionFiles, PositionError } from "./lib-position.mjs";
 import { sittingDir as sittingDirOf } from "./lib-sitting.mjs";
 import { isMain } from "./lib-main.mjs";
 import { aiLines, intakeOf, CAPS, facts, markInstead } from "./lib-ai-intents.mjs";
+import { withBusinessRead } from "./lib-phrase-sheet.mjs";
 
 class Refused extends Error {}
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -75,7 +76,7 @@ const template = (name) => { const t = lf(fs.readFileSync(path.join(here, name),
 const fill = (t, map) => t.replace(/\{\{([A-Z_]+)\}\}/g, (m, k) => { if (!(k in map)) throw new Refused(`a template asks for {{${k}}}, which the command does not fill`); return map[k]; });
 
 function compose(ctx, max) {
-  const b = ctx.business;
+  const b = withBusinessRead(ctx.pewp, ctx.business);   // BUSINESS-READ: the questions are asked as the audiences the data shows
   if (!b) throw new Blocked(`no ${path.join(ctx.pewp, "business.json")} | unblocks: run the intake first`);
   const kind = String(b.kind || "").replace(/[-_]+/g, " ").trim(), name = String(b.name || "").trim();
   if (!kind || !name) throw new Blocked("business.json has no kind or no name | unblocks: the intake sets both");

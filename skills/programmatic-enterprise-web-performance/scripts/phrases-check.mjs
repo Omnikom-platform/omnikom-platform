@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { ask, argvOf, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { context, runCli, normQuery, Blocked, placesOf } from "./research-lib.mjs";
-import { readSheet, addLines, NEED_WORDS } from "./lib-phrase-sheet.mjs";
+import { readSheet, addLines, NEED_WORDS, withBusinessRead } from "./lib-phrase-sheet.mjs";
 
 export const FENCE_START = "<<<BUSINESS-DATA";
 export const FENCE_END = "BUSINESS-DATA" + ">>>";
@@ -41,6 +41,7 @@ const blocked = (what, unblocks) => ({ state: "BLOCKED", line: "BLOCKED: " + wha
 const escapeFence = (s) => String(s).split(FENCE_END).join(FENCE_ESCAPED);
 export function buildPrompt(playbook, business, seeds) {
   const data = { name: business.name ?? null, domain: business.domain ?? null, vocabulary: business.vocabulary ?? [], offer: business.offer ?? null, description: business.description ?? null, serviceArea: placesOf(business), locations: business.rankTracking?.locations ?? [], market: business.market ?? null, seeds: seeds.map((q) => q.query) };
+  if (business.fromRead) data.audience = business.audiences;
   return playbook.trimEnd() + "\n\n" + FENCE_START + "\n" + escapeFence(JSON.stringify(data, null, 1)) + "\n" + FENCE_END + "\n";
 }
 // the probe's argv: the effort is the phrases row of the real models.json unless one is given
@@ -95,7 +96,7 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
   const release = () => { try { fs.rmSync(lockFile, { force: true, maxRetries: 0 }); } catch { /* the next run takes a dead lock over */ } };
   try {
     const notFound = () => blocked("claude command not found", "install Claude Code and make sure \"claude\" runs in a terminal");
-    const r = await ask({ prompt: buildPrompt(playbook, business, seedsDoc.queries), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
+    const r = await ask({ prompt: buildPrompt(playbook, withBusinessRead(pewp, business), seedsDoc.queries), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
     if (r.kind === "not-found") return notFound();
     if (r.kind === "spawn") return blocked("claude could not be started (" + r.said + ")", "check that \"claude\" runs in a terminal");
     const via = r.structured !== null && r.structured !== undefined;

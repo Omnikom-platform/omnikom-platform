@@ -9,6 +9,7 @@ import { readModels } from "./lib-pipeline.mjs";
 import { FENCE_START, FENCE_END, DATA_RULE } from "./phrases-check.mjs";
 import { PLATFORMS, KINDS } from "./competitors-discover.mjs";
 import { placesOf } from "./research-lib.mjs";
+import { withBusinessRead } from "./lib-phrase-sheet.mjs";
 
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
 const jwrite = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 1) + "\n"); };
@@ -37,6 +38,7 @@ function mapsPack(pewp) {
 
 export function buildPrompt(playbook, business, position, pack) {
   const data = { name: business.name ?? null, domain: business.domain ?? null, offer: business.offer ?? null, description: business.description ?? null, serviceArea: placesOf(business), locations: business.rankTracking?.locations ?? [], market: business.market ?? null, position: position ?? null, mapsPack: pack };
+  if (business.fromRead) data.audience = business.audiences;
   return playbook.trimEnd() + "\n\n" + FENCE_START + "\n" + escapeFence(JSON.stringify(data, null, 1)) + "\n" + FENCE_END + "\n";
 }
 
@@ -87,7 +89,7 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
   const release = () => { try { fs.rmSync(lockFile, { force: true, maxRetries: 0 }); } catch { /* the next run takes a dead lock over */ } };
   try {
     const notFound = () => blocked("claude command not found", "install Claude Code and make sure \"claude\" runs in a terminal");
-    const r = await ask({ prompt: buildPrompt(playbook, business, jread(path.join(pewp, "position.json")), mapsPack(pewp)), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
+    const r = await ask({ prompt: buildPrompt(playbook, withBusinessRead(pewp, business), jread(path.join(pewp, "position.json")), mapsPack(pewp)), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
     if (r.kind === "not-found") return notFound();
     if (r.kind === "spawn") return blocked("claude could not be started (" + r.said + ")", "check that \"claude\" runs in a terminal");
     const via = r.structured !== null && r.structured !== undefined;
