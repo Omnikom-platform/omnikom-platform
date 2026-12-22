@@ -241,4 +241,7 @@ const MUTANTS = [
 ];
 
 export async function cli(argv = A) { return main({ label: "TOWN CENSUS", scenarios, MUTANTS, scriptsDir, argv }); }
-if (isMain(import.meta.url)) process.exit(await cli());
+if (isMain(import.meta.url)) {
+  if (A.includes("--help")) { console.log("usage: node test-town-census.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]"); process.exit(0); }
+  process.exit(await cli());
+}

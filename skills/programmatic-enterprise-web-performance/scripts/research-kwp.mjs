@@ -133,11 +133,12 @@ export async function run(ctx, { files = [], dir = null } = {}) {
     const f = factor(`Google Ads Keyword Planner export ${path.basename(file)} (owner-supplied; location = ${location})`, fetchedAt, copy, { location: where.place });
     const noNumber = (n) => ({ ...n, source: `${n.source}: no number shown by the planner, which is not zero demand`, location: where.place });
     used.push({ file, cacheFile: copy, exportDate: parsed.exportDate, rows: parsed.rows.length, place: where.place, ...(stated ? {} : { note: NOT_STATED }) });
+    // a 0 for a town, county or state is a rounded-away number, not zero demand; for the whole country it is a measured 0 (test-research-no-volume.mjs)
     for (const r of parsed.rows) {
       const isRange = r.range && r.range.lo !== r.range.hi;
       const row = {
         query: r.query,
-        volume: r.range && r.range.hi > 0 ? f(mid(r.range), { estimate: isRange, range: [r.range.lo, r.range.hi], unit: "average monthly searches (Keyword Planner)" }) : noNumber({ ...notMeasured(`Keyword Planner gave no volume for this row ("${r.rawVolume}")`), cacheFile: copy }),
+        volume: r.range && (r.range.hi > 0 || where.width === "country") ? f(mid(r.range), { estimate: isRange, range: [r.range.lo, r.range.hi], unit: "average monthly searches (Keyword Planner)" }) : noNumber({ ...notMeasured(`Keyword Planner gave no volume for this row ("${r.rawVolume}")`), cacheFile: copy }),
         value: r.bid && (r.bid.low != null || r.bid.high != null) ? f(Math.round(((r.bid.low ?? r.bid.high) + (r.bid.high ?? r.bid.low)) / 2 * 100) / 100, { estimate: true, unit: `${r.bid.currency} per click, midpoint of the top-of-page bid range`, range: [r.bid.low, r.bid.high] }) : null,
         competition: r.competition, // advertiser competition, NOT SEO difficulty: never used as difficulty
       };
