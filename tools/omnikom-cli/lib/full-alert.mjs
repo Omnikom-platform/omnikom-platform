@@ -3,7 +3,9 @@
 // commit range since the last green full.yml run (gh run list --workflow full.yml --status success). It sends through Resend with the same three
 // secrets as supabase/ops/alerts.mjs (RESEND_API_KEY, LEAD_ALERT_FROM, ALERTS_TO); a missing secret is a line, not a send. On a check/*/*-fullproof
 // branch the subject is marked as a test. --dry-run prints the mail and sends nothing.
-//   node tools/omnikom-cli/lib/full-alert.mjs --repo <owner/name> --run <id> --sha <sha> [--ref <branch>] [--dry-run]
+// --workflow <file> (restore-drill.yml, keepalive.yml) is the same alarm for one other workflow: owners and commit range read from that file,
+// and one open issue per job of it and department (labels job-red:<name> + dept:<slug>), so it never lands in the nightly's issue.
+//   node tools/omnikom-cli/lib/full-alert.mjs [--workflow <file>] --repo <owner/name> --run <id> --sha <sha> [--ref <branch>] [--dry-run]
 import { createHmac } from 'node:crypto';
 import { readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
@@ -11,17 +13,17 @@ import { fileURLToPath } from 'node:url';
 import { defaultGh } from './ghrun.mjs';
 import { REPO } from './repo.mjs';   // the repository root; OMNIKOM_REPO_ROOT in a mutant copy (a relative path out of the CLI folder points at nothing there)
 
-const FULL_YML = join(REPO, '.github', 'workflows', 'full.yml');
+const FULL = 'full.yml';
 const GUARD_JSON = join(REPO, 'skills', 'programmatic-enterprise-web-performance', 'scripts', 'client-names-guard.json');
 const FALLBACK_OWNER = 'head-of-operations';   // a red job with no owner line goes to the head of operations
 const short = s => String(s).slice(0, 12);
 
-export async function alertRange({ gh, repo, sha }) {
-  const r = await gh(['run', 'list', '--repo', repo, '--workflow', 'full.yml', '--status', 'success', '--json', 'databaseId,headSha,conclusion,url', '--limit', '20']);
+export async function alertRange({ gh, repo, sha, workflow = FULL }) {
+  const r = await gh(['run', 'list', '--repo', repo, '--workflow', workflow, '--status', 'success', '--json', 'databaseId,headSha,conclusion,url', '--limit', '20']);
   let rows = [];
   try { rows = r && r.ok ? JSON.parse(r.out) : []; } catch { rows = []; }
   const last = (Array.isArray(rows) ? rows : []).find(x => x.conclusion === 'success' && x.headSha && x.headSha !== sha);
-  if (!last) return { from: null, to: sha, commits: null, text: `no green full.yml run yet; up to ${short(sha)}` };
+  if (!last) return { from: null, to: sha, commits: null, text: `no green ${workflow} run yet; up to ${short(sha)}` };
   // the commits landed in the range, through gh api compare (the alert job has no full checkout); a failed or unparsable call gives null
   let commits = null;
   try {
@@ -73,13 +75,14 @@ export async function defaultNamesCheck(line, { env = process.env, guardPath = G
 }
 
 // -> [{ dept, title, body, labels }]: one per owning department. red: [{ name, url, line }] (line: the failing line already cleared, '' for none, null for an unreadable log)
-export function alertIssues({ red, owners, runUrl, runId }) {
+export function alertIssues({ red, owners, runUrl, runId, workflow = FULL }) {
   const by = new Map();
   for (const j of red) { const d = owners.get(bare(j.name)) || FALLBACK_OWNER; if (!by.has(d)) by.set(d, []); by.get(d).push(j); }
+  const full = workflow === FULL;
   return [...by].sort(([a], [b]) => a.localeCompare(b)).map(([dept, jobs]) => ({
-    dept, labels: ['nightly-red', 'dept:' + dept], title: 'full.yml red: ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') + ' of ' + dept + ', run ' + runId,
-    body: ['The nightly full sweep is red: ' + runUrl, '', 'Red jobs of ' + dept + ':', ...jobs.map(j => '- ' + j.name + ': ' + (j.url || runUrl) + (j.line === null ? ' (log not read)' : j.line ? '\n  ' + j.line : '')), '',
-      "Fix it before the department's next land."].join('\n'),
+    dept, labels: [full ? 'nightly-red' : 'job-red:' + workflow.replace(/\.yml$/, ''), 'dept:' + dept], title: workflow + ' red: ' + jobs.length + ' job' + (jobs.length === 1 ? '' : 's') + ' of ' + dept + ', run ' + runId,
+    body: [(full ? 'The nightly full sweep is red: ' : workflow + ' is red: ') + runUrl, '', 'Red jobs of ' + dept + ':', ...jobs.map(j => '- ' + j.name + ': ' + (j.url || runUrl) + (j.line === null ? ' (log not read)' : j.line ? '\n  ' + j.line : '')), '',
+      full ? "Fix it before the department's next land." : "The job's log says why. Close this issue once a run is green."].join('\n'),
   }));
 }
 
@@ -92,10 +95,11 @@ function commitLines(range) {
   return lines;
 }
 
-export function alertMail({ runUrl, red, range, test = false }) {
-  const subject = `${test ? 'TEST Omnikom check - please ignore ' : ''}[full.yml red] ${red.length} entr${red.length === 1 ? 'y' : 'ies'} red, commits ${range.text}`;
-  const text = [`The full sweep (.github/workflows/full.yml) is red: ${runUrl}`, '', 'Red entries:', ...red.map(n => `- ${n}`), '',
-    `Commits since the last green full run: ${range.text}${range.from ? ` (git log ${range.from}..${range.to})` : ''}`, ...commitLines(range).flatMap((l, i, a) => i === 0 ? ['', l] : [l]), '', 'The landing department fixes it before its next land.'].join('\n');
+export function alertMail({ runUrl, red, range, test = false, workflow = FULL }) {
+  const full = workflow === FULL;
+  const subject = `${test ? 'TEST Omnikom check - please ignore ' : ''}[${workflow} red] ${red.length} entr${red.length === 1 ? 'y' : 'ies'} red, commits ${range.text}`;
+  const text = [`${full ? 'The full sweep (.github/workflows/full.yml)' : `The run of .github/workflows/${workflow}`} is red: ${runUrl}`, '', 'Red entries:', ...red.map(n => `- ${n}`), '',
+    `Commits since the last green ${full ? 'full run' : `${workflow} run`}: ${range.text}${range.from ? ` (git log ${range.from}..${range.to})` : ''}`, ...commitLines(range).flatMap((l, i, a) => i === 0 ? ['', l] : [l]), '', full ? 'The landing department fixes it before its next land.' : "The job's log says why."].join('\n');
   return { subject: test ? subject : subject.replace(/^/, ''), text };
 }
 
@@ -111,30 +115,31 @@ export async function sendAlert(mail, { env = process.env, dryRun = false, fetch
 export async function main(argv, { gh = defaultGh, env = process.env, log = console.log, ymlText, namesCheck, fetchImpl = fetch } = {}) {
   const arg = n => { const i = argv.indexOf(n); return i >= 0 ? argv[i + 1] : undefined; };
   const repo = arg('--repo'), run = arg('--run'), sha = arg('--sha'), ref = arg('--ref') || '';
-  if (!repo || !run || !sha) { log('usage: full-alert.mjs --repo <owner/name> --run <id> --sha <sha> [--ref <branch>] [--dry-run]'); return 2; }
+  const workflow = arg('--workflow') || FULL;
+  if (!repo || !run || !sha || !/^[a-z0-9-]+\.yml$/.test(workflow)) { log('usage: full-alert.mjs [--workflow <file.yml>] --repo <owner/name> --run <id> --sha <sha> [--ref <branch>] [--dry-run]'); return 2; }
   const dry = argv.includes('--dry-run');
   const v = await gh(['run', 'view', String(run), '--repo', repo, '--json', 'jobs']);
   let jobs = [];
   try { jobs = JSON.parse(v.out).jobs || []; } catch { jobs = []; }
   const redJobs = jobs.filter(j => j.conclusion && !['success', 'skipped'].includes(j.conclusion));
   const red = redJobs.map(j => `${j.name} (${j.conclusion})`);
-  const range = await alertRange({ gh, repo, sha });
+  const range = await alertRange({ gh, repo, sha, workflow });
   const test = /-fullproof$/.test(ref);
   const runUrl = `https://github.com/${repo}/actions/runs/${run}`;
-  const mail = alertMail({ runUrl, red, range, test });
+  const mail = alertMail({ runUrl, red, range, test, workflow });
   log(mail.subject); log(mail.text);
   // the issues first, never fatal: a failed write prints one line and the mail still goes
-  try { await writeIssues({ gh, repo, run, runUrl, redJobs, test, dry, env, log, ymlText, namesCheck }); } catch (e) { log(`issue write FAILED: ${String(e && e.message).slice(0, 120)}`); }
+  try { await writeIssues({ gh, repo, run, runUrl, redJobs, test, dry, env, log, ymlText, namesCheck, workflow }); } catch (e) { log(`issue write FAILED: ${String(e && e.message).slice(0, 120)}`); }
   const s = await sendAlert(mail, { env, dryRun: dry, fetchImpl });
   log(s.line);
   return s.sent || dry ? 0 : 1;
 }
 
-async function writeIssues({ gh, repo, run, runUrl, redJobs, test, dry, env, log, ymlText, namesCheck }) {
+async function writeIssues({ gh, repo, run, runUrl, redJobs, test, dry, env, log, ymlText, namesCheck, workflow }) {
   if (test) { log('test run, no issue'); return; }
   if (!redJobs.length) return;
   let yml = ymlText;
-  if (yml === undefined) { try { yml = readFileSync(FULL_YML, 'utf8'); } catch { yml = ''; } }
+  if (yml === undefined) { try { yml = readFileSync(join(REPO, '.github', 'workflows', workflow), 'utf8'); } catch { yml = ''; } }
   const owners = ownersByName(yml);
   const check = namesCheck || (line => defaultNamesCheck(line, { env }));
   const red = [];
@@ -146,9 +151,9 @@ async function writeIssues({ gh, repo, run, runUrl, redJobs, test, dry, env, log
     } catch { line = null; }
     red.push({ name: j.name, url: j.url, line });
   }
-  for (const it of alertIssues({ red, owners, runUrl, runId: run })) {
+  for (const it of alertIssues({ red, owners, runUrl, runId: run, workflow })) {
     try {
-      const found = await gh(['issue', 'list', '--repo', repo, '--label', 'dept:' + it.dept, '--label', 'nightly-red', '--state', 'open', '--json', 'number']);
+      const found = await gh(['issue', 'list', '--repo', repo, '--label', it.labels[1], '--label', it.labels[0], '--state', 'open', '--json', 'number']);
       let open = [];
       try { open = found.ok ? JSON.parse(found.out) : []; } catch { open = []; }
       if (open.length) {

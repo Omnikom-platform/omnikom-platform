@@ -17,6 +17,8 @@ concurrency:
 
 jobs:
   keepalive:
+    # owner: platform-build
+    name: keepalive
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -36,4 +38,40 @@ jobs:
           STAGING_SUPABASE_REF: ${{ secrets.STAGING_SUPABASE_REF }}
           STAGING_SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SUPABASE_SECRET_KEY }}
           STAGING_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
-        run: node tools/omnikom-cli/omnikom.mjs status --target staging
+        run: |
+          code=0
+          out=$(node tools/omnikom-cli/omnikom.mjs status --target staging 2>&1) || code=$?
+          printf '%s\n' "$out"
+          if [ "$code" != 0 ]; then
+            found=$(printf '%s\n' "$out" | grep -oE 'CONNECT|MIGRATION-HASH|BLOCKED[^"]{0,120}' | head -n 1 || true)
+            echo "::error::keepalive red: status exit $code: ${found:-no known code in its output}"
+          fi
+          exit "$code"
+
+  alert:
+    name: "keepalive: alert"
+    needs: [keepalive]
+    # not failure(): a job past its time limit ends as cancelled and failure() is then false. A run on a check/ branch is a trial: no issue, no mail
+    if: always() && !startsWith(github.ref_name, 'check/') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      LEAD_ALERT_FROM: ${{ secrets.LEAD_ALERT_FROM }}
+      ALERTS_TO: ${{ secrets.ALERTS_TO }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      - name: One open issue per job, and the mail
+        run: node tools/omnikom-cli/lib/full-alert.mjs --workflow keepalive.yml --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --ref "$GITHUB_REF_NAME"
