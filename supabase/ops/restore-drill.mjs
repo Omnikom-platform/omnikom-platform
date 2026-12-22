@@ -108,6 +108,26 @@ export const WALLS_NO_VAULT_SQL = 'drop schema if exists vault';
 // walls database after its schema. None of them has a key to a tenant's rows or a trigger; a table a later migration seeds is added here (6b-drill.test.mjs goes red until it is).
 // engine_part_steps (migration 58) is reference data: the 56 rows of engine-parts.json, no tenant key, no trigger.
 export const WALLS_REFERENCE_TABLES = [['storage', 'buckets'], ['public', 'platform_limits'], ['public', 'engine_part_steps'], ['public', 'retention_rules']];
+// The reasons of a stopped factory build that may go in the log (this repo is public): the gate and the page, nothing the gate quoted, no
+// message, no row id. A page deeper than its first segment is masked (/team/*): a slug is a person's name or a street address.
+export function buildReasons(stderr) {
+  const page = p => { const s = p.split('/').filter(Boolean); return s.length > 1 ? `/${s[0]}/*` : p; };
+  const out = [];
+  for (const line of String(stderr).split(/\r?\n/)) {
+    let m;
+    if ((m = /^BUILD STOPPED: (?:gate )?([A-Za-z][A-Za-z0-9-]*):? (\/.*)$/.exec(line))) {
+      const pages = [];
+      for (const word of m[2].split(' ')) { if (!word.startsWith('/')) break; pages.push(page(word.replace(/:$/, ''))); if (word.endsWith(':')) break; }
+      out.push(`gate ${m[1]} on ${[...new Set(pages)].join(' ')}`);
+    } else if (/^\(\d+ gate failure\(s\); nothing was written\)$/.test(line)) out.push(line);
+    else if ((m = /^(?:contract|[0-9a-f-]{36}) ([A-Za-z][A-Za-z0-9_-]*) ([A-Za-z_][A-Za-z0-9_.[\]]*)? ?/.exec(line))) out.push(`validation ${m[1]}${m[2] ? ` at ${m[2]}` : ''}`);
+    else if ((m = /^BUILD STOPPED: (design|render|media|content does not validate)\b/.exec(line))) out.push(`stopped: ${m[1]}`);
+    else if (/^BUILD STOPPED: /.test(line)) out.push('stopped before the gates');
+    else if ((m = /^([A-Za-z]*Error)\b/.exec(line))) out.push(`stopped: ${m[1]}`);
+  }
+  return out;
+}
+
 // the restored rows' Vault names that the Vault copy lacks (an entry with an empty value counts as missing)
 export function vaultGaps(refs, entries) { const have = new Set(entries.filter(e => typeof e.secret === 'string' && e.secret.length > 0).map(e => e.name)); return refs.filter(r => !have.has(r)); }
 // where a file the site needs comes from: the media copy (null when the copy lacks it), or the stand-in logo when there is no copy
@@ -367,7 +387,10 @@ export async function drill(argv, env = process.env, log = console.log) {
       if (missing) return { ok: false, detail: `the media copy lacks ${missing} of ${exp.media.length} files the site needs` };
       const builtAt = String(bundle.job.created_at).replace(/\.\d+/, '').replace(/\+00(:00)?$/, 'Z').replace(' ', 'T');
       const r = sh(process.execPath, [join(REPO, 'factory', 'build.mjs'), '--export', exportFile, '--out', outDir, '--design', designDir, '--media', mediaDir, '--built-at', /Z$|[+-]\d\d:\d\d$/.test(builtAt) ? builtAt : `${builtAt}Z`], { cwd: REPO });
-      if (r.status !== 0) return { ok: false, detail: `factory/build.mjs exit ${r.status}: ${scrub(lastLine(r.err || r.out))}` };
+      if (r.status !== 0) {
+        const why = buildReasons(r.err || r.out);
+        return { ok: false, detail: `factory/build.mjs exit ${r.status}: ${why.at(-1) || 'no reason this log may print'}`, more: why.slice(0, 31) };
+      }
       const built = /BUILT (\d+) pages \((\d+) contract pages \+ (\d+) item pages\)/.exec(r.out);
       const htmlCount = (function walk(d) { let n = 0; for (const e of readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? walk(join(d, e.name)) : /\.html$/.test(e.name) ? 1 : 0; return n; })(outDir);
       const home = existsSync(join(outDir, 'index.html'));

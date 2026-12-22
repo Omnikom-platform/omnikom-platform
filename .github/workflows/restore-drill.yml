@@ -15,6 +15,8 @@ permissions:
 
 jobs:
   drill:
+    # owner: platform-build
+    name: drill
     runs-on: ubuntu-latest
     timeout-minutes: 90
     steps:
@@ -53,3 +55,31 @@ jobs:
       - name: Delete the copies and the throwaway private key
         if: always()
         run: rm -rf "$RUNNER_TEMP/drill" "$RUNNER_TEMP/drill-key.pem"
+
+  alert:
+    name: "restore-drill: alert"
+    needs: [drill]
+    # not failure(): a job past its time limit ends as cancelled and failure() is then false. A run on a check/ branch is a trial: no issue, no mail
+    if: always() && !startsWith(github.ref_name, 'check/') && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+      LEAD_ALERT_FROM: ${{ secrets.LEAD_ALERT_FROM }}
+      ALERTS_TO: ${{ secrets.ALERTS_TO }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.22.1
+      - name: One open issue per job, and the mail
+        run: node tools/omnikom-cli/lib/full-alert.mjs --workflow restore-drill.yml --repo "$GITHUB_REPOSITORY" --run "$GITHUB_RUN_ID" --sha "$GITHUB_SHA" --ref "$GITHUB_REF_NAME"
