@@ -43,6 +43,10 @@ async function scenarios(dir, mu = null) {
     const mk = (name, read, extra = []) => {
       const run = path.join(tmp, name), pewp = path.join(run, ".pewp");
       fs.cpSync(path.join(FIX, "pewp"), pewp, { recursive: true });
+      // the plan stops unless the first audience (agents) has two supported pages (job PLAN-FROM-DATA), so the fixture carries two joining searches
+      const t = J(path.join(pewp, "targets.json")), base = t.clusters.find((c) => c.targetPage === "new");
+      for (const town of ["Roseville", "Rocklin"]) { const q = "join a real estate brokerage " + town.toLowerCase() + " ca"; t.clusters.push({ ...base, id: "c-join-" + town.toLowerCase(), primaryQuery: q, queries: [q], location: town + ", CA", requiredEntities: [], questions: [] }); }
+      W(path.join(pewp, "targets.json"), t);
       W(path.join(run, "snapshots", "2026-10-22", "pages", "join-our-team.txt"), JOIN);
       W(path.join(pewp, "research", "ai-oneshot-1.txt"), "Sample Valley Realty is led by an office leader who recruits and trains agents.");
       W(path.join(pewp, "captures", "directories", "record.json"), { sales: { sold: 41, listed: 3 } });

@@ -14,6 +14,7 @@ import { headTerm, containsHeadTerm, tokens } from "./lib-text.mjs";
 import { isCompatible, namesOtherPlace, placesIn } from "./lib-growth.mjs";
 import { pass, fail, error, runCli } from "./lib-plan.mjs";
 import { normPath } from "./lib-site.mjs";
+import { listedGroups } from "./lib-plan-data.mjs";
 
 export const id = "GT-003";
 export const title = "no-cannibalisation";
@@ -32,9 +33,10 @@ export function run(ctx) {
   const clusters = ctx.targets.clusters, pages = [...ctx.site.pages.values()].filter((p) => ctx.indexable(p));
   if (!pages.length) return ctx.business.launchState === "live" ? fail("every page is noindex but the business is live", ["set launchState to planned/preview while the site is a preview, or remove the noindex"]) : error("the site has no pages");
   const locale = ctx.locale;
-  const bad = [], clusterOfPlanned = new Map(ctx.sitemap.pages.filter((p) => p.cluster).map((p) => [p.path, clusters.find((k) => k.id === p.cluster)])), plannedOf = (c) => ctx.sitemap.pages.find((p) => p.cluster === c.id)?.path;
+  const bad = [], clusterOfPlanned = new Map(ctx.sitemap.pages.filter((p) => p.cluster).map((p) => [p.path, clusters.find((k) => k.id === p.cluster)])), listed = listedGroups(ctx.sitemap), plannedOf = (c) => ctx.sitemap.pages.find((p) => p.cluster === c.id)?.path || listed.get(c.id)?.path;
   const hasCta = (path) => { try { return !!ctx.briefs.get(path)?.fields?.cta; } catch { return false; } }; // a planned page has a brief with a cta; any other page has none
   for (const c of clusters) {
+    if (listed.has(c.id) && !plannedOf(c)) continue; // left out of the plan, with its reason: no page of ours competes for it
     const head = headTerm(c.primaryQuery, { locale }), mine = plannedOf(c), exempt = new Set((c.alsoServes || []).map(normPath));
     const rivals = [], myPlaces = new Set(placesIn(c.primaryQuery, { locale }));
     for (const pg of pages) {

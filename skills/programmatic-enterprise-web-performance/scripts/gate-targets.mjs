@@ -7,6 +7,7 @@ import { overlap, tokens, isGenericAnchor, THRESHOLD } from "./lib-text.mjs";
 import { carriesQuery } from "./lib-growth.mjs";
 import { normPath } from "./lib-site.mjs";
 import { pass, fail, runCli } from "./lib-plan.mjs";
+import { listedGroups } from "./lib-plan-data.mjs";
 
 export const id = "GT-001";
 export const title = "targets-and-plan";
@@ -23,8 +24,10 @@ export function run(ctx) {
   const sm = ctx.sitemap, clusters = ctx.targets.clusters, pages = sm.pages;
   const seenPath = new Set();
   for (const p of pages) { if (seenPath.has(p.path)) bad.push(`P-001 two pages planned at ${p.path}`); seenPath.add(p.path); }
+  const listed = listedGroups(sm); // merged or left out, with a reason: no page of its own (job PLAN-FROM-DATA)
   for (const c of clusters) {
     const mine = pages.filter((p) => p.cluster === c.id);
+    if (!mine.length && listed.has(c.id)) continue;
     if (mine.length !== 1) bad.push(`P-002 cluster ${c.id} has ${mine.length} planned pages (one cluster = one page)`);
     else if (c.targetPage !== "new" && normPath(c.targetPage) !== mine[0].path) bad.push(`P-003 cluster ${c.id} keeps ${c.targetPage} but the plan puts it at ${mine[0].path}`);
   }
@@ -35,7 +38,8 @@ export function run(ctx) {
     if (c) {
       if ((b.primaryQuery || "").toLowerCase() !== c.primaryQuery.toLowerCase()) bad.push(`P-004 ${p.path}: brief primary query "${b.primaryQuery}" differs from the cluster's "${c.primaryQuery}"`);
       for (const e of c.requiredEntities) if (!b.entities.some((x) => x.toLowerCase() === e.toLowerCase())) bad.push(`P-005 ${p.path}: brief lacks required entity "${e}"`);
-      for (const q of c.questions) if (!b.questions.some((x) => x.toLowerCase() === q.toLowerCase())) bad.push(`P-005 ${p.path}: brief lacks question "${q}"`);
+      const joined = clusters.filter((x) => listed.get(x.id)?.into === c.id); // the groups merged into this page bring their questions
+      for (const q of [...new Set([c, ...joined].flatMap((x) => x.questions || []))]) if (!b.questions.some((x) => x.toLowerCase() === q.toLowerCase())) bad.push(`P-005 ${p.path}: brief lacks question "${q}"`);
       // P-006 follows TR-231 (06-growth): the planned title and H1 contain the primary query's head term (or one of the cluster's queries); the meta description is held to the same rule because TGT-004 checks it on the built page. (Was: >= 80% token overlap.)
       for (const [name, text] of [["title", p.title], ["h1", p.h1], ["meta description", p.metaDescription]]) if (!carriesQuery(text, c, { locale: ctx.locale })) bad.push(`P-006 ${p.path}: planned ${name} does not carry the primary query "${c.primaryQuery}" (head term or one of the cluster's queries)`);
     }

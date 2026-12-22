@@ -7,6 +7,13 @@
     "E:/Harbor & Pine/icm/gate-0-1/DEFAULTS.md DEF-03, DEF-05, DEF-07, DEF-16"
   ],
   "notes": "Items with severity warn are reported as WARN and fail only under --strict (launch). A business waives an item with --waive <id> when its own sign-off lifts the rule (the project's 'Lifts when' column). The business values come from business.json credentials {state, licenseNumber, brokerage, licensed}.",
+  "intents": {
+    "join": { "label": "joining a brokerage", "phrases": ["join a real estate brokerage", "real estate brokerage for new agents", "best real estate brokerage for agents", "join a real estate office"], "cues": ["join", "joining", "new agents", "for agents", "career", "careers", "mentor", "mentorship", "hiring"], "audience": ["agents looking", "brokerage", "recruit", "mentor", "join", "licensee", "new agent"] },
+    "value": { "label": "finding a home's value", "phrases": ["home value", "what is my home worth", "home value estimate", "house value", "home values"], "cues": ["value", "values", "worth", "appraisal", "estimate"], "audience": ["seller", "selling", "sell", "homeowner"] },
+    "sell": { "label": "selling a home", "phrases": ["sell my house", "sell my home", "sell a house", "sell a home", "selling a home", "selling a house"], "cues": ["sell", "seller", "sellers", "selling", "listing agent"], "audience": ["seller", "selling", "sell", "homeowner"] },
+    "buy": { "label": "buying a home", "phrases": ["homes for sale", "houses for sale", "home for sale", "house for sale", "buy a home", "buy a house", "buying a home", "buying a house"], "cues": ["buy", "buyer", "buyers", "buying", "for sale"], "audience": ["buyer", "buying", "buy"] },
+    "agent": { "label": "finding an agent", "phrases": ["real estate agent", "realtor", "real estate broker", "real estate agents", "broker", "realtors"], "cues": ["agent", "agents", "realtor", "realtors", "broker"], "audience": ["buyer", "buying", "seller", "selling"] }
+  },
   "items": [
     {
       "id": "RE-LIC-001", "type": "licence-on-every-page", "severity": "fail",

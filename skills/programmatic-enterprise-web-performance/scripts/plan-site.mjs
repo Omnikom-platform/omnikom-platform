@@ -30,6 +30,9 @@ import { latestComplete } from "./live-target.mjs";
 import * as approveLib from "./approve.mjs";
 import { writePlanDigest } from "./lib-plan-digest.mjs";
 import { PromptMapError, loadPromptMap, routeRows, loadFacts, factLine, coverageDoc, mentionId, NO_FACTS, FACTS_FILE } from "./lib-prompt-plan.mjs";
+import { pageTitle, pageWords, planFromData } from "./lib-plan-data.mjs";
+import * as research from "./research-lib.mjs";
+const { knownPlaces } = research;
 
 const args = process.argv.slice(2);
 const opt = (k, d = null) => (args.includes(k) ? args[args.indexOf(k) + 1] : d);
@@ -51,17 +54,6 @@ function kindOf(c, p) {
   if (c.location && /city|area|location|neighbou?rhood|local/i.test(c.winningFormat)) return "city-landing";
   if (c.intent === "informational" || /guide|blog|article|how-to|question/i.test(c.winningFormat)) return "guide";
   return "money";
-}
-function prettyQuery(c) {
-  const q = c.primaryQuery.trim().toLowerCase().replace(/\s+/g, " ");
-  if (c.location) {
-    const city = c.location.split(",")[0].trim().toLowerCase();
-    for (const loc of [c.location.toLowerCase().replace(/,/g, "").replace(/\s+/g, " ").trim(), city]) {
-      const i = q.indexOf(loc);
-      if (i >= 0) { const head = (q.slice(0, i) + " " + q.slice(i + loc.length)).replace(/\s+/g, " ").trim(); if (head) return `${titleCase(head)} in ${loc === city ? c.location.split(",")[0].trim() : c.location}`; }
-    }
-  }
-  return titleCase(q) + (/^(how|what|why|when|where|which|who|is|are|can|do|does|should|will)\b/.test(q) ? "?" : "");
 }
 function outlineFor(kind, ctx) {
   const { brand, City } = ctx;
@@ -145,6 +137,7 @@ function rowHolds(row) { // a row counts only when its file is in the run, its f
 // the read names the snapshot it was made from: a site saved again since then has not been read
 if (readDoc && typeof readDoc.snapshot === "string") { const now = latestComplete(path.join(pewp, "..", "snapshots")); if (now && path.resolve(pewp, readDoc.snapshot) !== path.resolve(now.dir)) blockPlan("the business read was made from an older snapshot of the site", "run the business-read step again"); }
 const basis = { state: "no business read", siteType: null, audiences: [], questions: [] };
+const formAudience = business.audience;
 if (readDoc) {
   if (readDoc.bad) blockPlan(`business-read.json cannot be read (${readDoc.bad})`, "run the business-read step again");
   const withRows = (x) => (x && typeof x.value === "string" && x.value.trim() && Array.isArray(x.rows) ? { value: x.value.trim(), rows: x.rows.filter(rowHolds) } : null);
@@ -173,7 +166,8 @@ const effLocation = (c) => (!c.location || /\b(near me|nearby|close to me)\b/i.t
 const aiKey = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 let aiSet = new Set();
 try { aiSet = new Set((j(path.join(pewp, "phrases.json")).lines || []).filter((l) => l && (l.kind === "ai-question" || l.kind === "ai-follow-up")).map((l) => aiKey(l.phrase))); } catch { aiSet = new Set(); }
-const aiLeftOut = targets.clusters.filter((c) => aiSet.has(aiKey(c.primaryQuery))).length;
+const aiClusters = targets.clusters.filter((c) => aiSet.has(aiKey(c.primaryQuery)));
+const aiLeftOut = aiClusters.length;
 // a page slug over 80 characters: cut at a word end, plus the first 8 hex of the sha1 of the full slug (two long slugs never collide)
 const capSlug = (s) => (s.length <= 80 ? s : s.slice(0, 80).replace(/-[^-]*$/, "") + "-" + crypto.createHash("sha1").update(s).digest("hex").slice(0, 8));
 const clusters = targets.clusters.filter((c) => !aiSet.has(aiKey(c.primaryQuery))).map((c) => ({ ...c, location: effLocation(c) }));
@@ -182,9 +176,53 @@ const uniquePath = (p) => { let x = p, n = 2; while (usedPaths.has(x)) x = p.rep
 let pages = clusters.map((c) => {
   const kind0 = c.targetPage === "new" ? null : kindOf(c, normPath(c.targetPage));
   const kind = kind0 || kindOf(c, "?");
-  const p = c.targetPage === "new" ? uniquePath(`${kind === "guide" ? "/guides" : ""}/${slugify(c.primaryQuery)}/`) : uniquePath(normPath(c.targetPage));
-  return { cluster: c, path: p, kind: p === "/" ? "home" : kind, isNew: c.targetPage === "new" };
+  const want = c.targetPage === "new" ? `${kind === "guide" ? "/guides" : ""}/${slugify(pageWords(c.primaryQuery))}/` : normPath(c.targetPage), p = uniquePath(want);
+  return { cluster: c, path: p, want, kind: p === "/" ? "home" : kind, isNew: c.targetPage === "new" };
 });
+// ---- which groups become pages (job PLAN-FROM-DATA; rules in lib-plan-data.mjs): only what the run's data supports, one page per intent and town. Every
+// group that makes no page is listed with its reason (plan/sitemap.json leftOut and merged, plan/summary.md): the plan gates accept a listed group and
+// fail a missing one. Too little data for the first audience stops the plan here, before anything is written.
+const optJson = (f) => { try { return j(path.join(pewp, f)); } catch { return null; } };
+const serp = optJson("research/serp.json"), checked = optJson("research/phrases-checked.json"), records = optJson("plan/programmatic-data.json")?.records || {};
+// research-lib's demandCaptures (where the run has it) also reads the Google pages taken from outside the area, for demand only
+const results = research.demandCaptures ? research.demandCaptures(serp, business) : serp?.captures || [];
+const signed = new Set((pm?.rows || []).filter((r) => r.fix?.kind === "improve-page").map((r) => normPath(r.fix.target)));
+const chosen = planFromData({
+  groups: clusters,
+  data: {
+    kept: checked?.kept, notMeasured: checked?.notMeasured, dropped: optJson("research/phrases-dropped.json")?.dropped,
+    suggestions: optJson("research/autocomplete.json")?.rows, results, searchConsole: optJson("research/gsc.json")?.rows,
+    readRows: basis.audiences.length ? [basis.siteType, ...basis.audiences].flatMap((x) => [x.value, ...x.rows.map((r) => r.quote).filter(Boolean)]) : [],
+    townFacts: pages.flatMap((x) => (x.cluster.location ? (records[x.path]?.facts || []).map((f) => ({ town: x.cluster.location, source: f.source })) : [])),
+  },
+  // a location's name ("Main office") or a region of two ("X and Y") is not a town to search for
+  places: knownPlaces(business).filter((p) => !/\b(office|branch|headquarters|and)\b|&/i.test(p.city)), intents: industry?.intents || {},
+  rivals: [...(business.competitors || []), ...(optJson("research/competitors.json")?.sites || []).map((s) => ({ domain: s.domain }))],
+  audience: basis.audiences[0]?.value || formAudience, served: basis.audiences.map((x) => x.value), unsure: readDoc?.read?.second?.state === "unsure",
+  keep: pages.filter((x) => signed.has(x.path)).map((x) => x.cluster.id),
+});
+const unmatched = chosen.unmatched.map((w) => `audience no intent matches, so nothing is left out for it: ${w}`);
+if (chosen.blocked) {
+  const [why, ...rest] = chosen.blocked.message.replace(/^BLOCKED plan: /, "").split("\n");
+  const asStep = args.includes("--as-step");
+  console.log(asStep ? `BLOCKED: ${why} | unblocks: gather the searches below, one per line, then run the plan again` : `plan refused: ${why}`);
+  for (const line of [...rest, ...unmatched]) console.log(line);
+  // an older plan stays readable, but it is not this run's plan: without its digest approve.mjs refuses it
+  const older = path.join(pewp, "plan", "digest.json");
+  if (fs.existsSync(path.join(pewp, "plan", "sitemap.json"))) console.log("the plan in plan/ is from an earlier run, not from this data: it can no longer be signed");
+  fs.rmSync(older, { force: true });
+  process.exit(asStep ? 3 : 1);
+}
+const uniq = (list) => [...new Set(list)];
+const chosenById = new Map(chosen.pages.map((g) => [g.id, g]));
+pages = pages.filter((x) => chosenById.has(x.cluster.id)).map((x) => {
+  const g = chosenById.get(x.cluster.id), joined = chosen.merged.filter((m) => m.into === g.id).map((m) => clusters.find((c) => c.id === m.id));
+  return { ...x, audienceUnsure: g.audienceUnsure, cluster: { ...x.cluster, secondaryQueries: g.secondaryPhrases, questions: uniq([x.cluster, ...joined].flatMap((c) => c.questions || [])) } };
+});
+// addresses again, now that some groups are gone: live and signed pages first, so a new page takes its plain address when only a merged or left-out group held it
+usedPaths.clear();
+for (const x of pages) if (!x.isNew || signed.has(x.path)) x.path = uniquePath(x.isNew ? x.path : x.want), x.set = true;
+for (const x of pages) if (!x.set) x.path = uniquePath(x.want);
 let home = pages.find((x) => x.path === "/");
 if (!home) { usedPaths.add("/"); home = { cluster: null, path: "/", kind: "home", isNew: false, role: "home" }; pages.unshift(home); } else home.role = "home";
 const cityPages = pages.filter((x) => x.kind === "city-landing");
@@ -231,7 +269,7 @@ const progGroupOf = (pg) => (pg.kind === "city-landing" && cityPages.length >= 2
 for (const pg of pages) {
   const c = pg.cluster;
   const City = c?.location ? c.location.split(",")[0].trim() : (business.locations[0]?.serviceArea[0] || business.locations[0]?.name || "your area");
-  const pretty = c ? prettyQuery(c) : pg.promptRow ? pg.head : pg.kind === "hub" ? "Areas We Serve" : brand;
+  const pretty = c ? pageTitle(c, knownPlaces(business)) : pg.promptRow ? pg.head : pg.kind === "hub" ? "Areas We Serve" : brand;
   pg.pretty = pretty;
   const headForTitle = pretty;
   const hasBrand = (x) => normName(x).includes(normName(brand));
@@ -321,6 +359,7 @@ function briefMd(pg) {
   L.push(`# Brief: ${pg.h1}`, "", `> Written by plan-site.mjs on ${OPTS.today} from ${pg.promptRow ? "prompt-map.json" : "targets.json"}${c ? ` (cluster ${c.id})` : pg.promptRow ? ` (prompt page, row ${pg.promptRow.id})` : " (support page)"}. The S5 gate tests the built page against this file.`, "");
   L.push(`- Page: ${pg.path}`, `- Cluster: ${c ? c.id : "none"}`, `- Role: ${pg.role}${pg.parent ? ` (parent ${pg.parent})` : ""}`, `- Kind: ${pg.kind}`);
   L.push(`- Primary query: ${c ? c.primaryQuery : pg.promptRow ? "none (prompt page, see Prompts this page answers)" : "none (support page)"}`, `- Intent: ${intentOf(pg)}`, `- Location: ${c?.location || pg.promptRow?.location || "none"}`);
+  if (c?.secondaryQueries?.length) L.push(`- Secondary phrases: ${c.secondaryQueries.join("; ")}`);
   L.push(`- Title: ${pg.title}`, `- H1: ${pg.h1}`, `- Meta description: ${pg.metaDescription}`, `- Schema: ${pg.schema.join(", ")}`);
   L.push(`- Word range: ${pg.wordRange.min}-${pg.wordRange.max} (${pg.wordRange.source})`, `- CTA: ${pg.cta}`);
   // 03 section 22.2 / 06 section 9.3: the page types that fit this intent (the S5 gate, GT-012, judges the built page's type against them); every planned page has a CTA.
@@ -358,14 +397,17 @@ const planDir = path.join(pewp, "plan");
 fs.rmSync(path.join(planDir, "briefs"), { recursive: true, force: true });
 fs.mkdirSync(path.join(planDir, "briefs"), { recursive: true });
 const writeJson = (f, o) => fs.writeFileSync(path.join(planDir, f), JSON.stringify(o, null, 1) + "\n");
+const pathOfGroup = new Map(pages.filter((x) => x.cluster).map((x) => [x.cluster.id, x.path]));
+const leftOut = [...chosen.leftOut.map(({ intent, ...x }) => x), ...aiClusters.map((c) => ({ id: c.id, phrase: c.primaryQuery, kind: "ai-question", reason: "an AI assistant's question: a page answers it, it is not a page of its own" }))];
+const merged = chosen.merged.map((m) => ({ ...m, intoPath: pathOfGroup.get(m.into) }));
 for (const pg of pages) pg.brief = `plan/briefs/${pg.slug}.md`;
 for (const pg of pages) fs.writeFileSync(path.join(pewp, pg.brief), briefMd(pg));
 
 writeJson("sitemap.json", {
   version: 1, business: business.domain, generatedAt: OPTS.today, source: "targets.json", basis,
   summary: { pages: pages.length, clusterPages: pages.filter((x) => x.cluster).length, supportPages: pages.filter((x) => !x.cluster).length, links: links.length, aiQuestionsLeftOut: aiLeftOut, programmaticPages: pages.filter((x) => x.programmatic).length },
-  pages: pages.map((pg) => ({ path: pg.path, slug: pg.slug, cluster: pg.cluster ? pg.cluster.id : null, role: pg.role, kind: pg.kind, parent: pg.parent, children: children(pg), primaryQuery: pg.cluster ? pg.cluster.primaryQuery : null, intent: pg.cluster ? pg.cluster.intent : null, location: pg.cluster?.location || null, title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, schema: pg.schema, programmatic: pg.programmatic, isNew: pg.isNew, wordRange: pg.wordRange, brief: pg.brief, ...(pg.prompts?.length ? { prompts: pg.prompts.map((r) => r.id) } : {}) })),
-  links,
+  pages: pages.map((pg) => ({ path: pg.path, slug: pg.slug, cluster: pg.cluster ? pg.cluster.id : null, role: pg.role, kind: pg.kind, parent: pg.parent, children: children(pg), primaryQuery: pg.cluster ? pg.cluster.primaryQuery : null, intent: pg.cluster ? pg.cluster.intent : null, location: pg.cluster?.location || null, title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, schema: pg.schema, programmatic: pg.programmatic, isNew: pg.isNew, wordRange: pg.wordRange, brief: pg.brief, ...(pg.cluster?.secondaryQueries?.length ? { secondaryPhrases: pg.cluster.secondaryQueries } : {}), ...(pg.audienceUnsure ? { audienceUnsure: true } : {}), ...(pg.prompts?.length ? { prompts: pg.prompts.map((r) => r.id) } : {}) })),
+  links, leftOut, merged, unmeasured: chosen.unmeasured, unmatchedAudiences: chosen.unmatched,
 });
 
 // programmatic.json: where the data comes from and the numbers that stop thin pages (CODE-NEEDS-SEO §6, must-have M-05)
@@ -457,7 +499,7 @@ const svcMissing = (svcList || []).filter((s) => !svcHeld(s));
 let phrasesDoc = null;
 try { phrasesDoc = j(path.join(pewp, "research", "phrases-checked.json")); } catch { phrasesDoc = null; }
 const kept = phrasesDoc && Array.isArray(phrasesDoc.kept) ? phrasesDoc.kept.map((k) => String(k.phrase ?? k).trim()).filter(Boolean) : null;
-const phraseMissing = (kept || []).filter((p) => !clusterPages.some((x) => heldBy(p, [x.cluster.primaryQuery, ...(x.cluster.queries || [])])));
+const phraseMissing = (kept || []).filter((p) => !clusterPages.some((x) => heldBy(p, [x.cluster.primaryQuery, ...(x.cluster.queries || []), ...(x.cluster.secondaryQueries || [])])));
 writeJson("gaps.json", { version: 1, generatedAt: OPTS.today,
   services: { state: svcList ? "from-services-list" : "from-clusters-only", missing: svcMissing },
   phrases: { state: kept ? "checked" : "not-checked", kept: kept ? kept.length : 0, missing: phraseMissing } });
@@ -474,6 +516,7 @@ const gapLines = [
   ...(kept ? [`${pages.length} pages for ${kept.length} kept phrases`, ...phraseMissing.map((p) => `kept phrase with no page: ${p}`)] : ["phrases: not checked (no phrases-check output)"]),
 ];
 
+const listed = (head, lines) => (lines.length ? [head, ...lines, ""] : []);
 fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.name}, ${OPTS.today})`, "",
   `${pages.length} pages (${pages.filter((x) => x.cluster).length} from clusters, ${pages.filter((x) => !x.cluster).length} support), ${links.length} planned internal links, ${progPages.length} programmatic pages.`, "",
   "Page titles:", ...pages.map((x) => `- ${x.path}: ${x.title}`), "",
@@ -481,6 +524,11 @@ fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.
   "| Rank | Item | Impact | Effort | Quick win |", "|---|---|---|---|---|", ...order.map((x) => `| ${x.rank} | ${x.what} | ${x.impact} | ${x.effort} | ${x.quickWin ? "yes" : ""} |`), "",
   ...(found.causes.length ? ["Fixes from the analysis (task rows):"] : []), ...findLines, ...(found.unread.length ? [`Not read (cannot be parsed): ${found.unread.join(", ")}`] : []), "",
   ...gapLines, ...(aiLeftOut ? [`left out ${aiLeftOut} AI question${aiLeftOut === 1 ? "" : "s"} (not pages)`] : []), "",
+  ...listed("Left out (no page), with the reason:", leftOut.map((x) => `- ${x.phrase} (${x.id}): ${x.reason}`)),
+  ...listed("Merged into another page:", merged.map((x) => `- ${x.phrase} -> ${x.intoPath}: ${x.reason}`)),
+  ...listed("Not measured (kept as unmeasured, not dropped):", chosen.unmeasured.map((x) => `- ${x.phrase}: ${x.why}`)),
+  ...listed("Audience unsure (the second audience is not settled; these pages are not for the first one):", pages.filter((x) => x.audienceUnsure).map((x) => `- ${x.path}: audience unsure`)),
+  ...listed("Audience:", unmatched),
   ...(basis.questions.length ? [...basis.questions.map((q) => `Question: the form said ${q.form}; the data says ${q.data}`), ""] : []),
   `Programmatic data source: ${OPTS.dataSource || "TO DECIDE (plan/programmatic.json)"}.`, `Off-site link gap: ${offsite.links.status}.`,
   ...(pm ? [`Prompt map (${pm.rel}): ${promptLine}; the file plan/prompt-coverage.json says which page answers which prompt.`] : []), ""].join("\n"));
@@ -490,5 +538,5 @@ writePlanDigest(planDir); // last write into plan/: the one file the person sign
 const warn = [];
 for (const pg of pages) if (pg.cluster) { if (overlap(pg.cluster.primaryQuery, pg.title) < 0.8 && pg.title.length > 0) warn.push(`${pg.path}: title does not carry the primary query`); if (overlap(pg.cluster.primaryQuery, pg.metaDescription) < 0.8) warn.push(`${pg.path}: meta description does not carry the primary query`); }
 try { if (fs.existsSync(path.join(pewp, "state.json"))) state.markStage(state.locate(path.dirname(pewp)), "plan", { sitemap: "plan/sitemap.json", programmatic: "plan/programmatic.json", offsite: "plan/offsite.json", priorities: "plan/priorities.json" }); } catch {}
-console.log(`PASS plan ${pages.length} pages (${pages.filter((x) => x.cluster).length} clusters, ${hub ? "1 hub" : "no hub"}), ${links.length} links, ${progPages.length} programmatic, wrote ${planDir}${pm ? `, prompt map ${promptLine}` : ""}`);
-for (const w of warn) console.log(`  WARN ${w}`);
+console.log(`PASS plan ${pages.length} pages (${pages.filter((x) => x.cluster).length} clusters, ${hub ? "1 hub" : "no hub"}), ${links.length} links, ${progPages.length} programmatic, wrote ${planDir}${pm ? `, prompt map ${promptLine}` : ""}; ${leftOut.length} group(s) left out, ${merged.length} merged (each with its reason in the summary)`);
+for (const w of [...unmatched, ...warn]) console.log(`  WARN ${w}`);

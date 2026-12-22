@@ -38,6 +38,7 @@ import { validateMap } from "./lib-prompt-map.mjs";
 import { RELATIONS, hostOf, nameKey, declaredOf, relatedOf, leftOutLine } from "./lib-related.mjs";
 import { table as competitorsTable } from "./competitors-discover.mjs";
 import { planFiles, digestProblems } from "./lib-plan-digest.mjs";
+import { listedGroups } from "./lib-plan-data.mjs";
 
 export const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 const J = (p) => JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "")); // a BOM from a Windows editor is not "not JSON"
@@ -347,7 +348,9 @@ export function approve(pewp, kind, { by = null, from = null, run = null, log = 
   const sm = jr(path.join(srcDir, "sitemap.json"));
   if (!sm) { log(`ERROR approve cannot judge: ${path.join(srcDir, "sitemap.json")} not found${from === "proposals" ? " (proposals/plan holds deltas only: approve the targets, run plan-site.mjs, then approve the working plan)" : " (run plan-site.mjs)"}`); return 2; }
   const at = J(path.join(dir, "targets.json")), ids = new Set(at.clusters.map((c) => c.id)), bad = [];
-  for (const c of at.clusters) if (sm.pages.filter((p) => p.cluster === c.id).length !== 1) bad.push(`cluster ${c.id} must have exactly one page in the plan`);
+  // a group the plan lists as merged or left out, with its reason, has no page of its own (job PLAN-FROM-DATA)
+  const listed = listedGroups(sm), n = (c) => sm.pages.filter((p) => p.cluster === c.id).length;
+  for (const c of at.clusters) if (n(c) !== 1 && !(n(c) === 0 && listed.has(c.id))) bad.push(`cluster ${c.id} must have exactly one page in the plan`);
   for (const p of sm.pages) { if (p.cluster && !ids.has(p.cluster)) bad.push(`page ${p.path} names cluster ${p.cluster}, which is not in the approved targets`); if (!fs.existsSync(path.join(srcDir, p.brief.replace(/^plan\//, "")))) bad.push(`page ${p.path}: brief ${p.brief} is missing`); }
   if (bad.length) { log(`FAIL approve: the plan does not match the approved targets, nothing approved (${bad.length} problem(s))`); for (const b of bad.slice(0, 10)) log(`  ${b}`); return 1; }
   if (from !== "proposals") { const stale = digestProblems(srcDir); if (stale.length) { log(`FAIL approve: the plan changed after its digest was written, nothing approved (${stale.length} problem(s); run plan-site.mjs again)`); for (const s of stale.slice(0, 10)) log("  " + s); return 1; } }

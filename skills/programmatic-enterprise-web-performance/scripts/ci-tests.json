@@ -35,6 +35,8 @@
   { "file": "test-step-contracts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 372 },
   { "file": "test-plan-menu.mjs", "plain": [], "mutants": ["--mutants"], "weight": 2 },
   { "file": "test-plan-basis.mjs", "plain": [], "mutants": ["--mutants"], "weight": 2 },
+  { "file": "test-plan-data.mjs", "plain": [], "mutants": ["--mutants"], "weight": 5 },
+  { "file": "test-plan-wired.mjs", "plain": [], "mutants": ["--mutants"], "weight": 60 },
   { "file": "test-page-fill.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-grid-text.mjs", "plain": [], "mutants": ["--mutants"], "weight": 9 },
   { "file": "test-profile-notread.mjs", "plain": [], "mutants": ["--mutants"], "weight": 12 },

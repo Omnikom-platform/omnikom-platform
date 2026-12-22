@@ -32,7 +32,7 @@ async function scenarios(dir, mu = null) {
       }
       if (spoke) { // a spoke whose words hold the home-value page's words: that page becomes a hub with a drop item
         const t = J(path.join(pewp, "targets.json")), base = t.clusters.find((x) => x.primaryQuery === "home value roseville ca");
-        t.clusters.push({ ...base, id: "c-home-value-estimate", primaryQuery: "home value estimate roseville ca", queries: ["home value estimate roseville ca"], targetPage: "new", priority: 1 });
+        t.clusters.push({ ...base, id: "c-home-value-estimate", primaryQuery: "home value report roseville ca", queries: ["home value report roseville ca"], targetPage: "new", priority: 1 });
         fs.writeFileSync(path.join(pewp, "targets.json"), JSON.stringify(t, null, 1));
       }
       const r = spawnSync(process.execPath, [path.join(dir, "plan-site.mjs"), pewp, ...PLAN_FLAGS], { encoding: "utf8", timeout: 120000 });
