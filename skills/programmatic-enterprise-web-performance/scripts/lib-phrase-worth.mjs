@@ -10,30 +10,36 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ask as askModel } from "./lib-model.mjs";
 import { gazetteer, scanPlaces } from "./lib-text.mjs";
-import { US_STATE_CODES, placesOf } from "./research-lib.mjs";
+import { US_STATE_CODES, placesOf, knownPlaces, isCityPlace } from "./research-lib.mjs";
 import { relatedOf } from "./lib-related.mjs";
 
 export const SELLS = ["yes", "maybe", "no", "no, partner"];
 export const NEAR = ["now", "choosing", "learning", "not a client"];
 const here = path.dirname(fileURLToPath(import.meta.url));
 const FILLER = new Set(("a an the my your our their his her me i we you it is are am be do does did to of for in on at near from with and or how what where when why who which " +
-  "can should will would much many best top good local find get need want s vs nearby around about speaking").split(" "));
+  "can should will would much many best top good local find get need want s vs nearby around about speaking step steps").split(" "));
 const CLAUSE = new Set(["and", "then", "while", "before", "after"]), MOVE = new Set(["buy", "buying", "sell", "selling", "move", "moving", "relocate", "relocating", "live", "living"]);
+const CODE_WORDS = new Set("in or me hi ok la de al as id ma pa co md oh".split(" ")); // state codes that are also words: a state only straight after a town at the end
 const PLACE_WORDS = new Set(["in", "near", "from", "to", "of", "at", "around"]); // the word that only leads to a town goes with the town
 
 const words = (s) => String(s ?? "").toLowerCase().replace(/['’]/g, "").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 const one = (w) => (w.length > 4 && w.endsWith("ies") ? w.slice(0, -3) + "y" : w.length > 3 && w.endsWith("s") && !w.endsWith("ss") ? w.slice(0, -1) : w);
 const stems = (s) => words(s).map(one);
 const holds = (hay, needle) => { const n = stems(needle); return n.length > 0 && hay.some((_, i) => n.every((w, j) => hay[i + j] === w)); };
+const titled = (s) => String(s).replace(/(^| )\p{L}/gu, (c) => c.toUpperCase());
 const holdsAny = (hay, list) => (list || []).find((x) => holds(hay, x)) || null;
 
 // ---------------------------------------------------------------- the towns
 const STATE_OF = Object.fromEntries(Object.entries(US_STATE_CODES));
-const townOf = (label) => { const [name, st] = String(label).split(",").map((x) => x.trim()); return { city: words(name).join(" "), state: st ? st.toLowerCase() : null }; };
+const townOf = (label) => { const [name, st] = String(label).split(",").map((x) => x.trim()); return { city: words(name).join(" "), state: st ? st.toLowerCase() : null, label: String(label).trim() }; };
 // the towns served: the client's current site data when it is newer than the form, else the form. Every judgment says which list it used.
 export function townList({ business, formAt = null, siteTowns = null }) {
   const site = siteTowns?.towns?.length && siteTowns.at && formAt && String(siteTowns.at).slice(0, 10) > String(formAt).slice(0, 10);
-  const towns = (site ? siteTowns.towns : placesOf(business)).map(townOf).filter((t) => t.city);
+  // a form that names its towns only as the places its ranks are read from still has towns
+  // a town written without its state takes the one the form gives it elsewhere (its rank places): without a state no region or other-state rule can work
+  const stated = new Map(knownPlaces(business).filter((p) => p.state).map((p) => [words(p.city).join(" "), p.state]));
+  const form = placesOf(business).map((x) => { const st = stated.get(words(x).join(" ")); return st ? x + ", " + st : x; }), tracked = form.length ? [] : knownPlaces(business).filter((p) => isCityPlace(p) && !/\b(office|branch|headquarters|and)\b|&/i.test(p.city)).map((p) => p.city + (p.state ? ", " + p.state : ""));
+  const towns = (site ? siteTowns.towns : form.length ? form : tracked).map(townOf).filter((t) => t.city);
   const label = (site ? "current site (" + (siteTowns.source || "site data") + ", " + String(siteTowns.at).slice(0, 10) + ")" : "form (" + (formAt ? "approved " + String(formAt).slice(0, 10) : "no date") + ")") + ", " + towns.length + " towns";
   return { towns, label };
 }
@@ -94,6 +100,9 @@ function split(phrase, served, known, regions) {
     }
     i = j;
   }
+  // the client's own state by its code, wherever it stands ("fresno ca housing market", "mortgage calculator ca")
+  const home = new Set(served.map((t) => t.state).filter(Boolean));
+  for (let i = 0; i < w.length; i++) if (!used[i] && home.has(w[i]) && !CODE_WORDS.has(w[i])) { used[i] = "state"; states.push({ code: w[i], at: i }); }
   const last = w.length - 1;
   if (last > 0 && !used[last] && used[last - 1] === "town" && codes.includes(w[last])) { used[last] = "state"; states.push({ code: w[last], at: last }); }
   // "moving from texas", "sell my house and buy in oregon": the place is the other end of a move, not where the business is wanted
@@ -113,7 +122,7 @@ function split(phrase, served, known, regions) {
 // is the phrase's place one the client serves? -> null | { sells: "no" | "maybe", reason }, and the area it names, if any.
 // A town followed by another state is another town. A region with a served town is served; one without is only unsure (the data file may not hold the town).
 function placeVerdict({ towns, states, regions }, list) {
-  if (!list.towns.length) return { verdict: null, area: null, said: null };
+  if (!list.towns.length) return { verdict: null, area: null, said: null, served: null, elsewhere: null };
   const home = new Set(list.towns.map((t) => t.state).filter(Boolean));
   const away = (s) => home.size > 0 && !home.has(s.code);
   const served = new Set(list.towns.map((t) => t.city));
@@ -121,15 +130,18 @@ function placeVerdict({ towns, states, regions }, list) {
   const stateName = states.filter((s) => !away(s)).map((s) => Object.keys(US_STATE_CODES).find((n) => US_STATE_CODES[n] === s.code))[0] || null;
   const area = held.find((r) => r.towns.length)?.name || regions[0]?.name || (towns.length ? null : stateName);
   const said = !area ? null : held.some((r) => r.towns.length) ? "area: " + area + " (served towns in it)" : regions.length ? null : "area: " + area + " (the state)";
-  const out = (verdict) => ({ verdict, area, said });
-  if (towns.some((t) => t.served && !states.some((s) => s.at === t.end && away(s)))) return out(null);
+  // served: the town of ours it names; elsewhere: the place it names where the business does not work (one end of a move is not that place)
+  const out = (verdict, elsewhere = null, served = null) => ({ verdict, area, said, served, elsewhere });
+  const ours = towns.find((t) => t.served && !states.some((s) => s.at === t.end && away(s)));
+  if (ours) return out(null, null, ours.served);
   const attached = states.filter(away), codes = attached.map((s) => s.code.toUpperCase()).join(", ");
   if (towns.length) {
     const reason = "names no town the business serves: " + towns.map((t) => t.name).join(", ") + (codes ? " (" + codes + ")" : "");
-    return out(towns.some((t) => t.plain) || attached.some((s) => !s.far) ? { sells: "no", reason } : { sells: "maybe", reason: "may " + reason.replace(/^names/, "name") });
+    const other = titled(towns[0].name) + (towns[0].served && codes ? " (" + codes + ")" : "");
+    return out(towns.some((t) => t.plain) || attached.some((s) => !s.far) ? { sells: "no", reason } : { sells: "maybe", reason: "may " + reason.replace(/^names/, "name") }, other);
   }
-  if (attached.length && !states.some((s) => !away(s))) return out(attached.some((s) => !s.far) ? { sells: "no", reason: "names another state: " + codes } : { sells: "maybe", reason: "names another state as one end of a move: " + codes });
-  if (regions.length && !held.some((r) => r.towns.length)) return out({ sells: "maybe", reason: "names an area in which the data file has no served town: " + regions.map((r) => r.name).join(", ") });
+  if (attached.length && !states.some((s) => !away(s))) return out(attached.some((s) => !s.far) ? { sells: "no", reason: "names another state: " + codes } : { sells: "maybe", reason: "names another state as one end of a move: " + codes }, attached.some((s) => !s.far) ? titled(Object.keys(US_STATE_CODES).find((n) => US_STATE_CODES[n] === attached[0].code)) : null);
+  if (regions.length && !held.some((r) => r.towns.length)) return out({ sells: "maybe", reason: "names an area in which the data file has no served town: " + regions.map((r) => r.name).join(", ") }); // unsure, so not counted as a place not served
   return out(null);
 }
 
@@ -241,7 +253,12 @@ function nearOf(key, need, industry) {
 // ---------------------------------------------------------------- the judgments of a list of phrases
 // ctx: { industry: {intents, needWords}, business, towns: townList(), partners: [{relation:"partner", sells:[]}], answers: askNeeds().answers }
 // -> [{ phrase, need, known (need key of the table or null), town (the towns it names), area (the region or state it names), sells: {value, reason, source, towns}, near: {...} | null }]
-export function judgePhrases(phrases, ctx) {
+export const judgePhrases = (phrases, ctx) => readPhrases(phrases, ctx).map(({ own, served, elsewhere, ...row }) => row);
+// the need of a text that is no search (a page's address): a key of the table or null
+export const needOfText = (text, { industry = {}, business } = {}) => knownNeed(words(text).join(" "), industry, offerText(business));
+// the same rows for the monthly loop (lib-loop-needs.mjs), with the parts kept apart: own (does the client sell the need, whatever the place),
+// served ({city, state, label} of the town of ours it names, or null), elsewhere (the place it names where the client does not work, or null)
+export function readPhrases(phrases, ctx) {
   const { industry = {}, business, towns, answers = new Map(), regions = regionsOf(towns.towns) } = ctx;
   const known = wordsOfTable(industry), done = new Map(), offer = offerText(business), held = heldText(business);
   const qualities = new Set((industry.qualities || []).flatMap(stems));
@@ -270,7 +287,7 @@ export function judgePhrases(phrases, ctx) {
     // another place refuses; an unsure place turns only a yes into a maybe
     const sells = v && (v.sells === "no" || j.sells.value === "yes") ? { value: v.sells, reason: v.reason, source: "town list" }
       : place.said ? { ...j.sells, reason: j.sells.reason + "; " + place.said } : j.sells;
-    return { phrase, need: s.need, known: j.known, town: s.towns.map((t) => t.name), area: place.area, sells: { ...sells, towns: towns.label }, near: j.near };
+    return { phrase, need: s.need, known: j.known, town: s.towns.map((t) => t.name), area: place.area, sells: { ...sells, towns: towns.label }, near: j.near, own: j.sells, served: place.served, elsewhere: place.elsewhere };
   });
 }
 // the needs the Claude step must answer: each once, in the order first seen
@@ -310,8 +327,9 @@ export async function askNeeds({ needs, business, partners = [], playbook, model
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^﻿/, "")); } catch { return null; } };
 export const industryOf = (business, skillDir = path.join(here, "..")) => (business?.industry ? jread(path.join(skillDir, "rules", "industries", business.industry + ".json")) : null);
 // the record, the town list (site-towns.json: {at, source, towns: ["City, ST"]}, when it is newer than the form's approval), the industry's needs and the partners
-export function contextOf(pewp, { skillDir } = {}) {
-  const business = jread(path.join(pewp, "approved", "business.json")) || jread(path.join(pewp, "business.json")) || {};
+// record: the business record the caller already read (the monthly loop may work from an unapproved one)
+export function contextOf(pewp, { skillDir, record = null } = {}) {
+  const business = record || jread(path.join(pewp, "approved", "business.json")) || jread(path.join(pewp, "business.json")) || {};
   const formAt = jread(path.join(pewp, "approved", "lock.json"))?.business?.approvedAt || null;
   const towns = townList({ business, formAt, siteTowns: jread(path.join(pewp, "site-towns.json")) });
   return { business, towns, regions: regionsOf(towns.towns, skillDir), industry: industryOf(business, skillDir) || {}, partners: relatedOf(pewp).rows.filter((x) => x.relation === "partner") };

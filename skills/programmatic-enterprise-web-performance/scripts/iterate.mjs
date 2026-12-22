@@ -24,7 +24,8 @@ import { knownPlaces, classifyIntent, placeInQuery } from "./research-lib.mjs";
 import { fact } from "./cache.mjs";
 import { isDay, stripBom } from "./measure-sources.mjs";
 import { automatedPhrases } from "./lib-machine-showings.mjs";
-import { SHOWINGS, newestExport, exportDays, townsOf, industryOf, readShown, neverShown, byDayOf, automatedIn, needOf, townOfPhrase } from "./lib-loop-needs.mjs";
+import { SHOWINGS, newestExport, exportDays, readShown, neverShown, byDayOf, automatedIn, townOf } from "./lib-loop-needs.mjs";
+import { contextOf, readPhrases } from "./lib-phrase-worth.mjs";
 
 const jr = (p, d = null) => { try { return JSON.parse(stripBom(fs.readFileSync(p, "utf8"))); } catch { return d; } };
 const norm = (s) => String(s ?? "").normalize("NFKC").toLowerCase().replace(/\s+/g, " ").trim();
@@ -165,14 +166,13 @@ export function run(opts) {
   else if (cur.report?.findings) { queryRows = cur.report.findings.filter((f) => f.rule === "MSR-003").map((f) => ({ query: (f.title.match(/"(.+)"/) || [])[1], impressions: f.evidence?.impressions?.value, clicks: f.evidence?.clicks?.value, position: f.evidence?.position?.value })).filter((r) => r.query); fetchedAt = cur.report.generatedAt; queryNote = "from report.json findings MSR-003 (gsc.json not present)"; }
   else queryNote = "no Search Console query table in the latest run (BLOCKED: connect Search Console, then run measure.mjs)";
   const planned = clusters.flatMap((c) => [c.primaryQuery, ...(c.queries || [])]);
-  const townsUsed = townsOf(pewp, business), industry = industryOf(business);
-  const shown = readShown({ rows: queryRows, pages: queryPages, business, industry, towns: townsUsed.towns, planned, minShowings: MI, byDay });
+  const phrases = contextOf(pewp, { record: business }), townsUsed = phrases.towns, industry = phrases.industry;
+  const shown = readShown({ rows: queryRows, pages: queryPages, phrases, planned, minShowings: MI, byDay });
   const allGroups = [...shown.needs, ...shown.under];
   const skipped = { belowImpressions: shown.under.reduce((n, g) => n + g.phrases.filter((p) => !p.planned).length, 0), branded: shown.branded, alreadyPlanned: allGroups.reduce((n, g) => n + g.phrases.filter((p) => p.planned).length, 0) };
   // a planned cluster covers a group when a phrase of the group holds one of its queries, or it is about the same need in the same town
-  const tradeWords = new Set(industry?.needWords || []);
-  const keyOf = (c) => { const need = needOf(c.primaryQuery, industry?.intents); return need ? need + "|" + (townOfPhrase(c.primaryQuery + " " + String(c.location || "").split(",")[0], townsUsed.towns, tradeWords).town?.label || "") : null; };
-  const keys = new Map(clusters.map((c) => [c.id, keyOf(c)])); // once per cluster: finding the town of a phrase is slow work
+  const readClusters = readPhrases(clusters.map((c) => c.primaryQuery + " " + String(c.location || "").split(",")[0]), phrases);
+  const keys = new Map(clusters.map((c, i) => [c.id, readClusters[i].known ? readClusters[i].known + "|" + (townOf(readClusters[i])?.label || "") : null]));
   const inGroup = new Map(allGroups.map((g) => [g.key, new Set(g.phrases.map((p) => p.phrase))]));
   const coverOf = (g) => clusters.find((c) => g.phrases.some((p) => [c.primaryQuery, ...(c.queries || [])].some((q) => containsWords(p.phrase, q)))) || clusters.find((c) => keys.get(c.id) === g.key) || null;
   // a cluster's showings: its own queries in the export, plus the group it covers
@@ -190,7 +190,7 @@ export function run(opts) {
     const open = g.phrases.filter((p) => !p.planned), total = open.reduce((n, p) => n + p.showings, 0);
     if (!open.length || total < MI) continue;
     const q = open[0].phrase;
-    const known = townsUsed.towns.length ? townsUsed.towns : places;
+    const known = townsUsed.towns.length ? knownPlaces({ rankTracking: { locations: townsUsed.towns.map((t) => t.label) } }) : places;
     let intent = classifyIntent(q, { places: known, brand: [norm(business.name || "")] });
     const place = g.town || placeInQuery(q, known);
     if (intent === "local" && !place) intent = "commercial";

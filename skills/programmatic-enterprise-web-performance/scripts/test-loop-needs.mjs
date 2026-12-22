@@ -107,6 +107,15 @@ async function scenarios(dir) {
     check("D5: newer site data decides the towns (the third town is served) and is named", now.need("sell", "Fresno, CA")?.showings === 70 && /^current site \(.*2026-12-10\), 4 towns$/.test(now.rep.towns?.label), short([now.needs, now.rep.towns]));
     check("D6: site data older than the form's approval does not", !old.need("sell", "Fresno, CA") && /^form /.test(old.rep.towns?.label), short([old.needs, old.rep.towns]));
   }
+  // ---- one matcher: the need, what is sold and the town come from lib-phrase-worth ----
+  {
+    const s = scene({ rows: [row("sell rental property with tenants elmford", 60), row("how much for a realtor elmford", 60), row("sell inherited house oakton", 60), row("sell my house in elmford and move to florida", 30)] });
+    check("N1: a rented or inherited house on sale is a seller, a fee question is about the cost, and the far end of a move is not the place", s.need("sell", "Elmford, CA")?.showings === 90 && s.need("agent-cost", "Elmford, CA")?.showings === 60 && s.need("probate", "Oakton, CA")?.showings === 60 && !s.reason(/^not sold/) && !s.rep.notServed.length, short([s.needs, s.rep.skippedByReason, s.rep.notServed]));
+    const p = scene({ rows: [row("we buy houses elmford", 90)], business: { ...BIZ, notOffer: "not a lender", related: [{ relation: "partner", name: "Invented Buyers", sells: ["cash-buyer"] }] } });
+    check("N2: what a partner business sells is not raised, and is counted apart", !p.needs.length && p.reason(/^not sold: a partner business sells it/) === 1, short([p.needs, p.rep.skippedByReason]));
+    const W2 = await import(pathToFileURL(path.join(dir, "lib-phrase-worth.mjs")).href), src = fs.readFileSync(path.join(dir, "lib-loop-needs.mjs"), "utf8");
+    check("N3: the loop holds no matcher, town list or industry reader of its own", typeof W2.readPhrases === "function" && !/function (needOf|townList|townOfPhrase|notOfferItems)|const (needOf|townList|industryOf|notOfferItems) =/.test(src));
+  }
   // ---- near the first page ----
   {
     const s = scene({ rows: [row("sell house elmford", 9, 10.0), row("sell home elmford", 7, 10.1), row("selling a house elmford", 6, 20.0), row("selling a home elmford", 5, 20.1), row("oakton park", 40, 12)], pages: [["sell home elmford", "/", 7]] });
@@ -181,13 +190,13 @@ async function scenarios(dir) {
   }
   // ---- a mixed group, and small numbers: no order ----
   {
-    const cost = "/how-much-does-a-real-estate-agent-cost/", fees = [row("how much for a realtor", 30), row("real estate broker rates", 28)];
+    const cost = "/how-much-does-a-real-estate-agent-cost/", fees = [row("find a realtor", 30), row("good real estate brokers", 28)];
     const none = (s) => !s.items.length && !s.clusters.length;
-    const s = scene({ rows: fees, pages: [["how much for a realtor", cost, 29], ["real estate broker rates", cost, 26], ["real estate broker rates", "/", 3]] }), g = s.need("agent", null);
+    const s = scene({ rows: fees, pages: [["find a realtor", cost, 29], ["good real estate brokers", cost, 26], ["good real estate brokers", "/", 3]] }), g = s.need("agent", null);
     check("M1: a mixed group is not sent to a page Google shows it 3 times: no order, and the report names both numbers", g?.showings === 58 && g.next.step === "wait" && g.next.page === null && none(s) && s.md.includes("no page work yet: Google shows the page that answers it (/) 3 times, under 50; it mostly shows " + cost + " (55 showings)"), short([s.needs, s.items]));
-    const t = scene({ rows: fees, pages: [["how much for a realtor", cost, 30], ["real estate broker rates", cost, 28]] });
+    const t = scene({ rows: fees, pages: [["find a realtor", cost, 30], ["good real estate brokers", cost, 28]] });
     check("M2: nor is a new page planned for a group known only by trade words that Google answers with another need's page", t.need("agent", null)?.next.step === "wait" && none(t), short([t.needs, t.clusters.map((c) => c.id)]));
-    const u = scene({ rows: fees, pages: [["how much for a realtor", "/", 30], ["real estate broker rates", "/", 28]] }), v = scene({ rows: fees, pages: [["how much for a realtor", "/about/", 20], ["how much for a realtor", "/contact/", 10], ["real estate broker rates", cost, 28]] });
+    const u = scene({ rows: fees, pages: [["find a realtor", "/", 30], ["good real estate brokers", "/", 28]] }), v = scene({ rows: fees, pages: [["find a realtor", "/about/", 20], ["find a realtor", "/contact/", 10], ["good real estate brokers", cost, 28]] });
     check("M3: the same group mostly on its own page is improved; with no page of another need above half, a page is planned", u.need("agent", null)?.next.page === "/" && v.need("agent", null)?.next.step === "plan", short([u.needs, v.needs]));
     const w = scene({ rows: [row("selling a house in elmford", 60)], pages: [["selling a house in elmford", "/buy/elmford/", 49], ["selling a house in elmford", "/sell/elmford/", 11]] });
     check("M4: any need: a page shown under the bar is not ordered to change", w.need("sell", "Elmford, CA")?.next.step === "wait" && none(w) && /\(\/sell\/elmford\/\) 11 times, under 50/.test(w.md), short([w.needs, w.items]));
@@ -231,23 +240,22 @@ async function scenarios(dir) {
 }
 
 const M = (name, file, from, to, expect) => ({ name, patches: [{ file, from, to }], expect: [expect] });
-const L = "lib-loop-needs.mjs";
+const L = "lib-loop-needs.mjs", PW = "lib-phrase-worth.mjs";
 const MUTANTS = [
   M("showings are not added up", L, "g.showings += r.impressions || 0; g.clicks", "g.showings = r.impressions || 0; g.clicks", /^A1:/),
   M("no bar on a group", L, "needs: all.filter((g) => g.showings >= minShowings)", "needs: all", /^A2:/),
   M("a group is worth 0", "iterate.mjs", "value: g.showings, valueIs", "value: 0, valueIs", /^A3:/),
-  M("the least specific need wins", L, "Object.entries(intents || {}).find(", "Object.entries(intents || {}).reverse().find(", /^B1:/),
-  M("a job is sold", L, 'rule?.judge?.sells === "no"', 'rule?.judge?.sells === "never"', /^C1:/),
-  M("notOffer is ignored", L, "items.find((x) => holds(s, x)) || (need", "(need", /^C1:/),
-  M("a cash buyer counts for everyone", L, '(need === "cash-buyer" ?', '(need === "none" ?', /^C1:/),
+  M("the need is read from the cues alone", L, "let need = j.known;", 'let need = Object.entries(intents).find(([, v]) => (v.cues || []).some((c) => (" " + plain(r.query) + " ").includes(" " + c + " ")))?.[0] ?? null;', /^N1:/),
+  M("what is not sold is raised", L, "if (refused) {", "if (false) {", /^C1:/),
+  M("a partner's work is raised", L, 'j.own.value.startsWith("no")', 'j.own.value === "no"', /^N2:/),
   M("an address is a need", L, "if (isAddress(r.query, need, trade))", "if (false)", /^C2:/),
   M("a shop is a need", L, "if (needWords.size && !trade)", "if (false)", /^C2:/),
-  M("an unserved town is added", L, "if (at.elsewhere) {", "if (false) {", /^D1:/),
-  M("another state is ours", L, "if (state && named && named !== state)", "if (false)", /^D2:/),
-  M("old site data wins", L, "String(siteTowns.at).slice(0, 10) > String(formAt).slice(0, 10)", "true", /^D6:/),
+  M("an unserved town is added", L, "if (j.elsewhere) {", "if (false) {", /^D1:/),
+  M("another state is ours", PW, "const away = (s) => home.size > 0 && !home.has(s.code);", "const away = () => false;", /^D2:/),
+  M("old site data wins", PW, "String(siteTowns.at).slice(0, 10) > String(formAt).slice(0, 10)", "true", /^D6:/),
   M("place 10 is near", L, "r.position > 10 && r.position <= 20", "r.position >= 10 && r.position <= 20", /^E1:/),
   M("place 20 is not near", L, "r.position > 10 && r.position <= 20", "r.position > 10 && r.position < 20", /^E1:/),
-  M("another need's page answers", L, "if (named) return named === g.need;", "if (named) return true;", /^F3:/),
+  M("another need's page answers", L, 'if (named && named !== "area") return named === g.need;', 'if (named && named !== "area") return true;', /^F3:/),
   M("the home page answers everything", L, 'return g.need === "agent" && page === "/";', 'return page === "/";', /^F3:/),
   M("no action for a page to improve", "iterate.mjs", 'if (n.next.step === "improve") items.push', "if (false) items.push", /^F4:/),
   M("a new cluster beside a page to improve", "iterate.mjs", 'if (next.step !== "plan") continue;', "", /^F4:/),

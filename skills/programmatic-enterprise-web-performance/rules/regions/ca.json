@@ -59,6 +59,7 @@
   "central valley": ["san joaquin", "stanislaus", "merced", "sacramento", "yolo", "fresno", "madera", "kings", "tulare", "kern", "placer", "sutter", "yuba", "butte", "shasta", "colusa", "glenn", "tehama"],
   "san joaquin valley": ["san joaquin", "stanislaus", "merced", "fresno", "madera", "kings", "tulare", "kern"],
   "sacramento valley": ["sacramento", "yolo", "placer", "sutter", "yuba", "butte", "shasta", "colusa", "glenn", "tehama"],
+  "central california": ["san joaquin", "stanislaus", "merced", "fresno", "madera", "kings", "tulare", "kern", "monterey", "san benito", "san luis obispo", "santa barbara"],
   "northern california": ["alameda", "contra costa", "marin", "napa", "san francisco", "san mateo", "santa clara", "solano", "sonoma", "san joaquin", "stanislaus", "merced", "sacramento", "yolo", "placer", "el dorado", "sutter", "yuba", "butte", "shasta", "colusa", "glenn", "tehama", "santa cruz", "humboldt", "mendocino", "nevada"],
   "norcal": ["alameda", "contra costa", "marin", "napa", "san francisco", "san mateo", "santa clara", "solano", "sonoma", "san joaquin", "stanislaus", "merced", "sacramento", "yolo", "placer", "el dorado", "sutter", "yuba", "butte", "shasta", "colusa", "glenn", "tehama", "santa cruz", "humboldt", "mendocino", "nevada"],
   "central coast": ["santa cruz", "monterey", "san benito", "san luis obispo", "santa barbara"],

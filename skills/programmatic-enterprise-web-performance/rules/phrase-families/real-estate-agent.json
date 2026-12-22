@@ -1,7 +1,6 @@
 {
  "trade": "real-estate-agent",
  "note": "Searches of people close to paying, one family per need. {service} is the client's service noun, {place} a town of the client. No volume is written: a form says where its wording comes from, or that it has no source yet. Shape: scripts/test-phrase-families.mjs. need is a key of this trade's intents table; ownNeeds names the labels that table does not hold yet.",
- "ownNeeds": ["agent-cost", "probate", "moving", "first-time"],
  "families": [
   {"id": "best-agent", "need": "agent", "who": "A seller or buyer comparing agents before calling one", "town": true, "near": "now",
    "forms": [

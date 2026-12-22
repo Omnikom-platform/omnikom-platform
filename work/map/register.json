@@ -1702,7 +1702,9 @@
     "skills/programmatic-enterprise-web-performance/scripts/phrase-sheet.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/phrase-templates.json",
     "skills/programmatic-enterprise-web-performance/scripts/phrases-check.mjs",
-    "skills/programmatic-enterprise-web-performance/playbooks/phrases.md"
+    "skills/programmatic-enterprise-web-performance/playbooks/phrases.md",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-phrase-families.mjs",
+    "skills/programmatic-enterprise-web-performance/rules/phrase-families/"
    ],
    "tests": [
     "skills/programmatic-enterprise-web-performance/scripts/test-phrases.mjs",
@@ -1710,7 +1712,8 @@
     "skills/programmatic-enterprise-web-performance/scripts/test-phrases-check-fit.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-phrases-from-prep.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-phrases-readers-c.mjs",
-    "skills/programmatic-enterprise-web-performance/scripts/test-orphan-1748.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/test-orphan-1748.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-phrase-families.mjs"
    ],
    "reads": [
     {
@@ -3243,6 +3246,65 @@
     {
      "who": "plan-site.mjs",
      "at": "skills/programmatic-enterprise-web-performance/scripts/plan-site.mjs:116"
+    }
+   ],
+   "features": []
+  },
+  {
+   "id": "phrase-worth",
+   "name": "What each search phrase is worth",
+   "aka": [
+    "phrase judgments"
+   ],
+   "what": "Reads each search phrase by its need and its town and says, each with its reason, whether the client sells it and how near the searcher is to hiring; the monthly loop reads the same judgments.",
+   "stage": "analyse",
+   "owner": "seo-and-audits",
+   "state": "by-hand",
+   "verdict": "keep",
+   "why": "Read on one live client's held phrases on 2026-12-22 by hand; no pipeline step runs the command yet, and the page plan does not read its file.",
+   "run": "node skills/programmatic-enterprise-web-performance/scripts/phrase-worth.mjs <run folder> --no-model",
+   "code": [
+    "skills/programmatic-enterprise-web-performance/scripts/lib-phrase-worth.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/phrase-worth.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/site-towns.mjs",
+    "skills/programmatic-enterprise-web-performance/playbooks/needs.md",
+    "skills/programmatic-enterprise-web-performance/rules/regions/"
+   ],
+   "tests": [
+    "skills/programmatic-enterprise-web-performance/scripts/test-phrase-worth.mjs"
+   ],
+   "reads": [
+    {
+     "what": "approved business answers",
+     "path": "{pewp}/approved/business.json"
+    },
+    {
+     "what": "towns of the client's live site",
+     "path": "{pewp}/site-towns.json"
+    }
+   ],
+   "writes": [
+    {
+     "what": "every phrase with its judgments",
+     "path": "{pewp}/research/phrase-worth.json"
+    },
+    {
+     "what": "kept answers per need",
+     "path": "{pewp}/research/phrase-needs.json"
+    }
+   ],
+   "calledBy": [
+    {
+     "who": "iterate.mjs",
+     "at": "skills/programmatic-enterprise-web-performance/scripts/iterate.mjs:28"
+    },
+    {
+     "who": "measure.mjs",
+     "at": "skills/programmatic-enterprise-web-performance/scripts/measure.mjs:19"
+    },
+    {
+     "who": "phrases-check.mjs",
+     "at": "skills/programmatic-enterprise-web-performance/scripts/phrases-check.mjs:19"
     }
    ],
    "features": []
@@ -7414,10 +7476,13 @@
    "run": "node scripts/iterate.mjs <target>",
    "code": [
     "skills/programmatic-enterprise-web-performance/scripts/iterate.mjs",
-    "skills/programmatic-enterprise-web-performance/stages/iterate.md"
+    "skills/programmatic-enterprise-web-performance/stages/iterate.md",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-loop-needs.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-machine-showings.mjs"
    ],
    "tests": [
-    "skills/programmatic-enterprise-web-performance/scripts/test-iterate.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/test-iterate.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-loop-needs.mjs"
    ],
    "reads": [
     {

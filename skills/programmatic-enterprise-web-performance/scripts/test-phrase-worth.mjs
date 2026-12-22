@@ -63,6 +63,8 @@ async function scenarios(dir) {
   check("T3: a town the business does not serve is a no, with the town in the reason", sells("selling home without agent bakersfield") === "no" && /bakersfield/.test(one("selling home without agent bakersfield").sells.reason), show("selling home without agent bakersfield"));
   check("T4: one served town among two is enough", sells("relocate from fresno to elmford") === "yes" && sells("relocate from bakersfield to elmford") === "yes", show("relocate from bakersfield to elmford"));
   check("T5: the same town name in another state is not the town", sells("real estate agents in fresno ohio") === "no" && sells("mortgage calculator california") === "maybe", show("real estate agents in fresno ohio"));
+  const mixedForm = L.townList({ business: { locations: [{ name: "Elmford" }, { name: "Oakton" }], rankTracking: { locations: ["Elmford, CA"] } } }).towns;
+  check("T7: a town written without its state takes the state the form itself gives it elsewhere, and only that town", mixedForm.map((t) => t.label + "/" + t.state).join() === "Elmford, CA/ca,Oakton/null", JSON.stringify(mixedForm));
   check("T6: a trade word the gazetteer also knows as a town is no town", sells("sell my land elmford") === "maybe" && !/not serve/.test(one("sell my land elmford").sells.reason), show("sell my land elmford"));
 
   // ---- sells: what the industry file knows ----
@@ -76,6 +78,8 @@ async function scenarios(dir) {
     ["S19", "mortgage lender fresno", "no", "learning"], ["S20", "top fresno realtor", "yes", "now"],
   ];
   for (const [n, q, s, near] of WANT) { const r = one(q); check(n + ": \"" + q + "\" is " + s + " / " + near, r.sells.value === s && r.near?.value === near && !!r.sells.reason && !!r.sells.source && !!r.near.reason && !!r.near.source, JSON.stringify(r)); }
+  check("S30: the code of the client's own state is a place wherever it stands, never a word that hides the need", one("fresno ca housing market").known === "prices" && one("mortgage calculator ca").known === "mortgage" && one("ca mortgage calculator").known === "mortgage" && one("real estate agents in dublin oh").sells.value === "no", JSON.stringify(["fresno ca housing market", "mortgage calculator ca", "ca mortgage calculator", "real estate agents in dublin oh"].map((q) => [q, one(q).known, one(q).sells.value])));
+  check("S31: a word that only asks how it is done hides no need", one("for sale by owner steps").known === "sell-no-agent" && one("steps to sell a house").known === "sell", JSON.stringify(["for sale by owner steps", "steps to sell a house"].map((q) => one(q).known)));
   check("S21: the two judgments stand apart: a row has no score and no mixed field", Object.keys(one("homes for sale fresno ca")).sort().join() === "area,known,near,need,phrase,sells,town", Object.keys(one("homes for sale fresno ca")).join());
   const buyersOnly = { ...BIZ, offer: "A real estate agent for home buyers only.", vocabulary: [] };
   check("S22: an agent for buyers only leaves a seller's need to be asked (maybe, never a program's no)", sells("sell my house fresno", { business: buyersOnly }) === "maybe" && sells("homes for sale fresno", { business: buyersOnly }) === "yes", show("sell my house fresno", { business: buyersOnly }));
@@ -278,6 +282,9 @@ const MUTANTS = [
   M("a local search is no longer local for the pages", "research-lib.mjs", "if (d.local || places.some(", "if (places.some(", /^I4:/),
   M("an older site list wins over the form", "lib-phrase-worth.mjs", "String(siteTowns.at).slice(0, 10) > String(formAt).slice(0, 10)", "true", /^T2:/),
   M("[r1] an unserved town is served", "lib-phrase-worth.mjs", 'const sells = v && (v.sells === "no"', 'const sells = false && (v.sells === "no"', /^T3:/),
+  M("the own state's code is a strange word", "lib-phrase-worth.mjs", "home.has(w[i]) && !CODE_WORDS.has(w[i])", "false", /^S30:/),
+  M("a town without its state stays so", "lib-phrase-worth.mjs", "const st = stated.get(words(x).join(\" \"));", "const st = null;", /^T7:/),
+  M("a how-to word is a strange word", "lib-phrase-worth.mjs", "nearby around about speaking step steps", "nearby around about speaking", /^S31:/),
   M("no answer is a yes", "lib-phrase-worth.mjs", '{ value: "maybe", reason: "no answer yet', '{ value: "yes", reason: "no answer yet', /^U1:/),
   M("[r1] unexplained words pass as a known need", "lib-phrase-worth.mjs", "const strange = have.filter((w) => !FILLER.has(w) && !known.has(w));", "const strange = [];", /^U1:/),
   M("an answer needs no reason", "lib-phrase-worth.mjs", '!String(r.reason ?? "").trim() ? "no reason"', 'false ? "no reason"', /^U4:/),
