@@ -948,7 +948,8 @@
    ],
    "tests": [
     "skills/programmatic-enterprise-web-performance/scripts/test-research-autocomplete.mjs",
-    "skills/programmatic-enterprise-web-performance/scripts/test-capture-list.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/test-capture-list.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-research-kwp.mjs"
    ],
    "reads": [
     {
@@ -4659,6 +4660,64 @@
     {
      "who": "page writer",
      "at": "factory/gen/writer/write.mjs:11"
+    }
+   ],
+   "features": []
+  },
+  {
+   "id": "town-facts",
+   "name": "Facts about a town for its page",
+   "aka": [
+    "town facts",
+    "local facts",
+    "programmatic data",
+    "Census reader"
+   ],
+   "what": "Fills each town page of the plan with dated, sourced facts: from town files the client already has, or from the US Census, one request per state.",
+   "stage": "page-plan",
+   "owner": "seo-and-audits",
+   "state": "never-ran",
+   "verdict": "keep",
+   "why": "The one home of town facts; the plan gate refuses a town page with fewer than four. Tried on held files only; the live Census request is not proven.",
+   "run": "node scripts/town-facts.mjs <pewp> --import <folder>; node scripts/town-facts-census.mjs <pewp> [--yes]",
+   "code": [
+    "skills/programmatic-enterprise-web-performance/scripts/town-facts.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-town-facts.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/town-facts-census.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-town-census.mjs"
+   ],
+   "tests": [
+    "skills/programmatic-enterprise-web-performance/scripts/test-town-facts.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-town-census.mjs"
+   ],
+   "reads": [
+    {
+     "what": "page plan with a place per page",
+     "path": "{pewp}/plan/sitemap.json"
+    },
+    {
+     "what": "town files the client already has",
+     "path": "folder argument of town-facts.mjs"
+    },
+    {
+     "what": "American Community Survey, five-year figures",
+     "path": "api.census.gov"
+    }
+   ],
+   "writes": [
+    {
+     "what": "facts per town page",
+     "path": "{pewp}/plan/programmatic-data.json"
+    },
+    {
+     "what": "the kept Census answer, without the key",
+     "path": "{pewp}/cache/census-acs5/"
+    }
+   ],
+   "calledBy": [
+    {
+     "who": "plan stage, step 4 (by hand)",
+     "at": "skills/programmatic-enterprise-web-performance/stages/plan.md:36"
     }
    ],
    "features": []
