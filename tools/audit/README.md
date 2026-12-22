@@ -145,7 +145,7 @@ rules judge it. What differs from a built folder:
 - `psi/<date>.json` in the audited folder (the newest by name) or `--psi FILE` supplies PageSpeed Insights numbers; psi.mjs itself writes
   under `site-checks/<host>/.pewp/psi/`, so pass it with `--psi` or copy it in.
 - Fixtures: `fixtures/snapshot-good` and `fixtures/snapshot-bad-<RULE-ID>[-part]`, all made by `fixtures/build-fixtures.mjs` from `fixtures/good`
-  (`snapshotGood()`), committed as files; a `.gz` file is compared on its unpacked bytes. A snapshot fixture entry may say `status`
+  (`snapshotGood()`). Only the folders it lists as `TRACKED` are committed; the tests build the rest for each run. A `.gz` file is compared on its unpacked bytes. A snapshot fixture entry may say `status`
   (`FAIL` default, `WARN`, `SKIP`, `PASS`) and `also` (rule ids whose findings are expected too, because one fact breaks two rules, e.g. a
   robots.txt answering 500 breaks SE-001 and IDX-004); anything else on a snapshot fixture fails the test.
 
@@ -293,7 +293,7 @@ All P1; DSN-010 and DSN-011 print WARN (the exit stays 0), the other nine print 
   `lib/sitemap-lastmod.mjs` a copy of the skill's built-in SE-004/IDX-003 check with its logic lifted into functions.
   `lib/design.mjs`, `lib/typography.mjs`, `lib/colour.mjs` the readers of the DSN rules (slice 4b).
 - `checks/<rule-id>.mjs` one file per rule (`id`, `severity`, `source`, `run(site) -> findings[]`, optional `subjects(site)` and `notCovered`).
-- `rules/<RULE-ID>.md` the rule text and its source. `fixtures/good` and `fixtures/bad-<RULE-ID>[-part]`.
+- `rules/<RULE-ID>.md` the rule text and its source. `fixtures/good` and `fixtures/bad-<RULE-ID>[-part]` (most are built, not committed).
 - `test/run.mjs` the tests, `test/mutate.mjs` the watched-fail.
 
 ## How to add a rule (all five, or it is not admitted)
@@ -302,12 +302,13 @@ All P1; DSN-010 and DSN-011 print WARN (the exit stays 0), the other nine print 
    credit), a `## Rule text` section and what is and is not judged. The engine refuses to import a check whose rules file is missing
    (`checks admitted only with a source`) or that exports no non-empty `source` string (`no source string`).
 3. At least one `bad-<ID>` fixture: an entry in `fixtures/build-fixtures.mjs` (`expect` text of the FAIL, optional `at` text that must be on
-   the FAIL line, optional `count`, one `edit(d)` of `rep`/`repAll`/`add`/`del` calls), then `node tools/audit/fixtures/build-fixtures.mjs`
-   and commit the files. It must break that rule only; the good site must still pass.
+   the FAIL line, optional `count`, one `edit(d)` of `rep`/`repAll`/`add`/`del` calls), and its name in `test/fixture-names.txt`; `node tools/audit/fixtures/build-fixtures.mjs`
+   writes the folders to read them (nothing to commit). It must break that rule only; the good site must still pass.
 4. The test runs it automatically (`test/run.mjs` reads the fixture table); add an `adhoc` case for any part a clean fixture cannot isolate.
 5. A mutant in `test/mutate.mjs` that removes the rule's comparison, then `node tools/audit/test/mutate.mjs` until `0 survived`.
 
 ## Gates
+Most fixture folders are not committed: run `node tools/audit/fixtures/build-fixtures.mjs` before a command below that names one.
 ```
 node tools/audit/test/run.mjs      ends "OK: N of N checks passed", exit 0
 node tools/audit/test/mutate.mjs   ends "N mutants, N caught, 0 survived, 0 not run, 0 target text missing", exit 0  (not run = the child was killed, exit null, or ended not 0 with no FAIL line read (UNREAD); exit 1)

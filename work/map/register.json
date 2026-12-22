@@ -3827,6 +3827,7 @@
     "tools/audit/test/mutants-sec.mjs",
     "tools/audit/test/check-mutant-targets.mjs",
     "tools/audit/test/harness.mjs",
+    "tools/audit/test/fixture-names.txt",
     "tools/audit/fixtures/build-fixtures.mjs",
     "tools/audit/fixtures/live-target-standin.mjs",
     "tools/audit/fixtures/good/",

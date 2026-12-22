@@ -38,6 +38,8 @@ const MUTANTS = [
   ["the length numbers are not checked (WCF-004)", "index.mjs", "|| !(warnMin < warnMax && warnMax <= hardMax)) throw", "|| false) throw"],
   ["a missing folder is not an error", "index.mjs", "if (!dir || !fs.existsSync(dir) || !fs.statSync(dir).isDirectory()) throw", "if (false) throw"],
   ["a rule with nothing to report prints no PASS line", "index.mjs", "if (!here.length) { lines.push(`PASS ${c.id} ${subject}`); continue; }", "if (!here.length) { continue; }"],
+  // the fixtures are built for each run: a dropped generator entry must be named
+  ["fixtures: a generator entry disappears", "fixtures/build-fixtures.mjs", '"snapshot-bad-PRF-016": {', '"snapshot-bad-PRF-016-other": {'],
   // MET-003
   ["MET-003: a missing <main> passes", "checks/met-003.mjs", "if (p.mains.length === 0) out.push(", "if (false) out.push("],
   ["MET-003: a second <main> passes", "checks/met-003.mjs", "if (p.mains.length > 1) out.push(", "if (false) out.push("],

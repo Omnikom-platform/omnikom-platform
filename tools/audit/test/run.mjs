@@ -1,5 +1,5 @@
 // Tests for tools/audit: the good site passes every rule, every bad fixture fails exactly its own rule, the runner's shapes and exit codes,
-// the source wall, and the committed fixtures equal their generator. Lines start with "ok  " or "FAIL"; the last line is
+// the source wall, and the committed fixtures equal their generator (the rest are built for the run). Lines start with "ok  " or "FAIL"; the last line is
 // "OK: N of N checks passed" (exit 0) or "FAILED: n of N" (exit 1).
 //   node tools/audit/test/run.mjs
 // OMNIKOM_AUDIT_DIR points at a copy of tools/audit/ (test/mutate.mjs runs one broken copy at a time).
@@ -12,7 +12,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const AUDIT = process.env.OMNIKOM_AUDIT_DIR ? resolve(process.env.OMNIKOM_AUDIT_DIR) : resolve(HERE, "..");
-const FIX = join(AUDIT, "fixtures");
 let failed = 0, total = 0;
 const check = (name, ok, detail = "") => {
   total++; if (!ok) failed++;
@@ -36,6 +35,8 @@ const TMP_BASE = process.env.OMNIKOM_AUDIT_TMP ? resolve(process.env.OMNIKOM_AUD
 mkdirSync(TMP_BASE, { recursive: true });
 const ROOT = mkdtempSync(join(TMP_BASE, "omnikom-audit-run-"));
 const tmps = [];
+// the fixtures of this run: made by the generator inside ROOT (only a few folders are committed), so every reader below takes them from here
+const FIX = join(ROOT, "fixtures");
 const tmp = (p = "omnikom-audit-") => { const d = mkdtempSync(join(ROOT, p)); tmps.push(d); return d; };
 const childEnv = { ...process.env, TMPDIR: ROOT, TEMP: ROOT, TMP: ROOT };
 const removeRoot = () => { try { rmSync(ROOT, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch {} };
@@ -63,6 +64,11 @@ const COVERAGE_REL = "plan/prompt-coverage.json";
 const ENV_SOURCE = "factory/lib/launch.mjs headersText and factory/README.md (robots.txt always Allow, the preview kept out by X-Robots-Tag; head, 2026-10-31); head of operations, 2026-11-01 (slice 4c)";
 
 try {
+  const gen = await import(pathToFileURL(join(AUDIT, "fixtures", "build-fixtures.mjs")).href);
+  const built = gen.buildAll();
+  gen.writeAll(FIX, built);
+  cpSync(join(AUDIT, "fixtures", "good"), join(FIX, "good"), { recursive: true });
+  cpSync(join(AUDIT, "fixtures", "live-target-standin.mjs"), join(FIX, "live-target-standin.mjs"));
   // work order 33: the metrics collectors (tools/audit/metrics/); first, so a mutant of them is caught before the long checks run
   await (await import(pathToFileURL(join(AUDIT, "test", "metrics.mjs")).href)).metricsChecks({ check, AUDIT, SKILL: process.env.OMNIKOM_SKILL_DIR ? resolve(process.env.OMNIKOM_SKILL_DIR) : resolve(HERE, "..", "..", "..", "skills", "programmatic-enterprise-web-performance") });
   // job GSC-SITEMAP: omnikom gsc sitemap (tools/audit/metrics/gsc-sitemap.mjs); next to the metrics checks, with its own mutants in test/mutants-metrics.mjs
@@ -107,12 +113,13 @@ try {
   check("good site: --json is valid JSON, exit equals the process exit, pass true, no finding but the PMP-001 SKIP", gj.j && gj.j.exit === gj.status && gj.status === 0 && gj.j.pass === true && skipsOnly(gj.j) && Array.isArray(gj.j.pages) && Array.isArray(gj.j.rules) && gj.j.lines.length > 0, gj.out.slice(0, 300) + gj.err);
 
   // the bad fixtures, driven by the generator's own table
-  const gen = await import(pathToFileURL(join(FIX, "build-fixtures.mjs")).href);
   const ALL = { ...gen.FIXTURES, ...gen.SNAPSHOT_FIXTURES };
   const names = Object.keys(ALL);
-  const onDisk = readdirSync(FIX).filter((n) => n.startsWith("bad-") || n.startsWith("snapshot-bad-")).sort();
   const siteLib = await import(pathToFileURL(join(AUDIT, "lib", "site.mjs")).href);
-  check("fixtures: a folder exists for every generator entry and the other way round", names.every((n) => onDisk.includes(n)) && onDisk.every((n) => names.includes(n)), `generator ${names.length}, disk ${onDisk.length}`);
+  // test/fixture-names.txt is the written list: an entry dropped from the generator would otherwise drop its own checks in silence
+  const listedNames = readFileSync(join(AUDIT, "test", "fixture-names.txt"), "utf8").split(/\r?\n/).filter(Boolean);
+  const gone = listedNames.filter((n) => !built.has(n)), unlisted = [...built.keys()].filter((n) => !listedNames.includes(n));
+  check("fixtures: the generator makes every fixture of test/fixture-names.txt and no other", gone.length === 0 && unlisted.length === 0, `no longer made: ${gone.join(", ") || "none"}; not in the list: ${unlisted.join(", ") || "none"}`);
   for (const rule of rules) check(`fixtures: rule ${rule.id} has at least one bad fixture`, names.some((n) => ruleOf(n) === rule.id), rule.id);
   let first = true;
   const engineRaw = await import(pathToFileURL(join(AUDIT, "index.mjs")).href);
@@ -220,13 +227,13 @@ try {
   check("the same check with its rules file is admitted", admitted.status === 0 && /^PASS ZZZ-001 /m.test(admitted.out), admitted.err + admitted.out);
 
   // fixtures equal their generator, and nothing in this folder carries an em dash
-  const built = gen.buildAll();
-  const problems = gen.diffAgainstDisk(built, FIX);
-  check("every committed fixture equals the generator output (no stale folder, no missing or extra file)", problems.length === 0, problems.slice(0, 3).join(" | "));
+  const problems = gen.diffAgainstDisk(new Map(gen.TRACKED.map((n) => [n, built.get(n)])), join(AUDIT, "fixtures"), { stale: false });
+  check("every committed fixture equals the generator output (no missing or extra file)", problems.length === 0, problems.slice(0, 3).join(" | "));
   const emdash = String.fromCharCode(0x2014);
   const offenders = [];
   const walk = (dir) => { for (const e of readdirSync(dir, { withFileTypes: true })) { const p = join(dir, e.name); if (e.isDirectory()) walk(p); else if (/\.(mjs|md|json|html|xml|txt|svg)$/.test(e.name) && readFileSync(p, "utf8").includes(emdash)) offenders.push(p.slice(AUDIT.length)); else if (/\.gz$/.test(e.name) && zlib.gunzipSync(readFileSync(p)).toString("utf8").includes(emdash)) offenders.push(p.slice(AUDIT.length)); } };
   walk(AUDIT);
+  walk(FIX);
   check("no file under tools/audit contains an em dash", offenders.length === 0, offenders.join(", "));
 
   // ad-hoc cases on a temp copy of the good site: parts that cannot be a clean bad fixture (breaking them breaks a second rule) and

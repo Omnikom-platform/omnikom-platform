@@ -27,3 +27,11 @@ film/
 
 # BROWSER-JOB-OBJECT: the compiled job holder (a dll made from the source in lib-browser-job.mjs, keyed by its hash); never committed
 .job-cache/
+
+# audit fixtures are built by the generator when needed (tools/audit/fixtures/build-fixtures.mjs); only the ones it lists as TRACKED are committed
+/tools/audit/fixtures/bad-*/
+!/tools/audit/fixtures/bad-ENV-001-*/
+!/tools/audit/fixtures/bad-MET-003/
+/tools/audit/fixtures/snapshot-bad-*/
+!/tools/audit/fixtures/snapshot-bad-MET-003/
+/tools/audit/fixtures/good-coverage/

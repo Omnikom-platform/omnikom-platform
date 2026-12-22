@@ -1,7 +1,7 @@
-// Builds fixtures/bad-<RULE-ID>[-part]/ from fixtures/good plus one edit function per fixture. The results are committed as files so a
-// reader sees them; test/run.mjs checks that the committed files equal this generator's output.
-//   node tools/audit/fixtures/build-fixtures.mjs           write every bad fixture (stale bad-* folders are removed)
-//   node tools/audit/fixtures/build-fixtures.mjs --check   write nothing, exit 1 when the committed files differ from the output
+// Builds fixtures/bad-<RULE-ID>[-part]/ from fixtures/good plus one edit function per fixture. Only the TRACKED folders are committed;
+// test/run.mjs checks that they equal this generator's output and builds all the others into its temp folder for each run.
+//   node tools/audit/fixtures/build-fixtures.mjs           write every fixture here to read it (stale bad-* folders are removed)
+//   node tools/audit/fixtures/build-fixtures.mjs --check   write nothing, exit 1 when the committed folders differ from the output
 // Every edit is split/join on an exact text that must occur exactly once (rep) or at least once (repAll): a patch that does not apply
 // throws, so a fixture can never silently equal the good site.
 import fs from "node:fs";
@@ -409,10 +409,20 @@ function readDirBytes(dir) {
 const bytesOf = (v) => (Buffer.isBuffer(v) ? v : Buffer.from(v, "utf8"));
 const same = (rel, a, b) => { const x = bytesOf(a), y = bytesOf(b); if (/\.gz$/i.test(rel)) { try { return zlib.gunzipSync(x).equals(zlib.gunzipSync(y)); } catch { return false; } } return x.equals(y); };
 
-export function diffAgainstDisk(built, root = HERE) {
+// the fixture folders that stay committed: other documents and commands name them by path. Every other one is made when it is needed
+// (test/run.mjs builds them into its own temp folder; the command above writes them here, where .gitignore keeps them out of git).
+export const TRACKED = ["good-preview", "snapshot-good", "bad-ENV-001-preview", "bad-ENV-001-production", "bad-MET-003", "snapshot-bad-MET-003"];
+
+// writes every built fixture under `root`
+export function writeAll(root, built) {
+  for (const [name, files] of built) for (const [rel, text] of files) { const p = path.join(root, name, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, bytesOf(text)); }
+}
+
+// stale: false when `built` is only a part of the generator's output (the tracked folders), so other folders on disk are not faults
+export function diffAgainstDisk(built, root = HERE, { stale = true } = {}) {
   const problems = [];
   const onDisk = fs.readdirSync(root, { withFileTypes: true }).filter((e) => e.isDirectory() && isFixtureName(e.name)).map((e) => e.name);
-  for (const n of onDisk) if (!built.has(n)) problems.push(`stale fixture folder ${n} (no generator entry)`);
+  if (stale) for (const n of onDisk) if (!built.has(n)) problems.push(`stale fixture folder ${n} (no generator entry)`);
   for (const [name, files] of built) {
     const dir = path.join(root, name);
     const have = fs.existsSync(dir) ? readDirBytes(dir) : new Map();
@@ -426,13 +436,14 @@ const isMain = (() => { try { return fs.realpathSync(process.argv[1]) === fs.rea
 if (isMain) {
   const built = buildAll();
   if (process.argv.includes("--check")) {
-    const problems = diffAgainstDisk(built);
+    const tracked = new Map(TRACKED.map((n) => [n, built.get(n)]));
+    const problems = diffAgainstDisk(tracked, HERE, { stale: false });
     for (const p of problems) console.log(p);
-    console.log(problems.length ? `FAILED: ${problems.length} difference(s)` : `OK: ${built.size} fixture(s) equal the generator output`);
+    console.log(problems.length ? `FAILED: ${problems.length} difference(s)` : `OK: ${tracked.size} committed fixture(s) equal the generator output`);
     process.exit(problems.length ? 1 : 0);
   }
   for (const e of fs.readdirSync(HERE, { withFileTypes: true })) if (e.isDirectory() && isFixtureName(e.name)) fs.rmSync(path.join(HERE, e.name), { recursive: true, force: true });
-  for (const [name, files] of built) for (const [rel, text] of files) { const p = path.join(HERE, name, rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(p, Buffer.isBuffer(text) ? text : Buffer.from(text, "utf8")); }
+  writeAll(HERE, built);
   console.log(`wrote ${built.size} fixture(s)`);
 }
 void O; void add; void del; void copyPage;
