@@ -59,7 +59,8 @@ const STOPS = [["client-profile","catch (e) { throw new Stop(e?.name === \"HomeE
   ["plan-site","BLOCKED: targets.json or business.json not found","Resume"],
   ["plan-site","BLOCKED: business.json is not the approved one","Approve"],
   ["plan-site","BLOCKED: no authority.json","Resume"],
-  ["plan-site","console.log(`BLOCKED: ${why} | unblocks: ${unblock}`)","Resume"]];
+  ["plan-site","console.log(`BLOCKED: ${why} | unblocks: ${unblock}`)","Resume"],
+  ["plan-site","`BLOCKED: ${why} | unblocks: gather the ${asked} searches listed above this line","Resume"]];
 const OWNER_DECISION = ["client-profile: catch (e) { throw new Stop(e?.name === \"HomeError\"",
   "client-profile: \" is not an object of step id to ruling\"",
   "client-profile: throw blocked(e.message, \"repair that file",
