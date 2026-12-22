@@ -345,7 +345,7 @@ export function classifyIntent(query, { places = [], brand = [], localPackSeen =
   const feats = [...new Set([...(serp?.features || []), ...(localPackSeen ? ["local_pack"] : [])])];
   const organic = (serp?.organic || []).map((o) => ({ ...o, url: o.url || (o.domain ? `https://${o.domain}/` : "") }));
   const d = intentDetail(q, { locale: loc, country, serp: { features: feats, organic }, brands: brand, extraModifiers });
-  if (d.rule > 1 && places.some((p) => ` ${q.replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ")} `.includes(` ${String(p.city).toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim()} `))) return "local";
+  if (d.local || places.some((p) => ` ${q.replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ")} `.includes(` ${String(p.city).toLowerCase().replace(/[^a-z0-9\s]/g, " ").replace(/\s+/g, " ").trim()} `))) return "local";
   return d.intent;
 }
 

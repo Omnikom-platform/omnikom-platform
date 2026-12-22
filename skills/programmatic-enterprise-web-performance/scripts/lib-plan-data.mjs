@@ -210,7 +210,9 @@ export function listedGroups(sm) {
 // places: knownPlaces(business). intents: the industry file's "intents" (none: merge on shared results and same words only). rivals: [{domain, name}].
 // audience: the first audience's words. served: every audience of the business read (none: there is no read, nothing is left out for the audience).
 // unsure: the read is unsure of the second audience. keep: the ids of the groups a signed prompt-map row names.
-export function planFromData({ groups, data = {}, places = [], intents = {}, rivals = [], audience = "", served = [], unsure = false, keep = [] }) {
+export function planFromData({ groups, data = {}, places = [], intents: table = {}, rivals = [], audience = "", served = [], unsure = false, keep = [] }) {
+  // the industry's table also holds needs only the phrase judgments use ("plan": false, job PHRASE-WORTH): they group, count and drop no page here
+  const intents = Object.fromEntries(Object.entries(table).filter(([, i]) => i.plan !== false));
   const ix = { ...dataIndex(data), suggestions: suggestionsOf(data.suggestions, places, intents) }, kept = new Set(keep), rival = rivalFinder(rivals, places, intents);
   const leftOut = [], merged = [], live = [];
   const read = (served || []).filter(Boolean), byIntent = Object.keys(intents).length > 0;

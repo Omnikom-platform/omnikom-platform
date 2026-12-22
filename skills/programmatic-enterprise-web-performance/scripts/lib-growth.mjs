@@ -135,29 +135,30 @@ export function queryModifiers(query, locale, extra = null) {
 }
 const rankFeature = (features, ...names) => (features || []).some((f) => names.includes(String(f).toLowerCase().replace(/[\s-]+/g, "_")));
 // serp: { features: [..], organic: [{ url, schemaTypes?, mainEntityType? }] } | null.  brands: extra brand names from intake.json.
-// Returns { intent, rule: 1-5, why }.
+// Returns { intent, rule: 1-5, why, town, local }. The NEED is judged first, on the words without the town (job PHRASE-WORTH): "sell my house fresno" and
+// "is fresno safe" are different needs in one town. "Names a town" is its own fact: town is the named place or null; local says the search is a local
+// one (a local pack, a named town, a local modifier). Pages that depend on "local" read that fact (research-lib.mjs classifyIntent).
 export function intentDetail(query, { locale = "en-US", country, serp = null, brands = [], extraModifiers = null } = {}) {
-  const mods = queryModifiers(query, locale, extraModifiers), words = uaxWords(query);
+  const all = uaxWords(query), region = country ?? (String(locale).split(/[-_]/)[1] || null);
+  const mods = queryModifiers(query, locale, extraModifiers); // first: a locale with no entry is refused here
+  const scan = scanPlaces(all, gazetteer(region, { locale })), place = scan.places[0] ?? null, words = scan.rest;
   const top = (serp?.organic || []).slice(0, 10);
   const types = top.map((o) => pageTypeOf({ schemaTypes: o.schemaTypes || [], mainEntityType: o.mainEntityType, path: pathOf(o.url), host: hostOf(o.url) }));
   const count = (...k) => types.filter((t) => k.includes(t)).length;
-  const region = country ?? (String(locale).split(/[-_]/)[1] || null);
-  const place = scanPlaces(words, gazetteer(region, { locale })).places[0];
-  if (rankFeature(serp?.features, "local_pack", "localpack")) return { intent: "local", rule: 1, why: "the SERP has a local pack" };
-  if (place) return { intent: "local", rule: 1, why: `the query names the place "${place}"` };
-  if (mods.local) return { intent: "local", rule: 1, why: `local modifier "${mods.local[0]}"` };
-  if (count("product", "category") >= 3) return { intent: "transactional", rule: 2, why: `${count("product", "category")} of the top 10 are product or category pages` };
-  if (rankFeature(serp?.features, "shopping")) return { intent: "transactional", rule: 2, why: "the SERP has shopping results" };
-  if (mods.transactional) return { intent: "transactional", rule: 2, why: `transactional modifier "${mods.transactional[0]}"` };
-  if (mods.commercial) return { intent: "commercial", rule: 3, why: `commercial modifier "${mods.commercial[0]}"` };
-  if (count("comparison") >= 3) return { intent: "commercial", rule: 3, why: `${count("comparison")} of the top 10 are comparison or review pages` };
+  const local = rankFeature(serp?.features, "local_pack", "localpack") || !!place || !!mods.local;
+  const out = (intent, rule, why) => ({ intent, rule, why, town: place, local });
+  if (count("product", "category") >= 3) return out("transactional", 2, `${count("product", "category")} of the top 10 are product or category pages`);
+  if (rankFeature(serp?.features, "shopping")) return out("transactional", 2, "the SERP has shopping results");
+  if (mods.transactional) return out("transactional", 2, `transactional modifier "${mods.transactional[0]}"`);
+  if (mods.commercial) return out("commercial", 3, `commercial modifier "${mods.commercial[0]}"`);
+  if (count("comparison") >= 3) return out("commercial", 3, `${count("comparison")} of the top 10 are comparison or review pages`);
   const perHost = new Map(); for (const o of top) { const h = hostOf(o.url); if (h) perHost.set(h, (perHost.get(h) || 0) + 1); }
   const maxHost = [...perHost].sort((a, b) => b[1] - a[1])[0];
-  if (maxHost && maxHost[1] >= 5) return { intent: "navigational", rule: 4, why: `${maxHost[1]} of the top 10 are on ${maxHost[0]}` };
+  if (maxHost && maxHost[1] >= 5) return out("navigational", 4, `${maxHost[1]} of the top 10 are on ${maxHost[0]}`);
   const q = words.join(" ");
   const brandNames = [...loadRule("directory-domains.json").domains.map((d) => d.brand), ...brands].filter(Boolean).map((b) => uaxWords(b).join(" "));
-  if (brandNames.includes(q)) return { intent: "navigational", rule: 4, why: `the query equals the brand "${q}"` };
-  return { intent: "informational", rule: 5, why: "no earlier rule matched" };
+  if (brandNames.includes(q)) return out("navigational", 4, `the query equals the brand "${q}"`);
+  return out("informational", 5, "no earlier rule matched");
 }
 export const intentOf = (query, opts) => intentDetail(query, opts).intent;
 

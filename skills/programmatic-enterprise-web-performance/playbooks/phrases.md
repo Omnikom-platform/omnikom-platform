@@ -9,6 +9,7 @@ You are one step of a client audit run. Your one job: list the phrases real peop
 - Write what a customer says, not what the business says: the words people use when they have a problem, a question or a need, not the business's own labels.
 - Cover four forms: service (what they want done or bought), problem (what is wrong), question (how, where, who, how much), place (a service with a town from the data block).
 - Use only places that the data block names. Write a place as "City, ST". Use null where a phrase has no place.
+- If the data block holds "notOffer", the business does not sell that: write no phrase that asks for it.
 - Never the business's own name, its domain or another company's name.
 - Never invent a fact, a price, a licence, a result or an offer the data block does not hold.
 - Each phrase is 3 to 80 characters, lower case, no quotation marks, no punctuation at the end. No phrase appears twice. Do not repeat a seed listed in the data block.

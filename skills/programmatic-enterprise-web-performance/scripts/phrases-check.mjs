@@ -16,6 +16,7 @@ import { ask, argvOf, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { context, runCli, normQuery, Blocked, placesOf } from "./research-lib.mjs";
 import { readSheet, addLines, NEED_WORDS, withBusinessRead } from "./lib-phrase-sheet.mjs";
+import { judgePhrases, notOfferHit, industryOf } from "./lib-phrase-worth.mjs";
 
 export const FENCE_START = "<<<BUSINESS-DATA";
 export const FENCE_END = "BUSINESS-DATA" + ">>>";
@@ -40,7 +41,7 @@ const blocked = (what, unblocks) => ({ state: "BLOCKED", line: "BLOCKED: " + wha
 // ---- the prompt: the playbook, then the business text in ONE fenced block; every fence end inside the data is escaped
 const escapeFence = (s) => String(s).split(FENCE_END).join(FENCE_ESCAPED);
 export function buildPrompt(playbook, business, seeds) {
-  const data = { name: business.name ?? null, domain: business.domain ?? null, vocabulary: business.vocabulary ?? [], offer: business.offer ?? null, description: business.description ?? null, serviceArea: placesOf(business), locations: business.rankTracking?.locations ?? [], market: business.market ?? null, seeds: seeds.map((q) => q.query) };
+  const data = { name: business.name ?? null, domain: business.domain ?? null, vocabulary: business.vocabulary ?? [], offer: business.offer ?? null, notOffer: business.notOffer ?? null, description: business.description ?? null, serviceArea: placesOf(business), locations: business.rankTracking?.locations ?? [], market: business.market ?? null, seeds: seeds.map((q) => q.query) };
   if (business.fromRead) data.audience = business.audiences;
   return playbook.trimEnd() + "\n\n" + FENCE_START + "\n" + escapeFence(JSON.stringify(data, null, 1)) + "\n" + FENCE_END + "\n";
 }
@@ -141,7 +142,11 @@ export async function checkPhrases(ctx0, { pewp, bingRun = realBing } = {}) {
   const claudeLines = searchLines(sheet).filter((l) => l.engine === "claude");
   const seeds = jread(path.join(rdir, "seeds.json")) || {};   // kindGaps and the brand seed (source "brand: sheet <template>", written by research-seeds from the sheet) stay in seeds.json
   const claudePhrases = () => [...new Set(claudeLines.map((l) => normQuery(l.phrase)))];
-  const phrases = claudePhrases();
+  // PHRASE-WORTH 7: a phrase notOffer names is dropped before any source is asked (a partner's line says so; it is listed apart for the owner)
+  const business = ctx.business || {}, industry = industryOf(business) || {}, partners = (business.related || []).filter((x) => x?.relation === "partner");
+  const notSold = new Map();
+  for (const p of claudePhrases()) { const [j] = judgePhrases([p], { industry, business, partners, towns: { towns: [], label: "not judged here" } }); if (notOfferHit(j.need, business, industry)) notSold.set(p, j.sells.value === "no, partner" ? "no, partner: " + j.sells.reason : "notOffer: " + j.sells.reason); }
+  const phrases = claudePhrases().filter((p) => !notSold.has(p));
   const ac = jread(path.join(rdir, "autocomplete.json"));
   const suggestions = (ac?.rows || []).map((r) => plain(r.suggestion)).filter(Boolean);
   // Bing: the first 25 phrases, its own call budget, no related keywords
@@ -157,7 +162,7 @@ export async function checkPhrases(ctx0, { pewp, bingRun = realBing } = {}) {
     catch (e) { bingFailed = e instanceof Blocked ? "Bing was blocked: " + firstLine(e.unblock || e.message) : "Bing failed: " + firstLine(e.message); }
   }
   const estimate = new Map(); for (const k of keywords) { const q = normQuery(k.query); estimate.set(q, Math.max(estimate.get(q) || 0, volumeOf(k))); }
-  const kept = [], dropped = [], notMeasured = [];
+  const kept = [], dropped = [...notSold].map(([phrase, why]) => ({ phrase, why })), notMeasured = [];
   phrases.forEach((phrase, i) => {
     const p = plain(phrase);
     const bing = Math.max(estimate.get(phrase) || 0, cityOf.has(phrase) ? estimate.get(cityOf.get(phrase)) || 0 : 0) > 0;

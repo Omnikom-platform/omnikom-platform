@@ -102,8 +102,8 @@ async function suite() {
   const dom = (host, n) => Array.from({ length: n }, (_, i) => `https://${host}/p${i}/`);
   const mixed = (n) => org(Array.from({ length: 10 }, (_, i) => `https://s${i}.test/a/`));
   const int = (q, serp, o = {}) => G.intentDetail(q, { serp, ...o });
-  check("I rule 1: a local pack in the SERP -> local", int("plumber", { features: ["local_pack"], organic: mixed() }).intent === "local" && int("plumber", { features: ["local_pack"], organic: mixed() }).rule === 1);
-  check("I rule 1: a gazetteer place in the query -> local; a local modifier ('near me') -> local", int("pizza tracy").intent === "local" && int("pizza near me").intent === "local" && int("pizza near me").rule === 1);
+  check("I rule 1: a local pack in the SERP -> local", int("plumber", { features: ["local_pack"], organic: mixed() }).local === true);
+  check("I rule 1: a gazetteer place in the query -> local; a local modifier ('near me') -> local", int("pizza tracy").local === true && int("pizza tracy").town === "tracy" && int("pizza near me").local === true);
   check("I rule 2: >= 3 of the top 10 are product or category pages -> transactional", int("wireless headphones", { features: [], organic: org([...dom("a.test", 3), ...dom("b.test", 7)], [["Product"], ["Product"], ["ItemList"]]) }).intent === "transactional");
   check("I rule 2: only 2 product pages is not enough", int("wireless headphones", { features: [], organic: org(dom("b.test", 10).map((u, i) => u.replace("b.test", `b${i}.test`)), [["Product"], ["Product"]]) }).intent === "informational");
   check("I rule 2: shopping results in the SERP -> transactional", int("wireless headphones", { features: ["shopping"], organic: mixed() }).intent === "transactional");
@@ -114,7 +114,7 @@ async function suite() {
   check("I rule 4: 4 of 10 on one domain is not enough", int("kestrel homes", { features: [], organic: org([...dom("kestrel.test", 4), ...Array.from({ length: 6 }, (_, i) => `https://q${i}.test/`)]) }).intent === "informational");
   check("I rule 4: a query EQUAL to a directory brand (zillow) or an intake brand -> navigational; merely containing it is not", int("zillow").intent === "navigational" && int("kestrel homes", null, { brands: ["kestrel homes"] }).intent === "navigational" && int("zillow guide").intent === "informational");
   check("I rule 5: otherwise informational", int("what is a cash offer").intent === "informational" && int("what is a cash offer").rule === 5);
-  check("I order: rule 1 beats rule 3 ('best pizza near me' is local) and rule 2 beats rule 3 ('buy best shoes' is transactional)", int("best pizza near me").intent === "local" && int("buy best shoes").intent === "transactional");
+  check("I order: rule 1 beats rule 3 ('best pizza near me' is local) and rule 2 beats rule 3 ('buy best shoes' is transactional)", int("best pizza near me").local === true && int("best pizza near me").intent === "commercial" && int("buy best shoes").intent === "transactional");
   check("I: a locale with no intent-modifiers entry is refused, not defaulted", (() => { try { G.intentOf("x", { locale: "xx-XX" }); return false; } catch (e) { return /intent-modifiers/.test(String(e)); } })());
   check("I: extra modifiers (intake) can add a transactional phrase ('sell my house' is informational without it)", int("sell my house fast").intent === "informational" && int("sell my house fast", null, { extraModifiers: { transactional: ["sell my house"] } }).intent === "transactional");
 

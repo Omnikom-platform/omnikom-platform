@@ -5,6 +5,8 @@
  "business-read.effort": "medium",
  "phrases": "claude-sonnet-5-5",
  "phrases.effort": "medium",
+"phrase-worth": "claude-sonnet-5-5",
+"phrase-worth.effort": "medium",
  "rivals": "claude-sonnet-5-5",
  "rivals.effort": "medium"
 }

@@ -7,7 +7,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const RELATIONS = ["teammate", "brokerage"];
+// a partner: a business the client sends work to; "sells" says what, so a search for it is "no, partner" for the client (lib-phrase-worth.mjs)
+export const RELATIONS = ["teammate", "brokerage", "partner"];
 export const hostOf = (d) => String(d || "").trim().toLowerCase().replace(/^https?:\/\//, "").replace(/[/?#].*$/, "").replace(/^www\./, "");
 export const nameKey = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); // case and punctuation aside
 const J = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
@@ -26,7 +27,7 @@ export function relatedErrors(list) {
   });
   return out;
 }
-export const normalRelated = (list) => list.map((x) => ({ relation: x.relation, domain: text(x.domain) ? hostOf(x.domain) : null, name: text(x.name) ? x.name.trim() : null }));
+export const normalRelated = (list) => list.map((x) => ({ relation: x.relation, domain: text(x.domain) ? hostOf(x.domain) : null, name: text(x.name) ? x.name.trim() : null, ...(x.relation === "partner" && Array.isArray(x.sells) ? { sells: x.sells.filter(text).map((s) => s.trim()) } : {}) }));
 
 // the valid declarations of one business record
 export const declaredOf = (b) => normalRelated((Array.isArray(b?.related) ? b.related : []).filter((x) => x && typeof x === "object" && RELATIONS.includes(x.relation) && (text(x.domain) || text(x.name))));
