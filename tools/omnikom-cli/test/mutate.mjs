@@ -520,7 +520,7 @@ const MUTANTS = [
   ["select: a dashboard file no longer picks the dashboard tests [select-rules]", "lib/select.mjs", "dashboard: f => /^apps\\/dashboard\\//.test(f),", "dashboard: f => false,", "unit", ['selectTests']],
   ["select: the ci-tests.json list is read as empty, so a listed test picks no Search skill step [select-rules]", "lib/select.mjs", "JSON.parse(source.read(SKILL + 'ci-tests.json') || '[]')", "[]", "unit", ['selectTests']],
   ["select: the land rule check passes a ci.yml that has a full mutant job [land-rule]", "lib/select.mjs", "if (/^  mutants:$/m.test(ci)) bad.push", "if (false) bad.push", "unit", ['selectTests']],
-  ["select: OMNIKOM_CI_FULL=1 is ignored, so a full run tests only what changed [select-rules]", "lib/select.mjs", "full: ctx.env.OMNIKOM_CI_FULL === '1' });", "full: false });", "unit", ['selectTests']],
+  ["select: OMNIKOM_CI_FULL=1 is ignored, so a full run tests only what changed [select-rules]", "lib/select.mjs", "full: ctx.env.OMNIKOM_CI_FULL === '1', before, moved });", "full: false, before, moved });", "unit", ['selectTests']],
   ["select: a file only database() reaches picks no CLI database step [select-rules]", "lib/select.mjs", "db: (f, c) => c.dbFiles.has(f),", "db: (f, c) => false,", "unit", ['selectTests']],
   ["select: a change under supabase/functions/ no longer picks the Deno tests step [deno-tests]", "lib/select.mjs", "if (s.kind === 'denotest') { if (/^supabase\\/functions\\/.+\\.(tsx?|mjs)$/.test(f)", "if (s.kind === 'denotest') { if (false", "unit", ['selectTests']],
   ["select: a changed function file no Deno test reaches is dropped, so a mixed change runs only the narrowed tests, not the whole folder [deno-tests]", "lib/select.mjs", "if (!hits.length) return [];", "if (!hits.length) continue;", "unit", ['selectTests']],
@@ -1388,6 +1388,16 @@ const MUTANTS = [
   ["ci: the lockfile age steps are not mapped [lock-age]", "commands/ci.mjs", "const LOCK_AGE_STEPS = ['secrets: node tools/test/test-lock-age.mjs', 'secrets: node tools/test/mutate-lock-age.mjs', 'secrets: node tools/test/lock-age.mjs'];", "const LOCK_AGE_STEPS = [];", 'unit', ['toolsAndCi']],
   ["select: a changed lockfile does not run the lockfile age check [lock-age]", "lib/select.mjs", "if (s.lockfiles) { if (isLockfile(f) || reach.get(s).has(f)) {", "if (s.lockfiles) { if (reach.get(s).has(f)) {", 'unit', ['selectTests']],
   ["select: a changed finder or list of yeses does not run the lockfile age check [lock-age]", "lib/select.mjs", "if (s.lockfiles) { if (isLockfile(f) || reach.get(s).has(f)) {", "if (s.lockfiles) { if (isLockfile(f)) {", 'unit', ['selectTests']],
+  // GATE1 (rows go at the end: a row in the middle moves every later row to another share)
+  ["gate1: a config or data file no test reaches passes in silence", "lib/select.mjs", "if (hit || gone) continue;", "if (hit || gone || !isCode(f)) continue;", 'unit', ['selectTests']],
+  ["gate1: an untested document is red, not listed", "lib/select.mjs", "if (isDoc(f)) { unreached.push(f); continue; }", "if (false) { unreached.push(f); continue; }", 'unit', ['selectTests']],
+  ["gate1: a deleted test is never red", "lib/select.mjs", "return !(tested.length && tested.every(f => back.has(f)));", "return false;", 'unit', ['selectTests']],
+  ["gate1: an empty diff passes", "lib/select.mjs", "const empty = c.ok && !c.changed.length &&", "const empty = c.ok && c.changed.length < 0 &&", 'unit', ['selectTests']],
+  ["gate1: the total line loses the documents-only mark", "lib/select.mjs", "(sel.docsOnly ? ', ONLY DOCUMENTS' : '')", "''", 'unit', ['selectTests']],
+  ["gate1: a test file left empty is not a deleted test", "lib/select.mjs", "&& isBlank(source.read(f))) emptied.push(f);", "&& false) emptied.push(f);", 'unit', ['selectTests']],
+  ["gate1: any deleted run.mjs excuses a deleted test/run.mjs", "lib/select.mjs", " && !/^(run|index|main|all)$/.test(stem(f)));", ");", 'unit', ['selectTests']],
+  ["gate1: the script of a step can be deleted in silence", "lib/select.mjs", "isTest = f => isTestFile(f) || scripts.has(f);", "isTest = f => isTestFile(f);", 'unit', ['selectTests']],
+  ["gate1: a file only full.yml tests is not named", "lib/select.mjs", "if (sel.fullOnly.length) lines.push(", "if (false) lines.push(", 'unit', ['selectTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

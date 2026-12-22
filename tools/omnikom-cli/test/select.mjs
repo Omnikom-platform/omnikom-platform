@@ -74,7 +74,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const fresh = pick(['tools/new-thing.mjs']), listed = pick(['tools/listed.mjs']), full = pick(['tools/crm-map/lib.mjs']);
     const fastHere = sel.STEPS.filter(s => !s.postgres && !s.changedOnly && !s.skillMutants && (s.kind === 'deno' || tree[s.script] !== undefined) && !s.rows).map(s => s.name).sort().join(',');
     const allOf = ['.github/workflows/ci.yml', FULL, 'tools/omnikom-cli/lib/select.mjs', 'tools/omnikom-cli/lib/graph.mjs', 'tools/omnikom-cli/no-test.tsv'].map(f => sel.select({ changed: [f], graph: G.buildGraph(memSource({ ...tree, [f]: tree[f] || 'x\n' })), source: memSource({ ...tree, [f]: tree[f] || 'x\n' }), noTest }));
-    check('T1 select: land.mjs -> the CLI unit step (+ the ICM check), no mutant, no wall', names(land) === 'CLI unit tests,ICM index is fresh,ICM index is generated' && !land.postgres && land.unmapped.length === 0, JSON.stringify(land.steps.map(s => s.cmd)));
+    check('T1 select: land.mjs -> the CLI unit step (+ the ICM check), no mutant, no wall', names(land) === 'CLI unit tests,ICM index is fresh,ICM index is generated,psql argv gate' && !land.postgres && land.unmapped.length === 0, JSON.stringify(land.steps.map(s => s.cmd)));
     check('T1 select: the ICM index is generated into a temp dir before it is checked there (icm/ is not tracked)', (() => { const i = md.steps.findIndex(s => s.name === 'ICM index is generated'), j = md.steps.findIndex(s => s.name === 'ICM index is fresh'); return i >= 0 && j > i && md.steps[i].cmd.includes('--out') && md.steps[j].cmd.includes('--check') && md.steps[j].cmd.includes('--out') && md.steps[i].cmd[md.steps[i].cmd.indexOf('--out') + 1] === md.steps[j].cmd[md.steps[j].cmd.indexOf('--out') + 1]; })(), JSON.stringify(md.steps.map(s => s.cmd)));
     // two worktrees run "test --changed" at once: each checkout's own select.mjs names its own temp folder
   const folders = [];
@@ -87,19 +87,19 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   }
   check('T1 select: two checkouts never share the temp ICM folder (parallel runs in two worktrees)', folders[0] !== folders[1] && folders.every(f => /omnikom-icm-select-[0-9a-f]+$/.test(f)), folders.join(' | '));
     const lockA = pick(['factory/new/deps/package-lock.json']), lockB = pick(['deno.lock']);
-    check('T1 select: a changed lockfile, at any depth, runs the lockfile age check (LOCK-AGE)', [lockA, lockB].every(r => names(r) === 'ICM index is fresh,ICM index is generated,lockfile age (new versions are 7 days old)' && r.unmapped.length === 0), `${names(lockA)} | ${names(lockB)}`);
+    check('T1 select: a changed lockfile, at any depth, runs the lockfile age check (LOCK-AGE)', [lockA, lockB].every(r => names(r) === 'ICM index is fresh,ICM index is generated,lockfile age (new versions are 7 days old),psql argv gate' && r.unmapped.length === 0), `${names(lockA)} | ${names(lockB)}`);
     const lockC = pick(['tools/omnikom-cli/lib/lockfiles.mjs']), lockD = pick(['tools/test/lock-age-allow.json']);
     check('T1 select: a change to the lockfile finder or to the list of the owner\'s yeses runs the lockfile age check', [lockC, lockD].every(r => r.steps.some(s => s.name === 'lockfile age (new versions are 7 days old)') && r.unmapped.length === 0), `${names(lockC)} | ${names(lockD)}`);
-  check('T1 select: a *.md -> only the always-on ICM check, nothing unmapped', names(md) === 'ICM index is fresh,ICM index is generated' && md.unmapped.length === 0, names(md));
-    check('T1 select: a fixture under test/fixtures/ -> its test folder\'s tests', names(fx) === 'ICM index is fresh,ICM index is generated,Migration lint tests' && fx.unmapped.length === 0, names(fx));
-    check('T1 select: a migration -> the walls it reaches, with the postgres flag', names(mig) === 'ICM index is fresh,ICM index is generated,database walls' && mig.postgres === true && mig.unmapped.length === 0, names(mig));
-    check('T1 select: a lib file the walls do not own never starts Postgres', !lib.postgres && names(lib) === 'CLI unit tests,ICM index is fresh,ICM index is generated', names(lib));
+  check('T1 select: a *.md -> only the always-on ICM check, nothing unmapped', names(md) === 'ICM index is fresh,ICM index is generated,psql argv gate' && md.unmapped.length === 0, names(md));
+    check('T1 select: a fixture under test/fixtures/ -> its test folder\'s tests', names(fx) === 'ICM index is fresh,ICM index is generated,Migration lint tests,psql argv gate' && fx.unmapped.length === 0, names(fx));
+    check('T1 select: a migration -> the walls it reaches, with the postgres flag', names(mig) === 'ICM index is fresh,ICM index is generated,database walls,psql argv gate' && mig.postgres === true && mig.unmapped.length === 0, names(mig));
+    check('T1 select: a lib file the walls do not own never starts Postgres', !lib.postgres && names(lib) === 'CLI unit tests,ICM index is fresh,ICM index is generated,psql argv gate', names(lib));
     check('T1 select: ci.yml, full.yml, select.mjs, graph.mjs or no-test.tsv -> every FAST step, no wall', allOf.every(r => names(r) === fastHere && !r.postgres && r.all), JSON.stringify(allOf.map(names)));
     // the psql argv gate reads every tracked tools/*.mjs by git ls-files at run time (the graph cannot see it), and its allow list names take-db.mjs:29 and harness.mjs:134 by line: a change to one of the four files that hold or mutate a psql spawn must run it (a full run caught a red that ci.yml missed)
     const psqlStep = r => r.steps.find(s => s.name === 'psql argv gate'), psqlDef = sel.STEPS.find(s => s.name === 'psql argv gate');
     const psqlFiles = ['tools/omnikom-cli/commands/staging.mjs', 'tools/omnikom-cli/test/mutate.mjs', 'tools/omnikom-cli/test/harness.mjs', 'tools/omnikom-cli/test/take-db.mjs'];
     const psqlMiss = psqlFiles.filter(f => { const r = pick([f]); return !psqlStep(r) || psqlStep(r).cmd.join(' ') !== 'node tools/test/test-psql-argv.mjs' || r.unmapped.length !== 0; });
-    check('T1 select: a change to staging.mjs, mutate.mjs, harness.mjs or take-db.mjs (each alone) picks the "psql argv gate" step (node tools/test/test-psql-argv.mjs, no wall); a docs change and land.mjs do not', !!psqlDef && psqlMiss.length === 0 && !psqlStep(md) && !psqlStep(land), 'not picked: ' + psqlMiss.join(', ') + ' | def ' + !!psqlDef);
+    check('T1 select: a change to staging.mjs, mutate.mjs, harness.mjs or take-db.mjs (each alone) picks the "psql argv gate" step (node tools/test/test-psql-argv.mjs, no wall); so does a docs change and land.mjs (GATE1: it reads every tools/*.mjs, so it runs on every change)', !!psqlDef && psqlDef.always === true && psqlMiss.length === 0 && !!psqlStep(md) && !!psqlStep(land), 'not picked: ' + psqlMiss.join(', ') + ' | def ' + !!psqlDef);
     // the client version check lists the two workflow folders at run time: a change to one yml, also one added later, must run it
     const clientMiss = ['.github/production/promote.yml', '.github/workflows/backup.yml', '.github/production/third.yml', '.github/workflows/third.yml'].filter(f => { const r = pick([f]); return !r.steps.some(s => s.name === 'database client version') || r.unmapped.length !== 0; });
     check('T1 select: a yml of .github/production or .github/workflows alone picks the "database client version" step; a docs change does not', clientMiss.length === 0 && !md.steps.some(s => s.name === 'database client version'), 'not picked: ' + clientMiss.join(', '));
@@ -211,6 +211,72 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('T2 test --changed: exit 2 on a usage error (a stray word, --base with no ref)', usage.exit === 2 && usage2.exit === 2 && usage3.exit === 2, JSON.stringify([usage.exit, usage2.exit]));
   } finally { rmSync(repo, { recursive: true, force: true }); }
 
+  // ---- GATE1 (HEAD 2026-12-22): a changed file no test reaches is said aloud; a data or config file is red; documents pass with NO TEST REACHES
+  if (!sel.__error) {
+    const g = { ...tree, '.gitleaks.toml': 'x\n', 'data/untested.json': '{}', 'data/read.json': '{}', 'data/listed.toml': 'x', 'docs/p.png': 'x', 'docs/page.html': '<p>', 'docs/read.md': '# r\n', 'tools/t/lib.mjs': 'export {};\n', 'tools/t/util.mjs': 'export {};\n',
+      'tools/migration-lint/test/run.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('data/read.json');\nreadFileSync('docs/read.md');\n" };
+    const gs = memSource(g), gg = G.buildGraph(gs);
+    const gNo = sel.parseNoTest('path\towner\twhy\ndata/listed.toml\tPLATFORM\tby hand\ntools/t/why.test.mjs\tPLATFORM\tits code moved\n');
+    const old = { 'tools/t/lib.test.mjs': "import './lib.mjs';\n", 'tools/t/why.test.mjs': "import './lib.mjs';\n", 'tools/t/gone.test.mjs': "import './gone.mjs';\nimport './util.mjs';\n", 'tools/t/test/all.test.mjs': "import '../old.mjs';\n" };
+    const pk = (changed, o = {}) => sel.select({ changed, graph: gg, source: gs, noTest: gNo, before: p => old[p] ?? null, ...o });
+    const j = v => JSON.stringify(v), um = r => r.unmapped.join(), dt = r => (r.deletedTests || []).join(), un = r => (r.unreached || []).join();
+    const toml = pk(['.gitleaks.toml']), js = pk(['data/untested.json']), mix = pk(['data/untested.json', 'tools/omnikom-cli/lib/x.mjs']);
+    check('GATE1 data: .gitleaks.toml alone, an untested .json alone and one beside a tested code file are each UNMAPPED', um(toml) === '.gitleaks.toml' && um(js) === 'data/untested.json' && um(mix) === 'data/untested.json' && mix.steps.some(s => s.name === 'CLI unit tests'), j([um(toml), um(js), um(mix)]));
+    const read = pk(['data/read.json']), lst = pk(['data/listed.toml']), html = pk(['docs/page.html']);
+    check('GATE1 data: a data file a test reads is tested; one on no-test.tsv passes; an .html page is no document and is UNMAPPED', um(read) === '' && read.steps.some(s => s.name === 'Migration lint tests') && um(lst) === '' && lst.listed.join() === 'data/listed.toml' && um(html) === 'docs/page.html', j([um(read), um(lst), um(html)]));
+    const docs = pk(['docs/a.md', 'docs/p.png']), tmd = pk(['docs/read.md']), dmix = pk(['docs/a.md', 'tools/omnikom-cli/lib/x.mjs']);
+    check('GATE1 documents: untested .md and pictures are listed, pass, and are marked documents-only', um(docs) === '' && un(docs) === 'docs/a.md,docs/p.png' && docs.docsOnly === true, j([um(docs), un(docs), docs.docsOnly]));
+    check('GATE1 documents: a tested .md runs its tests and is not listed; beside tested code an untested .md is listed but the diff is not documents-only', un(tmd) === '' && tmd.docsOnly === false && tmd.steps.some(s => s.name === 'Migration lint tests') && un(dmix) === 'docs/a.md' && dmix.docsOnly === false, j([un(tmd), tmd.docsOnly, un(dmix), dmix.docsOnly]));
+    const lone = pk(['tools/t/lib.test.mjs']);
+    check('GATE1 deleted: a deleted test file whose code is still here is red', dt(lone) === 'tools/t/lib.test.mjs', j(lone.deletedTests));
+    const withCode = pk(['tools/t/gone.test.mjs', 'tools/t/gone.mjs']), dirT = pk(['tools/t/test/all.test.mjs', 'tools/t/old.mjs']), why = pk(['tools/t/why.test.mjs']);
+    check('GATE1 deleted: not red when the code it tested goes in the same change (by its name, or every file it imports) or no-test.tsv gives the reason', dt(withCode) === '' && dt(dirT) === '' && dt(why) === '', j([dt(withCode), dt(dirT), dt(why)]));
+    const moved = pk(['tools/t/lib.test.mjs', 'tools/new-thing.mjs'], { moved: new Map([['tools/t/lib.test.mjs', 'tools/t/test/lib.test.mjs']]) });
+    const mod = pk(['tools/t/gone.mjs']);
+    // review: ways to lose a test and stay green
+    const cut = text => { const s2 = memSource({ ...g, 'tools/t/lib.test.mjs': text }); return dt(pk(['tools/t/lib.test.mjs'], { graph: G.buildGraph(s2), source: s2 })); };
+    check('GATE1 deleted: a test file left empty, or with only comments in it, is a deleted test; one that still holds code is not', cut('') === 'tools/t/lib.test.mjs' && cut('// later\n/* a\n b */\n') === 'tools/t/lib.test.mjs' && cut("import './lib.mjs';\n") === '', j([cut(''), cut('// later\n/* a\n b */\n'), cut("import './lib.mjs';\n")]));
+    old['tools/t/test/run.mjs'] = "import '../lib.mjs';\n"; old['tools/proven-guard.mjs'] = 'export {};\n';
+    const runName = pk(['tools/t/test/run.mjs', 'tools/other/run.mjs']);
+    check('GATE1 deleted: a deleted test/run.mjs is not excused by a deleted run.mjs of another tool', dt(runName) === 'tools/t/test/run.mjs', dt(runName));
+    const gateGone = pk(['tools/proven-guard.mjs']);
+    check('GATE1 deleted: the script of a step is a test whatever its name: deleted while its STEPS row stays, it is red', dt(gateGone) === 'tools/proven-guard.mjs', dt(gateGone));
+    check('GATE1 deleted: a moved test is not a deleted one; a deleted module is printed, not red', dt(moved) === '' && dt(mod) === '' && um(mod) === '' && (mod.deleted || []).join() === 'tools/t/gone.mjs' && mod.docsOnly === false, j([dt(moved), dt(mod), mod.deleted]));
+  }
+
+  // ---- GATE1: omnikom test --changed says it and exits by it
+  if (!sel.__error) {
+    const r1 = mkdtempSync(join(tmpdir(), 'omnikom-gate1-'));
+    try {
+      put(r1, { 'tools/icm/index.mjs': 'process.exit(0);\n', '.gitleaks.toml': 'a\n', 'docs/n.md': '# n\n', 'tools/t/lib.mjs': 'export {};\n', 'tools/t/lib.test.mjs': "import './lib.mjs';\n// one\n// two\n// three\n", 'tools/t/two.test.mjs': "import './lib.mjs';\n" });
+      git(r1, 'init', '-q', '-b', 'master'); git(r1, 'add', '-A'); git(r1, 'commit', '-qm', 'base');
+      const base = () => git(r1, 'update-ref', 'refs/remotes/origin/master', 'HEAD');
+      const step = async (files, args = []) => { base(); if (files) { put(r1, files); git(r1, 'add', '-A'); git(r1, 'commit', '-qm', 'c'); } return cli(['test', '--changed', ...args], ENV, { repo: r1 }); };
+      const show = r => r.exit + ' ' + r.all.slice(-500);
+      const none = await step(null);
+      check('GATE1 cli: an empty diff is red and says NOTHING CHANGED', none.exit === 1 && /NOTHING CHANGED/.test(none.stdout), show(none));
+      const cfg = await step({ '.gitleaks.toml': 'b\n' });
+      check('GATE1 cli: a config file no test reaches exits 1 with its UNMAPPED line', cfg.exit === 1 && /^UNMAPPED \.gitleaks\.toml:/m.test(cfg.stdout), show(cfg));
+      const doc = await step({ 'docs/n.md': '# n2\n' });
+      check('GATE1 cli: a document-only diff exits 0 and says NO TEST REACHES on its own line and on the total line', doc.exit === 0 && /^NO TEST REACHES: docs\/n\.md$/m.test(doc.stdout) && /^total: .*ONLY DOCUMENTS, NO TEST REACHES: docs\/n\.md$/m.test(doc.stdout), show(doc));
+      const row = await step({ 'data/by-hand.toml': 'x\n', 'tools/omnikom-cli/no-test.tsv': 'path\towner\twhy\ndata/by-hand.toml\tPLATFORM\tby hand\n', '.github/workflows/full.yml': 'jobs:\n  night:\n    steps:\n      - run: node tools/night/run.mjs\n', 'tools/night/run.mjs': 'process.exit(0);\n' });
+      const night = await step({ 'data/by-hand.toml': 'y\n', 'tools/night/run.mjs': 'process.exit(0); // 2\n' });
+      check('GATE1 cli: a file only full.yml tests and a file excused by no-test.tsv pass, and each is named', night.exit === 0 && /^TESTED ONLY BY full\.yml: tools\/night\/run\.mjs$/m.test(night.stdout) && /^NOT TESTED, reason in no-test\.tsv: data\/by-hand\.toml$/m.test(night.stdout), row.exit + ' / ' + show(night));
+      await step({ 'docs/n.md': '# n2b\n' });
+      const other = await cli(['test', '--changed', '--group', 'cli'], ENV, { repo: r1 }), gates = await cli(['test', '--changed', '--group', 'gates'], ENV, { repo: r1 });
+      check('GATE1 cli: only the gates job (and a run with no group) says NO TEST REACHES', other.exit === 0 && !/NO TEST REACHES/.test(other.stdout) && /NO TEST REACHES: docs\/n\.md/.test(gates.stdout), show(other) + ' / ' + show(gates));
+      base(); git(r1, 'mv', 'tools/t/lib.test.mjs', 'tools/t/moved.test.mjs'); git(r1, 'commit', '-qm', 'mv');
+      const mv = await cli(['test', '--changed'], ENV, { repo: r1 });
+      check('GATE1 cli: a renamed test file is not a deleted one', !/DELETED-TEST/.test(mv.stdout), show(mv));
+      base(); git(r1, 'rm', '-q', 'tools/t/two.test.mjs'); git(r1, 'commit', '-qm', 'rm');
+      const rm = await cli(['test', '--changed'], ENV, { repo: r1 });
+      check('GATE1 cli: a deleted test whose code stays exits 1 with DELETED-TEST', rm.exit === 1 && /^DELETED-TEST tools\/t\/two\.test\.mjs:/m.test(rm.stdout), show(rm));
+      const bad = await step({ 'tools/icm/index.mjs': 'process.exit(1);\n' });
+      const badDoc = await step({ 'docs/n.md': '# n3\n' });
+      check('GATE1 cli: a document-only diff with a failing cheap gate is red', badDoc.exit === 1 && /NO TEST REACHES: docs\/n\.md/.test(badDoc.stdout) && /^FAIL ICM index/m.test(badDoc.stdout), show(badDoc) + bad.exit);
+    } finally { rmSync(r1, { recursive: true, force: true }); }
+  }
+
   // the real tree (T3, T8): the working tree's graph, built once
   const git0 = { cwd: REPO_ROOT };
   const { makeGit } = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'git.mjs')).href);
@@ -251,6 +317,13 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const ran = ((scanStep(['docs/none-x.md']) || { cmd: [] }).cmd.at(-1) || '').split(',');
     check(`MIG1 select: that step runs each test of icm-work.test.mjs that greps the repository (${ids.join(' ')})`, ids.length >= 2 && ids.every(i => ran.includes(i)), 'step runs ' + ran.join(' '));
   } else check('MIG1 select: lib/select.mjs loads', false, sel.__error);
+
+  // ---- GATE1 (HEAD 2026-12-22 11:50): the seven tests that read the whole tree run on every change
+  if (!sel.__error) {
+    const got = sel.select({ changed: ['docs/none-x.md'], graph: realGraph, source: realSrc, entries }).steps.map(s => s.cmd[1].split('/').pop());
+    const miss = ['client-names', 'google-typed-guard', 'google-warm-guard', 'business-shape', 'browse-like-person', 'open-plain', 'psql-argv'].filter(n => !got.includes(`test-${n}.mjs`));
+    check('GATE1 select: every change picks the seven tests that read the whole tree', miss.length === 0, miss.join(' '));
+  }
 
   // ---- T3: entryPoints reads full.yml, matrix include commands included
   const fakeEntries = G.entryPoints(G.buildGraph(memSource(tree)), memSource(tree));
@@ -574,7 +647,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const noTest = sel.parseNoTest(realSrc.read(sel.NO_TEST) || '');
     const code = realGraph.files.filter(sel.isCode);
     const r = sel.select({ changed: code, graph: realGraph, source: realSrc, noTest, entries });
-    const stale = [...noTest.keys()].filter(p => !realGraph.fileSet.has(p));
+    const stale = [...noTest.keys()].filter(p => !realGraph.fileSet.has(p) && !sel.isTestFile?.(p));   // a row may give the reason for a deleted test file (GATE1)
     check(`T8 the real tree: 0 of ${code.length} code files unmapped outside no-test.tsv (${noTest.size} rows), no row names a missing file`, r.unmapped.length === 0 && stale.length === 0, `${r.unmapped.length} unmapped: ${r.unmapped.slice(0, 15).join(' ')}; stale rows: ${stale.slice(0, 5).join(' ')}`);
     const tracked = spawnSync('git', ['ls-files', '--', 'icm'], { cwd: REPO_ROOT, encoding: 'utf8', timeout: 60000 }), ign = existsSync(join(REPO_ROOT, '.gitignore')) ? readFileSync(join(REPO_ROOT, '.gitignore'), 'utf8').split(/\r?\n/) : [];
     check('T8 the real tree: icm/ is generated, not tracked: no file of it is in git and .gitignore holds /icm/', tracked.status === 0 && tracked.stdout.trim() === '' && ign.includes('/icm/'), `tracked: ${String(tracked.stdout).trim().split('\n').slice(0, 4).join(' ')}; ignored: ${ign.includes('/icm/')}`);

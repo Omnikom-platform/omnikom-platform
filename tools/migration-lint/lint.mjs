@@ -1,6 +1,7 @@
 // migration-lint (book row E19): a static lock lint over supabase/migrations/*.sql. READS the folder, never edits it.
 //   node tools/migration-lint/lint.mjs [--dir <migrations folder>] [--waivers <file>] [--json]
 // On the repository's own folder it also holds every file to the record of landed bytes (lib/landed.mjs, landed.tsv).
+// Limit (HEAD 2026-12-22): a branch stacked on a not yet landed one can edit the migration that one adds, with a green from before it landed; apply-staging refuses it.
 // Exit 0 = every finding is waived, no waiver is stale and no record problem; 1 = a finding with no waiver, or a stale or malformed waiver; 2 = the folder or
 // a file could not be read or scanned (fails closed, never a pass). Rules, their reasons and the safe alternatives: lib/rules.mjs, README.md.
 // Waivers (waivers.json): one entry per finding { file, rule, line, date, reason }; a waiver that matches no finding is itself an error.
