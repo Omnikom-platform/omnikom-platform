@@ -207,6 +207,8 @@ async function scenarios(dir) {
   const direct = (id, raw, more = {}) => lib.makeFact({ id, raw, sourceId: "census-acs5", date: "2026-11-30", period: "2020-2024", ...more }, { entry: { citation: "made-up", licence: "made-up", maxPeriodAgeDays: 800 }, town: "Marrow Creek", county: null, today: TODAY });
   check("permission: a known figure from a never-allowed source is no fact, whoever asks", ["redfin-city", "redfin-zip"].every((sourceId) => direct("propertyTax", 3000, { sourceId }).refused === "source never allowed"), JSON.stringify(direct("propertyTax", 3000, { sourceId: "redfin-city" })));
   check("cap: a year at the bottom of the Census scale (1939 or earlier) is not printed as the year", !!direct("medianYearBuilt", 1939).refused && direct("medianYearBuilt", 1940).fact?.value === "1940", JSON.stringify(direct("medianYearBuilt", 1939)));
+  check("cap: the Census's codes for 'or less', and for more rooms than its scale has, are not printed as figures", [["acsHomeValue", 9999], ["propertyTax", 199], ["ownerCost", 99], ["medianGrossRent", 99], ["medianRooms", 10]].every(([id, raw]) => direct(id, raw).refused === "end of the Census scale") && direct("propertyTax", 200).fact?.value === "$200", JSON.stringify(direct("propertyTax", 199)));
+  check("cap: raw is the figure of the top code, not the code", direct("medianGrossRent", 3501).fact?.raw === 3500, JSON.stringify(direct("medianGrossRent", 3501)));
   const same = direct("housingUnitsChange1y", 0, { period: "2025-01-01 to 2026-01-01" });
   check("shape: no change in the number of homes reads 'unchanged'", same.fact?.value === "unchanged", JSON.stringify(same));
 
@@ -250,13 +252,13 @@ async function scenarios(dir) {
   return results;
 }
 
-const LIB = "lib-town-facts.mjs", CLI = "town-facts.mjs";
+const LIB = "lib-town-facts.mjs";
 const MUTANTS = [
   { name: "no age limit", patches: [{ file: LIB, from: "if (age > maxAge)", to: "if (false)" }], expect: [/^age: /] },
   { name: "a town is matched by its name alone", patches: [{ file: LIB, from: 'export const townKey = (name, state) => norm(name) + "|" + state;', to: "export const townKey = (name) => norm(name);" }], expect: [/^match: two towns of one name/] },
   { name: "the refused source is allowed", patches: [{ file: LIB, from: '"redfin-city": { permission: "no"', to: '"redfin-city": { permission: "yes"' }], expect: [/^permission: a known figure from a never/] },
-  { name: "a folder is known by its file names alone", patches: [{ file: CLI, from: "path.posix.dirname(f.importedFrom) === folder", to: "held.files.includes(path.posix.basename(f.importedFrom))" }], expect: [/^folders: two folders that both/] },
-  { name: "hand-made facts are dropped", patches: [{ file: CLI, from: "if (!f.importedFrom) return true;", to: "if (!f.importedFrom) return false;" }], expect: [/^keep: the hand-made fact and the note/] },
+  { name: "a folder is known by its file names alone", patches: [{ file: LIB, from: "path.posix.dirname(f.importedFrom) === folder", to: "facts.some((n) => path.posix.basename(n.importedFrom) === path.posix.basename(f.importedFrom))" }], expect: [/^folders: two folders that both/] },
+  { name: "hand-made facts are dropped", patches: [{ file: LIB, from: "if (!f.importedFrom) return true;", to: "if (!f.importedFrom) return false;" }], expect: [/^keep: the hand-made fact and the note/] },
   { name: "the margin of error is not looked at", patches: [{ file: LIB, from: "if (c.moe > Math.abs(c.raw) / 3)", to: "if (false)" }], expect: [/^margin: /] },
   { name: "a national figure is written", patches: [{ file: LIB, from: 'if (row.scope === "national")', to: "if (false)" }], expect: [/^national: /] },
   { name: "a source needs no licence", patches: [{ file: LIB, from: 'if (!licence) return no("no licence");', to: "" }], expect: [/^refused: a fact without a licence/] },

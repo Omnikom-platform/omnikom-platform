@@ -1,25 +1,24 @@
 #!/usr/bin/env node
-// town-facts-census.mjs (TOWN-FACTS slice 2): Census facts for named towns, one request per state.
-// Usage: node town-facts-census.mjs <pewp folder> --town "Name, ST[, County]" [--town ...] [--counties <national_place_by_county2020.txt>] [--out <file>] [--yes]
+// town-facts-census.mjs (TOWN-FACTS slice 2): Census facts for the towns of the page plan, one request per state, into <pewp>/plan/programmatic-data.json
+// through the store of lib-town-facts.mjs (beside what town-facts.mjs --import wrote: the newer survey years stay).
+// Usage: node town-facts-census.mjs <pewp folder> [--town "Name, ST[, County]"]... [--counties <national_place_by_county2020.txt>] [--today YYYY-MM-DD] [--yes]
+// --town: only the pages of these towns; the county settles a name two places of one state share. Without it: every page of plan/sitemap.json with a location.
 // Without --yes it says which states, how many requests and to which host, and makes none. The key is read from CENSUS_API_KEY only and is written nowhere.
-// Each state's answer is kept, without the key, in <pewp>/cache/census-acs5/ and used again for 300 days. The facts go to <pewp>/plan/town-facts-census.json.
-// CENSUS_API_BASE is the test hook (this machine only). Exit 0 done or nothing asked, 2 usage, 3 BLOCKED.
+// Each state's answer is kept, without the key, in <pewp>/cache/census-acs5/ and used again for 300 days.
+// CENSUS_API_BASE is the test hook (this machine only). Exit 0 done or nothing asked, 2 cannot judge, 3 BLOCKED (nothing written to the plan).
 import fs from "node:fs";
 import path from "node:path";
 import { isMain } from "./lib-main.mjs";
 import { UA } from "./research-lib.mjs";
-import { YEAR, VARS, NOTICE, stateOf, readRows, parseCounties, matchTown, factsOf } from "./lib-town-census.mjs";
+import { openStore, shortLine, parseLocation, townKey, NOTICE } from "./lib-town-facts.mjs";
+import { YEAR, VARS, FIPS, readRows, parseCounties, matchTown, factsOf } from "./lib-town-census.mjs";
 
-const HOST = "https://api.census.gov", KEEP_DAYS = 300;
-const USAGE = 'usage: node town-facts-census.mjs <pewp folder> --town "Name, ST[, County]" [--town ...] [--counties <file>] [--out <file>] [--yes]';
+const HOST = "https://api.census.gov", KEEP_DAYS = 300, FOLDER = "cache/census-acs5";
+const USAGE = 'usage: node town-facts-census.mjs <pewp folder> [--town "Name, ST[, County]"]... [--counties <file>] [--today YYYY-MM-DD] [--yes]';
 class Blocked extends Error {}
 
-const write = (file, text) => {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file + ".tmp", text);
-  fs.renameSync(file + ".tmp", file);
-};
-const address = (base, fips) => base + "/data/" + YEAR + "/acs/acs5?get=NAME," + VARS.join(",") + "&for=place:*&in=state:" + fips;
+const address = (base, st) => base + "/data/" + YEAR + "/acs/acs5?get=NAME," + VARS.join(",") + "&for=place:*&in=state:" + FIPS[st];
+const fileOf = (st) => FOLDER + "/acs5-" + YEAR + "-state-" + FIPS[st] + ".json";
 
 function cached(file) {
   try {
@@ -32,61 +31,72 @@ function cached(file) {
 async function ask(base, st, key) {
   let res, body;
   try {
-    res = await fetch(address(base, st.fips) + "&key=" + encodeURIComponent(key), { redirect: "manual", headers: { "user-agent": UA }, signal: AbortSignal.timeout(60000) });
+    res = await fetch(address(base, st) + "&key=" + encodeURIComponent(key), { redirect: "manual", headers: { "user-agent": UA }, signal: AbortSignal.timeout(60000) });
     body = await res.text();
-  } catch (e) { throw new Blocked("the Census request for " + st.code + " did not get through (" + (e.cause?.code || e.name) + ") | unblocks: the network, then run again"); }
-  if (res.status !== 200) throw new Blocked("the Census answered " + res.status + " for " + st.code + " | unblocks: check the key and api.census.gov, then run again");
+  } catch (e) { throw new Blocked("the Census request for " + st + " did not get through (" + (e.cause?.code || e.name) + ") | unblocks: the network, then run again"); }
+  if (res.status !== 200) throw new Blocked("the Census answered " + res.status + " for " + st + " | unblocks: check the key and api.census.gov, then run again");
   let table;
-  try { table = JSON.parse(body); if (!readRows(table).some((r) => r.state === st.fips)) throw new Error("no place of the state"); } catch { throw new Blocked("the Census answered 200 for " + st.code + " but not with the table asked for | unblocks: check that the key is active and the variable names still exist"); }
-  if (JSON.stringify(table).includes(key)) throw new Blocked("the Census answer for " + st.code + " (200) repeats the key, so it is not kept | unblocks: read the answer by hand");
-  return { url: address(base, st.fips), vars: VARS.join(","), fetchedAt: new Date().toISOString(), table };
+  try { table = JSON.parse(body); if (!readRows(table).some((r) => r.state === FIPS[st])) throw new Error("no place of the state"); } catch { throw new Blocked("the Census answered 200 for " + st + " but not with the table asked for | unblocks: check that the key is active and the variable names still exist"); }
+  if (JSON.stringify(table).includes(key)) throw new Blocked("the Census answer for " + st + " (200) repeats the key, so it is not kept | unblocks: read the answer by hand");
+  return { url: address(base, st), vars: VARS.join(","), fetchedAt: new Date().toISOString(), table };
 }
 
 async function run(argv) {
-  const opt = { town: [] };
+  const named = new Map(), opt = { today: new Date().toISOString().slice(0, 10) }; // named: town key -> { asked, county }
   let pewp = null, yes = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === "--yes") yes = true;
-    else if (a === "--town" && argv[i + 1]) opt.town.push(argv[++i]);
-    else if ((a === "--counties" || a === "--out") && argv[i + 1]) opt[a.slice(2)] = argv[++i];
+    else if (a === "--town" && argv[i + 1]) {
+      const [name, state = "", county] = argv[++i].split(",").map((x) => x.trim()), at = parseLocation(name + "," + state);
+      named.set(townKey(at.name, at.state), { asked: argv[i], county });
+    } else if ((a === "--counties" || a === "--today") && argv[i + 1]) opt[a.slice(2)] = argv[++i];
     else if (!a.startsWith("--") && !pewp) pewp = a;
     else { console.log(USAGE); return 2; }
   }
-  if (!pewp || !opt.town.length) { console.log(USAGE); return 2; }
+  if (!pewp || !Number.isFinite(Date.parse(opt.today))) { console.log(USAGE); return 2; }
 
   const base = process.env.CENSUS_API_BASE || HOST;
   if (base !== HOST && !/^http:\/\/127\.0\.0\.1:\d+$/.test(base)) throw new Blocked("CENSUS_API_BASE is a test address of this machine only, and the key goes to " + HOST + " | unblocks: unset CENSUS_API_BASE");
   const counties = opt.counties ? parseCounties(fs.readFileSync(opt.counties, "utf8")) : null;
-  const towns = opt.town.map((t) => { const [town, state, county] = t.split(",").map((x) => x.trim()); return { asked: t, town, county: county || null, st: stateOf(state) }; });
-  const states = [...new Set(towns.map((t) => t.st).filter(Boolean))];
-  const cacheFile = (st) => path.join(pewp, "cache", "census-acs5", "acs5-" + YEAR + "-state-" + st.fips + ".json");
-  const held = new Map(states.map((st) => [st, cached(cacheFile(st))]));
+  const store = openStore(pewp);
+  const located = store.pages.filter((p) => p.location).map((page) => { const at = parseLocation(page.location); return { page, at, key: townKey(at.name, at.state) }; });
+  const towns = located.filter((t) => !named.size || named.has(t.key));
+  for (const p of store.pages) if (!p.location && p.programmatic) console.log("NO LOCATION " + p.path);
+  for (const [key, n] of named) if (!towns.some((t) => t.key === key)) console.log("left out: " + n.asked + ": no page of the plan is for it");
+  const states = [...new Set(towns.map((t) => t.at.state).filter(Boolean))];
+  const held = new Map(states.map((st) => [st, cached(path.join(pewp, fileOf(st)))]));
   const need = states.filter((st) => !held.get(st));
-  console.log("states: " + (states.map((s) => s.code + " (" + s.fips + ")").join(", ") || "none") + "; " + need.length + " request" + (need.length === 1 ? "" : "s") + " to " + new URL(base).host + (states.length > need.length ? "; " + (states.length - need.length) + " state(s) held in the cache" : ""));
+  console.log("states: " + (states.map((st) => st + " (" + FIPS[st] + ")").join(", ") || "none") + "; " + need.length + " request" + (need.length === 1 ? "" : "s") + " to " + new URL(base).host + (states.length > need.length ? "; " + (states.length - need.length) + " state(s) held in the cache" : ""));
   if (need.length && !yes) { console.log("NO REQUEST MADE: add --yes to make " + (need.length === 1 ? "it" : "them")); return 0; }
   const key = process.env.CENSUS_API_KEY;
   if (need.length && !key) throw new Blocked("no CENSUS_API_KEY in the environment | unblocks: set CENSUS_API_KEY for this process (a free key from api.census.gov/data/key_signup.html)");
   for (const st of need) {
-    const answer = await ask(base, st, key);
-    write(cacheFile(st), JSON.stringify(answer) + "\n");
+    const answer = await ask(base, st, key), file = path.join(pewp, fileOf(st));
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file + ".tmp", JSON.stringify(answer) + "\n");
+    fs.renameSync(file + ".tmp", file);
     held.set(st, answer);
   }
 
-  const rows = new Map(states.map((st) => [st, readRows(held.get(st).table)]));
-  const done = [], unmatched = [], leftOutCounts = {};
-  for (const t of towns) {
-    const hit = t.st ? matchTown(t.town, t.st.code, rows.get(t.st), t.county, counties) : { why: "no state" };
-    if (!hit.row) { unmatched.push({ asked: t.asked, why: hit.why }); console.log("left out: " + t.asked + ": " + hit.why); continue; }
-    const answer = held.get(t.st);
-    const r = factsOf(hit.row, { town: t.town, date: answer.fetchedAt.slice(0, 10), url: answer.url });
-    for (const l of r.leftOut) leftOutCounts[l.why] = (leftOutCounts[l.why] || 0) + 1;
-    done.push({ asked: t.asked, town: t.town, state: hit.row.state, county: t.county, place: hit.row.place, type: hit.type, official: hit.official, facts: r.facts, leftOut: r.leftOut });
-    console.log(t.asked + ": " + hit.official + " (" + hit.row.state + hit.row.place + "), " + r.facts.length + " facts, " + r.leftOut.length + " left out");
+  const rows = new Map(states.map((st) => [st, readRows(held.get(st).table)])), leftOut = {};
+  let filled = 0;
+  for (const { page, at, key: town } of towns) {
+    const who = page.path + " " + page.location, answer = held.get(at.state);
+    const hit = matchTown(at.name, at.state, rows.get(at.state) || [], named.get(town)?.county, counties);
+    const r = hit.row ? factsOf(hit.row, { town: at.name, date: answer.fetchedAt.slice(0, 10), url: answer.url, file: fileOf(at.state), today: opt.today }) : { facts: [], leftOut: [] };
+    const put = store.put(page, at.name, r.facts, { folder: FOLDER, today: opt.today });
+    for (const l of r.leftOut) leftOut[l.why] = (leftOut[l.why] || 0) + 1;
+    if (hit.row) {
+      filled++;
+      console.log(who + ": " + hit.official + " (" + hit.row.state + hit.row.place + "), " + put.written.length + " facts written, " + (r.facts.length - put.written.length) + " kept from another folder (as new or newer)" +
+        (r.leftOut.length ? ", left out: " + r.leftOut.map((l) => l.id + " (" + l.why + ")").join(", ") : ""));
+    } else console.log("left out: " + who + ": " + hit.why);
+    for (const x of put.old) console.log("REFUSED " + x.path + " " + x.id + ": " + x.why);
+    if (put.short) console.log(shortLine(put.short));
   }
-  const out = opt.out || path.join(pewp, "plan", "town-facts-census.json");
-  write(out, JSON.stringify({ notice: NOTICE, towns: done, unmatched, leftOutCounts }, null, 1) + "\n");
-  console.log(done.length + " of " + towns.length + " town(s) -> " + out + (Object.keys(leftOutCounts).length ? "; facts left out: " + Object.entries(leftOutCounts).map(([w, n]) => n + " " + w).join(", ") : ""));
+  store.save();
+  console.log(filled + " of " + towns.length + " page(s) -> plan/programmatic-data.json" + (Object.keys(leftOut).length ? "; facts left out: " + Object.entries(leftOut).map(([w, n]) => n + " " + w).join(", ") : ""));
   console.log(NOTICE);
   return 0;
 }
@@ -95,7 +105,7 @@ export async function cli(argv = process.argv.slice(2)) {
   try { return await run(argv); }
   catch (e) {
     const key = process.env.CENSUS_API_KEY;
-    console.log((e instanceof Blocked ? "BLOCKED: " : "ERROR: ") + (key ? String(e.message).split(key).join("***") : e.message));
+    console.log((e instanceof Blocked ? "BLOCKED: " : "CANNOT: ") + (key ? String(e.message).split(key).join("***") : e.message));
     return e instanceof Blocked ? 3 : 2;
   }
 }
