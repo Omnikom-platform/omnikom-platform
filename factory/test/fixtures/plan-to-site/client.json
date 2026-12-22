@@ -1,0 +1,36 @@
+{
+ "date": "2026-01-02",
+ "name": {
+  "value": "Demo Homes",
+  "from": "the invented register, field name"
+ },
+ "agent": {
+  "value": "Pat Sample",
+  "from": "the invented register, field agent"
+ },
+ "phone": {
+  "value": "(555) 010-0199",
+  "from": "the invented register, field phone"
+ },
+ "email": {
+  "value": "hello@demo-homes.example",
+  "from": "the invented register, field email"
+ },
+ "address": {
+  "value": {
+   "street": "1 Sample Street",
+   "city": "Alpha",
+   "region": "ST",
+   "postalCode": "00000",
+   "country": "US"
+  },
+  "from": "the invented register, field address"
+ },
+ "licences": [
+  {
+   "authority": "Demo State Register",
+   "number": "DEMO-0001",
+   "from": "the invented register, field licence"
+  }
+ ]
+}

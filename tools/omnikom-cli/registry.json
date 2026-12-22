@@ -217,6 +217,47 @@
       "output": "the gate's lines, NOTHING TO CHECK lines for checks that had no input, then PASS|FAIL|ERROR search-gate <site>: <counts>, or one BLOCKED: <what> | unblocks: <what> line",
       "example": "omnikom site search-gate --manifest /work/demo-site/golive.site.json --built /work/demo-site/live --out /work/demo-site/evidence/search-gate"
     },
+    "site page": {
+     "script": "factory/plan-to-site.mjs",
+     "test": "factory/test/plan-to-site.test.mjs",
+     "summary": "Build a seller page for a town from an approved page plan, a facts file and a design sheet",
+     "usage": "omnikom site page --plan <dir> --facts <file> --sheet <file> --out <dir> --page <path> [--page-type <file>]",
+     "args": "none",
+     "flags": {
+      "plan": {
+       "value": true,
+       "help": "the folder of the approved plan (sitemap.json)"
+      },
+      "facts": {
+       "value": true,
+       "help": "the facts file: workspace, the client record's file and one row per fact with its source and date"
+      },
+      "sheet": {
+       "value": true,
+       "help": "the design sheet"
+      },
+      "out": {
+       "value": true,
+       "help": "an empty folder; gets site/, stopped.txt and work/"
+      },
+      "page": {
+       "value": true,
+       "help": "the path of the plan page to build"
+      },
+      "page-type": {
+       "value": true,
+       "help": "another page type file (default contracts/page-types/seller-town.json)"
+      }
+     },
+     "exits": {
+      "0": "built; stopped.txt lists each section left out for a missing fact",
+      "1": "stopped or refused with the reason (a missing fact, or a phone, email, address or licence that is not in the client record); no site is written",
+      "2": "wrong command line"
+     },
+     "output": "the stopped sections (page, section, missing fact), then the built path, or the reason it stopped",
+     "example": "omnikom site page --plan plan --facts facts.json --sheet sheet.json --out out --page /home-value-alpha/",
+     "timeoutMinutes": 10
+    },
     "phrases": {
       "script": "skills/programmatic-enterprise-web-performance/scripts/phrase-sheet.mjs", "test": "skills/programmatic-enterprise-web-performance/scripts/test-phrases-from-prep.mjs",
       "summary": "Write the phrase sheet from the intake (build), check it is read (check), or say sheet ok (ok)",

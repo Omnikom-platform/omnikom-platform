@@ -179,6 +179,13 @@ await check('a plain form post carries the contact consent: ticked sends consent
   assert.equal('consentText' in JSON.parse(q.seen[0].init.body), false, 'no consentText without the tick');
   assert.equal(r.status, 400); assert.match(await textOf(r), /Consent: This is needed\./);
 });
+await check('a form whose contact box is optional says so: not ticked sends "No text consent", ticked sends the wording', async () => {
+  const { consent, ...unticked } = formFields;
+  const sent = async (fields) => { const p = platform(202); const r = await handler(p)(formPost({ ...fields, consentOptional: 'yes' })); assert.equal(r.status, 303); return JSON.parse(p.seen[0].init.body); };
+  const no = await sent(unticked), yes = await sent(formFields);
+  assert.equal(no.consentText, 'No text consent'); assert.equal(yes.consentText, 'I agree');
+  assert.equal('answers' in no, false, 'the flag is not an answer');
+});
 await check('a plain form post carries the marketing consent as { given, text }, given false when its box is empty, and the form\'s other fields as answers', async () => {
   const sent = async (extra) => { const p = platform(202); await handler(p)(formPost({ ...formFields, ...extra })); return JSON.parse(p.seen[0].init.body); };
   assert.deepEqual((await sent({ marketingConsent: 'yes', marketingConsentText: 'Send me news' })).marketingConsent, { given: true, text: 'Send me news' });
