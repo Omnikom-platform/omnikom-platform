@@ -7,7 +7,7 @@
 //   fixtures   a file under <dir>/test/fixture(s)/ runs the steps whose script is under <dir>/test/.
 //   ALL        a change to ci.yml, full.yml, this file, graph.mjs or no-test.tsv runs every FAST step (no wall).
 //   UNMAPPED   a file that no step, no full.yml job and no gate reaches, that is no document, and that no-test.tsv does not list, fails the selection (code, config, data).
-//   documents  .md, .txt, pictures and the records under work/, archive/, film/ pass when no test reaches them, and the selection names them (NO TEST REACHES).
+//   documents  .md, .txt, .mmd diagrams, pictures and the records under work/, archive/, film/ pass when no test reaches them, and the selection names them (NO TEST REACHES).
 //              A step that runs on every change counts as reaching a file only when it imports it or declares it in reads.
 //   deleted    a deleted file is printed; a TEST file or step script that is deleted or left empty is red unless the code it tested goes in the same change or no-test.tsv gives the reason.
 import { spawn as nodeSpawn } from 'node:child_process';
@@ -157,7 +157,7 @@ export const NO_TEST = 'tools/omnikom-cli/no-test.tsv';
 const CODE = new Set(['.mjs', '.js', '.cjs', '.ts', '.tsx', '.sql', '.sh', '.ps1']);
 export const isCode = p => CODE.has(extname(p).toLowerCase()) && !/^(work|archive|film)\//.test(p);
 const dirOf = p => (p.includes('/') ? p.slice(0, p.lastIndexOf('/')) : '');
-export const isDoc = p => /\.(md|txt|png|jpe?g|gif|svg|webp|avif|ico)$/i.test(p) || /^(work|archive|film)\//.test(p);
+export const isDoc = p => /\.(md|txt|mmd|png|jpe?g|gif|svg|webp|avif|ico)$/i.test(p) || /^(work|archive|film)\//.test(p);
 export const isTestFile = p => isCode(p) && !/(^|\/)fixtures?\//.test(p) && (/\.(test|spec)\.\w+$/.test(p) || /(^|\/)test[-_][^/]*$/.test(p) || /(^|\/)tests?\/[^/]+$/.test(p));
 // nothing but blank lines and comments: a test file left like this tests nothing
 const isBlank = text => !String(text ?? '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*(\/\/|#|--).*$/gm, '').trim();

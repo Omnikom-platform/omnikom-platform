@@ -213,7 +213,7 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
 
   // ---- GATE1 (HEAD 2026-12-22): a changed file no test reaches is said aloud; a data or config file is red; documents pass with NO TEST REACHES
   if (!sel.__error) {
-    const g = { ...tree, '.gitleaks.toml': 'x\n', 'data/untested.json': '{}', 'data/read.json': '{}', 'data/listed.toml': 'x', 'docs/p.png': 'x', 'docs/page.html': '<p>', 'docs/read.md': '# r\n', 'tools/t/lib.mjs': 'export {};\n', 'tools/t/util.mjs': 'export {};\n',
+    const g = { ...tree, '.gitleaks.toml': 'x\n', 'data/untested.json': '{}', 'data/read.json': '{}', 'data/listed.toml': 'x', 'docs/p.png': 'x', 'docs/d.mmd': 'graph TD\n', 'docs/page.html': '<p>', 'docs/read.md': '# r\n', 'tools/t/lib.mjs': 'export {};\n', 'tools/t/util.mjs': 'export {};\n',
       'tools/migration-lint/test/run.mjs': "import { readFileSync } from 'node:fs';\nreadFileSync('data/read.json');\nreadFileSync('docs/read.md');\n" };
     const gs = memSource(g), gg = G.buildGraph(gs);
     const gNo = sel.parseNoTest('path\towner\twhy\ndata/listed.toml\tPLATFORM\tby hand\ntools/t/why.test.mjs\tPLATFORM\tits code moved\n');
@@ -227,6 +227,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const docs = pk(['docs/a.md', 'docs/p.png']), tmd = pk(['docs/read.md']), dmix = pk(['docs/a.md', 'tools/omnikom-cli/lib/x.mjs']);
     check('GATE1 documents: untested .md and pictures are listed, pass, and are marked documents-only', um(docs) === '' && un(docs) === 'docs/a.md,docs/p.png' && docs.docsOnly === true, j([um(docs), un(docs), docs.docsOnly]));
     check('GATE1 documents: a tested .md runs its tests and is not listed; beside tested code an untested .md is listed but the diff is not documents-only', un(tmd) === '' && tmd.docsOnly === false && tmd.steps.some(s => s.name === 'Migration lint tests') && un(dmix) === 'docs/a.md' && dmix.docsOnly === false, j([un(tmd), tmd.docsOnly, un(dmix), dmix.docsOnly]));
+    const mmd = pk(['docs/d.mmd']);
+    check('GATE1 documents: a .mmd diagram is a document: it passes and is named', um(mmd) === '' && un(mmd) === 'docs/d.mmd' && mmd.docsOnly === true, j([um(mmd), un(mmd), mmd.docsOnly]));
     const lone = pk(['tools/t/lib.test.mjs']);
     check('GATE1 deleted: a deleted test file whose code is still here is red', dt(lone) === 'tools/t/lib.test.mjs', j(lone.deletedTests));
     const withCode = pk(['tools/t/gone.test.mjs', 'tools/t/gone.mjs']), dirT = pk(['tools/t/test/all.test.mjs', 'tools/t/old.mjs']), why = pk(['tools/t/why.test.mjs']);
