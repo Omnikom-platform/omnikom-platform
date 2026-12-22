@@ -11,7 +11,7 @@ import { writeLocalCaptures } from '../src/collect-to-captures.mjs';
 import { chooseLocalRank } from '../../scripts/client-copy-data.mjs';
 
 const REASON = 'patchright is not installed on this machine';
-const BIZ = { nameKey: 'Pine' };
+const BIZ = { names: ['Pine Street Plumbing'], domain: 'pine.example' };
 const lks = [
   { query: 'plumber Austin', location: 'Austin, TX', lat: 30.2672, lng: -97.7431 },
   { query: 'water heater Austin', location: 'Austin, TX', lat: 30.27, lng: -97.74 },

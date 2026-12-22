@@ -1,6 +1,6 @@
 // The client profile is the REQUIRED input to the engine — it is never run blind. It drives seeds, geo and which sources.
 // US state abbreviation -> full name, for the Google uule canonical (Google matches GeoTarget canonical names like
-// "Union City,California,United States"; a 2-letter "CA" is NOT a canonical name and is ignored, so the uule must use the full name).
+// "Austin,Texas,United States"; a 2-letter "CA" is NOT a canonical name and is ignored, so the uule must use the full name).
 export const STATE_FULL = { AL:'Alabama', AK:'Alaska', AZ:'Arizona', AR:'Arkansas', CA:'California', CO:'Colorado', CT:'Connecticut', DE:'Delaware', DC:'District of Columbia', FL:'Florida', GA:'Georgia', HI:'Hawaii', ID:'Idaho', IL:'Illinois', IN:'Indiana', IA:'Iowa', KS:'Kansas', KY:'Kentucky', LA:'Louisiana', ME:'Maine', MD:'Maryland', MA:'Massachusetts', MI:'Michigan', MN:'Minnesota', MS:'Mississippi', MO:'Missouri', MT:'Montana', NE:'Nebraska', NV:'Nevada', NH:'New Hampshire', NJ:'New Jersey', NM:'New Mexico', NY:'New York', NC:'North Carolina', ND:'North Dakota', OH:'Ohio', OK:'Oklahoma', OR:'Oregon', PA:'Pennsylvania', RI:'Rhode Island', SC:'South Carolina', SD:'South Dakota', TN:'Tennessee', TX:'Texas', UT:'Utah', VT:'Vermont', VA:'Virginia', WA:'Washington', WV:'West Virginia', WI:'Wisconsin', WY:'Wyoming' };
 // Expand a 2-letter state to its full name for the uule canonical; a full name or unknown value passes through unchanged.
 export function stateFull(s) { const k = String(s || '').trim(); return STATE_FULL[k.toUpperCase()] || k; }
@@ -31,12 +31,12 @@ export function deriveSeeds(p, runDir) {
 // a review site is a name to reach (start-page box), then a plain phrase typed in the site's own box: no directory url is built
 export const directoryReach = (dir, city) => ({ engine: dir.engine, query: String(dir.search || '').replace('{city}', city) });
 export const SAMPLE = {
-  id: 'sample-re-fremont',
+  id: 'sample-re-austin',
   business: { name: 'Acme Realty', domain: 'example.com', phone: '', categories: ['Real estate agency'] },
   services: ['real estate agent'],
   serviceAreas: [
-    { city: 'Fremont', state: 'CA', stateName: 'California', lat: 37.5485, lng: -121.9886 },
-    { city: 'San Jose', state: 'CA', stateName: 'California', lat: 37.3382, lng: -121.8863 },
+    { city: 'Austin', state: 'TX', stateName: 'Texas', lat: 30.2672, lng: -97.7431 },
+    { city: 'Dallas', state: 'TX', stateName: 'Texas', lat: 32.7767, lng: -96.797 },
   ],
   competitors: ['example.com'],
   directories: [{ name: 'yelp', engine: 'yelp', search: 'real estate agents {city}', selector: 'h3 a' }],
