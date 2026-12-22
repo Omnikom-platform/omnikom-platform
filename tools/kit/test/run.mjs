@@ -64,7 +64,7 @@ for (const t of picked) {
     // kit <args> as a child, HOME = opts.home (inside D), PATH = opts.path first
     kit(a, opts = {}) {
       const home = opts.home || D;
-      const e = { ...env, USERPROFILE: home, HOME: home, OMNIKOM_MACHINE_FILE: join(home, '.claude', 'machine.local.json'), ...(opts.env || {}) };
+      const e = { ...env, USERPROFILE: home, HOME: home, OMNIKOM_MACHINE_FILE: join(home, '.claude', 'machine.local.json'), GIT_CONFIG_GLOBAL: join(home, '.gitconfig'), ...(opts.env || {}) };
       if (opts.path) e.PATH = opts.path + delimiter + env.PATH;
       const r = spawnSync(process.execPath, [CLI, ...a], { encoding: 'utf8', env: e, timeout: 120000, maxBuffer: 64 * 1024 * 1024 });
       return { status: r.status, out: (r.stdout || '') + (r.stderr || ''), stdout: r.stdout || '' };

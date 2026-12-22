@@ -1,4 +1,4 @@
-// kit memory dupes [--dir d] [--new] [--threshold t] [--list f | --workspace ws]   near-duplicate note pairs (cortex embedder), rows to memory-cleanup-list.md
+// kit memory dupes [--dir d] [--new] [--threshold t] [--list f | --workspace ws]   near-duplicate note pairs (cortex embedder), rows to memory-cleanup-list.md; suggestion only, never a gate
 // kit memory snapshot --dir <d>... [--file <f>...]   kit memory restore --snapshot <s> [--into <root>]   kit memory check [--dir <d>]
 // snapshot: robocopy every dir and copy every file into %USERPROFILE%\.omnikom-kit\backup\memory-<UTC stamp>\, sha256.tsv (rel, sha256, size), counts both sides.
 // restore: FIRST the live dirs go to backup\pre-restore-<stamp>\, then the snapshot is mirrored back and re-hashed; --into <root> restores into <root> only.
@@ -181,6 +181,6 @@ export async function runMemory(argv, env = process.env, say = l => process.stdo
     }
     return dupes(f, say, env, deps);
   }
-  throw new Usage('memory <snapshot|restore|check|dupes> [flags]');
+  throw new Usage('memory <snapshot|restore|check|dupes> [flags]; dupes: suggestion only, never a gate');
 }
 await scriptMain(import.meta.url, 'memory', runMemory);

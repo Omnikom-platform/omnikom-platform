@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { machinePath, machineFilePath } from '../omnikom-cli/lib/machine.mjs';
 import { scriptMain, Usage, Blocked, Failed, parseFlags } from './lib/kit-errors.mjs';
 import { listPackFiles, REQUIRED, MAX_FILE, MAX_TOTAL } from './lib/pack-list.mjs';
+import { globalIdentity } from './lib/git-identity.mjs';
 
 const sha256 = b => createHash('sha256').update(b).digest('hex');
 const ALLOWED_DOMAIN = /^(omnikom\.io|omnikom\.ai|users\.noreply\.github\.com|anthropic\.com|example\.(com|org|net|test|invalid))$/i;
@@ -103,6 +104,8 @@ export async function runPack(argv, env = process.env, say = l => process.stdout
     const parent = device ? (readState(home).packSha256 || null) : undefined;
     const body = { schema: 1, made: new Date().toISOString(), from: hostname(), wsKey: wsKeyOf(ws), files: entries };
     if (device) { body.parent = parent; body.device = device; }
+    // this machine's name and address: in the private pack only, past the redaction (it is not a file), never printed
+    const id = globalIdentity(env); if (id.name || id.email) body.identity = id;
     const gz = gzipSync(JSON.stringify(body));
     const out = resolve(f.out); mkdirSync(dirname(out), { recursive: true });
     const tmp = out + '.tmp'; writeFileSync(tmp, gz); renameSync(tmp, out);
