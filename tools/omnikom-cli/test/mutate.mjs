@@ -517,7 +517,7 @@ const MUTANTS = [
   ['journey J5: the industry inputs of the form are not filled [crm-journey]', 'commands/journey.mjs', 'c.state.answers = await fillAnswers(page, fields, journeyAnswers(fields));', 'c.state.answers = {};', 'unit', ['journeyTests']],
   ['journey J6/J7/J8: the lead from lead send does not remember its answers [crm-journey]', 'commands/journey.mjs', '  c.state.answers = answers;\n', '', 'unit', ['journeyTests']],
   ['journey J5: a radio is filled like a text box instead of ticked [crm-journey]', 'commands/journey.mjs', "if (f.type === 'choice') await page.check(pick); else await page.fill(pick, v);", 'await page.fill(pick, v);', 'unit', ['journeyTests']],
-  ["select: a dashboard file no longer picks the dashboard tests [select-rules]", "lib/select.mjs", "dashboard: f => /^apps\\/dashboard\\//.test(f),", "dashboard: f => false,", "unit", ['selectTests']],
+  ["select: a dashboard file no longer picks the dashboard tests [select-rules]", "lib/select.mjs", "dashboard: f => /^apps\\/dashboard\\//.test(f) ||", "dashboard: f => false ||", "unit", ['selectTests']],
   ["select: the ci-tests.json list is read as empty, so a listed test picks no Search skill step [select-rules]", "lib/select.mjs", "JSON.parse(source.read(SKILL + 'ci-tests.json') || '[]')", "[]", "unit", ['selectTests']],
   ["select: the land rule check passes a ci.yml that has a full mutant job [land-rule]", "lib/select.mjs", "if (/^  mutants:$/m.test(ci)) bad.push", "if (false) bad.push", "unit", ['selectTests']],
   ["select: OMNIKOM_CI_FULL=1 is ignored, so a full run tests only what changed [select-rules]", "lib/select.mjs", "full: ctx.env.OMNIKOM_CI_FULL === '1', before, moved });", "full: false, before, moved });", "unit", ['selectTests']],
@@ -1398,6 +1398,9 @@ const MUTANTS = [
   ["gate1: any deleted run.mjs excuses a deleted test/run.mjs", "lib/select.mjs", " && !/^(run|index|main|all)$/.test(stem(f)));", ");", 'unit', ['selectTests']],
   ["gate1: the script of a step can be deleted in silence", "lib/select.mjs", "isTest = f => isTestFile(f) || scripts.has(f);", "isTest = f => isTestFile(f);", 'unit', ['selectTests']],
   ["gate1: a file only full.yml tests is not named", "lib/select.mjs", "if (sel.fullOnly.length) lines.push(", "if (false) lines.push(", 'unit', ['selectTests']],
+  ["gate1: a file the dashboard reads outside its folder does not pick its tests", "lib/select.mjs", " || DASHBOARD_READS.some(d => (d.endsWith('/') ? f.startsWith(d) : f === d)),", ",", 'unit', ['selectTests']],
+  ["gate1: what a file the dashboard reads imports does not pick its tests", "lib/select.mjs", "{ owns: 'dashboard', reads: DASHBOARD_READS }", "{ owns: 'dashboard' }", 'unit', ['selectTests']],
+  ["gate1: a dashboard step runs without its packages", "lib/select.mjs", "!== 'apps/dashboard/scripts/ci.mjs') s.npm = 'apps/dashboard';", "!== 'apps/dashboard/scripts/ci.mjs') s.npm = null;", 'unit', ['selectTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

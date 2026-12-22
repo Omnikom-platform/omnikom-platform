@@ -14,13 +14,13 @@ const fixture = (steps) => {
 const step = (id, o = {}) => ({ id, station: 'a', what: 'does ' + id, script: 'scripts/SECRET.mjs', args: ['--KEYNAME'], needsKeys: ['SECRET_KEY'], inputs: ['{pewp}/IN.json'], outputs: ['{pewp}/OUT.json'], dependsOn: [], ...o });
 
 describe('the run order module', () => {
-  it('holds exactly {stations: [id, what], steps: [id, station, what, dependsOn], profileStep} and 68 steps today', () => {
+  it('holds exactly {stations: [id, what], steps: [id, station, what, dependsOn], profileStep}; every step stands in a known station and has words', () => {
     const o = runOrder();
     expect(Object.keys(o)).toEqual(['stations', 'steps', 'profileStep']);
-    expect(o.steps.length).toBe(68);
+    expect(o.steps.length).toBeGreaterThan(0);   // no fixed number and no comparison with pipeline.json: the list is made from that file, so a new step is no fault
     expect(o.stations.map((s) => s.id)).toEqual(['site', 'business', 'demand', 'search', 'assistants', 'local', 'rivals', 'standing', 'report']);
     for (const s of o.stations) expect(Object.keys(s)).toEqual(['id', 'what']);
-    for (const s of o.steps) { expect(Object.keys(s)).toEqual(['id', 'station', 'what', 'dependsOn']); expect(s.what.length).toBeGreaterThan(0); }
+    for (const s of o.steps) { expect(Object.keys(s)).toEqual(['id', 'station', 'what', 'dependsOn']); expect(o.stations.map((x) => x.id), s.id).toContain(s.station); expect((s.what ?? '').trim(), s.id).not.toBe(''); }
     expect(o.profileStep).toBe('capture-maps');
   });
   it('carries no script, args, key, input or output names into the source it makes', () => {

@@ -14,6 +14,46 @@ const put = (root, files) => { for (const [p, t] of Object.entries(files)) { mkd
 const memSource = files => ({ files: Object.keys(files), read: p => (p in files ? files[p] : null), readMany: ps => new Map(ps.map(p => [p, p in files ? files[p] : null])) });
 const tryImport = async p => { try { return await import(pathToFileURL(p).href); } catch (e) { return { __error: String(e.message).slice(0, 160) }; } };
 
+// every file outside apps/dashboard that the dashboard's own tests or build read: the graph's edges, plus the quoted paths the graph cannot see (it scans no .tsx, and a folder
+// that is listed is no edge to a file). What vitest runs: src, scripts, the plan gate and vite.config.ts (the browser flows run by hand). -> [path]
+export function dashboardReads(graph, source) {
+  const SK = 'skills/programmatic-enterprise-web-performance/', out = new Set(), exists = p => graph.fileSet.has(p) || graph.files.some(f => f.startsWith(p + '/'));
+  for (const f of graph.files.filter(p => /^apps\/dashboard\/(src\/|scripts\/|tests\/plan-gate|vite\.config)/.test(p) && /\.(tsx?|mjs)$/.test(p))) {
+    for (const m of [graph.imports, graph.reads]) for (const to of m.get(f) || []) out.add(to);
+    for (const [, v] of (source.read(f) || '').matchAll(/['"`]([\w.@-]+(?:\/[\w.@-]+)+)['"`]/g)) {
+      const cands = v.startsWith('.') ? [join(dirname(f), v).replace(/\\/g, '/')] : [v, SK + v];
+      for (const c of cands) if (c.split('/').length > 2 && exists(c)) out.add(c);   // two names at least below the top: '../../sites' of vite.config.ts is a serve list, not a read
+    }
+  }
+  return [...out].filter(p => !p.startsWith('apps/')).sort();
+}
+export function dashboardReadMisses(sel, graph, source, entries) {
+  const noTest = sel.parseNoTest(source.read(sel.NO_TEST) || ''), read = dashboardReads(graph, source);
+  const under = p => (graph.fileSet.has(p) ? p : graph.files.find(f => f.startsWith(p + '/')));
+  // plus what no edge shows: the design files the instant frame globs, a file an imported module imports, a deleted industry pack, and what the sign-in email checks of scripts/ci.mjs read
+  const more = [graph.files.find(f => /^sites\/[^/]+\/design\/[^/]+\.css$/.test(f)), ['tools', 'audit', 'lib', 'context.mjs'].join('/'), 'skills/programmatic-enterprise-web-performance/rules/industries/none-x.json',
+    ...['auth-emails/emails.json', 'auth-emails/invite.html', 'check-auth-settings.mjs', 'set-auth-settings.mjs', 'set-data-api.mjs'].map(f => 'supabase/' + f), ['docs', 'blueprint', '04-DASHBOARD.md'].join('/')];
+  const picks = f => { const r = sel.select({ changed: [f], graph, source, noTest, entries }); return r.steps.some(s => s.name === 'Dashboard tests') && r.unmapped.length === 0; };
+  return { read, miss: [...read.map(under), ...more].filter(f => !picks(f)) };
+}
+
+// each step whose script is under apps/dashboard, selected and run alone in a folder with no node_modules (a fake spawn): its first command must be the dashboard's npm ci.
+// scripts/ci.mjs is the one exception: npm ci is its own first step. -> [step name: first command]
+export async function dashboardInstallMisses(sel, G, ciText) {
+  const mine = sel.STEPS.filter(s => /^apps\/dashboard\//.test(s.script || '')), src = memSource(Object.fromEntries(mine.map(s => [s.script, 'export {};\n']))), graph = G.buildGraph(src);
+  const repo = mkdtempSync(join(tmpdir(), 'omnikom-select-npm-')), miss = [];
+  try {
+    for (const s of mine) {
+      const ran = [], spawn = (exe, args) => { ran.push([exe === process.execPath ? 'node' : exe, ...args].join(' ')); const c = new EventEmitter(); setImmediate(() => c.emit('close', 0)); return c; };
+      const steps = sel.select({ changed: [s.script], graph, source: src, entries: [] }).steps.filter(x => x.name === s.name);
+      await sel.runSteps({ steps }, { repo, env: {}, spawn, now: () => 0, out: () => {} });
+      const self = s.script.endsWith('/scripts/ci.mjs') && /const steps = \[\s*\['install', [^\n]*\['ci', /.test(ciText);
+      if (!(ran.length && (self || /^npm ci --prefix apps\/dashboard /.test(ran[0])))) miss.push(s.name + ': ' + (ran[0] || 'nothing ran'));
+    }
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+  return { count: mine.length, miss };
+}
+
 export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const sel = await tryImport(join(CLI_ROOT, 'lib', 'select.mjs'));
   const G = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'graph.mjs')).href);
@@ -325,6 +365,18 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     const got = sel.select({ changed: ['docs/none-x.md'], graph: realGraph, source: realSrc, entries }).steps.map(s => s.cmd[1].split('/').pop());
     const miss = ['client-names', 'google-typed-guard', 'google-warm-guard', 'business-shape', 'browse-like-person', 'open-plain', 'psql-argv'].filter(n => !got.includes(`test-${n}.mjs`));
     check('GATE1 select: every change picks the seven tests that read the whole tree', miss.length === 0, miss.join(' '));
+  }
+
+  // ---- GATE1 (CI 51159027351): a step added to the engine's pipeline.json turned the dashboard's run-order test red, and no job of that change had run it
+  if (!sel.__error) {
+    const { read, miss } = dashboardReadMisses(sel, realGraph, realSrc, entries);
+    check(`GATE1 select: a change to a file outside apps/dashboard that the dashboard's tests or build read picks the Dashboard tests (${read.length} read, ${miss.length} miss)`, read.some(f => f.endsWith('/pipeline.json')) && read.length > 15 && miss.length === 0, miss.join(' '));
+  }
+
+  // ---- GATE1 (CI 51160299246): the unit mutants were picked without the Dashboard tests, whose script installs the packages, and died in 0.0 s with MODULE_NOT_FOUND
+  if (!sel.__error) {
+    const { count, miss } = await dashboardInstallMisses(sel, G, realSrc.read('apps/dashboard/scripts/ci.mjs') || '');
+    check(`GATE1 select: every dashboard step installs the dashboard's packages before it runs (${count} steps)`, count >= 4 && miss.length === 0, miss.join(' | '));
   }
 
   // ---- T3: entryPoints reads full.yml, matrix include commands included

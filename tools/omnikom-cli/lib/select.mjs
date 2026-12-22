@@ -29,6 +29,14 @@ const S = (name, script, o = {}) => ({ name, script, args: [], ...o });
 const SKILL = 'skills/programmatic-enterprise-web-performance/scripts/';
 const SKILL_COPIED = [SKILL, 'skills/programmatic-enterprise-web-performance/schemas/'];   // the seo-run tests copy these into a fake skill by a listing
 const ADV = (name, f) => S(name, 'factory/advisor/' + f, { npm: 'factory/advisor' });
+// what the dashboard's tests and build read outside apps/dashboard; a last '/' = the folder, a file deleted from it too. test/select.mjs lists the reads from the code and is red
+// when one is not here (CI 51159027351: a step added to pipeline.json turned the dashboard red, and no job of that change had run its tests)
+const DASHBOARD_READS = [
+  ...['pipeline.json', 'rules/industries/', 'schemas/engine-parts.json', 'schemas/profile-inputs.json', 'scripts/confirm-profile.mjs', 'scripts/lib-approval-files.mjs'].map(f => 'skills/programmatic-enterprise-web-performance/' + f),
+  'contracts/seo-limits.json', 'docs/blueprint/16-DESIGN-PARTS.md', 'factory/lib/render.mjs', 'factory/test/fixtures/export-test-demo-a.json', 'sites/', 'tools/audit/index.mjs', 'tools/audit/names.json',
+  'supabase/tests/tenancy.test.sql', 'supabase/auth-emails/', 'supabase/check-auth-settings.mjs', 'supabase/set-auth-settings.mjs', 'supabase/set-data-api.mjs', 'docs/blueprint/04-DASHBOARD.md',
+  ...['20261204000056_beta_tables', '20261204000057_beta_writes', '20261206000060_client_families', '20261206000061_client_entries', '20261208000068_intake_questions', '20261209000069_finish_link'].map(f => `supabase/migrations/${f}.sql`),
+];
 export const STEPS = [
   // icm/ is not tracked (S25c part 2): the index is generated into a temp dir, then checked there
   S('ICM index is generated', 'tools/icm/index.mjs', { args: ['--out', ICM_OUT], always: true }),
@@ -101,7 +109,8 @@ export const STEPS = [
   S('New-machine kit tests', 'tools/kit/test/run.mjs', { reads: ['tools/kit/'], group: 'departments' }),
   // always: these two tests git-grep the whole tree, so a change to any file can turn them red (bddd615e, one migration, was green in CI while T-I3 was red); a new test of that kind is added here
   S('Whole-tree path tests (kit T-I3, T-I5)', 'tools/kit/test/run.mjs', { args: ['--only', 'T-I3,T-I5'], always: true, group: 'departments' }),
-  S('Dashboard tests', 'apps/dashboard/scripts/ci.mjs', { owns: 'dashboard' }),
+  // reads: the files above bring what they import (owns takes the files themselves)
+  S('Dashboard tests', 'apps/dashboard/scripts/ci.mjs', { owns: 'dashboard', reads: DASHBOARD_READS }),
   // rows: the rows of apps/dashboard/tests/unit-mutants.json whose file or test a change touches (--files); every row under full=true and in full.yml; no all-trigger runs them
   S('Dashboard unit mutants', 'apps/dashboard/tests/unit-mutants.mjs', { owns: 'dashmut', rows: true }),
   S('Dashboard mutant runner tests', 'apps/dashboard/tests/unit-mutants.test.mjs'),
@@ -145,6 +154,8 @@ export const STEPS = [
   // run.mjs --db: only the database() part of the CLI suite; picked for a file database() reaches (databaseReach), never for a change to run.mjs or lib alone
   S('CLI database tests', 'tools/omnikom-cli/test/run.mjs', { args: ['--db'], postgres: true, owns: 'db', reads: SKILL_COPIED }),
 ];
+// every step under apps/dashboard installs the dashboard's packages first, whatever job or change picks it (CI 51160299246); only scripts/ci.mjs does not need it: npm ci is its own first step
+for (const s of STEPS) if (/^apps\/dashboard\//.test(s.script || '') && s.script !== 'apps/dashboard/scripts/ci.mjs') s.npm = 'apps/dashboard';
 // CI-DIET turn 6: the ruleset 27752725 requires 9 check names, so ci.yml has 9 jobs and each runs one group (`test --changed --group <id>`).
 // One more group, audit-mutants, is its own ci.yml job (not a required check; land waits for every job of ci.yml): the search skill changed-parts mutants
 // left the audit job when 13.6 min of its tests plus 16.2 min of test-ci-tests.mjs's 48 seeded faults hit its 30-min limit (CI 50558934514).
@@ -202,7 +213,7 @@ export function databaseReach(text, dir = 'tools/omnikom-cli/test/') {
   return out;
 }
 const OWNS = {
-  dashboard: f => /^apps\/dashboard\//.test(f),
+  dashboard: f => /^apps\/dashboard\//.test(f) || DASHBOARD_READS.some(d => (d.endsWith('/') ? f.startsWith(d) : f === d)),
   dashmut: f => /^apps\/dashboard\/src\//.test(f),
   skill: (f, c) => c.skillFiles.has(f),
   db: (f, c) => c.dbFiles.has(f),
