@@ -234,7 +234,7 @@ const MUTANTS = [
   ["tools ensure: a .ok without the executable's hash is trusted", "lib/tools.mjs", "if (typeof ok.binSha256 !== 'string' || sha256Of", "if (ok.binSha256 && sha256Of", 'unit'],
   ["tools ensure: a failed download is not tried again", "lib/tools.mjs", "const DOWNLOAD_ATTEMPTS = 2;", "const DOWNLOAD_ATTEMPTS = 1;", 'unit'],
   ["tools ensure: the cause of a failed fetch is not printed", "lib/tools.mjs", "const cause = c ? ", "const cause = false ? ", 'unit'],
-  ["tools ensure: an HTTP 404 is retried", "lib/tools.mjs", "if (res.status < 500) break; ", "", 'unit'],
+  ["tools ensure: an HTTP 404 is retried", "lib/tools.mjs", "if (res.status < 500 && ![403, 408, 429].includes(res.status)) break; ", "", 'unit'],
   ["tools ensure: an unknown tool name is not refused", "lib/tools.mjs", "for (const n of wanted) if (!manifest.tools[n]) throw new Usage(", "for (const n of wanted) if (false) throw new Usage(", 'unit'],
   ["tools ensure: a refused tool still exits 0", "commands/tools.mjs", "const ok = tools.every(t => t.status === 'present' || t.status === 'downloaded');", "const ok = true;", 'unit'],
   ["tools: --target is accepted", "commands/tools.mjs", "if (ctx.flags.target !== undefined) throw new Usage(`tools ${verb} takes no --target", "if (false) throw new Usage(`tools ${verb} takes no --target", 'unit'],
@@ -1402,6 +1402,9 @@ const MUTANTS = [
   ["gate1: what a file the dashboard reads imports does not pick its tests", "lib/select.mjs", "{ owns: 'dashboard', reads: DASHBOARD_READS }", "{ owns: 'dashboard' }", 'unit', ['selectTests']],
   ["gate1: a dashboard step runs without its packages", "lib/select.mjs", "!== 'apps/dashboard/scripts/ci.mjs') s.npm = 'apps/dashboard';", "!== 'apps/dashboard/scripts/ci.mjs') s.npm = null;", 'unit', ['selectTests']],
   ["job alarm: a red restore drill or keepalive lands in the nightly's issue, no label of its own [ci-runners]", "lib/full-alert.mjs", "(workflow === FULL ? 'nightly-red' : 'job-red:' + workflow.replace(/\\.yml$/, ''))", "'nightly-red'", 'unit', ['selectTests']],
+  ["gate1: the kit step does not say it needs gitleaks", "lib/select.mjs", ", needs: ['gitleaks'] }),", " }),", 'unit', ['selectTests']],
+  ["gate1: a step runs without the program it needs", "lib/select.mjs", "for (const tool of s.needs || []) {", "for (const tool of []) {", 'unit', ['selectTests']],
+  ["tools ensure: a 403, 408 or 429 is not tried again", "lib/tools.mjs", " && ![403, 408, 429].includes(res.status)) break; ", ") break; ", 'unit'],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

@@ -106,7 +106,7 @@ export const STEPS = [
   S('Search skill changed-parts mutants', SKILL + 'ci-tests.mjs', { skillMutants: true }),
   S('Team kit hook tests', 'tools/omnikom-cli/test/ci-team-kit.mjs'),
   // reads: the runner lists the *.test.mjs of tools/kit/test at run time and the tests run the .ps1 files; a change anywhere under tools/kit runs it
-  S('New-machine kit tests', 'tools/kit/test/run.mjs', { reads: ['tools/kit/'], group: 'departments' }),
+  S('New-machine kit tests', 'tools/kit/test/run.mjs', { reads: ['tools/kit/'], group: 'departments', needs: ['gitleaks'] }),   // needs: programs of tools.json the runner image lacks; runSteps fetches the pinned copy first
   // always: these two tests git-grep the whole tree, so a change to any file can turn them red (bddd615e, one migration, was green in CI while T-I3 was red); a new test of that kind is added here
   S('Whole-tree path tests (kit T-I3, T-I5)', 'tools/kit/test/run.mjs', { args: ['--only', 'T-I3,T-I5'], always: true, group: 'departments' }),
   // reads: the files above bring what they import (owns takes the files themselves)
@@ -335,7 +335,7 @@ export function select({ changed, graph, source, noTest = new Map(), steps = STE
     return ts.length ? ['deno', 'check', ...ts] : ['deno', 'task', 'check'];
   };
   return {
-    steps: chosen.map(s => ({ name: s.name, cmd: cmdOf(s), files: picked.get(s), changedOnly: !!s.changedOnly, postgres: !!s.postgres || (!!s.changedOnly && (full || mutDb(source, picked.get(s)))), deno: !!s.deno, npm: s.npm || null })),
+    steps: chosen.map(s => ({ name: s.name, cmd: cmdOf(s), files: picked.get(s), changedOnly: !!s.changedOnly, postgres: !!s.postgres || (!!s.changedOnly && (full || mutDb(source, picked.get(s)))), deno: !!s.deno, npm: s.npm || null, needs: s.needs || [] })),
     skipped: present.filter(s => !picked.has(s)).map(s => s.name),
     unmapped, fullOnly, listed, unreached, deleted,
     deletedTests: deletedTests([...deleted, ...emptied], { source, before, noTest, moved, steps }),
@@ -445,14 +445,20 @@ export async function runSteps(sel, { repo, env = process.env, spawn = nodeSpawn
   for (const s of sel.steps) {
     const t0 = now();
     out(`step start: ${s.name}\n`);
-    const childEnv = s.postgres && pgBin ? { ...env, PATH: pgBin + delimiter + (env.PATH || '') } : env;
+    let childEnv = s.postgres && pgBin ? { ...env, PATH: pgBin + delimiter + (env.PATH || '') } : env;
     const run = (exe, args, e = childEnv, onData = out) => {
       const node = exe === 'node';
       return runChild(spawn, node ? process.execPath : exe, args, { cwd: repo, env: e, timeout: 30 * 60000, windowsHide: true, shell: !node && process.platform === 'win32' }, onData);
     };
     let r = { ok: true, text: '' };
     if (s.npm && !existsSync(join(repo, s.npm, 'node_modules'))) r = await run('npm', ['ci', '--prefix', s.npm, '--ignore-scripts', '--no-fund']);
-    if (r.ok) r = await run(s.cmd[0], s.cmd.slice(1));
+    const pathKey = Object.keys(childEnv).find(k => k.toUpperCase() === 'PATH') || 'PATH';   // Windows names it Path
+    for (const tool of s.needs || []) {   // not on PATH: the copy tools.json pins (sha256 checked), its refusal printed as the step's own red
+      if (!r.ok || String(childEnv[pathKey] || '').split(delimiter).some(d => d && [tool, tool + '.exe'].some(n => existsSync(join(d, n))))) continue;
+      r = await run('node', ['tools/omnikom-cli/omnikom.mjs', 'tools', 'ensure', '--only', tool]);
+      childEnv = { ...childEnv, [pathKey]: join(repo, '.tools', 'bin') + delimiter + (childEnv[pathKey] || '') };
+    }
+    if (r.ok) r = await run(s.cmd[0], s.cmd.slice(1), childEnv);
     const row = { name: s.name, status: r.ok ? 'PASS' : 'FAIL', seconds: (now() - t0) / 1000, tail: r.ok ? [] : failTail(r.text) };
     out(`step end: ${row.name} ${row.status} ${row.seconds.toFixed(1)} s\n`);
     res.push(row);

@@ -54,6 +54,36 @@ export async function dashboardInstallMisses(sel, G, ciText) {
   return { count: mine.length, miss };
 }
 
+// a program the runner of ci.yml does not bring (gitleaks): the step says so in needs, and runSteps fetches the pinned copy before the step. A step whose own script or test files
+// (needs: [...]) ask for it and that does not declare it is a miss. -> [what is wrong]
+export async function programNeedMisses(sel, graph, source) {
+  const NAME = 'New-machine kit tests', ONLY = 'Whole-tree path tests (kit T-I3, T-I5)', miss = [];   // ONLY runs two tests that need no program
+  const asks = f => /needs: \[[^\]]*'gitleaks'|spawnSync\('gitleaks'/.test(source.read(f) || '');
+  for (const s of sel.STEPS) {
+    const files = s.script ? [s.script, ...(s.reads || []).flatMap(d => graph.resolvePath(d)).filter(f => /\/test\/[^/]+\.mjs$/.test(f) && !f.endsWith('/mutate.mjs'))] : [];   // a mutant list holds the word as text
+    if (!s.script?.endsWith('/mutate.mjs') && files.some(asks) && !(s.needs || []).includes('gitleaks') && s.name !== ONLY) miss.push(s.name + ' does not declare gitleaks');
+  }
+  const steps = sel.select({ changed: ['tools/kit/test/run.mjs'], graph, source, entries: [] }).steps.filter(x => x.name === NAME);
+  const repo = mkdtempSync(join(tmpdir(), 'omnikom-select-need-'));
+  const go = async (code, env) => {
+    const ran = [], out = [];
+    const spawn = (exe, args, o) => { ran.push({ cmd: args.join(' '), path: o.env.PATH || '' }); const c = new EventEmitter(); c.stdout = new EventEmitter(); setImmediate(() => { if (code) c.stdout.emit('data', 'the download answered HTTP 403\n'); c.emit('close', code); }); return c; };
+    const rows = await sel.runSteps({ steps }, { repo, env, spawn, now: () => 0, out: t => out.push(t) });
+    return { ran, rows, out: out.join('') };
+  };
+  try {
+    const bin = join(repo, '.tools', 'bin'), ensure = /omnikom\.mjs tools ensure --only gitleaks$/;
+    const a = await go(0, { PATH: '' });
+    if (!(a.ran.length === 2 && ensure.test(a.ran[0].cmd) && a.ran[1].cmd.startsWith('tools/kit/test/run.mjs') && a.ran[1].path.startsWith(bin))) miss.push('no gitleaks on PATH: ran ' + JSON.stringify(a.ran));
+    const b = await go(1, { PATH: '' });
+    if (!(b.ran.length === 1 && b.rows[0].status === 'FAIL' && b.rows[0].tail.join(' ').includes('HTTP 403'))) miss.push('a refused download: ' + JSON.stringify([b.ran, b.rows]));
+    put(repo, { 'have/gitleaks': '', 'have/gitleaks.exe': '' });
+    const c = await go(0, { PATH: join(repo, 'have') });
+    if (!(c.ran.length === 1 && c.ran[0].cmd.startsWith('tools/kit/test/run.mjs'))) miss.push('gitleaks on PATH: ran ' + JSON.stringify(c.ran));
+  } finally { rmSync(repo, { recursive: true, force: true }); }
+  return miss;
+}
+
 export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   const sel = await tryImport(join(CLI_ROOT, 'lib', 'select.mjs'));
   const G = await import(pathToFileURL(join(CLI_ROOT, 'lib', 'graph.mjs')).href);
@@ -377,6 +407,8 @@ export async function selectTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
   if (!sel.__error) {
     const { count, miss } = await dashboardInstallMisses(sel, G, realSrc.read('apps/dashboard/scripts/ci.mjs') || '');
     check(`GATE1 select: every dashboard step installs the dashboard's packages before it runs (${count} steps)`, count >= 4 && miss.length === 0, miss.join(' | '));
+    const need = await programNeedMisses(sel, realGraph, realSrc);
+    check('GATE1 select: a step that needs gitleaks declares it, and the pinned copy is fetched before the step; a refused download is the step\'s red with its reason (CI 51174604997)', need.length === 0, need.join(' | '));
   }
 
   // ---- T3: entryPoints reads full.yml, matrix include commands included

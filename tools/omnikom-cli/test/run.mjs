@@ -867,6 +867,9 @@ async function toolsAndCi() {
       const g = async url => { g.calls.push(String(url)); return new Response('no', { status: 404 }); }; g.calls = [];
       r = await ens(man, g, fresh(), [], {}, { OMNIKOM_RETRY_MS: '0' });
       check('tools ensure: an HTTP 404 is not retried', r.exit === 1 && g.calls.length === 1, r.all.slice(0, 200));
+      const lim = [];   // GitHub's "too many requests" answers pass: one more try
+      for (const status of [403, 408, 429]) { let n = 0; const h = async () => (++n === 1 ? new Response('no', { status }) : new Response(tgz, { status: 200 })); r = await ens(man, h, fresh(), [], {}, { OMNIKOM_RETRY_MS: '0' }); if (r.exit !== 0 || n !== 2) lim.push(`${status}: exit ${r.exit}, ${n} fetches`); }
+      check('tools ensure: an HTTP 403, 408 or 429 is tried once more', lim.length === 0, lim.join('; '));
     }
     // ---- "present" re-checks the executable against the hash its .ok recorded; a .ok without that hash is not trusted
     {
