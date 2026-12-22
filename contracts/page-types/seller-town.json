@@ -1,0 +1,410 @@
+{
+ "id": "seller-town",
+ "label": "Seller page for a town",
+ "formId": "seller",
+ "form": {
+  "label": "Ask about your home",
+  "fields": {
+   "name": {
+    "type": "text",
+    "label": "Your name",
+    "max": 120,
+    "required": true
+   },
+   "email": {
+    "type": "email",
+    "label": "Email",
+    "required": true
+   },
+   "phone": {
+    "type": "phone",
+    "label": "Phone"
+   },
+   "message": {
+    "type": "text",
+    "label": "Address of the home and your question",
+    "max": 2000
+   }
+  },
+  "consent": {
+   "notice": "form-consent"
+  }
+ },
+ "consent": {
+  "title": "Text me",
+  "text": "I agree that {businessName} may text, call or email me about my request. Message frequency varies. Message and data rates may apply. Reply STOP to stop, HELP for help. Consent is not a condition of purchase."
+ },
+ "sections": [
+  {
+   "id": "hero",
+   "needs": [],
+   "fields": {
+    "heading": {
+     "type": "text",
+     "max": 90,
+     "required": true
+    },
+    "lead": {
+     "type": "text",
+     "max": 300
+    },
+    "action": {
+     "type": "text",
+     "max": 40
+    },
+    "sources": {
+     "type": "list",
+     "of": {
+      "name": {
+       "type": "text",
+       "max": 120,
+       "required": true
+      },
+      "url": {
+       "type": "url",
+       "required": true
+      },
+      "date": {
+       "type": "date",
+       "required": true
+      }
+     }
+    }
+   },
+   "words": {
+    "lead": "Thinking of selling in {town}? Ask {businessName} what your home could sell for.",
+    "action": "Ask about your home"
+   }
+  },
+  {
+   "id": "prices",
+   "needs": [
+    "medianSalePrice",
+    "homesSold"
+   ],
+   "fields": {
+    "heading": {
+     "type": "text",
+     "max": 90
+    },
+    "text": {
+     "type": "text",
+     "max": 400
+    },
+    "figures": {
+     "type": "list",
+     "of": {
+      "value": {
+       "type": "text",
+       "max": 40,
+       "required": true
+      },
+      "label": {
+       "type": "text",
+       "max": 120,
+       "required": true
+      }
+     }
+    },
+    "sources": {
+     "type": "list",
+     "of": {
+      "name": {
+       "type": "text",
+       "max": 120,
+       "required": true
+      },
+      "url": {
+       "type": "url",
+       "required": true
+      },
+      "date": {
+       "type": "date",
+       "required": true
+      }
+     }
+    }
+   },
+   "words": {
+    "heading": "What homes sell for in {town}",
+    "text": "These figures cover the city as a whole. A single home can sell for more or less.",
+    "figures": [
+     {
+      "value": "{medianSalePrice|money}",
+      "label": "Median sale price"
+     },
+     {
+      "value": "{homesSold|number}",
+      "label": "Homes sold in the period"
+     }
+    ]
+   }
+  },
+  {
+   "id": "days",
+   "needs": [
+    "medianDaysOnMarket"
+   ],
+   "fields": {
+    "heading": {
+     "type": "text",
+     "max": 90
+    },
+    "text": {
+     "type": "text",
+     "max": 400
+    },
+    "figures": {
+     "type": "list",
+     "of": {
+      "value": {
+       "type": "text",
+       "max": 40,
+       "required": true
+      },
+      "label": {
+       "type": "text",
+       "max": 120,
+       "required": true
+      }
+     }
+    },
+    "sources": {
+     "type": "list",
+     "of": {
+      "name": {
+       "type": "text",
+       "max": 120,
+       "required": true
+      },
+      "url": {
+       "type": "url",
+       "required": true
+      },
+      "date": {
+       "type": "date",
+       "required": true
+      }
+     }
+    }
+   },
+   "words": {
+    "heading": "Days on the market",
+    "figures": [
+     {
+      "value": "{medianDaysOnMarket|number}",
+      "label": "Median days on market in {town}"
+     }
+    ]
+   }
+  },
+  {
+   "id": "selling",
+   "needs": [],
+   "fields": {
+    "heading": {
+     "type": "text",
+     "max": 90
+    },
+    "text": {
+     "type": "text",
+     "max": 400
+    },
+    "steps": {
+     "type": "list",
+     "of": {
+      "title": {
+       "type": "text",
+       "max": 90,
+       "required": true
+      },
+      "text": {
+       "type": "text",
+       "max": 300,
+       "required": true
+      }
+     }
+    },
+    "sources": {
+     "type": "list",
+     "of": {
+      "name": {
+       "type": "text",
+       "max": 120,
+       "required": true
+      },
+      "url": {
+       "type": "url",
+       "required": true
+      },
+      "date": {
+       "type": "date",
+       "required": true
+      }
+     }
+    }
+   },
+   "words": {
+    "heading": "How selling works",
+    "steps": [
+     {
+      "title": "Talk it through",
+      "text": "You say what the home is like and when you want to move."
+     },
+     {
+      "title": "Agree on a price",
+      "text": "You see recent sales nearby and choose the asking price."
+     },
+     {
+      "title": "Get the home ready",
+      "text": "Repairs, cleaning, photos and the listing are planned before it goes on the market."
+     },
+     {
+      "title": "Offers and closing",
+      "text": "Each offer is read with you. After you accept one, escrow and the closing follow."
+     }
+    ]
+   }
+  },
+  {
+   "id": "proof",
+   "needs": [
+    "agentName",
+    "agentSince",
+    "agentSales"
+   ],
+   "fields": {
+    "heading": {
+     "type": "text",
+     "max": 90
+    },
+    "text": {
+     "type": "text",
+     "max": 400
+    },
+    "figures": {
+     "type": "list",
+     "of": {
+      "value": {
+       "type": "text",
+       "max": 40,
+       "required": true
+      },
+      "label": {
+       "type": "text",
+       "max": 120,
+       "required": true
+      }
+     }
+    },
+    "sources": {
+     "type": "list",
+     "of": {
+      "name": {
+       "type": "text",
+       "max": 120,
+       "required": true
+      },
+      "url": {
+       "type": "url",
+       "required": true
+      },
+      "date": {
+       "type": "date",
+       "required": true
+      }
+     }
+    }
+   },
+   "words": {
+    "heading": "Who you work with",
+    "text": "{agentName} of {businessName}",
+    "figures": [
+     {
+      "value": "{agentSince}",
+      "label": "Licensed since"
+     },
+     {
+      "value": "{agentSales|number}",
+      "label": "Sales closed"
+     }
+    ]
+   }
+  },
+  {
+   "id": "questions",
+   "needs": [
+    "medianSalePrice"
+   ],
+   "fields": {
+    "heading": {
+     "type": "text",
+     "max": 90
+    },
+    "text": {
+     "type": "text",
+     "max": 400
+    },
+    "items": {
+     "type": "list",
+     "of": {
+      "question": {
+       "type": "text",
+       "max": 160,
+       "required": true
+      },
+      "answer": {
+       "type": "text",
+       "max": 400,
+       "required": true
+      }
+     }
+    },
+    "sources": {
+     "type": "list",
+     "of": {
+      "name": {
+       "type": "text",
+       "max": 120,
+       "required": true
+      },
+      "url": {
+       "type": "url",
+       "required": true
+      },
+      "date": {
+       "type": "date",
+       "required": true
+      }
+     }
+    }
+   },
+   "words": {
+    "heading": "Questions and answers",
+    "items": [
+     {
+      "question": "What is the median sale price in {town}?",
+      "answer": "The median sale price in {town} is {medianSalePrice|money}."
+     },
+     {
+      "question": "Do I have to sell if I send the form?",
+      "answer": "No. Sending the form only asks {businessName} to contact you."
+     },
+     {
+      "question": "What should I send first?",
+      "answer": "The address of the home and your question are enough to start."
+     }
+    ]
+   }
+  },
+  {
+   "id": "contact",
+   "needs": [],
+   "form": true,
+   "words": {
+    "heading": "Ask about your home",
+    "button": "Send"
+   }
+  }
+ ]
+}

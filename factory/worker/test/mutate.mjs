@@ -33,6 +33,8 @@ const MUTANTS = [
   ['the urlencoded branch exists', 'if (fromForm) {\n      data = leadFromForm', 'if (false) {\n      data = leadFromForm'],
   ['the form is forwarded as JSON', 'forward = JSON.stringify(data);', 'forward = body;'],
   ['contact consent needs the tick', "if (p.get('consent') !== 'yes') delete lead.consentText;", ''],
+  ['an optional box left empty says No text consent', "if (p.get('consentOptional') === 'yes' && !lead.consentText) lead.consentText = NO_CONSENT;", ''],
+  ['only a form that says so has an optional box', "p.get('consentOptional') === 'yes' && ", ''],
   ['the tick-box itself is not an answer', "if (k === 'consent' || ", 'if (false || '],
   ['marketing consent is carried', 'if (text) lead.marketingConsent = {', 'if (false) lead.marketingConsent = {'],
   ['marketing given follows its box', "given: p.get('marketingConsent') === 'yes'", 'given: true'],

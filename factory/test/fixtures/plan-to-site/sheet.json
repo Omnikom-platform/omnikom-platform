@@ -1,0 +1,73 @@
+{
+ "version": 1,
+ "note": "Invented sheet for the plan-to-site test, in the shape of sheet.json.",
+ "tokens": {
+  "color": {
+   "page": "oklch(0.975 0.006 80)",
+   "card": "oklch(0.995 0.003 80)",
+   "ink": "oklch(0.24 0.02 260)",
+   "softInk": "oklch(0.45 0.01 260)",
+   "accent": "oklch(0.42 0.11 250)",
+   "dark": "oklch(0.24 0.03 260)",
+   "line": "oklch(0.88 0.008 80)"
+  },
+  "type": {
+   "face": {
+    "display": "Source Serif 4",
+    "text": "Source Sans 3"
+   },
+   "sizes": {
+    "hero": [
+     34,
+     56
+    ],
+    "title": [
+     26,
+     36
+    ],
+    "card": [
+     19,
+     22
+    ],
+    "body": [
+     17,
+     18
+    ],
+    "small": [
+     14,
+     14
+    ]
+   },
+   "weights": {
+    "text": 400,
+    "label": 600,
+    "title": 600
+   }
+  },
+  "space": [
+   4,
+   8,
+   12,
+   16,
+   24,
+   32,
+   48,
+   64,
+   96
+  ],
+  "section": [
+   48,
+   96
+  ],
+  "radius": {
+   "control": "8px",
+   "card": "16px"
+  },
+  "motion": {
+   "hover": "200ms cubic-bezier(0.22,1,0.36,1)",
+   "enter": "400ms cubic-bezier(0.22,1,0.36,1)",
+   "shift": "12px"
+  }
+ },
+ "kinds": {}
+}

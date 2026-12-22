@@ -1,0 +1,42 @@
+{
+ "version": 1,
+ "generatedAt": "2026-01-05",
+ "pages": [
+  {
+   "path": "/",
+   "kind": "home",
+   "location": null,
+   "title": "Demo Homes | Demo Homes",
+   "h1": "Demo Homes",
+   "metaDescription": "Demo Homes helps people in two invented towns sell and buy homes. Ask us about yours.",
+   "schema": [
+    "RealEstateAgent"
+   ]
+  },
+  {
+   "path": "/home-value-alpha/",
+   "kind": "money",
+   "cluster": "c-home-value-alpha",
+   "location": "Alpha, ST",
+   "title": "Home Value in Alpha, ST | Demo Homes",
+   "h1": "Home Value in Alpha, ST",
+   "metaDescription": "Home value in Alpha, ST: what homes sell for there, how long it takes and how to ask Demo Homes about yours.",
+   "schema": [
+    "Service",
+    "FAQPage"
+   ]
+  },
+  {
+   "path": "/homes-in-beta/",
+   "kind": "money",
+   "cluster": "c-homes-in-beta",
+   "location": "Beta, ST",
+   "title": "Homes in Beta, ST | Demo Homes",
+   "h1": "Homes in Beta, ST",
+   "metaDescription": "Homes in Beta, ST: what to know before you start, and how to reach Demo Homes about one.",
+   "schema": [
+    "Service"
+   ]
+  }
+ ]
+}
