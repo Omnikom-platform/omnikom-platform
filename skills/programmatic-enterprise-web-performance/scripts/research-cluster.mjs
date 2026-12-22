@@ -25,7 +25,7 @@ import { tierFromSuggestion } from "./research-autocomplete.mjs";
 import { clusterByOverlap } from "./lib-growth.mjs";
 import { headTerm, tokens as textTokens } from "./lib-text.mjs";
 import { placesIn } from "./lib-growth.mjs";
-import { hasPlaceholder, Blocked, context, needBusiness, runCli, readStep, writeStep, knownPlaces, allPlaces, placeInQuery, normQuery, sameQuery, sameService, labelNamedIn, isLocalBusiness, US_STATE_CODES, normUrl, slug, factor, notMeasured, localeOf } from "./research-lib.mjs";
+import { hasPlaceholder, Blocked, context, needBusiness, runCli, readStep, writeStep, knownPlaces, allPlaces, placeInQuery, normQuery, sameQuery, sameService, labelNamedIn, isLocalBusiness, demandCaptures, otherDeal, US_STATE_CODES, normUrl, slug, factor, notMeasured, localeOf } from "./research-lib.mjs";
 
 // A result is identified by its URL. A legacy capture holds only domains: a niche domain then stands for its one page (it rarely ranks two
 // pages for a query), while a portal (a domain that fills many results pages) is told apart by domain + title.
@@ -58,6 +58,7 @@ export function buildUniverse(ctx) {
     if (patch.value && !row.value) row.value = patch.value;
     if (patch.location) row.location = patch.location;
     if (patch.seed) { row.seed = true; row.service = patch.service || null; }
+    if (patch.demand) row.demand = true; // a suggestion read from outside the area
     if (patch.sharedWith) row.sharedWith = [...new Set([...(row.sharedWith || []), ...patch.sharedWith])];
     U.set(q, row);
   };
@@ -71,8 +72,8 @@ export function buildUniverse(ctx) {
     up(q, { source: "gsc", volume: { ...f, value: g.imp, estimate: true, unit: "Search Console impressions of OUR site (a lower bound of demand, not a search count)", location: gscDoc.country ? String(gscDoc.country).toUpperCase() : "all countries in the export" } });
   }
   for (const k of readStep(ctx, "existing")?.keywords || []) up(k.query, { source: "existing", volume: k.volume, sharedWith: k.sharedWith });
-  for (const r of readStep(ctx, "autocomplete")?.rows || []) up(r.suggestion, { source: "autocomplete", volume: tierFromSuggestion(r) });
-  for (const c of readStep(ctx, "serp")?.captures || []) up(c.query, { source: "serp" });
+  for (const r of readStep(ctx, "autocomplete")?.rows || []) up(r.suggestion, { source: "autocomplete", volume: tierFromSuggestion(r), demand: r.use === "demand" });
+  for (const c of demandCaptures(readStep(ctx, "serp"), b)) up(c.query, { source: "serp" });
   for (const row of U.values()) {
     const order = ["kwp", "bing", "gsc", "autocomplete", "existing"];
     const src = order.find((s) => row.volumes[s]?.value != null && row.volumes[s].value !== 0) || order.find((s) => row.volumes[s]?.value != null); // a measured 0 yields to any signal of demand
@@ -124,18 +125,20 @@ export function mergeTokenOverlap(raw, { rows, placeOf }) {
 }
 export function clusterQueries({ universe, captures, engine = "google", shared = 4, maxClusters = 80, places = [], locale = "en-US" }) {
   const stateless = (q) => { const m = q.match(/^(.*) ([a-z]{2})$/); return m && Object.values(US_STATE_CODES).includes(m[2]) ? m[1] : q; };
-  const capOf = new Map();
-  for (const c of captures.filter((c) => c.status !== "BLOCKED").sort((a, b) => String(b.capturedAt).localeCompare(String(a.capturedAt)))) {
+  const capOf = new Map(), far = (c) => c.use === "demand"; // a page read in the town always goes before one read from outside, also a newer one
+  for (const c of captures.filter((c) => c.status !== "BLOCKED").sort((a, b) => far(a) - far(b) || String(b.capturedAt).localeCompare(String(a.capturedAt)))) {
     const prefer = c.engine === engine;
     const key = `${normQuery(c.query)}|${c.device}`;
     const have = capOf.get(key);
-    if (!have || (prefer && !have._prefer)) capOf.set(key, { ...c, _prefer: prefer }); // newest first, wanted engine beats the other
+    if (!have || (prefer && !have._prefer && !(far(c) && !far(have)))) capOf.set(key, { ...c, _prefer: prefer }); // newest first, wanted engine beats the other
   }
-  const capOne = (q) => [...capOf.entries()].filter(([k]) => k.startsWith(q + "|")).map(([, v]) => v).sort((a, b) => Number(b._prefer) - Number(a._prefer))[0] || null;
-  const capFor = (q, seed) => capOne(q) || (seed ? capOne(stateless(q)) : null); // D2: the capture of "x in city" counts for the seed "x in city st"
+  const capOne = (q) => [...capOf.entries()].filter(([k]) => k.startsWith(q + "|")).map(([, v]) => v).sort((a, b) => far(a) - far(b) || Number(b._prefer) - Number(a._prefer))[0] || null;
+  const capFor = (q, seed) => [capOne(q), seed ? capOne(stateless(q)) : null].filter(Boolean).sort((a, b) => far(a) - far(b))[0] || null; // D2: the capture of "x in city" counts for the seed "x in city st"
+  // KEEP-GOOGLE-DATA: two towns' searches never merge on results read from outside (a domain's home page shows for every town); a bare home address is then told apart by its title
+  const demandKey = (q, cap, o) => (cap.use !== "demand" ? null : `${placeInQuery(q, places)?.label || ""}|${/^https?:\/\/[^/]+\/?$/.test(o.url || "") ? `${o.domain}|${String(o.title || "").toLowerCase()}` : resultKey(o, portals)}`);
   const portals = portalDomains(captures.filter((c) => c.engine === engine));
   const byQuery = new Map(universe.map((u) => [u.query, u]));
-  const rows = universe.map((u) => { const cap = capFor(u.query, u.seed && u.location); return { query: u.query, seed: !!u.seed, service: u.service || null, location: u.location || null, volume: score(u.volume), difficulty: typeof u.difficulty?.value === "number" ? u.difficulty.value : null, top10: cap ? cap.organic.slice(0, 10).map((o) => resultKey(o, portals)) : null, cap }; });
+  const rows = universe.map((u) => { const cap = capFor(u.query, u.seed && u.location); return { query: u.query, seed: !!u.seed, service: u.service || null, location: u.location || null, volume: score(u.volume), difficulty: typeof u.difficulty?.value === "number" ? u.difficulty.value : null, top10: cap ? cap.organic.slice(0, 10).map((o) => demandKey(u.query, cap, o) ?? resultKey(o, portals)) : null, cap }; });
   const heads = new Map();
   // The head term (9.1: "joins the captured query whose head term equals its own") has place names removed, so taken alone it would pour "realtor in manteca ca" into the
   // cluster of "realtor in tracy ca" whenever Manteca has no capture, and a local site needs a page per city (06 TR-232 builds families out of clusters that differ only by place).
@@ -155,7 +158,18 @@ export function clusterQueries({ universe, captures, engine = "google", shared =
     if (A.some((a) => B.some((b) => b.filter((k) => a.includes(k)).length >= shared))) { seedClusters[i].members.push(...seedClusters[j].members.map((m) => ({ ...m, via: "serp-overlap" }))); seedClusters[i].serp = true; seedClusters.splice(j, 1); j--; }
   }
   const free = rows.filter((r) => !(r.seed && r.service)); // a seed with no service of its own (--query, --file, an industry pack) clusters the old way, but its cluster is never cut either
-  const merged = mergeTokenOverlap(clusterByOverlap(free, { overlap: shared, headOf: headKey }), { rows: free, placeOf });
+  const overlapped = mergeTokenOverlap(clusterByOverlap(free, { overlap: shared, headOf: headKey }), { rows: free, placeOf });
+  // KEEP-GOOGLE-DATA: a group with no localized results page (none, or demand pages only) that is the same search as another group, in the same place, joins it: two
+  // targets for one search fail the validator, and a seed gets its rivals and page type from the demand page of "x in town". A localized page keeps its own group.
+  // Only for a client that holds something read from outside: with everything read in the town the groups stay as they were. Buying and selling never join (otherDeal).
+  const soft = (c) => c.members.every((m) => { const cap = rowOf.get(m.query).cap; return !cap || cap.use === "demand"; });
+  const homes = [...seedClusters, ...overlapped.filter((c) => !soft(c))], folded = new Set(), outside = captures.some(far) || universe.some((u) => u.demand);
+  if (outside) for (const c of overlapped.filter(soft)) {
+    const place = placeOf(c.primary), home = homes.find((h) => h.members.some((m) => placeOf(m.query) === place && collides(c.primary, m.query, place)) && !h.members.some((m) => c.members.some((x) => otherDeal(x.query, m.query))));
+    if (!home) { homes.push(c); continue; }
+    home.members.push(...c.members.map((m) => ({ ...m, via: "token-overlap" }))); home.serp = home.serp || c.serp; folded.add(c);
+  }
+  const merged = overlapped.filter((c) => !folded.has(c));
   const hasSeed = (c) => c.members.some((m) => seedAll.has(m.query)), raw = [...seedClusters, ...merged.filter(hasSeed), ...merged.filter((c) => !hasSeed(c)).slice(0, maxClusters)].sort((a, b) => rowOf.get(b.primary).volume - rowOf.get(a.primary).volume || cmpCode(a.primary, b.primary));
   const sharedWith = (q, members) => { // the most results q shares with another captured member
     const a = new Set(rowOf.get(q).top10 || []); let best = 0, of = 0;
@@ -165,12 +179,13 @@ export function clusterQueries({ universe, captures, engine = "google", shared =
   const used = new Set(), seedQueries = seedAll;
   return raw.map((c) => {
     const head = byQuery.get(c.primary), hr = rowOf.get(c.primary);
-    const capMember = hr.cap ? c.primary : c.members.find((m) => m.serp)?.query; // the capture that stands for the cluster: the primary's, else the biggest captured member's
+    const near = (q) => { const k = rowOf.get(q).cap; return !!k && !far(k); };
+    const capMember = near(c.primary) ? c.primary : c.members.find((m) => near(m.query))?.query || (hr.cap ? c.primary : c.members.find((m) => m.serp)?.query); // the capture that stands for the cluster: the primary's, else the biggest captured member's
     const cap = capMember ? rowOf.get(capMember).cap : null;
     let id = `c-${slug(head.query)}`; for (let n = 2; used.has(id); n++) id = `c-${slug(head.query)}-${n}`; used.add(id);
     const identity = cap ? (cap.organic.some((o) => o.url) ? "url" : "domain (portals: domain+title); the capture holds no URLs") : null;
-    const basis = (m) => (m.via === "primary" ? (hr.cap ? "head" : "no capture") : m.via === "serp-overlap" ? sharedWith(m.query, c.members) : m.via === "head-term" ? "head term (no SERP of its own)" : m.via === "token-overlap" ? "token-overlap (no SERP of its own)" : "no capture");
-    return { id, sharedWith: [...new Set(c.members.flatMap((m) => byQuery.get(m.query)?.sharedWith || []))], head: head.query, place: rowOf.get(head.query).seed ? labelNamedIn(head.query, rowOf.get(head.query).location) : placeOf(head.query), fromSeed: c.members.some((m) => seedQueries.has(m.query)), serp: c.serp, captureOfHead: cap ? { id: cap.id, engine: cap.engine, capturedAt: cap.capturedAt, device: cap.device, location: cap.locationLabel, file: cap.file, ...(capMember !== c.primary ? { fromMember: capMember } : {}) } : null, identity, queries: c.members.map((m) => ({ query: m.query, basis: basis(m) })), sources: head.sources, volume: head.volume, volumeSource: head.volumeSource, value: head.value };
+    const basis = (m) => (m.via === "primary" ? (hr.cap ? "head" : "no capture") : m.via === "serp-overlap" ? sharedWith(m.query, c.members) : m.via === "head-term" ? "head term (no SERP of its own)" : m.via === "token-overlap" ? (rowOf.get(m.query).cap ? "token-overlap (its own page was read from outside the area)" : "token-overlap (no SERP of its own)") : "no capture");
+    return { id, sharedWith: [...new Set(c.members.flatMap((m) => byQuery.get(m.query)?.sharedWith || []))], head: head.query, place: rowOf.get(head.query).seed ? labelNamedIn(head.query, rowOf.get(head.query).location) : placeOf(head.query), fromSeed: c.members.some((m) => seedQueries.has(m.query)), serp: c.serp, captureOfHead: cap ? { id: cap.id, engine: cap.engine, capturedAt: cap.capturedAt, device: cap.device, location: cap.locationLabel, file: cap.file, ...(cap.use ? { use: cap.use } : {}), ...(capMember !== c.primary ? { fromMember: capMember } : {}) } : null, identity, queries: c.members.map((m) => ({ query: m.query, basis: basis(m) })), sources: head.sources, volume: head.volume, volumeSource: head.volumeSource, value: head.value };
   });
 }
 
@@ -179,7 +194,7 @@ export async function run(ctx, { engine = "google", shared = 4, maxClusters = 80
   const universe = buildUniverse(ctx);
   if (!universe.length) throw new Blocked("no queries at all: write research/seeds.json (research-seeds.mjs), or connect Search Console / Bing / a Keyword Planner export, or import captures");
   const serp = readStep(ctx, "serp");
-  const captures = serp?.status === "ok" ? serp.captures : [];
+  const captures = serp?.status === "ok" ? demandCaptures(serp, b) : [];
   const places = allPlaces(ctx, (n) => readStep(ctx, n));
   const clusters = clusterQueries({ universe, captures, engine, shared, maxClusters, places, locale: localeOf(ctx.market) });
   const portals = portalDomains(captures.filter((c) => c.engine === engine));

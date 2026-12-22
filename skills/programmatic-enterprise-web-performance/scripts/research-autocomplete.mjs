@@ -9,7 +9,7 @@
 // Output: research/autocomplete.json { rows:[{seed, suggestion, position, engine, ...}], rejected }.
 import fs from "node:fs";
 import path from "node:path";
-import { Blocked, J, ageDays, context, needBusiness, runCli, writeStep, writeBlocked, normQuery, hasPlaceholder, isLocalBusiness, isNationalPlace, footerOutsideUS } from "./research-lib.mjs";
+import { Blocked, J, ageDays, context, needBusiness, runCli, writeStep, writeBlocked, normQuery, hasPlaceholder, isLocalBusiness, isNationalPlace, footerOutsideUS, demandRefusal } from "./research-lib.mjs";
 
 const UNBLOCK = "the main session captures autocomplete in the owner's browser: type each seed from research/capture-requests.json (autocompleteRequests) slowly into the search box, do not press Enter, save the suggestion list as <pewp>/captures/autocomplete/<id>.<engine>.json (format in stages/research.md); at least 45 s between seeds, stop at the first robot check";
 
@@ -47,14 +47,20 @@ export async function run(ctx, { dir = null, maxAgeDays = 30 } = {}) {
     const locationLabel = national ? `NATIONAL (United States requested): ${j.location.footer || "no footer recorded"}` : localized ? j.location.requested : `NOT LOCALIZED (baseline): ${j.location.footer || "no footer location recorded"}`;
     j.suggestions.forEach((s, i) => { const q = normQuery(s); if (q && !hasPlaceholder(q)) rows.push({ seed: normQuery(j.seed), suggestion: q, position: i + 1, engine: String(j.engine).toLowerCase(), language: j.language, capturedAt: j.capturedAt, browser: j.browser || null, locationLabel, localized, ...(national ? { scope: "national" } : {}), file, ageDays: Math.round(ageDays(j.capturedAt) * 10) / 10, stale: ageDays(j.capturedAt) > maxAgeDays }); });
   }
-  // AMRIT-LIST D4 (e): suggestions made from another place (not localized to the requested city) are set aside for a local business: they name that other place's searches ("homes for sale cairo")
-  const local = isLocalBusiness(needBusiness(ctx)), setAside = local ? rows.filter((r) => !r.localized).length : 0;
-  const kept = local ? rows.filter((r) => r.localized) : rows;
-  return writeStep(ctx, "autocomplete", { dir: d, maxAgeDays, files: files.length, seeds: [...new Set(kept.map((r) => r.seed))], rejected, ...(setAside ? { setAsideNotLocalized: setAside } : {}), rows: kept });
+  // D4 (e) + KEEP-GOOGLE-DATA: a suggestion from another place is kept for demand only when ITS OWN text (never the seed) names a client town; the rest belongs to another place's searches ("homes for sale cairo") and is counted by reason
+  const business = needBusiness(ctx), local = isLocalBusiness(business), reasons = {};
+  const kept = !local ? rows : rows.flatMap((r) => {
+    if (r.localized) return [r];
+    const why = demandRefusal(r.suggestion, business);
+    if (!why) return [{ ...r, use: "demand" }];
+    reasons[why] = (reasons[why] || 0) + 1; return [];
+  });
+  const setAside = rows.length - kept.length;
+  return writeStep(ctx, "autocomplete", { dir: d, maxAgeDays, files: files.length, seeds: [...new Set(kept.map((r) => r.seed))], rejected, ...(setAside ? { setAsideNotLocalized: setAside, setAsideReasons: reasons } : {}), rows: kept });
 }
 
 // AUDIT-MINUTES decision 4: the run line counts what it set aside; "0 suggestions for 0 seeds" beside 30 capture files said nothing
-export function runLine(r) { return `${r.rows.length} suggestions kept for ${r.seeds.length} seeds from ${r.files} capture files, ${r.setAsideNotLocalized || 0} set aside as not localized, ${r.rejected.length} files rejected`; }
+export function runLine(r) { return `${r.rows.length} suggestions kept for ${r.seeds.length} seeds from ${r.files} capture files, ${r.setAsideNotLocalized || 0} set aside as not localized, ${r.rejected.length} files rejected${r.rows.some((x) => x.use === "demand") ? `; ${r.rows.filter((x) => x.use === "demand").length} of the kept are for demand only` : ""}${r.setAsideReasons ? `; set aside: ${Object.entries(r.setAsideReasons).map(([k, n]) => `${k} ${n}`).join(", ")}` : ""}`; }
 await runCli(import.meta.url, "node research-autocomplete.mjs <target> [--dir DIR] [--max-age-days 30] [--cwd DIR]", [], async (a) => {
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
   const r = await run(ctx, { dir: a.get("dir"), maxAgeDays: a.num("max-age-days", 30) });

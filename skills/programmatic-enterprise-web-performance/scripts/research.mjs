@@ -26,7 +26,7 @@ import { markStage } from "./state.mjs";
 import { sha256, signedCopy } from "./approve.mjs";
 import { RuleMissing } from "./lib-rules.mjs";
 import { matchPages, pageTypeOf, pageTypeOfPage, schemaInfoOf } from "./lib-growth.mjs";
-import { Blocked, Usage, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness, noSite, NO_SITE } from "./research-lib.mjs";
+import { demandCaptures, otherDeal, Blocked, Usage, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness, noSite, NO_SITE } from "./research-lib.mjs";
 import * as existing from "./research-existing.mjs";
 import * as seeds from "./research-seeds.mjs";
 import * as gsc from "./research-gsc.mjs";
@@ -150,15 +150,17 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
     const head = cl.head, memberCaps = cl.queries.flatMap((m) => capsOf(m.query));
     const headCap = cl.captureOfHead ? captures.find((c) => c.file === cl.captureOfHead.file) : null;
     const place = placeInQuery(head, places);
-    const localPackSeen = memberCaps.filter((c) => c.engine === "google").length > 0 && memberCaps.filter((c) => c.engine === "google" && c.features.includes("local_pack")).length * 2 >= memberCaps.filter((c) => c.engine === "google").length;
+    const seenHere = memberCaps.filter((c) => c.engine === "google" && c.use !== "demand"); // a demand page says nothing about the map pack
+    const localPackSeen = seenHere.length > 0 && seenHere.filter((c) => c.features.includes("local_pack")).length * 2 >= seenHere.length;
     // 9.2 intent: the head capture's SERP (features + organic results) feeds rules 1-4; a cluster without a capture is judged on the query alone.
     const locale = localeOf(b.market);
     const intent = classifyIntent(head, { places, brand, localPackSeen, serp: headCap ? { features: headCap.features || [], organic: headCap.organic || [] } : null, locale, extraModifiers: b.intentModifiers || null });
     const location = place ? place.label : intent === "local" ? (b.rankTracking?.locations?.[0] || b.locations?.[0]?.name || null) : null;
     // serp features
     // the queries of one cluster share their results, so the features seen on any of their captures (same engine and device) belong to the cluster
-    const sameSerp = headCap ? memberCaps.filter((c) => c.engine === headCap.engine && c.device === headCap.device) : [];
-    const serpFeatures = headCap ? fact([...new Set(sameSerp.flatMap((c) => c.features))].sort(), `${headCap.engine} results captured in the browser (${headCap.browser || "browser"}), ${sameSerp.length} capture(s) of this cluster's queries, head ${headCap.status}`, `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel, device: headCap.device })
+    const sameSerp = headCap ? memberCaps.filter((c) => c.engine === headCap.engine && c.device === headCap.device && c.use === headCap.use) : [];
+    const demand = headCap?.use === "demand";
+    const serpFeatures = demand ? fact([], "FEATURES NOT CAPTURED: this results page was read from outside the area and is used for demand only; the empty list means UNKNOWN", `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel, device: headCap.device }) : headCap ? fact([...new Set(sameSerp.flatMap((c) => c.features))].sort(), `${headCap.engine} results captured in the browser (${headCap.browser || "browser"}), ${sameSerp.length} capture(s) of this cluster's queries, head ${headCap.status}`, `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel, device: headCap.device })
       : fact([], "NOT CAPTURED: no browser capture of this query yet (research/capture-requests.json); the empty list means UNKNOWN, not 'no features'", iso(), null, {});
     const others = headCap ? headCap.organic.filter((o) => o.domain !== own && !o.domain.endsWith("." + own)) : [];
     const top = others.filter((o) => o.url).slice(0, 3); // the contract wants absolute URLs; a capture that holds only domains yields none
@@ -209,7 +211,7 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
       ...(cl.sharedWith?.length ? { sharedWith: cl.sharedWith } : {}), // the source section also names another business: the owner decides
       requiredEntities: allEntities, questions: [...qs.values()].slice(0, 15), targetPage,
       priority: Math.round(impact * ease * 100) / 100,
-      _why: { targetWhy, basis: cl.queries.map((m) => m.basis), winnersBasis: win?.basis || null, topDomains: others.slice(0, 3).map((o) => o.domain), captureHasUrls: others.some((o) => o.url) },
+      _why: { targetWhy, basis: cl.queries.map((m) => m.basis), winnersBasis: win?.basis || null, topDomains: others.slice(0, 3).map((o) => o.domain), captureHasUrls: others.some((o) => o.url), ...(demand ? { demand: true } : {}) },
     });
   }
   out.sort((a, c) => c.priority - a.priority || a.primaryQuery.localeCompare(c.primaryQuery));
@@ -246,7 +248,7 @@ export function checkTargets(t) {
   }
   const prim = (t.clusters || []).map((c) => c.primaryQuery);
   const cls = t.clusters || [];
-  for (let i = 0; i < prim.length; i++) for (let j = i + 1; j < prim.length; j++) if ((cls[i].location ?? null) === (cls[j].location ?? null) && (cls[i].location ? namesCity(prim[i], cls[i].location) === namesCity(prim[j], cls[i].location) && sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j]))) errs.push(`cannibalisation: "${prim[i]}" and "${prim[j]}" are the same query (>= 80% token overlap)`);
+  for (let i = 0; i < prim.length; i++) for (let j = i + 1; j < prim.length; j++) if ((cls[i].location ?? null) === (cls[j].location ?? null) && (cls[i].location ? namesCity(prim[i], cls[i].location) === namesCity(prim[j], cls[i].location) && sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j])) && !otherDeal(prim[i], prim[j])) errs.push(`cannibalisation: "${prim[i]}" and "${prim[j]}" are the same query (>= 80% token overlap)`);
   return errs;
 }
 
@@ -257,7 +259,7 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   const vol = (x) => (x?.value == null ? "not measured" : typeof x.value === "string" ? `${x.value}, an estimate` : `${x.estimate ? "about " : ""}${x.value}${x.range ? ` (range ${x.range[0]} to ${x.range[1]})` : ""}`);
   const blocked = steps.filter((s) => s.status === "blocked"), failed = steps.filter((s) => s.status === "failed");
   const caps = S.serp?.captures || [];
-  const aiRows = S.ai?.rows || [];
+  const aiRows = S.ai?.rows || [], kept = S.serp?.forDemand || [];
   const L = [];
   L.push(`# Research: ${b.name} (${b.domain}), ${iso().slice(0, 10)}`, "");
   L.push(`**Short answer:** ${cl.length} search topics (clusters) found for ${b.name} in ${b.market?.country || ctx.market.country}; ${cl.filter((c) => !/^NOT CAPTURED/.test(c.serpFeatures.source)).length} have a captured results page, ${cl.filter((c) => typeof c.volume.value === "number").length} have a measured demand number${tier.length ? ` and ${tier.length} rest on a free demand-tier estimate (no count)` : ""}, ${blocked.length} of ${steps.length} research steps are BLOCKED${failed.length ? `, ${failed.length} FAILED` : ""}. ${blocked.length ? "Nothing blocked was filled in from memory." : ""}`, "");
@@ -279,12 +281,15 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   }
   L.push("", "Priority is computed (demand x intent weight x ease), not measured: transactional and local searches weigh 3, commercial 2, informational 1; ease is 3 when we already rank in the top 20, 2 when a page exists, 1 when it must be built. Use it to order work, not to forecast traffic.", "");
   L.push("## 2. What the results pages look like", "");
-  if (!caps.length) L.push("BLOCKED: no captured results pages yet. The main session captures them in the owner's browser (list: research/capture-requests.json).", "");
+  if (kept.length) L.push(`${kept.length} results page(s) were read from outside your area. They are used for search topics, page types, rivals, wording and questions only; they say nothing about where you stand or about the map.`, "");
+  if (!caps.length && !kept.length) L.push("BLOCKED: no captured results pages yet. The main session captures them in the owner's browser (list: research/capture-requests.json).", "");
   else {
-    const g = caps.filter((c) => c.engine === "google");
-    L.push(`${caps.length} captures (${g.length} Google, ${caps.length - g.length} Bing); ${caps.filter((c) => !c.location.localized).length} are NOT LOCALIZED (the page footer did not show the searched city, so they show what a searcher at the capture machine sees, not in the city). ${g.filter((c) => c.aiOverview.present).length} of ${g.length} Google captures show an AI Overview; ${g.filter((c) => c.features.includes("local_pack")).length} show a map pack. Portals that fill many results pages: ${S.clusters?.portals?.join(", ") || "none detected (needs 4+ captures)"}.`, "");
+    if (caps.some((c) => c.status !== "BLOCKED") || !kept.length) {
+      const g = caps.filter((c) => c.engine === "google");
+      L.push(`${caps.length} captures (${g.length} Google, ${caps.length - g.length} Bing); ${caps.filter((c) => !c.location.localized).length} are NOT LOCALIZED (the page footer did not show the searched city, so they show what a searcher at the capture machine sees, not in the city). ${g.filter((c) => c.aiOverview.present).length} of ${g.length} Google captures show an AI Overview; ${g.filter((c) => c.features.includes("local_pack")).length} show a map pack. Portals that fill many results pages: ${S.clusters?.portals?.join(", ") || "none detected (needs 4+ captures)"}.`, "");
+    }
     L.push("| Search | Winning format | Top 3 (competitors) | Features |", "|---|---|---|---|");
-    cl.filter((c) => !/^NOT CAPTURED/.test(c.serpFeatures.source)).slice(0, 25).forEach((c) => L.push(`| ${c.primaryQuery} | ${c.winningFormat} | ${(c.competitorsTop3.length ? c.competitorsTop3.map((x) => x.domain) : why[c.id]?.topDomains || []).join(", ") || "-"} | ${f(c.serpFeatures) || "none"} |`));
+    cl.filter((c) => !/^NOT CAPTURED/.test(c.serpFeatures.source)).slice(0, 25).forEach((c) => L.push(`| ${c.primaryQuery} | ${c.winningFormat} | ${(c.competitorsTop3.length ? c.competitorsTop3.map((x) => x.domain) : why[c.id]?.topDomains || []).join(", ") || "-"} | ${why[c.id]?.demand ? "not used" : f(c.serpFeatures) || "none"} |`));
     L.push("");
   }
   const dm = S.serp?.deviceMismatch;
@@ -370,7 +375,7 @@ export async function run(ctx, o = {}) {
   if (o.forums || o.forumQueries?.length) S.forums = await step("forum questions", () => forums.run(ctx, { queries: o.forumQueries?.length ? o.forumQueries : seedList.slice(0, 6), subreddits: o.subreddits || [] }), (r) => `${r.questions.length} questions${r.stoppedBy ? ", stopped by " + r.stoppedBy : ""}`); else skip("forum questions", "not requested (--forums)");
   // 4 SERP captures
   const seenDir = new Set(), extraDirs = [...(o.captureDirs || []), ...(o.useExistingCaptures ? S.existing?.serpDirs || [] : [])].map((d) => path.resolve(d)).filter((d) => { const k = d.toLowerCase(); if (seenDir.has(k)) return false; seenDir.add(k); return true; }); // the same folder named twice is read once
-  S.serp = await step("SERP captures", () => serp.run(ctx, { dirs: extraDirs.length ? [path.join(ctx.pewp, "captures", "serp"), ...extraDirs] : [], defaultDevice: o.device || null, maxAgeDays: age }), (r) => `${r.counts.captures} captures, ${r.counts.rejected} rejected, ${r.counts.stale} stale`);
+  S.serp = await step("SERP captures", () => serp.run(ctx, { dirs: extraDirs.length ? [path.join(ctx.pewp, "captures", "serp"), ...extraDirs] : [], defaultDevice: o.device || null, maxAgeDays: age }), (r) => `${r.counts.captures} captures, ${r.counts.rejected} rejected, ${r.counts.stale} stale${r.counts.forDemand != null ? `, ${r.counts.forDemand} kept for demand only` : ""}`);
   // 4b autocomplete suggestions captured by the main session (never fetched by a script)
   if (fs.existsSync(path.join(ctx.pewp, "captures", "autocomplete"))) S.autocomplete = await step("autocomplete suggestions", () => autocomplete.run(ctx, { maxAgeDays: age }), (r) => autocomplete.runLine(r));
   else skip("autocomplete suggestions", "no captures yet; the seeds to type are in research/capture-requests.json (autocompleteRequests)");
@@ -403,7 +408,7 @@ export async function run(ctx, o = {}) {
   writeRequests(ctx, req);
   S.serp = readStep(ctx, "serp"); S.clusters = readStep(ctx, "clusters"); S.competitors = readStep(ctx, "competitors"); S.ai = readStep(ctx, "ai-citations"); S.wiki = readStep(ctx, "wiki"); S.forums = readStep(ctx, "forums"); S.gsc = readStep(ctx, "gsc"); S.winners = readStep(ctx, "winners"); S.assets = readStep(ctx, "assets"); S.citations = readStep(ctx, "citations"); S.autocomplete = readStep(ctx, "autocomplete");
   if (S.clusters?.status !== "ok") { const m = "no query universe, so no clusters: give seeds (--service), connect Search Console / Bing, supply a Keyword Planner CSV, or import captures"; W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps }); throw new Blocked(m); }
-  const built = buildTargets(ctx, { clusters: S.clusters.clusters, captures: S.serp?.status === "ok" ? S.serp.captures : [], portals: S.clusters.portals || [], wikiDoc: S.wiki, forumsDoc: S.forums, gscDoc: S.gsc?.status === "ok" ? S.gsc : null, pages: existingPages(ctx), winnersDoc: S.winners?.status === "ok" ? S.winners : null });
+  const built = buildTargets(ctx, { clusters: S.clusters.clusters, captures: S.serp?.status === "ok" ? demandCaptures(S.serp, b) : [], portals: S.clusters.portals || [], wikiDoc: S.wiki, forumsDoc: S.forums, gscDoc: S.gsc?.status === "ok" ? S.gsc : null, pages: existingPages(ctx), winnersDoc: S.winners?.status === "ok" ? S.winners : null });
   // The contract (T-004) wants a real number in volume: a search no source has measured is listed, never given a made-up number.
   const noDemand = (c) => c.seed !== true && (c.volume.value == null || c.volume.value === 0); // a measured 0 is no demand: such a NON-SEED search is not a target either (a seed always is: D10)
   let clusters = built.filter((c) => !noDemand(c)), unmeasured = built.filter(noDemand);
@@ -458,7 +463,7 @@ export function captureRequests(ctx, S, o) {
     items.push({ query: q, engine, device, location: placeInQuery(q, places)?.label || b.rankTracking?.locations?.[0] || null, language: b.market.language });
   }
   const cap = o.maxRequests ?? items.length;   // no hidden cut: an explicit --max-requests truncates, and "truncated" then says how many
-  const ac = readStep(ctx, "autocomplete"), covered = new Set((ac?.rows || []).filter((r) => !r.stale).map((r) => `${r.engine}|${r.seed}`));
+  const ac = readStep(ctx, "autocomplete"), covered = new Set((ac?.rows || []).filter((r) => !r.stale && r.use !== "demand").map((r) => `${r.engine}|${r.seed}`));
   // PHRASES: at most 10 of the seeds Claude proposed (source "claude" in seeds.json) are typed into the autocomplete boxes; the rest are measured by Bing only
   const claudeSeeds = new Set((readStep(ctx, "seeds")?.queries || []).filter((s) => s.source === "claude").map((s) => normQuery(s.query))); let claudeTaken = 0;
   const askable = (fromSeeds ? heads : heads.slice(0, 20)).filter((q) => !claudeSeeds.has(normQuery(q)) || ++claudeTaken <= 10);

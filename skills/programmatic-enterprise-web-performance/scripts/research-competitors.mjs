@@ -19,7 +19,7 @@ import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { detectLicences, licenceDetectFor, LICENCE_DEFAULT } from "./lib-industry.mjs";
-import { Blocked, J, W, listFile, iso, ageDays, context, needBusiness, runCli, readStep, writeStep, writeBlocked, factor, fact, domainOf, pace } from "./research-lib.mjs";
+import { Blocked, J, W, listFile, iso, ageDays, context, needBusiness, runCli, readStep, writeStep, writeBlocked, factor, fact, domainOf, pace, demandCaptures } from "./research-lib.mjs";
 import { cachedRelease, defaultCache } from "./authority.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -246,7 +246,7 @@ export function pickCompetitors(ctx, { max = 12, extra = [], fromBusiness = true
   const add = (d, n) => { d = domainOf(d); if (d && d !== own && !d.endsWith("." + own)) score.set(d, (score.get(d) || 0) + n); };
   if (fromBusiness) (ctx.business?.competitors || []).forEach((d) => add(d, 1e6));
   extra.forEach((d) => add(d, 1e6));
-  for (const c of readStep(ctx, "serp")?.captures || []) for (const o of c.organic.slice(0, 5)) add(o.domain, o.position <= 3 ? 2 : 1);
+  for (const c of demandCaptures(readStep(ctx, "serp"), ctx.business)) for (const o of c.organic.slice(0, 5)) add(o.domain, o.position <= 3 ? 2 : 1);
   return [...score].sort((a, b) => b[1] - a[1]).slice(0, max).map(([d]) => d);
 }
 

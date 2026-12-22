@@ -9,7 +9,7 @@
 // old text captures) is served from the competitor audits already cached (research/competitors.json, imported audits): no request at all.
 // Output: research/winners.json { clusters:[{clusterId, head, basis, pages, entities, format, wordRange}] }.
 import path from "node:path";
-import { Blocked, iso, context, needBusiness, runCli, readStep, writeStep, writeBlocked, fact, tokens, pathOf, classifyIntent, allPlaces, localeOf } from "./research-lib.mjs";
+import { Blocked, iso, context, needBusiness, runCli, readStep, writeStep, writeBlocked, fact, tokens, pathOf, classifyIntent, allPlaces, localeOf, demandCaptures } from "./research-lib.mjs";
 import { auditUrl } from "./research-competitors.mjs";
 import { requiredTerms } from "./lib-text.mjs";
 import { pageTypeOf } from "./lib-growth.mjs";
@@ -72,8 +72,9 @@ export function fromCachedAudits(audits, intent) {
 function candidates(ctx, { perCluster, topClusters }) {
   const cl = readStep(ctx, "clusters"), serp = readStep(ctx, "serp"), own = ctx.business.domain;
   if (cl?.status !== "ok" || serp?.status !== "ok") return null;
+  const caps = demandCaptures(serp, ctx.business);
   return cl.clusters.slice(0, topClusters).map((c) => {
-    const cap = serp.captures.find((x) => x.file === c.captureOfHead?.file) || null;
+    const cap = caps.find((x) => x.file === c.captureOfHead?.file) || null;
     const others = (cap?.organic || []).filter((o) => o.domain !== own && !o.domain.endsWith("." + own) && !SEARCH_HOST.test(o.domain));
     return { cluster: c, cap, urls: others.filter((o) => /^https?:\/\//.test(o.url || "")).slice(0, perCluster).map((o) => ({ url: o.url, position: o.position })), domains: others.slice(0, 5).map((o) => o.domain) };
   });

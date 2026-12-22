@@ -186,8 +186,10 @@ export function knownPlaces(business) {
     if (!isPlaceLabel(loc.name)) add(loc.name, st);
     for (const c of loc.serviceArea || []) add(c, st);
   }
-  return [...out.values()].sort((a, b) => b.city.length - a.city.length);
+  return withCountry([...out.values()].sort((a, b) => b.city.length - a.city.length), business);
 }
+// a client outside the US: its places carry the country, so "london uk" or "cairo egypt" is still its own town
+const withCountry = (list, business) => { const c = String(business?.market?.country || "").trim().toUpperCase().replace(/^UK$/, "GB"); return /^[A-Z]{2}$/.test(c) && c !== "US" ? list.map((p) => ({ ...p, country: c })) : list; };
 // Places known from the business, the owner's keyword map (City column), the seeds and the captures (the city each capture asked for).
 export function allPlaces(ctx, read) {
   const out = new Map(), add = (city, state) => { const c = barePlace(city || "").replace(/\s+/g, " "); if (!c || c.length > 40) return; if (isNationalPlace(c)) return; const k = c.toLowerCase(); if (!out.has(k) || (!out.get(k).state && state)) out.set(k, { city: c, state: state || null, label: state ? `${c}, ${state}` : c }); };
@@ -195,8 +197,8 @@ export function allPlaces(ctx, read) {
   const st = (s) => (/^california$/i.test(s) ? "CA" : /^[A-Za-z]{2}$/.test(s || "") ? s.toUpperCase() : null);
   for (const k of read("existing")?.keywords || []) for (const part of barePlace(k.location || "").split(/\s*[\/;]\s*|\s+and\s+/)) { const m = part.match(/^(.*?),\s*([A-Za-z]+)$/); if (m) add(m[1], st(m[2])); else if (/^[A-Z][A-Za-z .'-]+$/.test(part.trim())) add(part, null); }
   for (const s of read("seeds")?.queries || []) { const m = String(s.location || "").match(/^(.*?),\s*([A-Z]{2})$/); if (m) add(m[1], m[2]); }
-  for (const c of [...(read("serp")?.captures || []), ...(read("serp")?.setAsideNotLocalized || [])]) { const m = String(c.location?.requested || "").match(/^(.*?),\s*([A-Za-z]+)$/); if (m) add(m[1], st(m[2])); }
-  return [...out.values()].sort((a, b) => b.city.length - a.city.length);
+  for (const c of [...(read("serp")?.captures || []), ...(read("serp")?.setAsideNotLocalized || []), ...(read("serp")?.forDemand || [])]) { const m = String(c.location?.requested || "").match(/^(.*?),\s*([A-Za-z]+)$/); if (m) add(m[1], st(m[2])); }
+  return withCountry([...out.values()].sort((a, b) => b.city.length - a.city.length), ctx.business);
 }
 const NOT_PLACE = new Set("offer offers fast cash now today agent agents realtor realtors house houses home homes buyer buyers sale sell value estimate cost price prices calculator loan loans listing listings".split(" "));
 const CITY_PREFIX = new Set("san santa el elk la los las palo mountain walnut castro union pleasant foster half daly rancho lake fort port new north south east west mount st".split(" "));
@@ -225,8 +227,36 @@ export function footerOutsideUS(footer) {
 }
 const WORD_CODES = new Set("hi id in la me ma oh ok or pa de ar".split(" ")); // two letters that are also English words: never read as a state after a city
 // words after a city that name another state (full name, code) or a county: the search is about another place
+// KEEP-GOOGLE-DATA: every country's name (from Node's own table) and the big cities that are searched beside a namesake town
+const regionNames = new Intl.DisplayNames(["en"], { type: "region" }), AZ = "ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+const plain = (s) => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+// country names that are also common words ("turkey farm"): another country only when the name stands alone straight after the town. "reunion" is never read as the island.
+const WORD_COUNTRIES = { turkey: "TR", jersey: "JE", jordan: "JO", chad: "TD", guinea: "GN", china: "CN" };
+// [name, where it is]: a country code, or "us-" + the state of a big US city
+const ELSEWHERE = [...AZ.flatMap((a) => AZ.map((b) => a + b)).filter((c) => c !== "US").map((c) => [c, regionNames.of(c)]).filter(([c, n]) => n && n !== c).map(([c, n]) => [plain(n), c]).filter(([n]) => n && n !== "reunion" && !WORD_COUNTRIES[n]),
+  ..."uk:GB|england:GB|scotland:GB|wales:GB|cairo:EG|giza:EG|london:GB|paris:FR|toronto:CA|dubai:AE|los angeles:us-ca|chicago:us-il|houston:us-tx|phoenix:us-az|philadelphia:us-pa|san antonio:us-tx|san diego:us-ca|dallas:us-tx|austin:us-tx|jacksonville:us-fl|columbus:us-oh|charlotte:us-nc|indianapolis:us-in|seattle:us-wa|denver:us-co|boston:us-ma|nashville:us-tn|detroit:us-mi|portland:us-or|las vegas:us-nv|memphis:us-tn|louisville:us-ky|baltimore:us-md|milwaukee:us-wi|atlanta:us-ga|miami:us-fl".split("|").map((x) => x.split(":"))];
+const NAMES_STATES = new RegExp(` (${Object.keys(US_STATE_CODES).join("|")})(?= )`, "g");
+// another country or big city anywhere in the text; the client's own towns and state names are taken out first ("new jersey" is not "jersey"). The client's own country, and a big city of its own state
+// ("pasadena los angeles"), are not another place.
+function namesElsewhere(text, places = []) {
+  let t = ` ${plain(text)} `.replace(NAMES_STATES, " ");
+  for (const p of places) t = t.split(` ${plain(p.city)} `).join(" ");
+  const home = new Set(places.map((p) => p.country || `us-${String(p.state || "").toLowerCase()}`));
+  return ELSEWHERE.some(([n, where]) => !home.has(where) && t.includes(` ${n} `));
+}
+// a US state other than the client's own, by full name anywhere in the text ("ohio homes for sale <town>"). The longest name wins: "new york" is the state, not the town York; "kansas city" is the town.
+function namesOtherState(text, towns) {
+  const own = new Set(towns.map((p) => String(p.state || "").toLowerCase()).filter(Boolean)), cities = new Set(towns.map((p) => plain(p.city)));
+  if (!own.size) return false;
+  const names = [...cities, ...Object.keys(US_STATE_CODES)].filter(Boolean).sort((a, b) => b.length - a.length);
+  return [...` ${plain(text)} `.matchAll(new RegExp(` (${names.join("|")})(?= )`, "g"))].some(([, n]) => !cities.has(n) && !own.has(US_STATE_CODES[n]));
+}
 function namesOtherPlace(after, state) {
+  // a longer town name ("saratoga springs", "newark on trent", "x upon tyne") is another town
+  if (after[0] === "springs" || after[0] === "upon" || (after[0] === "on" && after[1] === "trent")) return true;
   const own = state ? state.toLowerCase() : null; if (!own) return false;
+  // a state code straight after the town that ends the phrase or has a ZIP after it is a state, also when it is an English word (de, ok, pa, in, or, me)
+  if (STATE_CODE_SET.has(after[0]) && after[0] !== own && (after.length === 1 || /^\d{5}$/.test(after[1]))) return true;
   const text = ` ${after.join(" ")} `;
   return after.includes("county") || Object.entries(US_STATE_CODES).some(([n, c]) => c !== own && text.includes(` ${n} `)) || after.some((t) => STATE_CODE_SET.has(t) && !WORD_CODES.has(t) && t !== own);
 }
@@ -241,9 +271,52 @@ export function placeInQuery(query, places) {
   const q = ` ${normQuery(query).replace(/[^a-z0-9\s]/g, " ")} `;
   for (const p of places) {
     const key = ` ${p.city.toLowerCase().replace(/[^a-z0-9\s]/g, " ")} `, at = q.indexOf(key);
-    if (at >= 0) return namesOtherPlace(q.slice(at + key.length - 1).split(" ").filter(Boolean), p.state) ? null : p;
+    if (at >= 0) {
+      if (/ net worth /.test(q) || namesElsewhere(q, places)) return null; // a person's name, another country or city
+      const last = q.slice(at + key.length).trim(), abroad = Object.hasOwn(WORD_COUNTRIES, last) && WORD_COUNTRIES[last];
+      if (abroad && abroad !== p.country) return null;
+      return namesOtherPlace(q.slice(at + key.length - 1).split(" ").filter(Boolean), p.state) ? null : p;
+    }
   }
   return inferPlace(query, places);
+}
+// ---- KEEP-GOOGLE-DATA: what a local business may still take from a page or a suggestion read from outside its area ----
+// The footer never shows the town (we read through a US exit), so the TOWN MUST BE IN THE TEXT: the query of a page, the suggestion itself.
+// Demand use only (phrases, page type, rivals, titles and wording, questions): never our position, the map pack or a localized count.
+// -> null when the text names one of the client's towns and no other place, else why it is left out
+export function demandRefusal(text, business) {
+  const towns = knownPlaces(business).filter(isCityPlace), p = placeInQuery(text, towns), t = ` ${plain(text)} `;
+  if (p && !p.inferred) return namesOtherState(text, towns) ? "another place" : null;
+  if (namesElsewhere(text, towns) || / net worth /.test(t) || towns.some((x) => t.includes(` ${plain(x.city)} `))) return "another place";
+  if (p) return "another town";
+  const name = tokens(business?.name), own = tokens(text);
+  return own.length && own.every((w) => name.includes(w)) ? "the business's own name, no town" : "state or national";
+}
+// a page whose results are mostly about a state that is none of the client's is not about the client's town -> that state's name, else null
+export function otherStateOf(cap, business) {
+  const towns = knownPlaces(business).filter(isCityPlace), own = new Set(towns.map((p) => String(p.state || "").toLowerCase()).filter(Boolean));
+  const rows = (cap.organic || []).filter((o) => o.title || o.url);
+  if (!own.size || !rows.length) return null;
+  const codes = new Set(Object.values(US_STATE_CODES)), names = towns.map((t) => plain(t.city)), count = new Map();
+  // a state code counts only written in capitals after a comma or a client town ("Quillford, NE", "Quillford NE"), or as the town's own slug in the address
+  const inTitle = new RegExp(`(?:,|\\b(?:${names.map((n) => n.replace(/ /g, "[ -]")).join("|")}))[ -]+([a-z]{2})\\b`, "gi");
+  const inUrl = new RegExp(`(?:${names.map((n) => n.replace(/ /g, "[-_]")).join("|")})[-_]([a-z]{2})(?![a-z])`, "gi");
+  for (const o of rows) {
+    const title = ` ${plain(o.title || "")} `;
+    const named = new Set(Object.entries(US_STATE_CODES).filter(([n]) => title.includes(` ${n} `)).map(([, c]) => c));
+    for (const m of String(o.title || "").matchAll(inTitle)) if (m[1] === m[1].toUpperCase() && codes.has(m[1].toLowerCase())) named.add(m[1].toLowerCase());
+    if (!named.size) for (const m of String(o.url || "").matchAll(inUrl)) if (codes.has(m[1].toLowerCase())) named.add(m[1].toLowerCase()); // the address speaks only when the title names no state
+    if (named.size && ![...named].some((c) => own.has(c))) for (const c of named) count.set(c, (count.get(c) || 0) + 1);
+  }
+  const [code, n] = [...count].sort((a, b) => b[1] - a[1])[0] || [null, 0];
+  return n * 2 > rows.length ? Object.keys(US_STATE_CODES).find((k) => US_STATE_CODES[k] === code) : null;
+}
+// THE ONE DOOR to serp.forDemand. The localized captures as they are, then each demand page with no position, no map pack, no features, no AI
+// Overview, without the client's own result, and without a question that belongs to another place. use:"demand" marks it for the reader.
+export function demandCaptures(serp, business) {
+  const own = domainOf(business?.domain || ""), mine = (d) => !!own && (d === own || String(d).endsWith("." + own));
+  const towns = knownPlaces(business).filter(isCityPlace);
+  return [...(serp?.captures || []), ...(serp?.forDemand || []).map(({ ourPosition, ...c }) => ({ ...c, use: "demand", location: { ...c.location, localized: false }, organic: (c.organic || []).filter((o) => !mine(o.domain)), paa: (c.paa || []).filter((q) => !namesElsewhere(q, towns) && !namesOtherState(q, towns)), localPack: [], features: [], aiOverview: { present: null, text: null, sources: [] } }))];
 }
 // The service part of a search of one place: the place's own words (city, state code, state name) taken out, so "homes for sale in union city ca" and "home value in union city ca"
 // are compared on "homes for sale" and "home value" (AMRIT-LIST cause i: the place words alone made two services 0.80 alike).
@@ -256,6 +329,9 @@ export function sameService(a, b, label) {
   const A = serviceTokens(a, label), B = new Set(serviceTokens(b, label));
   return A.length > 0 && B.size > 0 && A.filter((t) => B.has(t)).length / Math.max(A.length, B.size) >= 0.8;
 }
+// buying, selling and renting are different services however many other words two searches share ("cost to sell a house", "cost to buy a house"): never one group, never "the same query"
+const DEALS = [/\b(buy|buyers?|buying|purchas(e|ing)|for sale)\b/, /\b(sell|sellers?|selling)\b/, /\b(rent|rents|rentals?|renting|renters?|lease|leasing)\b/];
+export function otherDeal(a, b) { const [A, B] = [a, b].map((q) => DEALS.map((r) => r.test(normQuery(q)))); return A.some(Boolean) && B.some(Boolean) && !A.some((x, i) => x && B[i]); }
 // The place a search of a cluster is about: the label only when the search itself names the city (a bare service has no city, whatever the cluster's location says).
 export const labelNamedIn = (query, label) => (label && tokens(String(label).split(",")[0]).every((t) => tokens(query).includes(t)) ? label : null);
 // Intent by shipgate 06-growth 9.2 (ordered rules, first match wins; implementation in lib-growth.mjs intentDetail). CHANGED 2026-10-22: the old

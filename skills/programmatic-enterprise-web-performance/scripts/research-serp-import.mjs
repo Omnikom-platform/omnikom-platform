@@ -19,7 +19,7 @@
 // validateCapture(obj) is the one rule set scripts/capture-server.mjs also applies, so the receiver refuses what this importer would reject.
 import fs from "node:fs";
 import path from "node:path";
-import { Blocked, J, stripBom, iso, context, needBusiness, runCli, writeStep, writeBlocked, factor, normQuery, domainOf, ageDays, isLocalBusiness, isNationalPlace, footerOutsideUS } from "./research-lib.mjs";
+import { Blocked, J, stripBom, iso, context, needBusiness, runCli, writeStep, writeBlocked, factor, normQuery, domainOf, ageDays, isLocalBusiness, isNationalPlace, footerOutsideUS, demandRefusal, otherStateOf } from "./research-lib.mjs";
 
 const UNBLOCK = "the main session captures the target queries in the owner's browser (claude-in-chrome): one page at a time, at least 45 s apart, stop at the first robot check, each saved as <pewp>/captures/serp/<id>.<engine>.json (format in stages/research.md); see research/capture-requests.json for the list";
 const ROBOT = /BLOCKED:\s*(Google\s*)?robot|unusual traffic|captcha|are you a robot|verify you are (a )?human|before you continue to google/i;
@@ -174,7 +174,18 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
   if (notes.length) doc.notes = notes;
   // AMRIT-LIST D4 (e): a capture made from another place (its footer is not the requested city) says nothing about that city. A local business takes nothing from it, so it is set aside HERE, once,
   // after the counts and notes above are made; every step that reads serp.captures (clusters, targets, winners, competitors, AI, assets, citations, capture requests) inherits the rule.
-  if (isLocalBusiness(b)) { const aside = captures.filter((c) => !c.location.localized && c.status !== "BLOCKED"); if (aside.length) { doc.captures = captures.filter((c) => c.location.localized || c.status === "BLOCKED"); doc.setAsideNotLocalized = aside; } } // aside = whole captures, kept for the owner (what was made from another place), read by no step
+  // KEEP-GOOGLE-DATA: a page whose QUERY names a client town is kept for demand only in serp.forDemand (no ourPosition; read by research-lib demandCaptures alone); the rest is set aside with its reason, counted
+  if (isLocalBusiness(b)) { const aside = captures.filter((c) => !c.location.localized && c.status !== "BLOCKED"); if (aside.length) {
+    const forDemand = [], out = [], reasons = {};
+    for (const c of aside) {
+      const state = otherStateOf(c, b);
+      const why = demandRefusal(c.query, b) || (!c.organic.length ? "no results read" : state ? `results about another state (${state})` : null);
+      if (why) { out.push({ ...c, setAsideReason: why }); reasons[why] = (reasons[why] || 0) + 1; }
+      else { const { ourPosition, ...kept } = c; forDemand.push({ ...kept, use: "demand" }); }
+    }
+    doc.captures = captures.filter((c) => c.location.localized || c.status === "BLOCKED"); doc.forDemand = forDemand; doc.setAsideNotLocalized = out;
+    counts.forDemand = forDemand.length; counts.setAsideReasons = reasons;
+  } }
   return writeStep(ctx, "serp", doc);
 }
 
