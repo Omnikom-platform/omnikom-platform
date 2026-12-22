@@ -1,5 +1,5 @@
 // Shared helpers for the local-search scripts (local-profile, local-pack, local-nap, local-reviews, local-run).
-// Local search is its own channel (UPGRADE-PROMPT "Added in review" 2): Business Profile, local-pack rank per city and
+// Local search is its own channel (added in review, 2): Business Profile, local-pack rank per city and
 // device, citation consistency, review gap. Free sources only: the owner's Business Profile API export (OAuth, needs
 // Google approval) or a DATED MANUAL CAPTURE; local-pack results from owner-supervised browser captures at human pace.
 // A missing source is BLOCKED with its unblock step, never filled in.

@@ -9433,7 +9433,7 @@
    "what": "Shows which database changes are applied, applies them, and checks that one customer can never see another.",
    "stage": "database",
    "owner": "platform-build",
-   "state": "broken",
+   "state": "by-hand",
    "verdict": "keep",
    "why": "The program works; it reports that staging and the files disagree on one migration.",
    "run": "omnikom status | apply | test walls | staging probe",

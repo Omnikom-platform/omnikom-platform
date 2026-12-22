@@ -1,8 +1,8 @@
 # Supabase Auth settings: what every project must have, and when each was checked
 
 Why this file exists: `docs/blueprint/24-GAP-HUNT.md` C ("Auth configuration ... nothing recorded; anyone could sign up today and
-burn the mail quota") and `25-BUILD-SEQUENCE.md` step 3. The settings were set in the staging dashboard on 2026-10-29 (the setup
-session beside the owner, each value read back after saving: `docs/blueprint/PROGRESS.md` "Step 1.1 + step 2.1"). This file is
+burn the mail quota") and `25-BUILD-SEQUENCE.md` step 3 (in git history, tag archive/slim-2026-12-22). The settings were set in the staging dashboard on 2026-10-29 (the setup
+session beside the owner, each value read back after saving: `docs/blueprint/PROGRESS.md` "Step 1.1 + step 2.1", in git history, tag archive/slim-2026-12-22). This file is
 the list to hold them to, per project. The read-only check is `supabase/check-auth-settings.mjs` (Management API, GET only,
 prints the allowlisted settings and nothing else).
 

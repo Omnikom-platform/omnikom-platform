@@ -1,7 +1,7 @@
 # ADR 003: Matching: today's scorer, kept by measurement; concept lists; the band
 
 Status: accepted by the head 2026-11-26 20:45; the race decided by the head 2026-11-26 23:12 (ruling A) on the R3 measurement.
-Design: `docs/advisor/R2-design.md`. Record of the race: `docs/advisor/r3/HANDOVER-race.md`; its code is in history at 54c7121.
+Design: `docs/advisor/R2-design.md`. Record of the race: `docs/advisor/r3/HANDOVER-race.md` (in git history, tag archive/slim-2026-12-22); its code is in history at 54c7121.
 
 ## Context
 Matching turns the visitor's words into scored intents: a word-weight similarity over the pack's phrasings (tf-idf cosine

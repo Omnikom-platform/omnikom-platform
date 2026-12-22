@@ -21,7 +21,7 @@ const MUTANTS = [
   ['.gitignore is not read', 'index.mjs', 'if (SKIP_DIRS.has(e.name) || isIgnored(stack, r, true)) continue;', 'if (SKIP_DIRS.has(e.name)) continue;'],
   ['archive/ is walked', 'index.mjs', "'.secrets', 'archive']", "'.secrets']"],
   ['the 300 line cap is 301', 'index.mjs', 'const PRODUCT_DOC_MAX = 300;', 'const PRODUCT_DOC_MAX = 301;'],
-  ['work/STATE.md is layer 2, not 4', 'index.mjs', "p === 'work/STATE.md' ||", 'false ||'],
+  ['work/STATE.md is layer 2, not 4', 'index.mjs', "if (p === 'work/STATE.md') return 4;", 'if (false) return 4;'],
   ['class exports are not found', 'index.mjs', 'const|let|var|class|type|interface|enum', 'const|let|var|type|interface|enum'],
   ['sql tables are not found', 'index.mjs', "out.add('table:' + m[1]", "out.add('tbl:' + m[1]"],
   ['sql comments are read', 'index.mjs', "text.replace(/--[^\\n]*/g, '')", 'text'],

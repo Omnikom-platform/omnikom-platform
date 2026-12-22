@@ -143,7 +143,6 @@
   { "file": "test-measure-prompts.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 5 },
   { "file": "test-measure.mjs", "plain": [], "mutants": ["--mutants"], "weight": 127 },
   { "file": "test-merge-home.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 3 },
-  { "file": "test-model-probe.mjs", "plain": [], "mutants": [], "weight": 6 },
   { "file": "test-plan-gate.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 66 },
   { "file": "test-authority-anchors.mjs", "plain": [], "mutants": ["--mutants"], "weight": 24 },
   { "file": "test-bing-refusal.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 26 },

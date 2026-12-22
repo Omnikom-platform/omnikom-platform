@@ -46,7 +46,7 @@ edit content, never layout).
 | FR-13 | Lead capture from site forms with the exact consent text; workspace from the site | W2.4 | T6 `capture_lead`; preview form test |
 | FR-14 | Lead inbox: status, owner, notes, CSV export; members see assigned leads | W3.6 | T7; Playwright inbox |
 | FR-15 | Push leads to a CRM webhook (signed), retries; OmniSuite when its API exists | M6 | webhook signature + retry tests; BLOCKED for OmniSuite |
-| FR-16 | Dashboard screens generated from the contract for any industry | W3.3 | ELEV8 screens match `screens.md`; a dental contract renders with no code change |
+| FR-16 | Dashboard screens generated from the contract for any industry | W3.3 | ELEV8 screens match what `contracts/screens.mjs` makes from its contract; a dental contract renders with no code change |
 | FR-17 | Staff admin: create workspace from a plan, sign-off queue, audit log, all jobs | W1.1, W3.7 | seed idempotency; audit rows on save/publish |
 | FR-18 | Search and AI visibility numbers with source and date | W3.8, M6 | values carry source + date (UI test) |
 | FR-19 | Client wording to confirm collected for the review email, drafted for the owner to send | W5.1, W5.2 | list count = placeholder grep; draft exists, nothing sent without the owner's click |

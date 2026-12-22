@@ -2,7 +2,7 @@
 
 Sources (read only): approved plan `E:/Birch Hollow/.pewp/approved` (5 pages), `.pewp/business.json`, `site-src/pages/*.html` (section ids,
 front matter, form field names), its CLAUDE.md rule 3 ("compliance text is fixed and marked").
-Generated: `contract.json`, `screens.md`. Declared: `entities.json`. Proof: `check.mjs` -> `RUN.txt`.
+Generated: `contract.json`. Declared: `entities.json`.
 
 ## Pages (11 = the 12 source pages minus 404)
 | Page | Page type | Bound to |

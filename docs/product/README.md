@@ -40,12 +40,12 @@ Each layer has one job. A session loads its own layer plus what its work order n
 |---|---|---|
 | 0 Identity | who works here and the rules that never change; short | `CLAUDE.md` |
 | 1 Routing | the map of what exists and which file to load for which job; generated, never hand-edited | `icm/` (built by `tools/icm/`) |
-| 2 Work orders | one per piece of work: inputs, steps, outputs, the proof command | `work/` (shape in `work/README.md`) |
+| 2 Work orders | one per piece of work: inputs, steps, outputs, the proof command | `work/` |
 | 3 Reference | this book; changes rarely, edited in place | `docs/product/` |
 | 4 Working record | where things stand now; short, rewritten, never a growing log | `work/STATE.md` |
 
-Proof of past work lives in commit messages and the CI runs they name, and in `docs/blueprint/PROGRESS.md` until that log is
-cut down. Who owns which files is in `docs/departments/README.md`. The old blueprint and decision log are in
-`archive/2026-11-02-blueprint/` for history only; nothing there is current. Five old files stay in `docs/blueprint/` only
-because code reads them (`04-DASHBOARD.md`, `05-BUILD-PLAN.md`, `06-PRD.md`, `16-DESIGN-PARTS.md`, `25-BUILD-SEQUENCE.md`);
+Proof of past work lives in commit messages and the CI runs they name, and in the old running log `docs/blueprint/PROGRESS.md`
+(in git history, tag archive/slim-2026-12-22). Who owns which files is in `docs/departments/README.md`. The old blueprint and decision log are in
+`archive/2026-11-02-blueprint/` for history only; nothing there is current. Four old files stay in `docs/blueprint/` only
+because code reads them (`04-DASHBOARD.md`, `05-BUILD-PLAN.md`, `06-PRD.md`, `16-DESIGN-PARTS.md`);
 where they disagree with this book, the book is right.

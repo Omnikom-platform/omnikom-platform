@@ -9,7 +9,7 @@ block and its book row so it gets built. This folder is the evidence; the plan l
 1. A Sonnet scan (2026-11-05 04:53) named five gaps (KNOWN-1 to KNOWN-5 below).
 2. Workflow `enterprise-gap-audit` (run `wf_b8e77b52-553`): 8 Sonnet finders (database, api, frontend, security, factory,
    operations, architecture, performance), one Sonnet skeptic per critical or high finding, one completeness critic.
-   Result `audit-result.json` here: 17 confirmed (C0 to C16, in array order), 40 medium or low unverified (U0 to U39), 1
+   Result `audit-result.json` (in git history, tag archive/slim-2026-12-22): 17 confirmed (C0 to C16, in array order), 40 medium or low unverified (U0 to U39), 1
    refuted, 8 areas not covered.
 3. An Opus 5.5 critic at high effort re-read the code for every before-first-client claim, merged duplicates, re-graded,
    checked the 8 uncovered areas and added what all auditors missed. Its plan below is the one adopted.

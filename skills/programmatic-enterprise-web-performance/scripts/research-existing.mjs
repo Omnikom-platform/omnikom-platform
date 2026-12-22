@@ -1,4 +1,4 @@
-// Reuse research that already exists (UPGRADE-PROMPT review item 6): import keyword maps, question banks, entity tables, competitor
+// Reuse research that already exists (review item 6): import keyword maps, question banks, entity tables, competitor
 // audits and the location of saved SERP/AI captures, each with its own date, so the stage fetches only what is missing or stale.
 // Usage: node research-existing.mjs <target> [--dir DIR]... [--max-age-days 30] [--cwd DIR]
 // Without --dir it looks in the target repo: icm/knowledge/seo, icm/knowledge/market, docs/research, research, <pewp>/inputs/existing.

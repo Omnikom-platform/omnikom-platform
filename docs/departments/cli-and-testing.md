@@ -25,7 +25,6 @@ has to relearn it (README rule 5). Spec: `docs/blueprint/26-PLATFORM-CLI.md`.
 - `tools/compose-db-url.mjs`
 - `tools/golive/` (the go-live pipeline's per-site tools: the site manifest validator and the search gate today; every later go-live job adds its own files here)
 - `tools/lib/bank.mjs`
-- `tools/resend-test-email.mjs`
 - `tools/secret-receiver.mjs`
 - `tools/hooks/` (Claude Code hooks this department builds; DECISIONS 41)
 - `tools/kit/` (work order 47: the one shared toolkit, browser, polite fetch, render, heavy lock, desktop capture; every department imports it)
@@ -39,7 +38,7 @@ this department then proves it over HTTP.
 ## Head session
 - Model: opus (DECISIONS 40). Started by the head of operations with a brief that names this file; long-lived across slices; hands over
   through this charter's position log when its context is full.
-- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last), `.claude/POSITION.md` (last blocks),
+- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last),
   `planning/DECISIONS.md` items 30, 32, 33, `docs/blueprint/26-PLATFORM-CLI.md` (whole), `tools/omnikom-cli/README.md`.
 - Does: keeps `26-PLATFORM-CLI.md` as the spec (sections 6 and 7: slices planned and slices as built); splits each slice into
   builder briefs; starts one sonnet builder per slice; re-runs each builder's proof itself (the test suite, the mutants, and the
@@ -84,7 +83,7 @@ this department then proves it over HTTP.
 - `node tools/omnikom-cli/test/run.mjs`: "OK: N of N checks passed"; `node tools/omnikom-cli/test/mutate.mjs`: "N mutants, N caught,
   0 survived, 0 target text missing".
 - On staging: `omnikom status --target staging` green; every `verify --only <suite>` line PASS, pasted into
-  `docs/blueprint/PROGRESS.md` under the slice's heading; the README's BLOCKED list shrinks and never grows silently.
+  the job's proof file; the README's BLOCKED list shrinks and never grows silently.
 
 ## Decisions that shape this department
 - DECISIONS 30 (the platform tests itself through its own CLI; a client's preview is never a test vehicle), 32 (findings go
@@ -317,7 +316,7 @@ when the head of operations has released its slice.
   heavy.mjs for the exact sha, refuses unless green, prints "laptop, not GitHub"; watched red and a mutant. 47(e): a job over 15 minutes
   locally (gates, db walls) is reported to the head of operations before it goes on the list. Part D waits for my go after the per-job
   verdicts and the per-department file list (the list goes to the head of operations for anonymising notices).
-- 2026-11-01 14:40: per-department list sent up (107 files; head of operations holds the private `planning/anonymise-map.md`). Added to the
+- 2026-11-01 14:40: per-department list sent up (107 files; head of operations holds the private `planning/anonymise-map.md`, in git history, tag archive/slim-2026-12-22). Added to the
   D46 slice: clientNames reads "Also known as: <term>, ..." in `clients/<slug>/profile.md` (watched red, mutant). CONDITION for Part D: the
   first copy push is built only from a private commit holding the head of operations' Also-known-as profile lines (rebase the slice onto it).
 - 2026-11-01 14:55: new base for the D46 slice = e534e5c (backup-gh `check/head-of-operations/d47-anon`: c2811ee > dc293fe > 3838cd1 (Also
@@ -913,7 +912,7 @@ WO47 starting point (head of operations 09:09: the first slice of the next CLI h
   as its owner moves it. Decide first how the guard tells a third-party PAGE fetch from a keyed API client (Cloudflare, GitHub, Supabase,
   Resend calls are not page fetches).
 - Browser launches outside the kit today (git grep, 2026-11-11 09:12, tracked files): apps/dashboard/playwright.config.ts and
-  tests/global-setup.ts (dashboard owner); docs/blueprint/diagrams/render.mjs and wireframes/render.mjs; skills/programmatic-enterprise-web-
+  tests/global-setup.ts (dashboard owner); skills/programmatic-enterprise-web-
   performance/scripts/cdp-measure.mjs, doctor.mjs, lib-shots.mjs (SEO); tools/client-questions/questions-pdf.mjs (Clients);
   tools/proc-guard/index.mjs (and its tests); tools/site-backup/backup.mjs, verify.mjs, view.mjs, test-loaders.mjs (platform);
   tools/omnikom-cli/lib/browser.mjs (mine, moves onto the kit; its tests in test/journey.mjs and test/impact-stamp-hooks.mjs).

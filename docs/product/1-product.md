@@ -34,7 +34,7 @@ that feed the CRM (`7-sites.md`). One procedure serves every industry: a new ind
 
 WORKS = the code on master does it and a test or journey step shows it. PARTLY = one half exists; the missing half is named.
 MISSING = no code. When unsure the lower state is used. States were checked against master `4a5da4d` on 2026-11-02 (proof
-lines read from `docs/blueprint/PROGRESS.md`, not re-run). A row's state changes in the commit that changes the code.
+lines read from `docs/blueprint/PROGRESS.md`, in git history, tag archive/slim-2026-12-22; not re-run). A row's state changes in the commit that changes the code.
 Short forms: `D:` = `apps/dashboard/src/`, `F:x` = `supabase/functions/x/`, `M1`-`M13` = migrations (`3-database.md`).
 
 ### A. The Omnikom CRM

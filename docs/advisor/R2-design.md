@@ -1,7 +1,7 @@
 # R2 design: the site assistant engine
 
 Round R2 of `head-of-operations/briefs/ADVISOR-ENGINE.md`: design only, no product code. Branch `advisor/engine`, written 2026-11-26.
-It follows R1 (`docs/advisor/R1-research.md`) and the head's rulings of 2026-11-26 18:46, and it answers the owner's M319 (Rasa and
+It follows R1 (`docs/advisor/R1-research.md`, in git history, tag archive/slim-2026-12-22) and the head's rulings of 2026-11-26 18:46, and it answers the owner's M319 (Rasa and
 Dialogflow CX patterns; both sites; an end-to-end test plan for each). Each real choice has a decision record in `docs/advisor/adr/`.
 Every number below comes from a command named next to it. A number that is a target, not a measurement, says "target".
 Every outside sentence in quotes was checked word for word by `node docs/advisor/r1/verify-quotes.mjs docs/advisor/r2/quotes-r2.mjs r2-quotes.json` (output in `docs/advisor/r1/out/r2-quotes.json`). All were found except one, the B&P 17941 line, which is marked NOT CHECKED where it is used.

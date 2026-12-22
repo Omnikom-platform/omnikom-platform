@@ -124,7 +124,7 @@ node tools/with-env.mjs "creds and accounts login/omnikom.env" -- node factory/a
   - It sets the encrypted secret `REPORT_SALT` (32 random bytes, never printed).
 - **What it keeps:** the four existing production secrets stay. The script checks this after the PATCH and exits 1, naming any that
   are missing.
-- **The dry run of 2026-11-27:** `docs/advisor/r3/provision-dry-run-2026-11-27.md`.
+- **The dry run of 2026-11-27:** `docs/advisor/r3/provision-dry-run-2026-11-27.md` (in git history, tag archive/slim-2026-12-22).
 - **The key (head 21:58):** CLOUDFLARE_IO_ADMIN_TOKEN, the full key on the account that holds omnikom.io. Its write rights are UNPROVEN until --apply runs; a 403 stops the run and goes to the head.
 
 ## 7. The checks before the deploy (OMNIKOM-IO-SITE's)

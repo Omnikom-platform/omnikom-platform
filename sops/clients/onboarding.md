@@ -35,7 +35,7 @@ keeps the `status.md` phase table current; the one status line is copied into `c
 - ELEV8 prospect audit 2026-10-26: backup 1 h 50 min + 18 min verify; search grid 1 h 28 min; report, PDF and evidence about 15
   min once sourced; 4 owner review rounds (`prospect-audit-team.md` "Measured times").
 - ELEV8 preview draft: built 2026-10-28, closed 2026-10-29 20:47 after 26 gate chains (`E:\Alder Quill\.claude\POSITION.md`).
-- Birch Hollow: audit to launch-ready preview, 2026-10-16 to 2026-10-24 (`planning/CONTEXT.md`). Times per step NOT measured there.
+- Birch Hollow: audit to launch-ready preview, 2026-10-16 to 2026-10-24 (`planning/CONTEXT.md`, in git history, tag archive/slim-2026-12-22). Times per step NOT measured there.
 
 ## Not built yet (findings sent up, not this department's work)
 - A live-site audit command in the SEO and audits department (`omnikom audit <url>`), so step 1 stops being an agent-team run.

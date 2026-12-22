@@ -2,7 +2,7 @@
 
 Front end only: Harbor Pine's project rule forbids backend or database work before its blueprint sign-off, so this is a read-only
 mapping. Sources: `E:/Harbor & Pine/proposals/harbor-pine/sitemap.xml` (its own page list, used as a stand-in plan because Harbor Pine has no
-approved SEO plan) and the field names of `_build/data.json`. Generated: `contract.json`, `screens.md`. Proof: `adapter.mjs` -> `RUN.txt`.
+approved SEO plan) and the field names of `_build/data.json`. Generated: `contract.json`.
 
 ## Pages (22) and item pages (59)
 | Harbor Pine page | Page type | Bound to |
@@ -19,7 +19,7 @@ listings[] -> Properties (RealEstateListing + area, agent, style, agent note; am
 neighborhoods[] -> Neighborhoods (Place; census -> sourced local facts) · blog[] -> Articles · testimonials[] -> Reviews ·
 stats / bio / approach / awards / guides / valuation -> page sections of home, about, buy, sell, home-value.
 
-## What the run found (RUN.txt)
+## What the run of October found
 - Fits: listings 28/28 and reviews 6/6 clean as drafts; all 81 sitemap URLs reproduced by the contract build.
 - Real gaps the contract would block at publish: census facts have no source + date (126); 6 article SEO titles over 60
   characters and 2 excerpts over 200; reviews have no date or recorded permission; 414 of 442 listing photos have no alt text.

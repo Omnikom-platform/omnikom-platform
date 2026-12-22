@@ -5,7 +5,7 @@ agent-built with the programmatic-enterprise-web-performance skill), a client da
 DB, and an internal onboarding engine that researches and scores a business's whole digital presence. Humans only at the website
 build step (owner, 2026-10-23).
 
-Status: **analysis written** (`planning/ANALYSIS.md`): five parts (intake & score, client knowledge, website factory, control
+Status: **analysis written** (`planning/ANALYSIS.md`, in git history, tag archive/slim-2026-12-22): five parts (intake & score, client knowledge, website factory, control
 center, AI operations) on one shared client record + content contract; proven pieces mapped; build order A-E. Owner decisions
 in `planning/DECISIONS.md`. Skills copied into `skills/` (origins in `skills/SOURCE.md`). Next: build step A (presence report
 engine) after the weekly usage reset.

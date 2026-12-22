@@ -116,8 +116,6 @@ export const STEPS = [
   S('Dashboard mutant runner tests', 'apps/dashboard/tests/unit-mutants.test.mjs'),
   S('Department tool tests', 'tools/departments/test/run.mjs'),
   S('Client record tests', 'clients/test/run.mjs'),
-  // reads: the test spawns tools/clients/records-out.mjs by a path made at run time (RECORDS_OUT_SCRIPT or dirname), which the graph cannot see; --mutants runs in full.yml
-  S('Records-out tests', 'tools/clients/test/records-out.mjs', { reads: ['tools/clients/records-out.mjs'] }),
   S('ICM tests', 'tools/icm/test/run.mjs'),
   S('ICM target tests', 'tools/icm/test/targets.mjs'),
   // the map of the engine (work/map/register.json): always, because a change anywhere can remove or double a listed file

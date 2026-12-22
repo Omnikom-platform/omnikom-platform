@@ -61,7 +61,7 @@ binaries on PATH, no Docker.
 |---|---|---|
 | W3.1 | Shell: login, invite, workspace picker, rail, routes | a member of A typing B's workspace URL sees "not found" and no data request returns B rows |
 | W3.2 | Upload: `upload-start/finish` (record + queue) and `media.yml` in the runner (sizes, EXIF strip) | a photo with GPS EXIF uploaded -> stored files have no GPS (exiftool check); width recorded |
-| W3.3 | Generated collection list + item editor + widgets | ELEV8 listings screen matches `contracts/examples/elev8/screens.md` (columns, filters, fields); an industry-run contract (e.g. dental) renders its screens with no code change |
+| W3.3 | Generated collection list + item editor + widgets | ELEV8 listings screen matches what `node contracts/screens.mjs contracts/examples/elev8/contract.json` prints (columns, filters, fields); an industry-run contract (e.g. dental) renders its screens with no code change |
 | W3.4 | Page editor | edit a home section, publish, preview shows it |
 | W3.5 | Publish centre + history + restore + unpublish (the `unpublish` function, N15) | restore of version 1 creates version n+1 with v1 data; the published site changes only after publish |
 | W3.6 | Leads inbox | member sees only assigned leads; status/notes saved; CSV export has the consent text |
@@ -111,7 +111,6 @@ measurements** (UNPROVEN until M0 is timed; re-plan after M1 with the real numbe
 **Critical path:** owner decisions -> Supabase projects (W0.3) -> seed (W1.1) -> save/publish (W1.2) -> export (W1.3) -> publish job
 (W1.4) -> leak tests (W1.6) -> ELEV8 design package (W2.1) -> page types (W2.2) -> gates (W2.3) -> review email (W5.1-2). The
 dashboard (M3) runs beside M2 and must be done for the client to edit; it is the second-longest chain.
-![plan](diagrams/13-plan.png)
 
 ## RACI (R does it, A decides/approves, C consulted, I informed)
 | Item | Abdo (owner/CTO) | Dave (CEO) | Build team | Client |

@@ -12,9 +12,7 @@ Know every client and prospect better than any session's memory: who they are, w
 - `templates/client-questions/`
 - `tools/client-questions/`
 - `tools/team-kit/`
-- `tools/panel-mods/elev8-tracker/`
 - `tools/client-infra/` (work order 35)
-- `tools/clients/` (records-out, CLIENT-RECORDS-OUT slice 1: copies the client records out of the repo to the workspace)
 - `tools/pages-project.mjs` (this and the next two: moved from platform build, head of operations ruling 2026-11-10 15:19)
 - `tools/dns-upsert.mjs`
 - `tools/mint-site-key.mjs`
@@ -25,7 +23,7 @@ options, never a fix made here.
 
 ## Head session
 - Model: opus (DECISIONS 40). Started by the head of operations with a brief that names this file.
-- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last), `.claude/POSITION.md` (last blocks),
+- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last),
   `planning/DECISIONS.md` (the items this charter lists under Decisions), then the files the current slice names.
 - Does: splits the work into slices with a written brief each, starts one builder per slice, re-runs every builder's proof
   itself before accepting it, appends one dated line per finished slice to the position log below, reports to the head of
@@ -75,7 +73,7 @@ options, never a fix made here.
   (workspace shape; which pages and flows move; what is shared). OPEN inside slice 1: the owner's answers, written into
   that folder's `decisions.md` the turn they are given.
 - Slice 2a (Sonnet builder, brief by the head): the three client folders under `clients/` from the Example C and the Example B and D
-  project folders and `planning/CONTEXT.md`, read-only on the folders; the README rows lose "NOT WRITTEN"; check and tests green.
+  project folders and `planning/CONTEXT.md` (in git history, tag archive/slim-2026-12-22), read-only on the folders; the README rows lose "NOT WRITTEN"; check and tests green.
 - Slice 2b (head, DONE 2026-10-30 22:30, a2610f6): the four SOPs now live at `sops/clients/prospect-audit-team.md`,
   `sops/clients/client-questions.md`, `sops/clients/launch.md`, `sops/clients/site-scope.md` (moved with `git mv`); every
   pointer in files this department owns fixed (incl. `templates/client-questions/`, `tools/client-questions/`, `tools/team-kit/`,

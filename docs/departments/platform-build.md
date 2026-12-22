@@ -3,7 +3,7 @@
 Created 2026-10-30 by the lead session (DECISIONS 33). Rules for every department: `docs/departments/README.md`.
 
 ## Mission
-Build the platform in the order of `docs/blueprint/25-BUILD-SEQUENCE.md`: the database and its walls, the Edge Functions, the
+Build the platform in this order: the database and its walls, the Edge Functions, the
 factory and the deploy pipeline, the dashboard, production, the first live client. One session per step (DECISIONS 32), each
 proven on staging through the CLI the testing department provides.
 
@@ -14,7 +14,6 @@ proven on staging through the CLI the testing department provides.
 - `docs/blueprint/` except `docs/blueprint/26-PLATFORM-CLI.md` and except `docs/blueprint/22-SEARCH-AND-ANALYTICS.md`
 - `sites/`
 - `tools/deploy-capture-lead.mjs`
-- `tools/tick-sequence.mjs`
 - `tools/proc-guard/`
 - `tools/staging-extensions.mjs`
 - `tools/check-platform-keys.mjs`
@@ -35,16 +34,16 @@ sent to the head of operations with options, never a fix made here.
 ## Head session
 - Model: opus (DECISIONS 40). A standing head from step 4 (DECISIONS 34; steps 2 and 3 ran as one session per step under DECISIONS 32),
   started by the head of operations with a brief that names this file; long-lived across steps; hands over through this
-  charter's position log when its context is full. It plans each step of `25-BUILD-SEQUENCE.md` as slices, runs sonnet
+  charter's position log when its context is full. It plans each step of the build as slices, runs sonnet
   builders and haiku runners inside itself, and asks the head of operations for a separate step session only when a slice
   is too large for its own context.
-- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last), `.claude/POSITION.md` (last blocks),
-  `planning/DECISIONS.md` (newest items), `docs/blueprint/25-BUILD-SEQUENCE.md` (its step), `docs/blueprint/23-GROUND-RULES.md`,
+- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last),
+  `planning/DECISIONS.md` (newest items), `docs/blueprint/23-GROUND-RULES.md`,
   then the files its step names.
 - Does: the step's numbered items in order as slices with a written brief each; sonnet builders for well-specified pieces (a
   migration against a written spec, a port of a script, a workflow file), haiku agents for every mechanical run; re-runs each
-  builder's proof (through a haiku runner, reading the verdict lines); pastes real output into `docs/blueprint/PROGRESS.md`;
-  ticks the sequence; appends to the position log below and to `.claude/POSITION.md`; commits and pushes after a clean
+  builder's proof (through a haiku runner, reading the verdict lines); pastes real output into the job's proof file;
+  appends to the position log below; commits and pushes after a clean
   gitleaks; reports to the head of operations in two lines per finished slice and at the step's "done when" or at BLOCKED.
 
 ## Builders
@@ -83,9 +82,9 @@ sent to the head of operations with options, never a fix made here.
 ## Proof
 - `node docs/blueprint/specs/run-all-gates.mjs`: every line PASS, "all gates passed".
 - On staging, through the CLI: `omnikom status --target staging` (migrations applied, functions deployed), `omnikom test walls`,
-  `omnikom verify --only lead` (and the suites that land with each function), every line PASS, pasted in PROGRESS.md.
-- The step's own "done when" line in `25-BUILD-SEQUENCE.md`, observed.
-- Step 4 gates, one line each, pasted in PROGRESS.md "Step 4" (the standing head, 2026-10-30 23:50): `node factory/test/run.mjs`
+  `omnikom verify --only lead` (and the suites that land with each function), every line PASS, pasted in the job's proof file.
+- The step's own "done when" line in its brief, observed.
+- Step 4 gates, one line each, pasted in the job's proof file (the standing head, 2026-10-30 23:50): `node factory/test/run.mjs`
   and `node factory/test/mutate.mjs` (the factory: export in, pages out, every gate red for the right reason); `node factory/build.mjs
   --export <fixture> --out <dir>` then `node tools/audit/run.mjs <dir>` exit 0 on the test site and exit 1 on the forced heading
   violation; `deno task check` covering every function; `omnikom status --target staging` listing save, publish, export-published,
@@ -98,8 +97,8 @@ sent to the head of operations with options, never a fix made here.
   platform), 31 (branding and exit), 32 (one session per step), 33 (departments).
 
 ## Open items
-Closed work (steps 1 to 4, 5.1 to 5.3, 6A, 6B, the Auth emails) is in the position log below and in `docs/blueprint/PROGRESS.md`;
-`.claude/POSITION.md` holds the minute-by-minute record. This list is only what is open (pruned 2026-11-01 06:30).
+Closed work (steps 1 to 4, 5.1 to 5.3, 6A, 6B, the Auth emails) is in the position log below and in `docs/blueprint/PROGRESS.md`
+(in git history, tag archive/slim-2026-12-22). This list is only what is open (pruned 2026-11-01 06:30).
 - **5-TY, next functional slice (head of operations 02e, 2026-11-02 21:50; outside DECISIONS 52, it is a client-site page a real
   visitor sees):** the lead form's answer page is bare HTML (journey shot `j5-form-answer.png`, CLI journey run 21:43: "Thank you /
   Your message was sent. / Back to the site", browser-default serif, blue link); source `factory/worker/lead-endpoint.mjs:52-56`
@@ -137,7 +136,7 @@ Closed work (steps 1 to 4, 5.1 to 5.3, 6A, 6B, the Auth emails) is in the positi
   writer; a wall test watched red per missing field and a mutant in run-local.mjs. Month-on-month is two run-day rows.
   Why: the table was designed for exactly this, the RLS wall exists, and dozens of prompts times a few engines per month is
   small; a separate table would add a migration, a policy and a wall for no query the dashboard needs.
-  **5-P4 finding (head of operations, 2026-11-01 20:45, from SEO 5d; read `tools/audit/proof/5d.md` before writing the brief):**
+  **5-P4 finding (head of operations, 2026-11-01 20:45, from SEO 5d; read `tools/audit/proof/5d.md`, in git history, tag archive/slim-2026-12-22, before writing the brief):**
   a real row's evidence is a dated file pointer, not an answer quote, and named/cited may be null (Gemini's named is always
   null). The CHECK must accept a dated file pointer as evidence and null for named and cited, or it refuses every real row.
 - **From 5-L (head of operations, 2026-11-01 22:11):** land order CLI small-fixes -> SEO 5c+5d -> platform 5-L (26e6963 on
@@ -277,7 +276,7 @@ Closed work (steps 1 to 4, 5.1 to 5.3, 6A, 6B, the Auth emails) is in the positi
 - **5-A PARKED 16:41, notes for a pick-up (builder's report):** worktree (detached at c2811ee, apply done, nothing committed)
   `C:\Users\DELL\AppData\Local\Temp\claude\E--Omnikom-Platform\bd715ef3-708d-46b1-af50-c7847f0e04c5\scratchpad\anon` (a temp
   folder: it can vanish; the script re-applies on master, so nothing is lost but the run); in it `factory/briefs/anonymise-platform.mjs`
-  (`--check`, `--apply`, `--selftest`, `--map planning/anonymise-map.md`), `supabase/ops/migration-comment-rehash.mjs` and its
+  (`--check`, `--apply`, `--selftest`, `--map planning/anonymise-map.md` (in git history, tag archive/slim-2026-12-22)), `supabase/ops/migration-comment-rehash.mjs` and its
   test. Done there: `--check` red on master (353 problems, 70 files), 0 after `--apply` (423 replacements, 65 files, 16
   renamed), selftest 18/18, contracts 147/0, industry run 15/15, factory 88/88, check-specs OK, publish-parity OK, deno check
   0; rehash dry run "comment-only: yes" (never applied, staging untouched). UNPROVEN: the planted-name red on the real tree,
@@ -291,7 +290,7 @@ Closed work (steps 1 to 4, 5.1 to 5.3, 6A, 6B, the Auth emails) is in the positi
   0 problems, its test 33 PASS, e2e-cleanup 20 of 20 mutants, gitleaks "no leaks found"; impact: two CLI files read
   run-all-gates.mjs, covered by the cli job); pushed to `check/platform/5-2b`, landing when the run is green.
 - **Slice 5-A anonymise (DECISIONS 47, notice 2026-11-01 14:19), after 5-W:** 66 platform files name a client (list
-  `planning/anonymise-list.md` section platform-build; names `planning/anonymise-map.md`, private); brief
+  `planning/anonymise-list.md` section platform-build; names `planning/anonymise-map.md`, private; both in git history, tag archive/slim-2026-12-22); brief
   `factory/briefs/5-A-anonymise-platform.md`: one re-runnable script with `--check`, built in a temp worktree of master,
   re-applied on master after 5-H, 5.2b, 5.4 land; the 14 job-read files first. The crm migration comment is handled under
   DECISIONS 47 (f) (rule above). Done when `node tools/omnikom-cli/omnikom.mjs copy build <sha> --dry-run` shows zero
@@ -309,7 +308,7 @@ Closed work (steps 1 to 4, 5.1 to 5.3, 6A, 6B, the Auth emails) is in the positi
   that is not `service.active_key('runner')`); job-callback does not notify the requester or submit the sitemap; a row published on the
   SQL path skips publish validation; the staging sites row's `preview_host` is the seed's placeholder (CLI head); staging walls after a
   non-wiping CLI run; the step-down to `omnikom_fn` inside a deployed function is UNPROVEN beyond "set role succeeds";
-  `diagrams/08-deployment.png` and `09-tenancy.png` still draw Workers.
+  `diagrams/08-deployment.png` and `09-tenancy.png` still drew Workers (in git history, tag archive/slim-2026-12-22).
 - **Step 5 and later backlog (decided, not planned):** DECISIONS 35 prompt map (page types `situation` and honest `comparison`; a
   read-only lead-inbox export for SEO research; the uncovered-prompt publish gate; named/cited dashboard rows); the "preferred source"
   footer partial on production builds and a factory gate that production `_headers` never carry `nosnippet`; DECISIONS 37 look-folder

@@ -69,7 +69,7 @@ step (`lib/select.mjs`).
 edited file, so the line is stable). `reason` must say why in at least 20 characters. A waiver that matches no finding, repeats another, names a file
 that is not in the folder, an unknown rule, an impossible date or any other key is itself an error: there is no blanket waiver and no wildcard. The 37
 waivers of 2026-11-10 cover migrations 1, 2, 3, 4, 7, 11, 12, 21 and 22, all applied to staging before the lint reached master (22 on 2026-11-10 10:28 UTC, from the staging ledger); each reason states when the file was first
-applied (with the line of `docs/blueprint/PROGRESS.md`) and what the table held. A NEW migration that needs an exception adds a waiver in the same commit;
+applied (with the line of `docs/blueprint/PROGRESS.md`, in git history, tag archive/slim-2026-12-22) and what the table held. A NEW migration that needs an exception adds a waiver in the same commit;
 that is a reviewed line, not a comment in the file.
 
 ## The applier wall

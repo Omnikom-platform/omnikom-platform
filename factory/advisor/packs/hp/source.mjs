@@ -1,6 +1,6 @@
 // HP's (Harbor Hollis Realty, Harbor Hollis) advisor pack, hand-converted (the head's ruling 2, 2026-11-26) from her own facts
 // (clients/hp/facts.md, clients/hp/profile.md) and the text of her live site as captured read-only on 2026-10-22
-// (E:/Harbor & Pine/site-checks/harborhollis.example/snapshots/2026-10-22; extract: docs/advisor/r3/hp/extract-site-text.mjs).
+// (E:/Harbor & Pine/site-checks/harborhollis.example/snapshots/2026-10-22; extract: docs/advisor/r3/hp/extract-site-text.mjs, in git history, tag archive/slim-2026-12-22).
 // Rules kept here: a MISSING fact is never guessed (its intent answers "unknown" and offers the form); no price, fee, commission or home-value number
 // (no price rows, so the validator refuses any $); no review text (question 10); no marketing numbers ("$25M+", "Top 1.5%": not facts); no "over 20 years"
 // (unverified); nothing of another client; eXp is forbidden (wrong brokerage logo). Industry lines (disclosure, steering, unknown, language) are the

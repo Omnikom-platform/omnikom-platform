@@ -35,11 +35,8 @@ tools/github-secrets.mjs | before 2026-12-12; owner platform-build
 tools/mint-site-key.mjs | before 2026-12-12; owner clients
 tools/pages-project.mjs | before 2026-12-12; owner clients
 tools/proc-guard/check-leaks.mjs | before 2026-12-12; owner platform-build
-tools/resend-test-email.mjs | before 2026-12-12; owner cli-and-testing
 tools/secret-receiver.mjs | before 2026-12-12; owner cli-and-testing
 tools/site-backup/backup.mjs | before 2026-12-12; owner platform-build
-tools/site-backup/compare-backups.mjs | before 2026-12-12; owner platform-build
-tools/site-backup/har-inspect.mjs | before 2026-12-12; owner platform-build
 tools/site-backup/page-facts.mjs | before 2026-12-12; owner platform-build
 tools/site-backup/summarize.mjs | before 2026-12-12; owner platform-build
 tools/site-backup/test-guard.mjs | before 2026-12-12; owner platform-build
@@ -49,4 +46,3 @@ tools/site-backup/verify.mjs | before 2026-12-12; owner platform-build
 tools/site-backup/view.mjs | before 2026-12-12; owner platform-build
 tools/staging-extensions.mjs | before 2026-12-12; owner platform-build
 tools/team-kit/boot.mjs | before 2026-12-12; owner clients
-tools/tick-sequence.mjs | before 2026-12-12; owner platform-build

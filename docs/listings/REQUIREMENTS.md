@@ -43,7 +43,7 @@ brivityidx.com; disclaimer "Bay East MLS, or CCAR MLS, or bridgeMLS", read from 
 ### 3.3 City and area pages (the SEO surface)
 - F13. One page per served city, `/homes-for-sale-in-<city>-ca/` (ELEV8 plan: 10 cities, 31-page site plan in `E:\Alder Quill\site-checks\elev8ca.com\.pewp\approved\plan\`), with original written content from the site's content contract (DB rows, decision 6) **plus** a live grid of current listings, counts, price range, newest, and links to neighbourhood / ZIP sub-pages where volume justifies them.
 - F14. Thin or filtered URLs (search with parameters, page 2+, sorts) are `noindex,follow`; city pages and listing detail pages are indexable with self-canonical and are listed in a listings sitemap regenerated every sync.
-- F15. Structured data: `RealEstateListing` + `Offer` + `Place/PostalAddress` JSON-LD on detail pages; `ItemList` on city pages; in the site's existing `@graph` convention (`planning/CONTEXT.md`).
+- F15. Structured data: `RealEstateListing` + `Offer` + `Place/PostalAddress` JSON-LD on detail pages; `ItemList` on city pages; in the site's existing `@graph` convention (`planning/CONTEXT.md`, in git history, tag archive/slim-2026-12-22).
 
 ### 3.4 Leads and accounts
 - F16. Every listing and city page has the site's standard enquiry form (name, email, phone, message, listing reference). Submission writes to the tenant's lead inbox (platform part 4) with the listing key, URL and MLS source, and pushes to the CRM / OmniSuite when that API exists (decision 8/12). Consent copy per 05 checklist 30-33 (privacy link, unchecked TCPA consent next to the phone field).

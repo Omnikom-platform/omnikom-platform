@@ -17,7 +17,7 @@ options, never a fix made here.
 
 ## Head session
 - Model: opus (DECISIONS 40). Started by the head of operations with a brief that names this file.
-- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last), `.claude/POSITION.md` (last blocks),
+- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last),
   `planning/DECISIONS.md` (the items this charter lists under Decisions), then the files the current slice names.
 - Does: splits the work into slices with a written brief each, starts one builder per slice, re-runs every builder's proof
   itself before accepting it, appends one dated line per finished slice to the position log below, reports to the head of
@@ -45,7 +45,7 @@ options, never a fix made here.
   slice 4b may have ended another session's mutant run). The audit tests must remove every temp folder they make, killed runs included (slice 4b.1: one root per run; the live driver stops its child's whole tree).
 - Head's context is for planning, briefs, reviewing the chain, landing and two-line reports (owner, 2026-11-01 06:28): every hands-on
   task (live runs, diagnosis, log reading, skill syncs, brief research) goes to a fresh builder or a Haiku runner. Builders keep their
-  report short and write the detail into the slice's proof file `tools/audit/proof/<slice>.md`.
+  report short and write the detail into the job's proof file (the older notes of `tools/audit/proof/` are in git history, tag archive/slim-2026-12-22).
 
 ## Proof
 - Gate 1, the tests: `node tools/audit/test/run.mjs` prints `ok  ` or `FAIL` per check and ends `OK: N of N checks passed`, exit 0.
@@ -62,8 +62,8 @@ options, never a fix made here.
   job "search skill (tests)" of full.yml (and "search skill long tests" for ci-tests-long.json); the mutants run in the six jobs of full.yml "search skill mutants, shard i of 6" (`--mutants --shard i/6`: with weights in the list, ci-tests.mjs gives the heaviest entry first to the shard with the least load; WEIGHT-SPLIT in ci-tests.mjs) and in the job "search skill long mutants" (full.yml). A test of the skill that is not in that list runs in no job. The 136 research mutant rows run as `node scripts/test-research.mjs --mutants-part i/n` (it runs `mutants-research.mjs --part i/n`: row x of the selection is in part (x mod n) + 1); they run in CI as 6 list entries, placed in the shards by their weight (`test-research-mut-1.mjs` to `-6.mjs`, one wrapper per part, because ci-tests.mjs:45 refuses a file listed twice). Limit: CI runs test-ask-assistants.mjs for group G only (5 checks and its 4 planted faults, no browser, about 7 s each); the browser groups (61 checks, 49 faults) run by hand under the lock: node ~/.claude/scripts/heavy.mjs -- node test-ask-assistants.mjs (909 s measured).
 - Every check cites its source in `tools/audit/rules/<rule id>.md` (the checklist rule id and file, or a vendor page URL with the date
   read); `node tools/audit/run.mjs --list` prints every rule with its source, and gate 1 fails on a rule whose source file is missing.
-- The head re-runs gates 1 to 3 itself before a slice is accepted (Rule 2); outputs go to `docs/blueprint/PROGRESS.md` under
-  "SEO and audits, slice N", never into a message.
+- The head re-runs gates 1 to 3 itself before a slice is accepted (Rule 2); outputs go to the job's proof file,
+  never into a message.
 - When build step 4 exists: a forced heading failure on the platform's test site deploys nothing (the gate blocks the publish job), observed in the job events.
 
 ## Decisions that shape this department
@@ -244,7 +244,7 @@ options, never a fix made here.
 - 2026-11-01 13:00: report line changed: the head of operations is now HEAD-OF-OPERATIONS_Omnikom_2026-11-01b. 5d builder
   BUILDER_seo_5d-measure running; 4c finish builder (in-session agent of this head) running.
 - 2026-11-01 14:20: QUEUED (DECISIONS 47, low priority, after 4c and the --target flip): 32 SEO files name a client (mostly the skill
-  and two audit briefs) and stay off the public check copy. List: `planning/anonymise-list.md` section seo-and-audits; neutral names:
+  and two audit briefs) and stay off the public check copy. List: `planning/anonymise-list.md` (in git history, tag archive/slim-2026-12-22) section seo-and-audits; neutral names:
   `planning/anonymise-map.md` (private). Skill files change in the SOURCE, then sync and a SOURCE.md row. Done when the next copy dry
   run shows zero client-named SEO files; report that line. One builder brief. Map rules added 14:37: clients/<slug>/ folders are
   never renamed; a public file never points at a clients/<slug>/ path or an outside client folder path; read the map's "Extra terms".

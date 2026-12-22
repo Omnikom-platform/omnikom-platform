@@ -7,7 +7,7 @@ description: Enterprise search agency in a skill. Audits a live site by its URL 
 
 Answers two questions: **is the site built right** (the shipgate checklist, `checklist/`, rule ids like `SE-004`) and
 **will it get found, rank and be cited, and what do we do about it** (the six-question report). Free sources only
-(owner decision 2026-10-22). Build status of each part: `PHASES.md`. Modes, stages and cost stops: `modes.md`.
+(owner decision 2026-10-22). Modes, stages and cost stops: `modes.md`.
 
 ## Router: the situation -> the mode
 One entry for any mode: `node "<skill>/scripts/start.mjs" <mode> <target>` prints the plan and cost; `--go` runs the stages in

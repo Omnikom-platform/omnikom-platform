@@ -22,8 +22,8 @@ Start: `START-TEAM.cmd` (terminal tabs) or, in the desktop app, the Lead starts 
   `icm/gate/BACKUP-GATE.md`, after re-running verify itself.
 - **Gap log** (`icm/work/gaps/LOG.md`, append-only for agents): a blocker or a disagreement between files is a row + one line to
   the Lead; the Lead checks the cited file itself and marks RESOLVED / DIRECTED / REJECTED.
-- **Progress panel:** the `elev8-tracker` Claude app mod reads `icm/TRACKER.json` (every file that must exist at the end, phase by
-  phase) and checks the disk itself every 20 s. Nothing is ticked by hand.
+- **Progress file:** `icm/TRACKER.json` lists every file that must exist at the end, phase by phase; progress is read from the
+  disk. Nothing is ticked by hand.
 - **Position file** (`.claude/POSITION.md`) updated after every decision; the session-start hook re-injects it.
 
 ## Order (each phase starts only when the one before it is verified)

@@ -14,7 +14,7 @@ options, never a fix made here.
 
 ## Head session
 - Model: {{HEAD_MODEL}}. Started by the head of operations with a brief that names this file.
-- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last), `.claude/POSITION.md` (last blocks),
+- Reads first, in order: `CLAUDE.md`, this charter (whole file, the position log last),
   `planning/DECISIONS.md` (the items this charter lists under Decisions), then the files the current slice names.
 - Does: splits the work into slices with a written brief each, starts one builder per slice, re-runs every builder's proof
   itself before accepting it, appends one dated line per finished slice to the position log below, reports to the head of

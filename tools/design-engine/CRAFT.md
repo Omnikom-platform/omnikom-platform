@@ -77,7 +77,7 @@ lint is not shown to the owner. The rest are checked by eye in the section revie
 
 ## 10. Generated-look checks (ported from tasteskill)
 Source: tasteskill v2.1.5 by Leon Lin, https://github.com/Leonxlnx/taste-skill, MIT licence (read 2026-10-28: `scripts/lib/probe.mjs`,
-`references/tells.md`). Evaluation: `docs/research/design-addons-2026-10-28.md`. Taken over: the browser probes that measure a defect and
+`references/tells.md`). Taken over: the browser probes that measure a defect and
 its "tells" registry as advisory warnings. Each probe was rewritten for craft-lint, with the false positives it raised on ELEV8 fixed.
 - **[lint] Edge text**: text that is wholly on screen sits >= 16 px from the left and right edges (rule in section 2, now measured). Text in a
   sideways scroller is exempt (section 8 wants a peek of the next card); screen-reader-only text is exempt.

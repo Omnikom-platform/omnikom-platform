@@ -767,7 +767,7 @@ function setRun(status, stage, message = "") { persist((x) => { x.start = { ...(
 function killTree(child) { try { if (process.platform === "win32") spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore", timeout: 10_000 }); else child.kill("SIGKILL"); } catch {} }
 function runScript(c, logName) {
   const scriptPath = path.join(stageDir, c.script);
-  if (!fs.existsSync(scriptPath)) return Promise.resolve({ code: 4, out: `scripts/${c.script} is not built yet. Unblocks: the stage owner delivers it (see PHASES.md).`, notBuilt: true });
+  if (!fs.existsSync(scriptPath)) return Promise.resolve({ code: 4, out: `scripts/${c.script} is not built yet. Unblocks: the stage owner delivers it.`, notBuilt: true });
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [scriptPath, ...c.args], { cwd: c.cwd || base, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
     let out = "", buf = ""; let timedOut = false;

@@ -61,7 +61,7 @@ try {
   check('owner: sql and supabase function go to beta', src('sql/001_init.sql')?.owner === 'beta' && src('supabase/functions/capture/index.ts')?.owner === 'beta');
 
   // layers
-  const layers = { 'CLAUDE.md': 0, 'icm/README.md': 1, 'work/plan.md': 2, 'docs/product/small.md': 3, 'skills/helper/SKILL.md': 3, 'work/STATE.md': 4, 'docs/blueprint/PROGRESS.md': 4, 'docs/loose.md': 'unplaced' };
+  const layers = { 'CLAUDE.md': 0, 'icm/README.md': 1, 'work/plan.md': 2, 'docs/product/small.md': 3, 'skills/helper/SKILL.md': 3, 'work/STATE.md': 4, 'docs/blueprint/PROGRESS.md': 'unplaced', 'docs/loose.md': 'unplaced' };
   for (const [p, l] of Object.entries(layers)) check(`layer: ${p} is ${l}`, doc(p)?.layer === l, String(doc(p)?.layer));
 
   // an allowed dir of client-names-allow.txt: no row for a file under it, one row for the dir with its file count (CLIENT-WORD-ICM)

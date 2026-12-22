@@ -116,7 +116,7 @@ function questionText(stage, res) {
 const splitArgs = (s) => { const out = []; for (const m of String(s || "").matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) out.push(m[1] ?? m[2] ?? m[3]); return out; };
 function runStage(s) {
   const script = path.join(stageDir, s.script);
-  if (!fs.existsSync(script)) return { code: 4, blocked: `scripts/${s.script} is not built yet. Unblocks: the stage owner delivers it (see PHASES.md).` };
+  if (!fs.existsSync(script)) return { code: 4, blocked: `scripts/${s.script} is not built yet. Unblocks: the stage owner delivers it.` };
   const args = [script, s.name === "plan" ? pewp : target];
   if (s.name === "research") args.push(...splitArgs(opt("--research-args")));
   if (s.name === "plan") args.push(...splitArgs(opt("--plan-args")));

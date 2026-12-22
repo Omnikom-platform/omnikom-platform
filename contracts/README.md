@@ -22,10 +22,10 @@ from a library keyed by schema.org type.
 | `place.mjs` | Publish-time placement: published rows -> page sections, item pages, sitemap, page schema |
 | `screens.mjs` | Dashboard screens from the contract: `node screens.mjs <contract.json> --out screens.md` |
 | `test/run.mjs` | 237 checks on a synthetic fixture ("Demo Homes"); `test/mutate.mjs` breaks each rule in a copy and requires a named check to go red |
-| `examples/elev8/` | ELEV8: entity declaration, contract generated from its **approved plan**, screens, mapping |
-| `examples/birch-hollow/` | Birch Hollow: same, plus `check.mjs` run against its real pages (read only) |
-| `examples/harbor-pine/` | Harbor Pine: same, plus `adapter.mjs` run against its real `data.json` (read only); front end only (its project rule) |
-| `industry-run/` | The same procedure on 15 industries: `RESULTS.md`, one contract and one screens file each |
+| `examples/elev8/` | ELEV8: entity declaration, contract generated from its **approved plan**, mapping |
+| `examples/birch-hollow/` | Birch Hollow: same |
+| `examples/harbor-pine/` | Harbor Pine: same; front end only (its project rule) |
+| `industry-run/` | The same procedure on 15 industries: `RESULTS.md`; `contracts/real-estate.json`; `run.mjs` makes the other contracts and screens |
 
 ## The site contract
 ```
@@ -102,8 +102,6 @@ node contracts/test/mutate.mjs       # the unbroken copy must pass first, then 1
                                      # caught = the run reached its summary with a named red check; a run that died first is CRASHED (exit 1)
 node contracts/industry-run/run.mjs  # 15 industries
 node contracts/from-plan.mjs --plan "E:/Alder Quill/site-checks/alderhomes.example/.pewp/approved" --entities contracts/examples/elev8/entities.json --out contracts/examples/elev8/contract.json
-node contracts/examples/birch-hollow/check.mjs
-node contracts/examples/harbor-pine/adapter.mjs
 ```
 
 ## What was proven (2026-10-28, outputs pasted from the runs)

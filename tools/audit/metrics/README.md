@@ -89,7 +89,7 @@ yet), with invented hosts (`example-property.test`, `example-shop.test`).
   without the array, an error body. From https://learn.microsoft.com/en-us/dotnet/api/microsoft.bing.webmaster.api.interfaces.iwebmasterapi
   (the response field names are the interface's; the JSON wrapper `d` is how the endpoint answers).
 - `ai-answers.json`: captured inner rows, two valid and six invalid, one per rule (written by hand from the 5d shape,
-  `tools/audit/proof/5d.md`).
+  `tools/audit/proof/5d.md`, in git history, tag archive/slim-2026-12-22).
 - `report-rows.json`: twelve metrics_snapshots rows for September and October 2026 (made by hand; the numbers are the ones the
   report test checks the text against).
 - `malformed.txt`: an HTML error page where JSON was expected.

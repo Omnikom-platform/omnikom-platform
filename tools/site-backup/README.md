@@ -15,7 +15,6 @@ node view.mjs --out "<dir>" --gallery    # index.html with screenshots + scroll 
 node view.mjs --out "<dir>" --page /     # open one page fully offline (served from its HAR)
 node test-verify-gates.mjs --out "<dir>" # breaks a copy on purpose; proves the gates go red
 node summarize.mjs --out "<dir>"         # per-page load/scroll/429/video summary
-node compare-backups.mjs --old <old> --new <new>   # is everything real in an old backup also in the new one? (read-only)
 node page-facts.mjs --out "<dir>" [--json]          # one row per page: title, meta, H1s, schema, canonical, robots, forms, trackers (read-only)
 ```
 
