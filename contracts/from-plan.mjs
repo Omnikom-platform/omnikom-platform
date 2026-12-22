@@ -36,7 +36,7 @@ function defaultSections(form) {
   ];
 }
 
-export function generate({ sitemap, business, existing, entities, planDir }) {
+export function generate({ sitemap, business, existing, entities, planDir, note = () => {} }) {
   const E = entities;
   const collections = {};
   for (const [id, d] of Object.entries(E.collections || {})) {
@@ -69,6 +69,7 @@ export function generate({ sitemap, business, existing, entities, planDir }) {
   const seeds = {};
   const pageSeeds = {};
   const bindOf = {};
+  const clash = new Map();
   for (const p of sitemap.pages) {
     let type = (E.pageTypeOf || {})[p.path];
     let bind;
@@ -82,7 +83,12 @@ export function generate({ sitemap, business, existing, entities, planDir }) {
       const city = p.location.split(',')[0].trim();
       bind = slugify(city);
       (seeds[locColl] ||= new Set()).add(bind);
-      const family = p.cluster ? p.cluster.replace(new RegExp('-' + bind + '(-[a-z]{2})?$'), '') : p.kind;
+      // the kind is the family; the cluster id is read only for a family the entities file itself declares (the hand-written ones key by cluster: c-buy, c-hood)
+      const declared = p.cluster && p.cluster.replace(new RegExp('-' + bind + '(-[a-z]{2})?$'), '');
+      const family = declared && (E.families || {})[declared] ? declared : p.kind;
+      // the declaration wins, and the run names both types: a wrong declaration is seen, not silently obeyed (HEAD 2026-12-22 2:09 PM)
+      const byKind = (E.families || {})[p.kind] || p.kind;
+      if (!type && family === declared && E.families[declared] !== byKind) clash.set(declared + ' ' + p.kind, { declared, type: E.families[declared], kind: p.kind, byKind, pages: (clash.get(declared + ' ' + p.kind)?.pages || 0) + 1 });
       type ||= (E.families || {})[family] || family;
       boundTypes.add(type); bindOf[type] = locColl;
     }
@@ -98,6 +104,8 @@ export function generate({ sitemap, business, existing, entities, planDir }) {
     pages.push({ path: p.path, type });
     typeSchema[type] ||= new Set();
   }
+
+  for (const c of clash.values()) note(`NOTE family ${c.declared}: the entities file declares page type "${c.type}"; the page kind "${c.kind}" says "${c.byKind}"; the declaration is used (${c.pages} page${c.pages === 1 ? '' : 's'})`);
 
   // Page types: the approved design's sections where declared, a plain default otherwise.
   const forms = { ...(E.forms || {}) };
@@ -192,7 +200,7 @@ if (isMain(import.meta.url)) {
   if (eerr.length) { for (const p of eerr) console.error(`${p.code}  ${p.path}  ${p.msg}`); console.error(`INVALID ENTITIES: ${eerr.length} problem(s)`); process.exit(1); }
   const contract = generate({
     sitemap, business: bizPath && read(bizPath), existing: existsSync(exPath) ? read(exPath) : null,
-    entities, planDir: o.plan.replace(/\\/g, '/'),
+    entities, planDir: o.plan.replace(/\\/g, '/'), note: (l) => console.log(l),
   });
   writeFileSync(o.out, JSON.stringify(contract, null, 1) + '\n');
   const problems = validateContract(contract);

@@ -99,6 +99,9 @@ swap('from-plan.mjs', 'if (eerr.length) {', 'if (false) {', 'from-plan skips val
 swap('entities-from-plan.mjs', 'const pageTypes = { home: { sections: homeSections } };', "const pageTypes = { home: { sections: homeSections }, money: { sections: [{ id: 'intro', kind: 'fields', fields: { heading: req(T('text', 90)) } }, { id: 'near-services', kind: 'feed', accepts: 'faqs' }] } };", 'entities: a family page type gets the near feeds back');
 swap('entities-from-plan.mjs', 'if (!PACK_TABLE[pack]) {', 'if (false) {', 'entities: an ambiguous industry is not listed open');
 swap('entities-from-plan.mjs', 'image: { type: \'image\',', 'image: { required: true, type: \'image\',', 'entities: the hero image is required again');
+swap('from-plan.mjs', 'const family = declared && (E.families || {})[declared] ? declared : p.kind;', 'const family = declared || p.kind;', 'an undeclared family is parsed from the cluster id again');
+swap('from-plan.mjs', 'const family = declared && (E.families || {})[declared] ? declared : p.kind;', 'const family = p.kind;', 'a family the entities file declares by cluster is ignored');
+swap('from-plan.mjs', 'for (const c of clash.values()) note(', 'for (const c of []) note(', 'a declared family that differs from the kind is obeyed in silence');
 swap('entities-from-plan.mjs', "(p.location ? p.kind + '-in-area' : p.kind)", 'p.kind', 'entities: a page with a location keeps the bare kind');
 swap('entities-from-plan.mjs', "(p.location ? p.kind + '-in-area' : p.kind)", "(p.kind + '-in-area')", 'entities: a page with no location gets -in-area');
 swap('entities-from-plan.mjs', "const pageTypes = { home: { sections: homeSections } };", "const pageTypes = { home: { sections: homeSections } }; for (const t of new Set(Object.values(pageTypeOf))) if (t.endsWith('-in-area')) pageTypes[t] = { sections: homeSections };", 'entities: an -in-area type gets the home sections, not its kind\'s');

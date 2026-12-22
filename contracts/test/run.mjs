@@ -480,6 +480,24 @@ check('public data: internal fields never reach the site', !('order' in publicDa
     }
     return true;
   });
+  t('entities-from-plan A2b: the family is the kind; a cluster id is no family unless the entities file declares it', () => {
+    const sm = { pages: [
+      { path: '/roof-a/', kind: 'money', title: 'Roof A', location: 'Northtown, TS', cluster: 'c-northtown-roof-repair' },
+      { path: '/roof-b/', kind: 'money', title: 'Roof B', location: 'Northtown, TS', cluster: 'c-roof-repair-northtown-2' } ] };
+    const go = families => generate({ sitemap: sm, business: { name: 'Test Co' }, existing: { pages: [] }, planDir: 'test/plan', entities: { locations: { collection: 'areas' }, ...(families ? { families } : {}) } }).pages;
+    const types = ps => ['/roof-a/', '/roof-b/'].map(p => (ps.find(x => x.path === p) || {}).type);
+    const a = types(go()), b = types(go({ money: 'service-area' }));
+    if (a.some(x => x !== 'money')) return 'no families: ' + a.join(', ');
+    return b.every(x => x === 'service-area') ? true : 'families: ' + b.join(', ');
+  });
+  t('entities-from-plan A2c: a family declared by cluster wins over the kind, and the run names both types once with the page count; no note when they agree or none is declared', () => {
+    const page = (path, cluster) => ({ path, kind: 'money', title: path, location: 'Northtown, TS', cluster });
+    const sm = { pages: [page('/a/', 'c-roof-northtown'), page('/b/', 'c-roof-northtown-ts'), page('/c/', 'c-other-northtown')] };
+    const go = families => { const notes = []; const c = generate({ sitemap: sm, business: { name: 'Test Co' }, existing: { pages: [] }, planDir: 'test/plan', entities: { locations: { collection: 'areas' }, families }, note: l => notes.push(l) }); return { types: c.pages.map(p => p.type).join(), notes }; };
+    const a = go({ 'c-roof': 'roof-page' }), b = go({ 'c-roof': 'money' }), c = go({});
+    const want = 'NOTE family c-roof: the entities file declares page type "roof-page"; the page kind "money" says "money"; the declaration is used (2 pages)';
+    return (a.types === 'roof-page,roof-page,money' && a.notes.join('|') === want && b.types === 'money,money,money' && !b.notes.length && c.types === 'money,money,money' && !c.notes.length) || JSON.stringify({ a, b, c });
+  });
   t('entities-from-plan A3: section ids per table equal the Turn 2 list', () => {
     for (const tb of TABLES) {
       const c = gen(tb);
