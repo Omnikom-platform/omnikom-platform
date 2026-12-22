@@ -1,5 +1,5 @@
 // The lead form: posts to the site's own lead endpoint with the consent wording shown. The box is optional and never pre-ticked: consentOptional
-// tells the endpoint to send an unticked form on with "No text consent" (owner's order, 2026-12-15).
+// tells the endpoint to send an unticked form on with "No consent to call or text" (owner's order, 2026-12-15).
 import { html } from '../html.mjs';
 import { renderField } from '../fields.mjs';
 

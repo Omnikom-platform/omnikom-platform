@@ -6,7 +6,7 @@ Design: `docs/blueprint/14-LEAD-PATH.md` section 2; answers and wording: `sops/s
 
 The plain browser form (`application/x-www-form-urlencoded`, no script; brief 5-L) is accepted as well: its fields become the same
 JSON a script sends (names in `TOP` are LeadRequest fields, the rest go to `answers`; `consentText` is forwarded only with the
-`consent` box ticked, or as "No text consent" when the form sends `consentOptional=yes` and the box is empty; `marketingConsent` becomes `{ given, text }`), that JSON is what is signed and forwarded, and the answer is a page:
+`consent` box ticked, or as "No consent to call or text" when the form sends `consentOptional=yes` and the box is empty; `marketingConsent` becomes `{ given, text }`), that JSON is what is signed and forwarded, and the answer is a page:
 303 (post-redirect-get) to `THANKS_PATH` when the site has a thank-you page, otherwise to `GET /api/lead?sent=1`, a small thank-you page the same function serves (every other GET stays 405); a worded list of problems with a link back;
 the plain-words messages as HTML. JSON callers are unchanged.
 
