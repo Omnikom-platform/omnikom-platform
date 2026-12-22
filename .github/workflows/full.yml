@@ -161,6 +161,9 @@ jobs:
               node tools/clients/test/records-out.mjs --mutants
               node tools/icm/test/run.mjs
               node tools/icm/test/mutate.mjs
+              node tools/register/check.mjs
+              node tools/register/test/run.mjs
+              node tools/register/test/mutate.mjs
               node factory/worker/test/run.mjs
               node factory/worker/test/mutate.mjs
               node factory/worker/test/e2e-form.mjs

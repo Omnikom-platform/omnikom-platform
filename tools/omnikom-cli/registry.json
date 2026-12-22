@@ -88,6 +88,29 @@
       "output": "the appended line: date, commit, works, partly, built, total (TAB separated)",
       "example": "omnikom map progress --commit 0a1b2c3d --date 2026-11-21"
     },
+    "register check": {
+      "script": "tools/register/check.mjs", "test": "tools/register/test/run.mjs",
+      "summary": "Check the map of the engine (work/map/register.json) against the tracked files",
+      "usage": "omnikom register check",
+      "args": "none",
+      "flags": {},
+      "exits": { "0": "no fault; a tracked file that no part holds is only a NOTE", "1": "one line per fault", "2": "wrong command line" },
+      "output": "one REGISTER line per fault, a NOTE line for files in no part, and a last line with the fault or part count",
+      "example": "omnikom register check"
+    },
+    "register page": {
+      "script": "tools/register/page.mjs", "test": "tools/register/test/run.mjs",
+      "summary": "Write the map of the engine as a page a person can read",
+      "usage": "omnikom register page [--out <file>] [--work <file>]",
+      "args": "none; the page comes from work/map/register.json and the git history, and is not tracked",
+      "flags": {
+        "out": { "value": true, "help": "the markdown file to write; without it the page is printed" },
+        "work": { "value": true, "help": "the private register: adds each part's open and running work and its last proven run" }
+      },
+      "exits": { "0": "the page is written or printed", "1": "a file cannot be read or written", "2": "wrong command line" },
+      "output": "the page, or wrote <file> (<n> parts)",
+      "example": "omnikom register page --out /work/engine.md"
+    },
     "site sign": {
       "script": "tools/site-sign/sign-site.mjs", "test": "tools/site-sign/sign-site.test.mjs",
       "summary": "Sign a clean site build into a new folder as a draft, live or handed-over copy",

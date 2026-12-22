@@ -96,6 +96,11 @@ export const STEPS = [
   S('Records-out tests', 'tools/clients/test/records-out.mjs', { reads: ['tools/clients/records-out.mjs'] }),
   S('ICM tests', 'tools/icm/test/run.mjs'),
   S('ICM target tests', 'tools/icm/test/targets.mjs'),
+  // the map of the engine (work/map/register.json): always, because a change anywhere can remove or double a listed file
+  S('Engine register check', 'tools/register/check.mjs', { always: true, group: 'departments' }),
+  S('Engine register mutant targets', 'tools/register/test/mutate.mjs', { args: ['--targets'], always: true, group: 'departments' }),
+  // reads: the tests spawn check.mjs and page.mjs by a path made at run time
+  S('Engine register tests', 'tools/register/test/run.mjs', { reads: ['tools/register/'], group: 'departments' }),
   S('Lead endpoint tests', 'factory/worker/test/run.mjs'),
   S('Secret receiver tests', 'tools/test/test-secret-receiver.mjs'),
   S('Site backup URL tests', 'tools/site-backup/test-urls.mjs'),

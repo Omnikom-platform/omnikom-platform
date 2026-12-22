@@ -13,6 +13,7 @@ owner hears "works", and keep `work/STATE.md` true.
 - `archive/` (superseded files, each folder with a README.txt)
 - `icm/` (the generated index and code map; not committed: `node tools/icm/index.mjs` makes it)
 - `tools/icm/` (the indexer, its hook, tests and mutants)
+- `tools/register/` (the check and the page of the engine register, work/map/register.json)
 - `planning/`
 - `.claude/`
 - `docs/departments/`
