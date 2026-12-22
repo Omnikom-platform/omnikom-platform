@@ -230,7 +230,7 @@ async function runScenarios(sdir, groups = ["a", "b", "c", "d", "e", "f"]) {
       r = intake(m0); qs = qsOf(r.out);
       const q0v = qs.find((q) => q.field === "vocabulary"), q0k = qs.find((q) => q.field === "kind");
       check("B1: with no snapshot vocabulary is free text (one 'I will type them' option) and the kind question still offers editorial-media", q0v?.options.length === 1 && q0v.options[0].value === null && q0k?.options.some((o) => o.value === "editorial-media") && q0k.options.length <= 4, JSON.stringify([q0v, q0k]));
-      check("B1: the 'answers missing' count leaves out the optional questions", /BLOCKED: \d+ answers missing \(and 2 optional, asked with them\)/.test(r.out), r.out.slice(-300));
+      check("B1: the 'answers missing' count leaves out the optional questions", /BLOCKED: \d+ answers missing \(and 3 optional, asked with them\)/.test(r.out), r.out.slice(-300));
       for (const [t, name] of [["NewsMediaOrganization", "NewsMediaOrganization"], ["Periodical", "Periodical"], ["Blog", "Blog"]]) {
         const f = I.siteFacts({ html: home(t), finishedAt: "2026-10-20T10:00:00Z" }, "t").find((x) => x.field === "kind");
         check(`B2: JSON-LD ${name} reads as kind editorial-media`, f?.value === "editorial-media", JSON.stringify(f));
@@ -244,7 +244,7 @@ async function runScenarios(sdir, groups = ["a", "b", "c", "d", "e", "f"]) {
       check("B3: provenance says unstated for every owner-only field a bare answer filled", ["kind", "offer", "audience", "goals", "competitors", "brand.constraints", "locations", "market.country", "existing.searchConsole"].every((f) => b?.provenance?.[f] === "unstated"), JSON.stringify(b?.provenance));
       check("B3: provenance says site for what was read from the site and default for what the script defaulted", b?.provenance?.name === "site" && b.provenance.domain === "site" && b.provenance["market.language"] === "site" && b.provenance.launchState === "site" && b.provenance["rankTracking.devices"] === "default" && b.provenance["rankTracking.source"] === "default" && b.provenance["rankTracking.locations"] === "default", JSON.stringify(b?.provenance));
       check("B3: the run says which owner-only fields have no owner answer and what approve will do about it", /NOTE no owner answer for: kind, offer, audience, goals, competitors, brand\.constraints, vocabulary\./.test(r.out) && /approve\.mjs business will refuse/.test(r.out) && /provenance: owner 0, delegated 0, site \d+, default \d+, unstated \d+/.test(r.out), r.out);
-      check("B3: vocabulary missing does not block (exit 0) but is listed as an optional question; business has no vocabulary", b && !("vocabulary" in b) && /OPTIONAL QUESTIONS 2/.test(r.out), r.out.slice(-500));
+      check("B3: vocabulary missing does not block (exit 0) but is listed as an optional question; business has no vocabulary", b && !("vocabulary" in b) && /OPTIONAL QUESTIONS 3/.test(r.out), r.out.slice(-500));
       check("B3: industry follows kind editorial-media when rules/industries/editorial-media.json exists (provenance default)", b?.industry === "editorial-media" && b.provenance.industry === "default", JSON.stringify([b?.industry, b?.provenance?.industry]));
       r = intake(m1, ["--refresh"], { PEWP_RULES_DIR: rulesNone });
       check("B3: without rules/industries/editorial-media.json the industry stays null (and is not an error)", r.code === 0 && biz(m1)?.industry === null && !("industry" in biz(m1).provenance), r.out.slice(0, 300) + JSON.stringify(biz(m1)?.industry));
@@ -260,7 +260,7 @@ async function runScenarios(sdir, groups = ["a", "b", "c", "d", "e", "f"]) {
       check("B4: a single-place location keeps the old default (Tracy, CA | Manteca, CA | Lathrop, CA)", r.code === 0 && biz(t1)?.rankTracking.locations.join("|") === "Tracy, CA|Manteca, CA|Lathrop, CA", r.out.slice(0, 300) + JSON.stringify(biz(t1)?.rankTracking));
 
       // wrapped answers
-      w(path.join(m1.pewp, "intake-answers.json"), answers(own, { vocabulary: own(["historic homes", "architecture"]), notOffer: own("  not a brokerage  ") }));
+      w(path.join(m1.pewp, "intake-answers.json"), answers(own, { vocabulary: own(["historic homes", "architecture"]), notOffer: own("  not a brokerage  "), topEarner: own("I do not know yet") }));
       r = intake(m1, ["--refresh"]); b = biz(m1);
       check("B5: {value, answeredBy:'owner'} answers fill the business with the plain values and stamp the six owner-only fields owner", r.code === 0 && b?.kind === "editorial-media" && JSON.stringify(b.goals) === '["leads"]' && b.locations[0].serviceArea.length === 3 && ["kind", "offer", "audience", "goals", "competitors", "brand.constraints", "vocabulary", "locations", "market.country", "existing.searchConsole"].every((f) => b.provenance[f] === "owner"), r.out.slice(0, 300) + JSON.stringify(b?.provenance));
       check("B5: vocabulary is stored as the owner's list and notOffer trimmed; an owner-only NOTE is no longer printed", JSON.stringify(b?.vocabulary) === '["historic homes","architecture"]' && b.notOffer === "not a brokerage" && b.provenance.notOffer === "owner" && !/NOTE no owner answer/.test(r.out) && !/OPTIONAL QUESTIONS/.test(r.out), r.out);

@@ -1,5 +1,5 @@
 // Usage: node test-profile-inputs.mjs [--scripts <dir>] [--no-mutants] [--mutant <name part>]
-// Proof of the profile input list (BETA-POSITION B2): schemas/profile-inputs.json holds one row per answer intake asks (15 need rows, 3 optional) and per answer of the business
+// Proof of the profile input list (BETA-POSITION B2): schemas/profile-inputs.json holds one row per answer intake asks (15 need rows, 4 optional) and per answer of the business
 // position (industry, type, site, reach, states, cities, serves, shows address, licence states, country, language, places), each with the question text the person sees. profile-inputs.mjs
 // loads and validates it (a bad check name names the row), holds the one answer rule (a person's answer beats the collector's) and reads the options of "type of business" from the
 // industry's own rules file. Fixtures: invented industry files made in a temp folder. No network.
@@ -16,7 +16,7 @@ const CONTRACT = path.resolve(here, "..", "schemas", "profile-inputs.json");
 process.env.PEWP_PROFILE_INPUTS ??= CONTRACT; // a mutant copy of the scripts folder has no schemas folder beside it
 const rd = (f) => JSON.parse(fs.readFileSync(f, "utf8"));
 const NEED = ["name", "domain", "kind", "offer", "audience", "market.country", "market.language", "locations", "goals", "competitors", "brand.constraints", "existing.searchConsole", "existing.site", "existing.businessProfile", "launchState"];
-const OPTIONAL = ["vocabulary", "notOffer", "related"];
+const OPTIONAL = ["vocabulary", "notOffer", "related", "topEarner"];
 const POSITION = ["position.industry", "position.type", "position.site", "position.profile", "position.reach", "position.states", "position.cities", "position.serves", "position.showsAddress", "position.licenceStates", "position.country", "position.language", "position.place"];
 // the 26 ids of the old list that no code read (review-input-contract section 4): none of them may come back
 const REMOVED = ["profile.pick", "market.scope", "brand.look", "offer.details", "leads.recipients", "legal.facts", "access.domain", "access.searchConsole", "proof.primary", "proof.second", "proof.licence", "proof.registry", "proof.napMatch", "proof.verifiedBy", "demand.searches", "demand.rivals", "demand.localPack", "demand.aiAnswers", "content.about", "content.team", "content.services", "content.areas", "content.listings", "content.reviews", "content.photos", "content.logo"];
@@ -62,7 +62,7 @@ async function scenarios(dir) {
     const v = pi.validateContract(c);
     check("list: schemas/profile-inputs.json passes the validator", v.ok === true && rowsOf(c).length > 0, JSON.stringify(v.errors));
     const ids = rowsOf(c).map((r) => r.id);
-    check("list: the 15 intake need rows, the 3 optional rows and the 13 position rows are all there, and nothing else (" + ids.length + " rows)", [...NEED, ...OPTIONAL, ...POSITION].every((i) => ids.includes(i)) && ids.length === NEED.length + OPTIONAL.length + POSITION.length, ids.join());
+    check("list: the 15 intake need rows, the 4 optional rows and the 13 position rows are all there, and nothing else (" + ids.length + " rows)", [...NEED, ...OPTIONAL, ...POSITION].every((i) => ids.includes(i)) && ids.length === NEED.length + OPTIONAL.length + POSITION.length, ids.join());
     check("list: none of the 26 rows no code read is in the list", REMOVED.every((i) => !ids.includes(i)), ids.filter((i) => REMOVED.includes(i)).join());
     check("list: intakeNeed gives the 15 need rows in the order intake asks them", pi.intakeNeed(c).map((r) => r.id).join() === NEED.join(), pi.intakeNeed(c).map((r) => r.id).join());
     const bad = POSITION.filter((id) => { const q = row(id)?.question; return !q || !TEXT[id].every((t) => JSON.stringify(q).includes(JSON.stringify(t).slice(1, -1))); });

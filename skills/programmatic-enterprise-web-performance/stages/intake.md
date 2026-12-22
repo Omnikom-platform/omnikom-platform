@@ -55,8 +55,10 @@ owner, and a stamp copied from a project document is the same breach as a bare a
 `vocabulary` is the list of words the business and its readers use for what it does (`["historic homes", "design-led"]`), asked as a multi-select whose
 options are the words the home page repeats (from the snapshot; free text when there is none). `[]` is not an answer. It does not block `COMPLETE` (older
 runs have no such answer); `--require-vocabulary` makes it block (the overhaul mode passes it), and `approve.mjs business` refuses without it.
-`notOffer` (optional, one line) says what the business is not ("not a brokerage"); the discovery brief and the seeds read it. Both are printed after
-`COMPLETE` as `OPTIONAL QUESTIONS` when unanswered.
+`notOffer` (optional, one line) says what the business is not ("not a brokerage"); the discovery brief and the seeds read it.
+`topEarner` (optional) says which work earns the client most: `{"service", "area", "priceRange"}` in the client's own words, any part may be left out; "I do
+not know yet" or one typed line is kept as said (`notInRecord` names a service or area the record does not know). It never blocks, is never filled from the site, and the plan summary repeats it with who said it and when.
+All three are printed after `COMPLETE` as `OPTIONAL QUESTIONS` when unanswered.
 
 ## Business kind: editorial media
 `editorial-media` ("publisher or media platform with paid features") is a kind option; JSON-LD `NewsMediaOrganization`, `Periodical` and `Blog` suggest it.

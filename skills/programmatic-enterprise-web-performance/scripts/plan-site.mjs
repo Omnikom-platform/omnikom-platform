@@ -531,6 +531,7 @@ fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.
   ...listed("Not measured (kept as unmeasured, not dropped):", chosen.unmeasured.map((x) => `- ${x.phrase}: ${x.why}`)),
   ...listed("Audience unsure (the second audience is not settled; these pages are not for the first one):", pages.filter((x) => x.audienceUnsure).map((x) => `- ${x.path}: audience unsure`)),
   ...listed("Audience:", unmatched),
+  ((t) => `What earns the most: ${!t ? "not asked yet" : `${t.unknown ? "the client does not know yet" : t.said ? `"${t.said}" (as typed, not checked against the record)` : ["service", "area", "priceRange"].map((k) => `${k === "priceRange" ? "price range" : k} ${t[k] ? t[k] + (t.notInRecord?.includes(k) ? " (not in the record)" : "") : "not said"}`).join("; ")} (${t.by === "owner" ? "said by the client" : t.by === "unstated" ? "who said it is not recorded" : `entered for the client by ${t.by}`}, ${String(t.at).slice(0, 10)})`}`.replace(/\s+/g, " "))(business.topEarner), "",
   ...(basis.questions.length ? [...basis.questions.map((q) => `Question: the form said ${q.form}; the data says ${q.data}`), ""] : []),
   `Programmatic data source: ${OPTS.dataSource || "TO DECIDE (plan/programmatic.json)"}.`, `Off-site link gap: ${offsite.links.status}.`,
   ...(pm ? [`Prompt map (${pm.rel}): ${promptLine}; the file plan/prompt-coverage.json says which page answers which prompt.`] : []), ""].join("\n"));

@@ -172,7 +172,7 @@ const getPath = (o, p) => p.split(".").reduce((c, k) => (c && typeof c === "obje
 // who answered <field>: its own entry, else the nearest parent's ("market" for "market.country"), else unstated
 const answerDelegOf = (deleg, field) => { for (let p = field; ; p = p.slice(0, p.lastIndexOf("."))) { if (deleg[p]) return deleg[p]; if (!p.includes(".")) return null; } };
 const answerProvOf = (prov, field) => { for (let p = field; ; p = p.slice(0, p.lastIndexOf("."))) { if (prov[p]) return prov[p]; if (!p.includes(".")) return "unstated"; } };
-const PROV_FIELDS = ["name", "domain", "phone", "kind", "industry", "offer", "audience", "market.country", "market.language", "locations", "goals", "competitors", "brand.constraints", "existing.site", "existing.searchConsole", "existing.businessProfile", "existing.socials", "launchState", "vocabulary", "notOffer", "related", "credentials", "rankTracking.source", "rankTracking.locations", "rankTracking.devices"];
+const PROV_FIELDS = ["name", "domain", "phone", "kind", "industry", "offer", "audience", "market.country", "market.language", "locations", "goals", "competitors", "brand.constraints", "existing.site", "existing.searchConsole", "existing.businessProfile", "existing.socials", "launchState", "vocabulary", "notOffer", "topEarner", "related", "credentials", "rankTracking.source", "rankTracking.locations", "rankTracking.devices"];
 export function provenanceOf(business, answers, answerProv, accepted, defaulted) {
   const out = {}, acc = new Set(accepted.map((x) => x.field)), def = new Set(defaulted.map((x) => x.field));
   for (const f of PROV_FIELDS) {
@@ -187,6 +187,23 @@ export const isRegionLabel = (name) => / and |&|;/i.test(String(name)) || (Strin
 const list = (v) => (Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,\n]/) : v == null ? null : [v]);
 const clean = (v) => list(v)?.map((x) => String(x).trim()).filter(Boolean) ?? null;
 const goalWord = (g) => ({ lead: "leads", leads: "leads", "lead generation": "leads", call: "calls", calls: "calls", phone: "calls", booking: "bookings", bookings: "bookings", appointments: "bookings", sale: "sales", sales: "sales", ecommerce: "sales" })[String(g).toLowerCase().trim()] || String(g).toLowerCase().trim();
+
+// "Which work earns you the most", in the client's own words: { service, area, priceRange }, any part empty. "I do not know yet" is kept as that, one typed line as said
+// (never split into parts), and so is an answer in another shape (a list, other field names). A service or a town the record does not know is kept and named in
+// notInRecord; the street of an address is no town. Nothing said = null.
+const saidIn = (v) => (v && typeof v === "object" ? Object.values(v).map(saidIn).filter(Boolean).join(", ") : String(v ?? "").trim());
+const townOf = (address) => saidIn(address).split(",").filter((p) => !/^\s*\d/.test(p)).join(",");
+const wordsIn = (s) => ` ${String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim()} `;
+function topEarnerOf(answer, record) {
+  const said = typeof answer === "string" ? answer.trim() : "", t = { service: "", area: "", priceRange: "" };
+  if (/^(unknown|i do not know yet)$/i.test(said)) return { ...t, unknown: true };
+  if (said) return { ...t, said };
+  for (const k of Object.keys(t)) t[k] = saidIn(answer?.[k]);
+  if (!Object.values(t).some(Boolean)) return saidIn(answer) ? { ...t, said: saidIn(answer) } : null;
+  const known = { service: [...(record.services || []), ...(record.vocabulary || []), record.offer], area: record.locations.flatMap((l) => Object.values({ ...l, address: townOf(l.address) }).flat()) }; // every string of a place
+  const miss = Object.keys(known).filter((k) => t[k] && !known[k].some((x) => wordsIn(x).includes(wordsIn(t[k]))));
+  return miss.length ? { ...t, notInRecord: miss } : t;
+}
 
 // Validate + normalise a candidate business; returns { business, missing: [field...], invalid: [{field, why}] }.
 export function assemble(c, { industries = null, requireVocabulary = false, contract = null } = {}) {
@@ -238,6 +255,7 @@ export function assemble(c, { industries = null, requireVocabulary = false, cont
   if (c.ownerDecision && typeof c.ownerDecision === "object" && !Array.isArray(c.ownerDecision)) b.ownerDecision = c.ownerDecision; // optional: first-page-map items the owner decides (item id -> why); lib-phrase-map.mjs reads it
   if (c.credentials && typeof c.credentials === "object") b.credentials = c.credentials; // optional: licence number, brokerage (feeds rules/industries checks)
   { const sv = Array.isArray(c.services) ? clean(c.services) : null; if (sv && sv.length) b.services = sv; } // the answers' own "services" list; prepOf reads it
+  { const t = topEarnerOf(c.topEarner, b); if (t) b.topEarner = t; }
   if (b.audiences.length) b.prep = prepOf(b); // the prep the AI questions read (lib-ai-intents.mjs): company, audiences, services; MISSING parts show in the sheet
   b.rankTracking = { source: src, locations: clean(rt.locations) || [], devices: (clean(rt.devices) || ["mobile"]).filter((d) => ["mobile", "desktop"].includes(d)) };
   if (!b.rankTracking.devices.length) b.rankTracking.devices = ["mobile"];
@@ -363,6 +381,10 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
   // kind: only an answer or the site's own markup type is used, and the markup type is offered as the recommended pick, not assumed
   let industries = null;
   try { industries = fs.readdirSync(path.join(rulesDir(), "industries")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5)); } catch {}
+  // what earns the most: what the site or a default filled in is not the client's word and is not kept, part by part
+  const guessed = (f) => ["site", "default"].includes(answerProvOf(answerProv, f));
+  if (guessed("topEarner")) delete cand.topEarner;
+  else if (cand.topEarner && typeof cand.topEarner === "object" && !Array.isArray(cand.topEarner)) cand.topEarner = Object.fromEntries(Object.entries(cand.topEarner).filter(([k]) => !guessed(`topEarner.${k}`)));
   const first = assemble(cand, { industries, requireVocabulary });
   // rank tracking defaults: the first three places, mobile (the cost stop for browser capture is 1 page / 45 s)
   const rt = cand.rankTracking || {};
@@ -383,7 +405,16 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
     if (cand.topicFilter === "vocabulary" || cand.topicFilter === "off") business.topicFilter = cand.topicFilter;
     else invalid.push({ field: "topicFilter", why: `"${cand.topicFilter}" is not an answer: use "vocabulary" or "off"` });
   }
-  const optional = [...(cand.vocabulary === undefined ? ["vocabulary"] : []), ...(cand.notOffer === undefined ? ["notOffer"] : [])]; // asked with the rest; they do not block (vocabulary blocks with requireVocabulary)
+  if (business.topEarner) { // who said it and when
+    const mine = Object.keys(answerProv).filter((k) => (k === "topEarner" || k.startsWith("topEarner.")) && !guessed(k));
+    const d = mine.filter((k) => answerProv[k] === "delegated").map((k) => answerDeleg[k])[0]; // a named person entered it for the owner, with the time
+    const by = d ? d.by : mine.length && mine.every((k) => answerProv[k] === "owner") ? "owner" : "unstated";
+    const before = (J(path.join(loc.pewp, "business.draft.json"), null) || J(path.join(loc.pewp, "business.json"), null))?.topEarner;
+    const words = (t) => JSON.stringify([t.service, t.area, t.priceRange, t.said, t.unknown, t.by]);
+    const same = !!before?.at && words(before) === words({ ...business.topEarner, by }); // the same words keep their time: an approved business.json stays byte for byte
+    business.topEarner = { ...business.topEarner, by, at: d?.at || (same ? before.at : iso()) };
+  }
+  const optional = [...(cand.vocabulary === undefined ? ["vocabulary"] : []), ...(cand.notOffer === undefined ? ["notOffer"] : []), ...(business.topEarner ? [] : ["topEarner"])]; // asked with the rest; they do not block (vocabulary blocks with requireVocabulary)
   const questions = questionsFor(missing, invalid, facts, cand, optional);
   business.provenance = provenanceOf(business, answers, answerProv, accepted, defaulted);
   const delegations = Object.fromEntries(Object.entries(business.provenance).filter(([, v]) => v === "delegated").map(([f]) => [f, answerDelegOf(answerDeleg, f)]).filter(([, d]) => d));

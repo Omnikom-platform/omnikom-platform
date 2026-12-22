@@ -25,6 +25,7 @@ Never a bare number. `estimate: true` for ranges and inferred values (Keyword Pl
 
 Overhaul additions (2026-10-25, contract C2; written by intake, all optional for older files):
 `"vocabulary": ["historic homes", ...]` (the words the business and its readers use; owner-only; never `[]`), `"notOffer": "what it is not"` (one line),
+`"topEarner": {"service", "area", "priceRange", "by", "at"}` (what earns the client most, optional; may also hold `unknown`, `said`, `notInRecord`; `stages/intake.md`),
 `"provenance": { "<field>": "owner" | "site" | "default" | "unstated" }` with one entry per filled field, keyed by the dotted field name
 (`kind`, `offer`, `audience`, `goals`, `competitors`, `brand.constraints`, `vocabulary`, `market.country`, `locations`, `existing.searchConsole`,
 `rankTracking.locations`, ...). `kind` may be `editorial-media` (publisher or media platform with paid features; `industry` follows it when

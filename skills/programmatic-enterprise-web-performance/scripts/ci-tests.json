@@ -122,6 +122,7 @@
   { "file": "test-google-auth.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 317 },
   { "file": "test-phase1.mjs", "plain": [], "mutants": ["--mutants"], "weight": 28 },
   { "file": "test-intake-contact.mjs", "plain": [], "mutants": ["--mutants"], "weight": 34 },
+  { "file": "test-top-earner.mjs", "plain": [], "mutants": ["--mutants"], "weight": 30 },
   { "file": "test-profile-inputs.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-engine-errors.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-exits.mjs", "plain": [], "mutants": ["--mutants"], "weight": 1 },
