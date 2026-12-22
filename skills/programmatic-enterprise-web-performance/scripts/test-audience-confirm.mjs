@@ -252,6 +252,10 @@ async function scenarios(dir) {
       check("C4: two answers for one field are no answer", twice !== "settled", twice);
       const fine = settled([["Attorneys", ["lawyers"], "same", ["Attorneys"], ["lawyers"]], ["Households in Marlow, St Helens", ["boat buyers", "boat sellers"], "form is vaguer", ["Households"], ["boat buyers", "boat sellers"]], ["Boat owners", ["boat sellers"], "form is vaguer", ["Boat owners"], ["boat sellers"]], ["Families looking for savings and options; licensed electricians", ["families", "electricians"], "same", ["Families", "electricians"], ["families", "electricians"]]]);
       check("C5: a complete answer still settles other words, a vaguer form and a form that names towns", fine.length === 0, JSON.stringify(fine));
+      const single = settled([["Households in the service area", ["home buyers", "home sellers"], "form is vaguer", ["Households", "in", "the", "service", "area"], ["home", "buyers", "home", "sellers"]], ["Homeowners who want to sell their boat", ["boat sellers"], "same", ["Homeowners", "want", "to", "sell", "their", "boat"], ["boat", "sellers"]]]);
+      check("C7: a true quote copied word by word, small words too, still settles", single.length === 0, JSON.stringify(single));
+      const loose = asked([["Attorneys in the city", ["lawyers"], "same", ["Attorneys", "of"], ["lawyers"]], ["Households in the city", ["lawyers"], "form is vaguer", ["in", "the"], ["lawyers"]]]);
+      check("C8: a word that is not in the text, or small words alone, is still no answer", loose.length === 0, JSON.stringify(loose));
       const LS = await imp(path.join(dir, "lib-phrase-sheet.mjs"));
       check("C6: the word check and the list check never read 'not companies' as companies", LS.sameAudience(["families", "companies"], "Families, not companies") === false && LS.samePeopleSet(["families", "not companies"], ["companies", "not families"]) === false && LS.samePeopleSet(["not companies"], ["Not companies"]) === true, "not is lost");
 
@@ -350,6 +354,8 @@ const MUTANTS = [
   { name: "a placeholder name marks a list", patches: [{ file: "list-audience.mjs", from: " || name === PLACEHOLDER", to: "" }], expect: [/^M8:/] },
   { name: "a file of searches is stamped with the read of today", patches: [{ file: "research-seeds.mjs", from: "const made = file ? brought : ", to: "const made = " }], expect: [/^A8:/] },
   { name: "rivals written in by hand take the audience of the proposed ones", patches: [{ file: "competitors-discover.mjs", from: "chosenFor = rows.length ? null : j?.chosenFor || null;", to: "chosenFor = j?.chosenFor || null;" }], expect: [/^A9:/] },
+  { name: "a quote copied word by word is refused", patches: [{ file: "business-read.mjs", from: "list.every((w) => tokens(w).trim() !== \"\" && ", to: "list.every((w) => keys(w).size > 0 && " }], expect: [/^C7:/] },
+  { name: "small words alone carry an answer", patches: [{ file: "business-read.mjs", from: " && list.some((w) => keys(w).size > 0);", to: ";" }], expect: [/^C8:/] },
   { name: "the searches take the read of today", patches: [{ file: "research-seeds.mjs", from: "const made = sheetChosenFor(ctx.pewp);", to: "const made = chosenForOf(withBusinessRead(ctx.pewp, ctx.business));" }], expect: [/^A3:/] },
 ];
 

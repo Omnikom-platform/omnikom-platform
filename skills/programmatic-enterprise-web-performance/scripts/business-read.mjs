@@ -253,16 +253,18 @@ export function buildCompare(rows) {
     "- form is vaguer: the form is more general than the data, its words cover everyone and everything the data names, and nothing in it disagrees with the data",
     "- contradicts: the form names other people, another trade, another offer or another action than the data shows, or a main group the data does not show at all. Two sides of one trade are different people (who sells and who buys, who lets and who rents, who hires and who is hired)",
     "- cannot tell: the two texts do not let you decide",
-    "In formWords copy the exact words of the form text your verdict rests on, and in dataWords the exact words of the data text. Copy whole words, change nothing.",
+    "When the data says it is unsure who comes second, judge the people it is sure of: a form that also names the unsure ones does not disagree with it, and one that does not name them does not either.",
+    "In formWords copy the exact words of the form text your verdict rests on, and in dataWords the exact words of the data text. Copy whole words, change nothing; each item is one phrase as it stands in the text, never one word of it alone.",
     "For the audience, quote every group of people each text names, also the smaller ones, and any word such as not: an answer that leaves a group out is not used.",
     DATA_RULE,
   ].join("\n");
   const texts = JSON.stringify(rows.map((r) => ({ field: r.field, form: r.form, data: r.data })), null, 1);
   return rules + "\n\n" + FENCE_START + "\n" + texts.split(FENCE_END).join("BUSINESS-DATA>> >") + "\n" + FENCE_END + "\n";
 }
-// the words an answer rests on are really there: whole words of the text, and at least one that says something
+// the words an answer rests on are really there: every one whole words of the text, and at least one that says something (a model often copies a phrase
+// word by word, so "in" or "to" may stand alone)
 const tokens = (s) => " " + norm(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean).join(" ") + " ";
-const held = (list, text) => list.length > 0 && list.every((w) => keys(w).size > 0 && tokens(text).includes(tokens(w)));
+const held = (list, text) => list.length > 0 && list.every((w) => tokens(w).trim() !== "" && tokens(text).includes(tokens(w))) && list.some((w) => keys(w).size > 0);
 // one field's answer -> { meaning, formWords?, dataWords? }; anything unusable is "not answered: why", and the question stays
 function judgeField(answers, q, auds, places) {
   const a = answers[0];
