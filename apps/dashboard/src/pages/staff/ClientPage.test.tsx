@@ -158,6 +158,14 @@ describe('the Gather button of a short tile goes through pressGatherTile (GATHER
 });
 describe('the signals on the client page (AUDIT-7AM)', () => {
   const gathers = () => walk(ClientPage()).filter(e => e.type === 'button' && text(e) === 'Gather');
+  it('the database\'s own line about what is short is never shown on a closed tile', () => {
+    reset();
+    const raw = 'no phrase file holds a phrase; research/serp.json: the main session captures it';
+    now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: [{ ...fam(4), short: raw }], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
+    const html = page();
+    expect(html).not.toContain('serp.json');
+    expect(html).toContain('Part of this is still missing');
+  });
   it('a new client with nothing still shows every axis, each with its words and why it is missing', () => {
     reset(); now.data = { data: { client: null, rows: [], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
     const html = page();

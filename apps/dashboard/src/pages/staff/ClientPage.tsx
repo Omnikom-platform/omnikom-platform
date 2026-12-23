@@ -129,14 +129,14 @@ export function ClientPage() {
                   {x.signal === 'gathered' && x.bar.of ? <div className={css.bar}><span className={css.fill} style={{ width: `${x.bar.pct}%` }} /></div> : null}
                   <p className={css.line} data-plan="DP-1.7-26">{x.line}</p>
                   {x.more ? <p className={css.more} data-plan="DP-1.7-26">{x.more}</p> : null}
-                  {x.signal === 'gathered' && x.short ? <a className={css.shortLink} href={x.short.href} data-plan="DP-1.7-26">{x.short.text}</a> : null}
+                  {x.signal === 'gathered' && x.short ? <a className={css.shortLink} href={x.short.href} data-plan="DP-1.7-26">{SIGNAL_LINES.short}</a> : null}
                   {x.button ? <button type="button" className={css.tileGather} disabled={running} aria-label={x.button.name} data-plan="DP-1.7-29" onClick={() => pressTile(x.button!.family)}>{x.button.label}</button> : null}
                   {x.noButton ? <p className={css.more} data-plan="DP-1.7-29">{x.noButton}</p> : null}
                   {queued?.family === x.family ? <p role="status" className={css.line} data-plan="DP-1.7-29">{queued.text}</p> : null}
                   {x.open ? (
                     <details className={css.detail}>
                       <summary data-plan="DP-1.7-26">{PLAIN.details}</summary>
-                      {[x.raw, ...x.lines.map(cutPaths), x.fixedBy.text].filter(Boolean).map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}
+                      {[x.raw, x.short ? cutPaths(x.short.text) : null, ...x.lines.map(cutPaths), x.fixedBy.text].filter(Boolean).map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}
                     </details>
                   ) : null}
                 </li>

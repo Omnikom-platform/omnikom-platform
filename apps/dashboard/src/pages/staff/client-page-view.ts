@@ -147,6 +147,7 @@ export const SIGNAL_LINES = {
   found: t('DP-1.7-26', 'found'),
   read: t('DP-1.7-26', 'Read'),
   never: t('DP-1.7-26', 'No run has looked for it yet.'),
+  short: t('DP-1.7-26', 'Part of this is still missing'),
   none: t('DP-1.7-26', 'The last run found none.'),
   notNeeded: t('DP-1.7-26', 'This business does not need it.'),
   notAlone: t('DP-1.7-29', 'It cannot be gathered on its own yet.'),
