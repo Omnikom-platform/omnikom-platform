@@ -108,6 +108,11 @@ async function scenarios(dir) {
       const rows = rowsOf({ "fetch-one": { state, detail } }), open = sheetOf(rows), rulings = refused(() => rule(rows, {}, "fetch-one")) ? null : rule(rows, {}, "fetch-one"), closed = rulings ? sheetOf(rows, rulings) : null;
       check(`8: ${state} is listed (OPEN, 1 to judge) and can be ruled (CLOSED)`, st(open, "alpha").verdict === "OPEN" && lineOf(open, "fetch-one") === `fetch-one | ${state} | ${detail} | no ruling` && closed && st(closed, "alpha").verdict === "CLOSED", text(open)); } }
 
+  // 8b. HEAD 2026-12-23 4:02 AM: a PARTIAL step whose manifest entry says partialSettles needs no judge; its line stays on the sheet. BLOCKED with the key is still to judge
+  { const m2 = structuredClone(manifest); m2.steps.find((s) => s.id === "fetch-one").partialSettles = true;
+    const of = (state, detail) => lib.buildSheet(m2, rowsOf({ "fetch-one": { state, detail } }), {}), s = of("PARTIAL", "exit 0: PARTIAL: read 10 of 25"), b = of("BLOCKED", BL);
+    check("8b: PARTIAL with partialSettles: the station is CLOSED with no ruling and the step is still listed; BLOCKED with the same key keeps it OPEN", st(s, "alpha").verdict === "CLOSED" && st(s, "alpha").toJudge === 0 && lineOf(s, "fetch-one") === "fetch-one | PARTIAL | exit 0: PARTIAL: read 10 of 25 | no ruling" && st(b, "alpha").verdict === "OPEN", text(s) + text(b)); }
+
   // 9. --station
   { const rows = rowsOf({ "fetch-one": { state: "BLOCKED", detail: BL } });
     const one = sheetOf(rows, {}, { station: "beta" }), e = refused(() => sheetOf(rows, {}, { station: "gamma" }));

@@ -682,6 +682,10 @@ try {
   const rsNs = await T("research.mjs", common, { ...e2eEnv, GSC_API_BASE: gs2.url });
   const scNs = (J(path.join(loc.pewp, "research", "summary.json"))?.steps || []).find((s) => s.step === "Search Console");
   fs.rmSync(posNs);
+  // HEAD 2026-12-23 4:02 AM: one broken part (Search Console answers nothing) no longer ends the step FAILED: the targets are written, PARTIAL is the last line, exit 0
+  fs.rmSync(path.join(loc.pewp, "targets.json"));
+  const rsF = await T("research.mjs", common, { ...e2eEnv, GSC_API_BASE: "http://127.0.0.1:1" }), rsFs = (J(path.join(loc.pewp, "research", "summary.json"))?.steps || []).filter((s) => s.status === "failed").map((s) => s.step);
+  check("research: a part that fails leaves the targets written, exit 0 and a last line 'PARTIAL: ...' that names the part", rsFs.includes("Search Console") && rsF.status === 0 && /^PARTIAL: \d+ step\(s\) FAILED \(.*Search Console.*\); targets written/.test(rsF.stdout.trim().split(/\r?\n/).pop()) && fs.existsSync(path.join(loc.pewp, "targets.json")), JSON.stringify(rsFs) + " exit " + rsF.status + " " + rsF.stdout.slice(-400));
   const rsBack = await T("research.mjs", common, { ...e2eEnv, GSC_API_BASE: gs2.url });   // the folder goes back to a business with a site for the checks after this one
   check("research: a business with no site skips the Search Console step with the reason 'no site' and the run goes on (exit 0)", rsNs.status === 0 && scNs?.status === "skipped" && /no site/.test(scNs?.note || "") && rsBack.status === 0, JSON.stringify(scNs) + rsNs.stdout.slice(-300) + rsBack.stdout.slice(-200));
   check("research: report.md is plain words: short answer first, the numbered sections, terms explained once", /^# Research: .*\n\n\*\*Short answer:\*\*/.test(rep) && ["## 1. Demand", "## 2. What the results pages", "## 3. Competitors", "## 4. Adjacent", "## 5. AI answers", "## 6. Linkable asset ideas", "## 7. Local citation sources", "## 8. Still to do"].every((h) => rep.includes(h)) && rep.split("**cluster**").length === 2 && rep.split("**SERP**").length === 2);

@@ -22,7 +22,8 @@ async function scenarios(dir, mu = null) {
   if (mu && mu.manifest) mu.manifest(steps);   // a manifest-level mutant edits the loaded manifest
   const real = (id) => steps.find((s) => s.id === id);
   const cc = real("client-copy"), vf = real("verify");
-  check("S1: the manifest's client-copy waits for verify and still for analysis-judge; verify is a step of the manifest", !!cc && !!vf && cc.dependsOn.includes("verify") && cc.dependsOn.includes("analysis-judge"), JSON.stringify(cc && cc.dependsOn));
+  // HEAD 2026-12-23 4:02 AM: a refused judge must not stop the report; the copy prints only from the writer's answer, so the judge is waited for ("after"), never needed
+  check("S1: the manifest's client-copy depends on verify and waits for analysis-judge to end (after, not dependsOn); verify is a step of the manifest", !!cc && !!vf && cc.dependsOn.includes("verify") && !cc.dependsOn.includes("analysis-judge") && (cc.after || []).includes("analysis-judge"), JSON.stringify(cc && [cc.dependsOn, cc.after]));
 
   const { runSeo } = await import(pathToFileURL(path.join(REPO, "tools", "omnikom-cli", "lib", "seo-run.mjs")).href);
   const heavyScript = path.join(REPO, "tools", "omnikom-cli", "test", "fixtures", "seo", "fake-heavy.mjs");

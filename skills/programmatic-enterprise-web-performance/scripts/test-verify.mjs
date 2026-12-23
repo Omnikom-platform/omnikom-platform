@@ -54,6 +54,21 @@ async function scenarios(dir, mu) {
     run("verify.mjs", ["k", "--pewp", c.pewp, "--work", c.work]);
     check("tolerance: a claim above its capture past the tolerance is OVERSTATED", J(path.join(c.work, "verifier-table.json"))?.rows?.find((x) => x.claim === "report.json speed.pages")?.verdict === "OVERSTATED", "");
 
+    // HEAD 2026-12-23 4:02 AM: a file of the run folder above .pewp is found, the writer's number sheet is read, and a run that proves nothing does not say OK (exit 0 all the same)
+    const last = (x) => x.stdout.trim().split(/\r?\n/).pop();
+    const d = fx("d", CAP), fact = (value, cacheFile) => ({ value, source: "s", fetchedAt: "2026-12-01", cacheFile, where: "pages" });
+    W(path.join(d.root, "snapshots", "loaves.test", "_site.json"), { pages: 12 }); W(path.join(tmp, "outside.json"), { pages: 1 }); W(path.join(d.root, "outside.json"), { pages: 1 });
+    W(path.join(d.pewp, "report.json"), { site: { good: fact(12, "snapshots/loaves.test/_site.json"), wrong: fact(3, "snapshots/loaves.test/_site.json"), out1: fact(1, "../outside.json"), out2: fact(1, "../../outside.json") } });
+    W(path.join(d.pewp, "writer.sheet.json"), { rows: [{ at: "$.w1", pointer: "p", file: "../snapshots/loaves.test/_site.json", where: "pages", value: "12" }, { at: "$.w2", pointer: "p", file: "captures/speed.json", where: "score", value: "40" }] });
+    const rd = run("verify.mjs", ["k", "--pewp", d.pewp, "--work", d.work]), td = J(path.join(d.work, "verifier-table.json")), vd = (id) => td?.rows?.find((x) => x.claim === id)?.verdict;
+    check("above: a fact whose file lies in the run folder above .pewp is read: the right value is MATCH, a wrong one MISMATCH", vd("report.json site.good") === "MATCH" && vd("report.json site.wrong") === "MISMATCH", JSON.stringify(td?.rows?.map((x) => [x.claim, x.verdict, x.note])));
+    check("above: a path that climbs out of the run to any other place is NO SOURCE, though the file is there", vd("report.json site.out1") === "NO SOURCE" && vd("report.json site.out2") === "NO SOURCE", JSON.stringify([vd("report.json site.out1"), vd("report.json site.out2")]));
+    check("writer: the rows of writer.sheet.json come first and are compared: the right value is MATCH, a wrong one MISMATCH", td?.rows?.[0]?.claim === "writer $.w1" && vd("writer $.w1") === "MATCH" && vd("writer $.w2") === "MISMATCH", JSON.stringify(td?.rows?.slice(0, 2)));
+    check("last line: with a number matched it says VERIFY OK", rd.status === 0 && /^VERIFY OK: 7 claims; MATCH 3, /.test(last(rd)), "exit " + rd.status + " " + last(rd));
+    const e = fx("e", CAP); W(path.join(e.pewp, "report.json"), { a: { value: 9, source: "told by the owner" } }); W(path.join(e.pewp, "analysis.sheet.json"), {});
+    const re = run("verify.mjs", ["k", "--pewp", e.pewp, "--work", e.work]);
+    check("last line: with nothing matched it says so and not OK, and the exit stays 0", re.status === 0 && /^VERIFY: NOTHING MATCHED/.test(last(re)) && !/\bOK\b/.test(last(re)) && fs.existsSync(path.join(e.work, "verifier-table.md")), "exit " + re.status + " " + last(re));
+
     const none = path.join(tmp, "none", ".pewp"); fs.mkdirSync(none, { recursive: true });
     const rn = run("verify.mjs", ["k", "--pewp", none, "--work", path.join(tmp, "none", "work")]);
     check("blocked: no report.json is exit 3 and the last line is 'BLOCKED: INPUT_MISSING ... | unblocks: ...'", rn.status === 3 && /^BLOCKED: INPUT_MISSING .+ \| unblocks: .+/.test(rn.stdout.trim().split("\n").pop()), "exit " + rn.status + " " + rn.stdout);
@@ -78,9 +93,10 @@ async function scenarios(dir, mu) {
     const man = lib.loadManifest(path.join(dir, "..", "pipeline.json")).manifest, step = (id) => man.steps.find((s) => s.id === id);
     check("manifest: verify is a script step, scripts/verify.mjs, needsAi false", step("verify")?.script === "scripts/verify.mjs" && step("verify")?.needsAi === false, JSON.stringify([step("verify")?.script, step("verify")?.needsAi]));
     check("manifest: verify-ai depends on verify, needsAi true, runsClaude with the runner verify", step("verify-ai")?.dependsOn?.join() === "verify" && step("verify-ai")?.needsAi === true && step("verify-ai")?.runsClaude?.runner === "verify", JSON.stringify(step("verify-ai")?.runsClaude));
-    const ancestors = (id, seen = new Set()) => { for (const d of step(id)?.dependsOn || []) if (!seen.has(d)) { seen.add(d); ancestors(d, seen); } return seen; };
-    const reads = ["{pewp}/report.json", "{pewp}/analysis.sheet.json"], before = ancestors("verify"), writerOf = (f) => man.steps.filter((s) => (s.outputs || []).includes(f)).map((s) => s.id);
-    check("manifest: every run file verify.mjs reads (report.json, analysis.sheet.json) is written by a step verify waits for", reads.every((f) => writerOf(f).length > 0 && writerOf(f).some((w) => before.has(w))), JSON.stringify(reads.map((f) => [f, writerOf(f), writerOf(f).map((w) => before.has(w))])));
+    // HEAD 2026-12-23 4:02 AM: verify waits for the judge and the writer to end ("after"), so a step waited for counts here beside the ones it depends on
+    const ancestors = (id, seen = new Set()) => { for (const d of [...(step(id)?.dependsOn || []), ...(step(id)?.after || [])]) if (!seen.has(d)) { seen.add(d); ancestors(d, seen); } return seen; };
+    const reads = ["{pewp}/report.json", "{pewp}/writer.sheet.json", "{pewp}/analysis.sheet.json"], before = ancestors("verify"), writerOf = (f) => man.steps.filter((s) => (s.outputs || []).includes(f)).map((s) => s.id);
+    check("manifest: every run file verify.mjs reads (report.json, writer.sheet.json, analysis.sheet.json) is written by a step verify waits for, and neither the judge nor the writer can stop it", reads.every((f) => writerOf(f).length > 0 && writerOf(f).some((w) => before.has(w))) && !step("verify").dependsOn.some((x) => x === "analysis-judge" || x === "audit-writer"), JSON.stringify(reads.map((f) => [f, writerOf(f), writerOf(f).map((w) => before.has(w))])));
     check("manifest: client-copy depends on verify and never on verify-ai", step("client-copy")?.dependsOn?.includes("verify") && !step("client-copy")?.dependsOn?.includes("verify-ai"), JSON.stringify(step("client-copy")?.dependsOn));
   } finally { rmTmp(tmp); }
   return results;
@@ -92,6 +108,10 @@ const MUTANTS = [
   { name: "UNPROVEN rows are dropped from the table", patches: [{ file: "verify.mjs", from: "const push = (r) => rows.push(", to: 'const push = (r) => r.verdict === "UNPROVEN" ? 0 : rows.push(' }], expect: [/^run: a number that says no place/] },
   { name: "verify-ai is given every row, not only the UNPROVEN ones", patches: [{ file: "verify-ai.mjs", from: '.filter((r) => r.verdict === "UNPROVEN"); }', to: '; }' }], expect: [/^ai off: the verify-ai input/] },
   { name: "client-copy waits for verify-ai again", patches: [{ file: "../pipeline.json", from: '"audit-writer",\n    "verify"\n   ]', to: '"audit-writer",\n    "verify",\n    "verify-ai"\n   ]' }], expect: [/^manifest: client-copy/] },
+  { name: "the folder above .pewp is not looked in", patches: [{ file: "verify.mjs", from: 'path.join(pewp, "..", file)', to: 'path.join(pewp, file)' }], expect: [/^above: a fact/] },
+  { name: "any path that climbs out is read", patches: [{ file: "verify.mjs", from: '!file.split("/").includes("..")', to: 'true' }], expect: [/^above: a path/] },
+  { name: "the writer's sheet is not read", patches: [{ file: "verify.mjs", from: '  sheetRows("writer", "writer.sheet.json");\n', to: '' }], expect: [/^writer:/] },
+  { name: "a run that matched nothing says OK", patches: [{ file: "verify.mjs", from: 't.counts.MATCH ? "VERIFY OK: "', to: 'true ? "VERIFY OK: "' }], expect: [/^last line: with nothing matched/] },
 ];
 
 if (isMain(import.meta.url)) {

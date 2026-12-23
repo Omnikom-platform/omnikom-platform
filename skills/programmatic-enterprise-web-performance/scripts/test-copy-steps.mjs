@@ -23,11 +23,13 @@ const skill = path.dirname(dir);
 // ---------------------------------------------------------------- mutants
 if (args.includes("--mutants") || args.includes("--targets-only")) {
   const MUT = [
-    { id: "checked-file-not-an-input", file: "../pipeline.json", from: '"{pewp}/analysis.checked.json",\n    "{pewp}/analysis.sheet.json",\n    "{pewp}/writer.json"', to: '"{pewp}/analysis.sheet.json",\n    "{pewp}/writer.json"', red: "case 3:" },
-    { id: "judge-not-a-dependency", file: "../pipeline.json", from: '"dependsOn": [\n    "analysis-judge",\n    "audit-writer",\n    "verify"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', to: '"dependsOn": [\n    "audit-writer",\n    "verify"\n   ],\n   "needsBrowser": "none",\n   "needsAi": false,\n   "needsPerson": false,\n   "needsKeys": [],\n   "heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 5,', red: "case 1:" },
-    { id: "engine-log-an-input", file: "../pipeline.json", from: '"inputs": [\n    "{pewp}/analysis.json",', to: '"inputs": [\n    "{pewp}/seo-run.json",\n    "{pewp}/analysis.json",', red: "case 4:" },
+    // the judge's rows follow the new order (HEAD 2026-12-23 4:02 AM: the copy waits for the judge to end and does not need its answer)
+    { id: "writer-file-not-an-input", file: "../pipeline.json", from: '"{pewp}/writer.json",\n    "{pewp}/writer.sheet.json",\n    "{pewp}/writer.answer.json",\n    "{pewp}/profile.json"', to: '"{pewp}/writer.sheet.json",\n    "{pewp}/writer.answer.json",\n    "{pewp}/profile.json"', red: "case 3:" },
+    { id: "judge-a-dependency-again", file: "../pipeline.json", from: '"dependsOn": [\n    "audit-writer",\n    "verify"\n   ],', to: '"dependsOn": [\n    "analysis-judge",\n    "audit-writer",\n    "verify"\n   ],', red: "case 1:" },
+    { id: "judge-not-waited-for", file: "../pipeline.json", from: '"after": [\n    "analysis-judge"\n   ],\n   "dependsOn": [\n    "audit-writer",', to: '"dependsOn": [\n    "audit-writer",', red: "case 1:" },
+    { id: "engine-log-an-input", file: "../pipeline.json", from: '"inputs": [\n    "{pewp}/writer.json",', to: '"inputs": [\n    "{pewp}/seo-run.json",\n    "{pewp}/writer.json",', red: "case 4:" },
     { id: "copy-outputs-empty", file: "../pipeline.json", from: '"outputs": [\n    "{pewp}/client-copy/*.html",\n    "{pewp}/client-copy/numbers-*.tsv",\n    "{pewp}/domain-facts/lead.json"\n   ],', to: '"outputs": [],', red: "case 1:" },
-    { id: "lead-not-an-output", file: "../pipeline.json", from: '"{pewp}/client-copy/numbers-*.tsv",\n    "{pewp}/domain-facts/lead.json"\n   ],\n   "dependsOn"', to: '"{pewp}/client-copy/numbers-*.tsv"\n   ],\n   "dependsOn"', red: "case 1:" },
+    { id: "lead-not-an-output", file: "../pipeline.json", from: '"{pewp}/client-copy/numbers-*.tsv",\n    "{pewp}/domain-facts/lead.json"\n   ],\n   "after"', to: '"{pewp}/client-copy/numbers-*.tsv"\n   ],\n   "after"', red: "case 1:" },
     { id: "pdf-not-heavy", file: "../pipeline.json", from: '"heavy": true,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 20,', to: '"heavy": false,\n   "hits": "none",\n   "pace": null,\n   "timeoutMinutes": 20,', red: "case 1:" },
     { id: "pdf-no-dependency", file: "../pipeline.json", from: '"dependsOn": [\n    "client-copy"\n   ],', to: '"dependsOn": [],', red: "case 7:" },
     { id: "pdf-no-input", file: "../pipeline.json", from: '"inputs": [\n    "{pewp}/client-copy/*.html"\n   ],', to: '"inputs": [],', red: "case 7:" },
@@ -117,34 +119,35 @@ try {
     const noClient = ok && !J(C).includes("{client}") && !J(P).includes("{client}");
     check("case 1: the real manifest holds client-copy and client-copy-pdf as designed: script, args, inputs, outputs, evidence, dependsOn, needsBrowser, heavy, hits, kind, no {client}, and it is valid",
       ok && C.script === "scripts/analysis-copy.mjs" && J(C.args) === J(["{key}", "--pewp", "{pewp}", "--out", "{pewp}/client-copy"])
-      && J(C.outputs) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv", "{pewp}/domain-facts/lead.json"]) && J(C.evidence) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv"]) && C.needsBrowser === "none" && C.heavy === false && C.hits === "none" && C.kind === "derived" && J(C.dependsOn) === J(["analysis-judge", "audit-writer", "verify"])
+      && J(C.outputs) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv", "{pewp}/domain-facts/lead.json"]) && J(C.evidence) === J(["{pewp}/client-copy/*.html", "{pewp}/client-copy/numbers-*.tsv"]) && C.needsBrowser === "none" && C.heavy === false && C.hits === "none" && C.kind === "derived" && J(C.dependsOn) === J(["audit-writer", "verify"]) && J(C.after) === J(["analysis-judge"])   /* HEAD 2026-12-23 4:02 AM: a refused judge must not stop the report; the copy prints only from the writer's answer, so the judge is waited for ("after"), never needed */
       && P.script === "scripts/client-copy-pdf.mjs" && J(P.args) === J(["{pewp}/client-copy"]) && J(P.outputs) === J(["{pewp}/client-copy/*.pdf"]) && J(P.evidence) === J(P.outputs)
       && P.needsBrowser === "headless" && P.heavy === true && P.hits === "none" && P.kind === "derived" && P.timeoutMinutes === 20 && noClient && valid.ok === true,
       J({ C: C && { args: C.args, outputs: C.outputs, evidence: C.evidence, heavy: C.heavy }, P: P && { args: P.args, outputs: P.outputs, heavy: P.heavy, needsBrowser: P.needsBrowser }, noClient, valid: valid.ok ? true : (valid.problems || []).slice(0, 2) || valid.err }));
   }
   // case 2: what the copy reads, and the writer of it
   {
-    const want = ["{pewp}/analysis.json", "{pewp}/analysis.checked.json", "{pewp}/analysis.sheet.json", "{pewp}/writer.json", "{pewp}/writer.sheet.json", "{pewp}/writer.answer.json", "{pewp}/profile.json"];
-    const drop = (id) => { const m = structuredClone(man); for (const s of m.steps.filter((x) => x.id === "client-copy" || (x.id === "verify" && id === "analysis-judge"))) s.dependsOn = s.dependsOn.filter((d) => d !== id); /* verify waits for the judge too (ENGINE-F9), so the judge is cut from both paths */ const v = lib.validateManifest(m, { skillDir: skill }); return v.problems.some((p) => p.rule === "input-order" && p.step === "client-copy"); };
-    const dropped = C ? ["analysis-judge", "audit-writer"].map((id) => [id, drop(id)]) : [];
+    const want = ["{pewp}/writer.json", "{pewp}/writer.sheet.json", "{pewp}/writer.answer.json", "{pewp}/profile.json"];
+    const drop = (id) => { const m = structuredClone(man); for (const s of m.steps.filter((x) => x.id === "client-copy")) s.dependsOn = s.dependsOn.filter((d) => d !== id); const v = lib.validateManifest(m, { skillDir: skill }); return v.problems.some((p) => p.rule === "input-order" && p.step === "client-copy"); };
+    const dropped = C ? ["audit-writer"].map((id) => [id, drop(id)])   /* HEAD 2026-12-23 4:02 AM: none of its files is the judge's any more */ : [];
     const own = lib.validateManifest(man, { skillDir: skill }).problems.filter((p) => p.rule === "input-order").map((p) => p.step);
-    check("case 2: client-copy lists the files analysis-copy.mjs reads (the three analysis files, the three files of the audit writer and the profile) and depends on the writers of them, the judge and the audit writer",
-      !!C && J(C.inputs) === J(want) && !C.inputs.includes("{pewp}/seo-run.json") && dropped.length === 2 && dropped.every(([, bad]) => bad) && own.length === 0,
+    check("case 2: client-copy lists the files analysis-copy.mjs reads (the three files of the audit writer and the profile), none of the judge's, and depends on the audit writer that writes them",
+      !!C && J(C.inputs) === J(want) && !C.inputs.includes("{pewp}/seo-run.json") && dropped.length === 1 && dropped.every(([, bad]) => bad) && own.length === 0,
       J({ steps: !!C, inputs: C && C.inputs, dropGivesInputOrder: dropped, inputOrderProblemsOfTheRealManifest: own }));
   }
   // case 3: THE FAULT
   {
-    const a = C ? adopt(C, world()) : null, b = C ? adopt(C, world({ "/r/p/analysis.checked.json": { mtimeMs: T - 10 * MIN } })) : null;
-    check("case 3: THE FAULT: the checked analysis written after the copy makes the step not done (input-newer), an older one leaves it done",
-      !!a && a.ok === true && !!b && b.ok === false && b.rule === "input-newer" && String(b.input).endsWith("analysis.checked.json"), J([a && a.ok, b && [b.ok, b.rule, b.input]]));
+    const a = C ? adopt(C, world()) : null, b = C ? adopt(C, world({ "/r/p/writer.json": { mtimeMs: T - 10 * MIN } })) : null;   // HEAD 2026-12-23 4:02 AM: the checked text the copy prints is the writer's
+    check("case 3: THE FAULT: the writer's checked text written after the copy makes the step not done (input-newer), an older one leaves it done",
+      !!a && a.ok === true && !!b && b.ok === false && b.rule === "input-newer" && String(b.input).endsWith("writer.json"), J([a && a.ok, b && [b.ok, b.rule, b.input]]));
   }
   // case 4: any source file, not the engine's log
   {
     const one = (p) => { const r = adopt(C, world({ [p]: { mtimeMs: T - 10 * MIN } })); return [p.split("/").slice(-2).join("/"), r.ok, r.rule]; };
-    const got = C ? [inputOf("analysis.json"), inputOf("analysis.checked.json"), inputOf("analysis.sheet.json"), inputOf("writer.json"), inputOf("writer.sheet.json"), inputOf("writer.answer.json"), inputOf("profile.json")].map(one) : [];
+    const judged = C ? ["analysis.json", "analysis.checked.json", "analysis.sheet.json"].map((n) => one(inputOf(n))) : [];   // HEAD 2026-12-23 4:02 AM: a judge that runs again changes nothing the copy prints
+    const got = C ? [inputOf("writer.json"), inputOf("writer.sheet.json"), inputOf("writer.answer.json"), inputOf("profile.json")].map(one) : [];
     const log = C ? adopt(C, world({ "/r/p/seo-run.json": { mtimeMs: T - 5 * MIN } })) : null;
-    check("case 4: any analysis file or the profile written after the copy makes the step not done, the engine's log does not",
-      got.length === 7 && got.every(([, ok, rule]) => ok === false && rule === "input-newer") && !!log && log.ok === true && !C.inputs.some((x) => /seo-run\.json$/.test(x)), J({ got, log: log && [log.ok, log.rule] }));
+    check("case 4: any file of the writer or the profile written after the copy makes the step not done, the judge's files and the engine's log do not",
+      got.length === 4 && judged.length === 3 && judged.every(([, ok]) => ok === true) && got.every(([, ok, rule]) => ok === false && rule === "input-newer") && !!log && log.ok === true && !C.inputs.some((x) => /seo-run\.json$/.test(x)), J({ got, judged, log: log && [log.ok, log.rule] }));
   }
   // case 5: the copy's evidence is its own html and numbers sheet, whatever the client file names them
   {
@@ -157,11 +160,11 @@ try {
   }
   // case 6: the client file absent is a missing input the engine can name, not a pass
   {
-    const F = world({ "/r/p/analysis.sheet.json": null }), io = mkio(F);
+    const F = world({ "/r/p/writer.sheet.json": null }), io = mkio(F);
     const r = C ? lib.adoptStep(C, { vars, now: T, io }) : null;
-    const raw = "{pewp}/analysis.sheet.json", writers = man.steps.filter((s) => (s.outputs || []).some((o) => lib.covers(o, raw) || lib.covers(raw, o))).map((s) => s.id);
-    check("case 6: the analysis sheet absent is a missing input the engine can name, not a pass, and the judge is its writer",
-      !!C && C.inputs.includes(raw) && J(writers) === J(["analysis-judge"]) && !!r && (r.missingInputs || []).includes("/r/p/analysis.sheet.json") && lib.globPaths("/r/p/analysis.sheet.json", { io }).length === 0,
+    const raw = "{pewp}/writer.sheet.json", writers = man.steps.filter((s) => (s.outputs || []).some((o) => lib.covers(o, raw) || lib.covers(raw, o))).map((s) => s.id);
+    check("case 6: the writer's number sheet absent is a missing input the engine can name, not a pass, and the audit writer writes it (HEAD 2026-12-23 4:02 AM: the judge's sheet is no input)",
+      !!C && C.inputs.includes(raw) && J(writers) === J(["audit-writer"]) && !!r && (r.missingInputs || []).includes("/r/p/writer.sheet.json") && lib.globPaths("/r/p/writer.sheet.json", { io }).length === 0,
       J({ writers, missing: r && r.missingInputs }));
   }
   // case 7: the PDF step follows the html

@@ -1,14 +1,15 @@
 // The verify step (ENGINE-F9, owner fix 9: verify without AI). Usage: node verify.mjs <key> --pewp <dir> --work <dir> [--remeasure]
-// Reads <pewp>/report.json (every number is {value, source, fetchedAt, cacheFile}, and may name where in its file: "where") and <pewp>/analysis.sheet.json
-// (the number guard's pointers: {rows:[{pointer, file, where, value}]}), re-reads each cited capture and compares the value, and writes
+// Reads <pewp>/writer.sheet.json and <pewp>/analysis.sheet.json (the number guard's pointers: {rows:[{pointer, file, where, value}]}; the writer's are the numbers the client's copy prints) and
+// <pewp>/report.json (every number is {value, source, fetchedAt, cacheFile}, and may name where in its file: "where"), looks for each file in <pewp>, then in the run folder above it, re-reads each cited capture and compares the value, and writes
 // <work>/verifier-table.json and verifier-table.md: one row per claim with MATCH, MISMATCH, OVERSTATED, NO SOURCE or UNPROVEN.
 // A claim the program cannot check stays UNPROVEN and is listed; verify-ai (an AI step) reviews only those rows. No model, no network unless --remeasure
 // (a fact with {remeasure:{kind:"status", url}} is read again, 1 request per POLITE_GAP_MS). Speed (PageSpeed median of 3) needs a browser: not done here, UNPROVEN.
-// Exit 0 with the table written; exit 3 "BLOCKED: INPUT_MISSING ... | unblocks: ..." when report.json is missing or not JSON.
+// Exit 0 with the table written (the last line says VERIFY OK only when at least one number was matched, else VERIFY: NOTHING MATCHED); exit 3 "BLOCKED: INPUT_MISSING ... | unblocks: ..." when report.json is missing or not JSON.
 import fs from "node:fs";
 import path from "node:path";
 import { isMain } from "./lib-main.mjs";
 import { parsePath, walk } from "./client-copy-data.mjs";
+import { isKnownAbove } from "./analysis-check.mjs";
 import { POLITE_GAP_MS } from "./lib-polite.mjs";
 
 export const TOLERANCE = 0.05;   // a claim above its capture by more than this share is OVERSTATED; within it a rounded figure still MATCHES
@@ -29,10 +30,10 @@ export function compareValues(claimed, captured) {
 }
 
 function readCapture(pewp, file, cache) {
-  if (typeof file !== "string" || !SAFE.test(file)) return { error: "the file name is not a safe path inside the run" };
+  if (typeof file !== "string" || !(isKnownAbove(file) || (SAFE.test(file) && !file.split("/").includes("..")))) return { error: "the file name is not a safe path inside the run" };
   if (!cache.has(file)) {
-    const abs = path.join(pewp, file);
-    cache.set(file, fs.existsSync(abs) && fs.statSync(abs).isFile() ? { json: jread(abs), text: fs.readFileSync(abs, "utf8") } : { error: "the file is not in the run" });
+    const abs = [path.join(pewp, file), path.join(pewp, "..", file)].find((f) => fs.statSync(f, { throwIfNoEntry: false })?.isFile());   // the run folder is one above .pewp (snapshots/, work/)
+    cache.set(file, abs ? { json: jread(abs), text: fs.readFileSync(abs, "utf8") } : { error: "the file is not in the run" });
   }
   return cache.get(file);
 }
@@ -54,9 +55,21 @@ export function factsOf(report) {
 export async function verifyRun({ pewp, remeasure = null, sleep = async () => {} }) {
   const report = jread(path.join(pewp, "report.json"));
   if (!report || typeof report !== "object") return { error: "report.json is not in the run or not JSON" };
-  const sheet = jread(path.join(pewp, "analysis.sheet.json")), cache = new Map(), rows = [];
+  const cache = new Map(), rows = [];
   let paced = false;
   const push = (r) => rows.push({ claim: r.claim, source: r.source ?? null, where: r.where ?? null, claimed: r.claimed ?? null, captured: r.captured ?? null, verdict: r.verdict, note: r.note || "" });
+  const sheetRows = (name, file) => {
+    const sheet = jread(path.join(pewp, file));
+    for (const r of Array.isArray(sheet?.rows) ? sheet.rows : []) {
+      const base = { claim: name + " " + (r.at ?? "?"), source: r.file ?? null, where: r.where ?? null, claimed: r.value };
+      const cap = readCapture(pewp, r.file, cache);
+      if (cap.error) { push({ ...base, verdict: "NO SOURCE", note: cap.error }); continue; }
+      const got = pick(cap, r.where);
+      if (got === undefined || got === null || typeof got === "object") { push({ ...base, verdict: "NO SOURCE", note: "the path leads to no single value in the file" }); continue; }
+      push({ ...base, captured: got, verdict: compareValues(r.value, got) });
+    }
+  };
+  sheetRows("writer", "writer.sheet.json");
   for (const { id, fact } of factsOf(report)) {
     const base = { claim: "report.json " + id, source: fact.cacheFile ?? fact.source ?? null, where: fact.where ?? null, claimed: fact.value };
     if (!fact.cacheFile) { push({ ...base, verdict: "NO SOURCE", note: "the number names no file of the run" }); continue; }
@@ -75,14 +88,7 @@ export async function verifyRun({ pewp, remeasure = null, sleep = async () => {}
     if (got === undefined || got === null || typeof got === "object") { push({ ...base, verdict: "NO SOURCE", note: "the path leads to no single value in the file" }); continue; }
     push({ ...base, captured: got, verdict: compareValues(fact.value, got) });
   }
-  for (const r of Array.isArray(sheet?.rows) ? sheet.rows : []) {
-    const base = { claim: "analysis " + (r.at ?? "?"), source: r.file ?? null, where: r.where ?? null, claimed: r.value };
-    const cap = readCapture(pewp, r.file, cache);
-    if (cap.error) { push({ ...base, verdict: "NO SOURCE", note: cap.error }); continue; }
-    const got = pick(cap, r.where);
-    if (got === undefined || got === null || typeof got === "object") { push({ ...base, verdict: "NO SOURCE", note: "the path leads to no single value in the file" }); continue; }
-    push({ ...base, captured: got, verdict: compareValues(r.value, got) });
-  }
+  sheetRows("analysis", "analysis.sheet.json");
   const counts = Object.fromEntries(VERDICTS.map((v) => [v, rows.filter((r) => r.verdict === v).length]));
   return { rows, counts, unproven: rows.filter((r) => r.verdict === "UNPROVEN").map((r) => r.claim) };
 }
@@ -106,6 +112,6 @@ async function main() {
   fs.mkdirSync(work, { recursive: true });
   fs.writeFileSync(path.join(work, "verifier-table.json"), JSON.stringify(t, null, 1) + "\n");
   fs.writeFileSync(path.join(work, "verifier-table.md"), tableMd(t));
-  console.log("VERIFY OK: " + t.rows.length + " claims; " + VERDICTS.map((v) => v + " " + t.counts[v]).join(", "));
+  console.log((t.counts.MATCH ? "VERIFY OK: " : "VERIFY: NOTHING MATCHED, no number of this run was proved against its file: ") + t.rows.length + " claims; " + VERDICTS.map((v) => v + " " + t.counts[v]).join(", "));
 }
 if (isMain(import.meta.url)) main();

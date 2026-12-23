@@ -334,7 +334,8 @@ export async function runSeo(o) {
   const why = new Map();       // id -> why existing evidence was not taken, shown on its row
   const stateOf = id => (settled.get(id).entry ? settled.get(id).entry.state : NOT_RUN);
   const rowFor = id => { const s = byId.get(id), f = settled.get(id); return rowOf(s, f.entry, skillDir, f.how || why.get(id), rulingOf(rulings, id), stateOf); };
-  const isRuled = id => rowFor(id).ruling === 'not gathered';   // a settled dependency whose ruling counts (the same test as the sheet's)
+  // a settled dependency whose ruling counts (the same test as the sheet's); the automatic ruling of a script's own skip only closes its station: the steps behind it go on as they do after any SKIPPED step
+  const isRuled = id => rowFor(id).ruling === 'not gathered' && !(stateOf(id) === 'SKIPPED' && rulingOf(rulings, id).by === AUTO_BY);
   // an input that only a ruled source could have written does not hold a step back: the path is an output (the same path, or one inside an output folder) of a step that in THIS run is ruled not gathered
   // or skipped because its sources were, and of no step that RAN (that step should have written it)
   const passedOn = id => settled.has(id) && stateOf(id) === 'SKIPPED' && settled.get(id).entry.passesOn === true;   // skipPassesOn: the script itself said there is nothing to do, and its readers are owed nothing
