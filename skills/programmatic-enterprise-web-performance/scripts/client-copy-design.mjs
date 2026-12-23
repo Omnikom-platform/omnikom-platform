@@ -382,6 +382,7 @@ ol.back.own{flex:0 1 auto;max-height:none;grid-auto-rows:auto}ol.back.own li{pad
 .tall .plan tr:nth-child(n+5) td:nth-child(3){padding-right:52pt}
 .tall .plan tr.first td:first-child::before{top:-16pt;bottom:-15pt}
 .tall .plan tr:nth-child(-n+4):not(:has(.n)) td:last-child{position:static;grid-area:3/2;text-align:left;margin-top:3pt}
+.close:not(.tall) .plan tr:nth-child(-n+4) td{padding-top:7pt;padding-bottom:7pt}.close:not(.tall) .plan tr:nth-child(n+5) td{padding-top:5pt;padding-bottom:5pt}.close:not(.tall) .plan tr:nth-child(-n+4) .n{font-size:var(--t3)}.close:not(.tall){margin-top:8pt}
 .close.tall .plan tr:nth-child(-n+4){padding:9pt 0 8pt;min-height:0;max-height:none}.close.tall .plan tr:nth-child(-n+4) .n{font-size:var(--t4);line-height:1.05;letter-spacing:-.02em;margin-bottom:4pt}.close.tall .plan tr:nth-child(-n+4) .n small{font-size:var(--t3);letter-spacing:0}.close.tall .plan tr:nth-child(n+5){padding:7pt 0}.close.tall .plan tr:nth-child(-n+4) td:last-child{bottom:8pt}.close.tall .plan tr.first td:first-child::before{top:-9pt;bottom:-8pt}
 /* a plan of one or two fixes: the numbers we report against stand under it, a row each, drawn beside the strongest rival's */
 .planw.short{flex:0 1 auto}

@@ -142,7 +142,7 @@ const pageLabel = (p) => { const s = String(p).replace(/[?#].*$/, "").replace(/\
 /** The figure of a reason the program says itself: how often a search was typed, on how many pages its words stand, the longest wait, the least and the most of a list, else its first number; a number inside quote marks
  * (a street, a name) is no figure, and a reason that begins with "no" has none. Null: the row stands without one. */
 export const figureOf = (why) => {
-  const typed = /\babout ([\d,]+) times\b/.exec(why), none = /\bon none of the (\d+) pages\b/.exec(why); if (typed) return [typed[1] + " times"]; if (none) return ["0 of " + none[1]];
+  const typed = /\babout ([\d,]+) times\b/.exec(why), none = /\bon none of the (\d+) pages\b/.exec(why); if (typed && Number(typed[1].replace(/,/g, "")) >= 500) return [typed[1] + " times"]; if (none) return ["0 of " + none[1]];
   const bare = String(why).replace(/"[^"]*"/g, " "), figs = [...bare.matchAll(/\d[\d,]*(?:\.\d+)?(?: of (?:your )?\d+| seconds?)?/g)].map((x) => [x[0]]), slow = figs.filter((x) => /second/.test(x[0])), many = /(\d+(?:, \d+)* and \d+) ([a-z]+)/.exec(bare), of = many && many[1].match(/\d+/g).map(Number);
   return slow.length ? slow.sort((x, y) => parseFloat(y[0]) - parseFloat(x[0]))[0] : many ? [Math.min(...of) + " to " + Math.max(...of) + " " + many[2]] : /^(?:no|none)\b/i.test(why) ? null : figs[0] || null;
 };
@@ -235,26 +235,30 @@ const inTheUS = (pewp) => { for (const f of ["business.json", "approved/business
 
 /** Reads everything, builds the pages and runs the gates; returns { html, tsv, name, date, pages }. Writes nothing. */
 /** Every page fits its sheet (HEAD, 2026-12-23: two tables ran over the foot of the page and their rows were lost). Run by the browser before it prints: a page that is too full is set closer; then what matters least
- * is left out, whole and from the last on (the list of the pages, points, rows of a table but never the client's own); a page that is still too full is named in the title, and client-copy-pdf.mjs refuses the print. */
+ * is left out, whole and from the last on (the list of the pages, points, rows of a table but never the client's own, the fixes after the fifth, with their count in the headline); a page that is still too full is named in
+ * the title, and client-copy-pdf.mjs refuses the print. */
 export const FIT = '<script>' + String.raw`(function(){
 var W=["","One thing holds","Two things hold","Three things hold","Four things hold","Five things hold","Six things hold"],bad=[];
-function over(pg){var foot=pg.querySelector(".rf").getBoundingClientRect().top-3,low=0;pg.querySelectorAll(".in *").forEach(function(e){var r=e.getBoundingClientRect();if(r.height&&r.width&&r.bottom>low)low=r.bottom;});
+function over(pg){var foot=pg.querySelector(".rf").getBoundingClientRect().top-10,low=0;pg.querySelectorAll(".in *").forEach(function(e){var r=e.getBoundingClientRect();if(r.height&&r.width&&r.bottom>low)low=r.bottom;});
  if(low>foot)return true;if(Array.prototype.some.call(pg.querySelectorAll(".plan td"),function(d){var r=d.closest("tr").getBoundingClientRect(),b=d.getBoundingClientRect();return r.height&&b.height&&b.bottom>r.bottom+3;}))return true;
  return Array.prototype.some.call(pg.querySelectorAll(".grid.ladder tr,.fig .row"),function(r){var b=r.getBoundingClientRect(),v=r.querySelector(".v,b");return v&&v.getBoundingClientRect().bottom>b.bottom+3;});}
 function last(list,keep){list=Array.prototype.slice.call(list);return list.length>keep?list[list.length-1]:null;}
-document.querySelectorAll("section.pg").forEach(function(pg,i){
+function run(){document.querySelectorAll("section.pg").forEach(function(pg,i){
  var box=pg.querySelector(".in"),n=0;if(!over(pg))return;box.classList.add("dense");
  while(over(pg)&&n++<60){
   var toc=pg.querySelector("ul.toc"),x;
   if(toc){if(toc.previousElementSibling&&toc.previousElementSibling.tagName==="H3")toc.previousElementSibling.remove();toc.remove();continue;}
   if(pg.querySelector("ol.back")){x=last(pg.querySelectorAll("ul.have li"),2)||last(pg.querySelectorAll("ol.back li"),3);if(!x)break;var back=x.closest("ol.back");x.remove();if(back&&back.classList.contains("own")){var k=back.children.length;pg.querySelector("h2").textContent=(W[k]||k+" things hold")+" you back";}continue;}
-  if(pg.querySelector("table.plan")){var pw=pg.querySelector(".planw"),rp=pg.querySelector(".rep");if(!pw.classList.contains("close")){pw.classList.add("close");continue;}x=rp&&last(rp.children,1);if(!x)break;x.remove();continue;}
+  if(pg.querySelector("table.plan")){var pw=pg.querySelector(".planw"),rp=pg.querySelector(".rep");if(!pw.classList.contains("close")){pw.classList.add("close");continue;}x=rp&&last(rp.children,1);if(x){x.remove();continue;}
+   x=last(pg.querySelectorAll("table.plan tr"),6);if(!x)break;x.remove();var left=pg.querySelectorAll("table.plan tr").length-1,h=[pg.querySelector("h2")].concat(Array.prototype.slice.call(document.querySelectorAll("ul.toc li span")));h.forEach(function(e){if(/^\d+ fixes/.test(e.textContent))e.textContent=e.textContent.replace(/^\d+/,left);});continue;}
   var pts=Array.prototype.slice.call(pg.querySelectorAll("ul.pts")).sort(function(a,b){return b.children.length-a.children.length;})[0],rows=Array.prototype.filter.call(pg.querySelectorAll("table.grid tr"),function(r){return r.querySelector("td")&&!r.classList.contains("you");});
   x=pts&&last(pts.children,2)||last(rows,5)||pts&&last(pts.children,0);if(!x)break;x.remove();
  }
  if(over(pg))bad.push(i+2);
 });
-if(bad.length)document.title+=" TOO-FULL-"+bad.join("-");
+if(bad.length)document.title+=" TOO-FULL-"+bad.join("-");}
+// the size of a line is known only when its typeface is there: the first look at a page asks for it
+var f=document.fonts;if(f&&f.ready){document.querySelectorAll("section.pg").forEach(over);f.ready.then(run);}else run();
 })();` + "</" + "script>";
 
 export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
@@ -537,7 +541,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     const row = (what, why, who, from) => "<tr" + (i === 0 ? ' class="first"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(what) + "</td><td>" + why + "</td><td>" + esc(who) + "</td><td" + (from ? "" : ' class="nil"') + ">" + from + "</td></tr>";
     if (a) {   // an action the program names itself: what, why and who in its own words, the figure of its reason large
       for (const key of ["do", "why"]) add([page, "plan row " + a.id + (key === "why" ? ", why" : ""), a[key], "actions.json", "actions[" + k + "]." + key, a[key], "(not dated)", "RUN"]);
-      const m = isText(a.figure) ? [a.figure] : figureOf(a.why), topics = a.id === "links" ? ["standing", "rivals"] : /^plan\//.test(String(a.fact)) ? ["demand", "site"] : ["site"], at = topics.map((x) => sections.findIndex((s) => s.topic === x)).find((x) => x >= 0) ?? -1, n = at < 0 ? "" : String(3 + packed.findIndex((pg) => pg.sections.includes(at)));
+      const m = isText(a.figure) ? [a.figure] : figureOf(a.why), topics = a.id === "links" ? ["standing", "rivals"] : /^local\//.test(String(a.fact)) ? ["local", "site"] : /^(?:plan\/|research\/bing)/.test(String(a.fact)) ? ["demand", "site"] : ["site"], at = topics.map((x) => sections.findIndex((s) => s.topic === x)).find((x) => x >= 0) ?? -1, n = at < 0 ? "" : String(3 + packed.findIndex((pg) => pg.sections.includes(at)));
       if (n) add([page, "plan row " + a.id + ", see page", n, "actions.json", "the page of the part this row rests on", n, "(not dated)", "STANDARD COPY"]);
       return row(a.do, (i < 3 && m ? '<b class="n">' + figure(esc(m[0].replace("your ", ""))) + "</b> " : "") + said(esc(a.why) + "."), a.who, n);
     }

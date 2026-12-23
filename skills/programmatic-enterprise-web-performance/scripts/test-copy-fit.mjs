@@ -58,8 +58,9 @@ export async function scenarios(dir) {
       check("the client's own row stays", o.rows(big, "tr.you").length === 1, String(o.rows(big, "tr.you").length)); }
     { const o = lay(page(2, summary(9))), p = o.pages[0], held = o.rows(p, "ol.back li").length, words = ["", "One thing holds", "Two things hold", "Three things hold", "Four things hold", "Five things hold", "Six things hold"][held] || held + " things hold";
       check("the headline of the summary counts the things that are left", held >= 3 && held < 9 && p.querySelector("h2").textContent === words + " you back" && o.rows(p, "ul.have li").length === 2 && !/TOO-FULL/.test(o.title), JSON.stringify([held, p.querySelector("h2").textContent, o.title])); }
-    { const o = lay(page(2, plan(5, 5)) + page(3, plan(9, 9))), [fits, full] = o.pages;
-      check("a plan too tall is set closer and keeps every row", Boolean(fits.querySelector(".planw.close")) && o.rows(fits, ".n").length === 5 && o.rows(full, ".n").length === 9 && o.low(fits) <= 997, o.title + " " + o.low(fits));
+    { const o = lay(page(2, plan(5, 5)) + page(3, plan(9, 12)) + page(4, plan(9, 5))), [fits, full, long] = o.pages, held = o.rows(long, ".n").length;
+      check("a plan too tall is set closer and keeps every row", Boolean(fits.querySelector(".planw.close")) && o.rows(fits, ".n").length === 5 && fits.querySelector("h2").textContent === "5 fixes" && o.low(fits) <= 997, o.title + " " + o.low(fits));
+      check("a plan of many fixes loses the last ones, never the first five, and its headline counts those that are left", held >= 5 && held < 9 && o.low(long) <= 997 && long.querySelector("h2").textContent === held + " fixes" && o.rows(full, ".n").length === 5, JSON.stringify([held, o.low(long), long.querySelector("h2").textContent, o.rows(full, ".n").length]));
       check("a page that still holds more than a sheet is named in the title", /TOO-FULL-3$/.test(o.title), o.title); }
   } catch (e) { check("the test ran to its end", false, e.stack); }
   return results;
@@ -71,6 +72,7 @@ export const MUTANTS = [
   { name: "the client's own row is cut", patches: [{ file: P, from: "&&!r.classList.contains(\"you\");});", to: ";});" }], expect: [/own row stays/] },
   { name: "the headline keeps the old number", patches: [{ file: P, from: "pg.querySelector(\"h2\").textContent=", to: "pg.lang=" }], expect: [/headline of the summary/] },
   { name: "a plan too tall is not set closer", patches: [{ file: P, from: "pw.classList.add(\"close\");continue;", to: "break;" }], expect: [/set closer/] },
+  { name: "the plan keeps its old count", patches: [{ file: P, from: "e.textContent=e.textContent.replace(/^\\d+/,left);", to: "void 0;" }], expect: [/headline counts those/] },
   { name: "a page too full is not named", patches: [{ file: P, from: "if(bad.length)document.title+=", to: "if(false)document.title+=" }], expect: [/named in the title/] },
 ];
 

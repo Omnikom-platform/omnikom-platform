@@ -641,9 +641,9 @@ async function scenarios(dir) {
     // ---- 31: the figure of a reason the program says itself
     {
       const F = (await import(pathToFileURL(path.join(dir, "analysis-copy.mjs")).href)).figureOf, one = (w) => F(w)?.[0] ?? null;
-      const got = ['They stand on none of the 6 pages we read; "pipe lining" was typed about 13,000 times in 90 days on Bing in the US', "They stand on none of the 14 pages we read", "The page is frozen for 0.3 seconds while it loads and its main part shows after 4.9 seconds", "They hold 90, 81, 75 and 118 words", 'It stands as "1450 Mill Road" and as "1450 N Mill Road"', "No website that links to yours was found in the 5 lists", "6 of 6 pages have no description"].map(one);
+      const got = ['They stand on none of the 6 pages we read; "pipe lining" was typed about 13,000 times in 90 days on Bing in the US', 'They stand on none of the 14 pages we read; "held appointment" was typed about 70 times in 90 days on Bing in the US', "The page is frozen for 0.3 seconds while it loads and its main part shows after 4.9 seconds", "They hold 90, 81, 75 and 118 words", 'It stands as "1450 Mill Road" and as "1450 N Mill Road"', "No website that links to yours was found in the 5 lists", "6 of 6 pages have no description"].map(one);
       const want = ["13,000 times", "0 of 14", "4.9 seconds", "75 to 118 words", null, null, "6 of 6"];
-      check("case 31: the figure beside a reason is the one that makes the point: how often typed, none of so many pages, the longest wait, the least to the most, never a number of a street and never a rival's", JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
+      check("case 31: the figure beside a reason is the one that makes the point: how often typed (500 times or more), none of so many pages, the longest wait, the least to the most, never a number of a street and never a rival's", JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
     }
   } finally { rmTmp(tmp); }
   return results;
