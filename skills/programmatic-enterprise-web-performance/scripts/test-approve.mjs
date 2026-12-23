@@ -551,7 +551,7 @@ async function runScenarios(sdir, groups = ["a", "b", "c", "d", "e", "f"]) {
       check("D4: a missing approved file is refused as not approved (exit 3) with the unblock command", r.code === 3 && /competitor list not approved/.test(r.out) && /unblocks: approve\.mjs <target> competitors --by NAME/.test(r.out), r.out);
       const socialOnly = path.join(approvedDir, "social.json"); w(socialOnly, { rows: [{ name: "@insta", domain: null, handle: "@insta", kind: "social-curator", evidenceUrl: "https://x.com/i", closeness: 3 }] });
       r = run("authority.mjs", [...base, "--approved-competitors", socialOnly]);
-      check("D4: an approved list with only social accounts (no domain) has nothing to compare: exit 3, not a run against no one", r.code === 3 && /no competitor with a domain/.test(r.out) && !fs.existsSync(out), r.out);
+      check("D4: an approved list with only social accounts (no domain) has nothing to compare: SKIPPED (exit 4) naming the accounts passed over, not a run against no one", r.code === 4 && /^SKIPPED: no rival has a web address\r?$/m.test(r.out) && /passed over, no web address: @insta/.test(r.out) && !fs.existsSync(out), r.out);
       r = run("authority.mjs", [...base, "--competitor", "legacy.com"]);
       check("D5: without the new flags the old behaviour is unchanged (a --competitor is used as given)", r.code === 0 && rj(out).results.some((x) => x.domain === "legacy.com"), r.out);
       fs.rmSync(out, { force: true });

@@ -112,6 +112,7 @@ console.log("stand-in crawl done");
     const man = lib.loadManifest(path.join(dir, "..", "pipeline.json")).manifest; // dir, not here: a mutant copy carries its own pipeline.json (lib-test-kit copies it), so a mutant can change the manifest
     // steps that cannot show a BLOCKED path on a bare fixture, and why (printed, not asserted: a step that is changed to conform simply moves to the checked list)
     const UNREACHED = {
+      "web-read": "never BLOCKED: with no searches it says so and exits 0 (its own line below)",
       doctor: "never BLOCKED: it reports which sources and keys are missing as information and looks up the latest Common Crawl release (a network call)",
       snapshot: "its only stops are a crawl failing (exit 1) or a 429 mid-crawl: reaching them needs a crawl",
       "demand-bing": "a missing NAMED input file (--seeds-file) is exit 2 by design: research-lib's listFile, and test-research asserts it; approve-seeds writes that file before this step can run",
@@ -150,6 +151,10 @@ console.log("stand-in crawl done");
       fs.mkdirSync(pw, { recursive: true }); fs.writeFileSync(path.join(pw, "position.json"), JSON.stringify({ places: [] }));
       const r = await run("confirm-profile.mjs", [pw, "--check"], { env: kEnv, timeout: 60000 }), ll = lastLine(r.out);
       check("K: confirm-profile: a position.json that holds no places is exit 0 and the last line is 'confirm-profile: no places in position.json, nothing to confirm'", r.code === 0 && ll === "confirm-profile: no places in position.json, nothing to confirm", `exit ${r.code}; last line: ${ll.slice(0, 260)}`); }
+    // web-read: a run never stops on it; with no capture requests and no sheet it exits 0 and says there is nothing to read
+    { const cwdW = path.join(tmp, "k-web-read"); fs.mkdirSync(cwdW, { recursive: true });
+      const r = await run("web-read.mjs", [SITE, "--cwd", cwdW], { env: kEnv, timeout: 60000 }), ll = lastLine(r.out);
+      check("K: web-read: on a bare fixture it is exit 0 and the last line is 'OK web-read: no searches to read (...)', nothing is asked", r.code === 0 && /^OK web-read: no searches to read \(research\/capture-requests\.json is missing or holds none; .+\)$/.test(ll) && !fs.existsSync(path.join(cwdW, "site-checks", "contract-test.test", ".pewp", "research", "web-read-cache")), `exit ${r.code}; last line: ${ll.slice(0, 260)}`); }
     check(`K: ${kRan} script steps checked; not reached on a bare fixture (${Object.keys(UNREACHED).length}): ${Object.entries(UNREACHED).map(([k, v]) => `${k} (${v})`).join("; ")}`, kRan + Object.keys(UNREACHED).length === man.steps.filter((x) => x.script).length, `checked ${kRan} + unreached ${Object.keys(UNREACHED).length} is not the ${man.steps.filter((x) => x.script).length} script steps of the manifest`);
     check("K: the assistants steps: ai-prompt, ai-lock and ai-count are run here with their manifest args (they are in the checked list), and ai-ask, the one that drives the work browser, is named as not run here, with its reason", ["ai-prompt", "ai-lock", "ai-count"].every((id) => man.steps.some((s) => s.id === id && s.script && !(id in UNREACHED))) && man.steps.some((s) => s.id === "ai-ask" && s.needsBrowser === "work") && /work browser/.test(UNREACHED["ai-ask"] || ""), "ai-prompt, ai-lock, ai-count or ai-ask is missing from the manifest, or ai-ask is not named as not run here");
     check(`K: the BLOCKED last lines without the full form ' | unblocks: ' are only the exempt ones (${noPipe.join(", ") || "none"})`, noPipe.every((x) => PIPE_EXEMPT.includes(x)), `not exempt and not in the full form: ${noPipe.filter((x) => !PIPE_EXEMPT.includes(x)).join(", ")}`);
@@ -274,7 +279,8 @@ console.log("stand-in crawl done");
         "page-plan": "it needs targets.json and the approved business from the analysis; test-page-plan-step.mjs builds them",
         checker: "the rule program judges a snapshot folder; test-checker-rules.mjs builds it",
         "approve-business": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders", "approve-seeds": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders",
-        "approve-competitors": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders", "approve-cost": "the head's sign-off of a research plan up to 150 requests, written by rule; test-sign-by-rule.mjs runs it with these args on fixture folders",
+        "approve-competitors": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders", "approve-targets": "the written rule signs a draft of the targets through approve.mjs; test-sign-draft.mjs runs it on fixture folders", "approve-plan": "the written rule signs a draft of the page plan through approve.mjs; test-sign-draft.mjs runs it on fixture folders", "approve-cost": "the head's sign-off of a research plan up to 150 requests, written by rule; test-sign-by-rule.mjs runs it with these args on fixture folders",
+        "web-read": "it asks Claude's own web search (a model call); test-web-read.mjs runs it with a stand-in on fixture folders",
         "audit-writer": "it asks a headless model to write the client copy (an AI call); test-audit-writer.mjs runs it with a stand-in model on fixture folders",
       };
       const scriptSteps = man.steps.filter((s) => s.script).map((s) => s.id), tested = [...IMPORTERS.map((x) => x[0]), "autocomplete-import", "local-grid-plan", "local-grid-import", "research-plan", "research", "targets-validate", "ai-prompt", "ai-lock", "ai-count"];

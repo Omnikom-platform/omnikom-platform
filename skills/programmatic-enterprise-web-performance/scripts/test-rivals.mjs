@@ -85,11 +85,14 @@ async function scenarios(dir) {
       if (!rc) bad.push("no step rivals-check");
       if (rv && rc && ap && !(ids.indexOf("rivals") < ids.indexOf("rivals-check") && ids.indexOf("rivals-check") < ids.indexOf("approve-competitors"))) bad.push("order is not rivals, rivals-check, approve-competitors");
       if (rc && !(rc.dependsOn || []).includes("rivals")) bad.push("rivals-check does not depend on rivals");
-      if (ap && !(ap.dependsOn.includes("rivals-check") && ap.dependsOn.includes("competitors"))) bad.push("approve-competitors dependsOn is " + JSON.stringify(ap.dependsOn));
+      const cp = man.steps.find((s) => s.id === "competitors");
+      if (ap && JSON.stringify(ap.dependsOn) !== '["rivals-check"]') bad.push("approve-competitors dependsOn is " + JSON.stringify(ap.dependsOn));
+      if (!cp || !(cp.dependsOn || []).includes("approve-competitors")) bad.push("competitors does not wait for approve-competitors: " + JSON.stringify(cp && cp.dependsOn));
+      if (cp && !(ids.indexOf("approve-competitors") < ids.indexOf("competitors"))) bad.push("competitors stands before approve-competitors");
       const L = await imp(path.join(dir, "lib-pipeline.mjs"));
       const v = L.validateManifest(man, { skillDir: REALSKILL, repoRoot: REPO });
       if (v.problems.length) bad.push("manifest problems: " + v.problems.slice(0, 2).map((x) => x.detail).join(" / "));
-      check("a: the manifest has rivals (mark, runner rivals, playbook) and rivals-check before approve-competitors, which waits for both rivals-check and competitors; the manifest is valid", !bad.length, bad.join(" | "));
+      check("a: the manifest has rivals (mark, runner rivals, playbook) and rivals-check before approve-competitors, which waits for rivals-check alone; competitors comes after approve-competitors and waits for it; the manifest is valid", !bad.length, bad.join(" | "));
     }
     // ---- b: the session writes candidates; rivals-check labels every row
     {
@@ -115,56 +118,77 @@ async function scenarios(dir) {
       let c = null;
       try { c = await C.checkRivals(ctx, { timeoutMs: 1500, edgeFn: async () => ({ error: "no debug Edge in a test" }) }); } catch (e) { bad.push("checkRivals threw: " + String(e.message).slice(0, 100)); }
       const pp = path.join(f.pewp, "research", "competitors-proposed.json"), prop = fs.existsSync(pp) ? J(pp) : null;
-      const st = {}; if (prop) for (const x of prop.rows) st[x.name] = x.state;
-      const want = { "Rival One Plumbing": "shown", "Rival Two": "shown", "Rival Four Pipes": "not-found", "Rival Six Heating": "no-answer", "Rival Seven Rooter": "rate-limited", "Rival Eight Rooter": "not-checked" };
-      for (const [n, s] of Object.entries(want)) if (st[n] !== s) bad.push(n + ": " + (st[n] ?? "missing") + " (want " + s + ")");
       if (prop) {
-        const ne = prop.needsEvidence || [];
-        if (ne.length !== 4 || ne.includes("Rival One Plumbing") || ne.includes("Rival Two")) bad.push("needsEvidence is " + JSON.stringify(ne));
-        if (st["Rival Three Drains"] !== undefined || !(prop.dropped || []).some((d) => d.name === "Rival Three Drains" && /name-missing/.test(d.why))) bad.push("the name-missing row is not dropped with its reason: " + JSON.stringify(prop.dropped));
-        const nf = ne.find((x) => String(x).startsWith("Rival Four Pipes"));
-        if (!nf || !/not-found/.test(nf) || !/404/.test(nf)) bad.push("needsEvidence holds no state word and reason for the not-found row: " + JSON.stringify(nf));
+        // only a row a page showed stays; every other rival is left out of the list and named with its state and reason
+        const shown = prop.rows.map((x) => x.name + ": " + x.state).sort();
+        if (JSON.stringify(shown) !== JSON.stringify(["Rival One Plumbing: shown", "Rival Two: shown"])) bad.push("rows are " + JSON.stringify(shown));
+        if (JSON.stringify(prop.needsEvidence) !== "[]") bad.push("needsEvidence is " + JSON.stringify(prop.needsEvidence));
+        const left = {
+          "Rival Three Drains": /^name-missing: /, "Rival Four Pipes": /^not-found: 404 from /, "Rival Five Boilers": /^http-error: 403 from [^;]*; laptop Edge: /,
+          "Rival Six Heating": /^no-answer: no answer from /, "Rival Seven Rooter": /^rate-limited: 429 from /, "Rival Eight Rooter": /^not-checked: not asked: \S+ answered 429/,
+        };
+        for (const [n, re] of Object.entries(left)) { const d = (prop.dropped || []).filter((x) => x.name === n); if (d.length !== 1 || !re.test(d[0].why)) bad.push(n + " is not left out once with its reason: " + JSON.stringify(d)); }
+        if ((prop.dropped || []).length !== 6 || prop.allLeftOut) bad.push("dropped holds " + (prop.dropped || []).length + " rows, allLeftOut " + prop.allLeftOut);
         const apDir = fs.mkdtempSync(path.join(path.dirname(f.pewp), "apv-")); fs.mkdirSync(path.join(apDir, "research")); fs.copyFileSync(pp, path.join(apDir, "research", "competitors-proposed.json"));
         const ap = spawnSync(process.execPath, [path.join(scriptsDir, "approve.mjs"), "x", "competitors", "--pewp", apDir, "--by", "Test Owner"], { encoding: "utf8", timeout: 30000 });
-        if (ap.status === 0 || !/Rival Four Pipes:[^\n]*not-found/.test((ap.stdout || "") + (ap.stderr || ""))) bad.push("approve.mjs competitors prints no state word for the not-found row: " + String((ap.stdout || "") + (ap.stderr || "")).slice(0, 160));
-        const why = prop.rows.find((x) => x.name === "Rival Four Pipes");
-        if (!why || !/404/.test(why.stateReason || "")) bad.push("the not-found row names no status 404");
-        const why5 = (prop.dropped || []).find((x) => x.name === "Rival Five Boilers");   // a 403 the laptop Edge could not read is walled: left out with its reason
-        if (st["Rival Five Boilers"] !== undefined || !why5 || !/^http-error: 403 from [^;]*; laptop Edge: /.test(why5.why || "")) bad.push("the walled 403 row is not dropped with its reason: " + JSON.stringify(prop.dropped));
+        const said = (ap.stdout || "") + (ap.stderr || "");
+        if (ap.status !== 0 || !/approve competitors: 2 rows signed/.test(said)) bad.push("approve.mjs competitors does not sign the 2 shown rows: " + said.slice(0, 160));
       } else bad.push("competitors-proposed.json is not written");
       if (srvs.limit.hits.length !== 1) bad.push("the 429 host was asked " + srvs.limit.hits.length + " times");
       if (srvs.nf.hits.length !== 1) bad.push("the 404 host was asked " + srvs.nf.hits.length + " times");
-      check("b: the session writes the candidates; rivals-check labels each row (shown, name-missing, not-found, http-error, no-answer, rate-limited, not-checked), keeps every row, lists the unshown in needsEvidence, asks a 429 host once", !bad.length, bad.join(" | "));
+      check("b: the session writes the candidates; rivals-check keeps the shown rows, leaves every other one (name-missing, not-found, http-error, no-answer, rate-limited, not-checked) out by name with its state and reason, approve signs the shown ones, a 429 host is asked once", !bad.length, bad.join(" | "));
     }
-    // ---- c: a bad answer is BLOCKED and nothing is written
+    // ---- c: a bad row is left out by name; an answer with no usable row is tried once more, then an empty list with the reason
+    const listOf = (f) => (fs.existsSync(candPath(f)) ? J(candPath(f)) : null);
+    const emptyWith = (f, r) => { const c = listOf(f); return c && Array.isArray(c.rows) && c.rows.length === 0 && c.by === "claude" && c.failed === r.line ? "" : "the candidates file is not an empty list with the BLOCKED line: " + JSON.stringify(c).slice(0, 160); };
     {
       const bad = [];
       const good = rowOf("Rival One Plumbing", "rival-one.test", srvs.ok.base + "/one");
+      const stands = [
+        ["the business itself by domain", [good, rowOf("Harbor Lane", "www.harborlane.test", srvs.ok.base + "/self")], null],
+        ["the business itself by name", [good, rowOf("Harbor Lane Plumbing", "other.test", srvs.ok.base + "/self")], null],
+        ["one row with no evidence url", [good, { ...rowOf("Rival Two", "rival-two.test", ""), evidenceUrl: null }], "Rival Two"],
+      ];
+      for (const [label, rows, named] of stands) {
+        const f = fixture("c-" + label.replace(/\W+/g, "-"));
+        const r = await runR(f, "ok", answer(rows)), c = listOf(f);
+        if (r.state !== "RUN" || calls(f) !== 1) bad.push(label + ": " + r.state + ", " + calls(f) + " calls, " + String(r.line).slice(0, 80));
+        if (!c || JSON.stringify(c.rows.map((x) => x.name)) !== '["Rival One Plumbing"]') bad.push(label + ": the list is " + JSON.stringify(c && c.rows.map((x) => x.name)));
+        if (named && !(r.line.includes("left out: " + named + " (") && (c?.leftOut || []).some((x) => x.name === named))) bad.push(label + ": the row left out is not named: " + r.line);
+      }
       const cases = [
-        ["the business itself by domain", answer([good, rowOf("Harbor Lane", "www.harborlane.test", srvs.ok.base + "/self")])],
-        ["the business itself by name", answer([rowOf("Harbor Lane Plumbing", "other.test", srvs.ok.base + "/self")])],
+        ["only the business itself", answer([rowOf("Harbor Lane Plumbing", "harborlane.test", srvs.ok.base + "/self")])],
         ["0 rows", answer([])],
         ["no evidence url", answer([{ ...good, evidenceUrl: null }])],
         ["no json", "sorry, no list today"],
       ];
       for (const [label, res] of cases) {
         const f = fixture("c-" + label.replace(/\W+/g, "-"));
-        const r = await runR(f, "ok", res);
+        const r = await runR(f, "ok", res, { timeoutMs: 120000 });   // a second try needs more than 30 s of the step's time left
         if (r.state !== "BLOCKED" || !/answer not usable/.test(r.line)) bad.push(label + ": " + r.state + " " + String(r.line).slice(0, 80));
-        if (fs.existsSync(candPath(f))) bad.push(label + ": candidates were written");
+        if (calls(f) !== 2) bad.push(label + ": " + calls(f) + " calls, want one second try");
+        const why = emptyWith(f, r); if (why) bad.push(label + ": " + why);
       }
-      check("c: an answer that names the business itself, has 0 rows, has a row without an evidence url or holds no JSON is BLOCKED (answer not usable) and nothing is written", !bad.length, bad.join(" | "));
+      check("c: the business itself and a row without an evidence url are left out and the rest stands; an answer with no usable row (only itself, 0 rows, no evidence url, no JSON) is BLOCKED (answer not usable) after one second try and leaves an empty list with that reason", !bad.length, bad.join(" | "));
     }
     // ---- d: a failing session
     {
       const bad = [], f = fixture("d");
-      const r = await runR(f, "exit", "");
+      const r = await runR(f, "exit", "", { timeoutMs: 120000 });
       if (r.state !== "BLOCKED" || !/claude ended with code 1: stub failure line/.test(r.line)) bad.push(r.state + " " + String(r.line).slice(0, 120));
-      if (fs.existsSync(candPath(f))) bad.push("candidates were written");
+      if (calls(f) !== 2) bad.push("stub calls " + calls(f) + ", want one second try");
+      const why = emptyWith(f, r); if (why) bad.push(why);
       const g = fixture("d2");
       const r2 = await runR(g, "ok", "{}", { env: { ...env(g, "ok", "{}"), PEWP_CLAUDE_CMD: path.join(tmp, "nowhere.cjs") } });
       if (r2.state !== "BLOCKED" || !/claude command not found/.test(r2.line)) bad.push("missing command: " + r2.state);
-      check("d: a stub that exits 1 is BLOCKED with its line, and a missing command is BLOCKED; no candidates", !bad.length, bad.join(" | "));
+      const why2 = emptyWith(g, r2); if (why2) bad.push("missing command: " + why2);
+      const s = fixture("d3"); const r3 = await runR(s, "exit", "");   // 30 s in all: no room for a second try
+      if (r3.state !== "BLOCKED" || calls(s) !== 1 || emptyWith(s, r3)) bad.push("short step: " + r3.state + ", " + calls(s) + " calls " + emptyWith(s, r3));
+      // the empty list goes on: rivals-check writes an empty proposed list that names the reason
+      await C.checkRivals({ pewp: f.pewp, rdir: path.join(f.pewp, "research"), domain: BUSINESS.domain, business: BUSINESS }, { timeoutMs: 1500, edgeFn: async () => ({ error: "no debug Edge in a test" }) });
+      const prop = J(path.join(f.pewp, "research", "competitors-proposed.json"));
+      if (prop.rows.length || prop.allLeftOut !== true || !(prop.dropped || []).some((x) => x.name === "no rivals list" && x.why === r.line)) bad.push("the proposed list is " + JSON.stringify(prop).slice(0, 200));
+      check("d: a stub that exits 1 is BLOCKED with its line after one second try, and a missing command is BLOCKED; each leaves an empty list with the reason, which rivals-check carries on as allLeftOut", !bad.length, bad.join(" | "));
     }
     // ---- e: the runner picks the script by the mark's runner name
     {
@@ -234,8 +258,10 @@ async function scenarios(dir) {
       check("f: with no structured output the text parse still takes an old-shape answer (a bare list in a fence)", fb.r.state === "RUN" && has(fb), fb.r.state + " " + String(fb.r.line).slice(0, 100));
       const rs = runJ(s), rf = runJ(fb);
       check("f: the record says structured true or false and that the isolated set was used", rs.structured === true && rf.structured === false && rs.isolated === true && rf.isolated === true, st({ s: rs.structured, f: rf.structured, i1: rs.isolated, i2: rf.isolated }));
-      const co = await go("f-cut", answer(ROWS), { STUB_SUBTYPE: "error_max_turns" });
-      check("f: an answer cut off (subtype error_max_turns) ends BLOCKED with 'cut off' and no candidates are written", co.r.state === "BLOCKED" && /cut off/.test(String(co.r.line)) && !fs.existsSync(candPath(co.f)), co.r.state + " " + String(co.r.line).slice(0, 100));
+      const cf = fixture("f-cut");
+      const co = { f: cf, r: await runR(cf, "ok", answer(ROWS), { env: { ...env(cf, "ok", answer(ROWS)), STUB_SUBTYPE: "error_max_turns" }, timeoutMs: 120000 }) };
+      const cl = listOf(co.f);
+      check("f: an answer cut off (subtype error_max_turns) ends BLOCKED with 'cut off' after one second try and leaves an empty list with that reason, none of the cut rows", co.r.state === "BLOCKED" && /cut off/.test(String(co.r.line)) && calls(co.f) === 2 && !!cl && cl.rows.length === 0 && cl.failed === co.r.line, co.r.state + " " + String(co.r.line).slice(0, 100) + " " + calls(co.f) + " " + JSON.stringify(cl).slice(0, 100));
     }
 
     // ---- g: RIVALS-LOCAL: the places of the business (locations[].serviceArea, as intake writes them) reach the model
@@ -293,13 +319,19 @@ async function scenarios(dir) {
       const cells = (l) => l.split("|").slice(1, -1).map((x) => x.trim());
       const trs = md.split("\n").filter((l) => /^\| (?:#|\d+) \|/.test(l)).map(cells);
       if (!trs.length || trs[0].join(",") !== "#,Name,Where,Kind,Closeness,Evidence,State") bad.push("header " + JSON.stringify(trs[0]));
-      const wantState = { "Rival One Plumbing": "shown", "Rival Four Pipes": "page not found", "Rival Six Heating": "no answer from " + h("hang"), "Rival Seven Rooter": "not checked: 429 from " + h("limit"), "Rival Eight Rooter": "not checked" };
-      if (trs.find((c) => c[1] === "Rival Three Drains") || !/Left out[^\n]*Rival Three Drains \(name-missing/.test(md)) bad.push("the name-missing row is not left out with its reason");
-      for (const [n, s] of Object.entries(wantState)) { const r = trs.find((c) => c[1] === n); if (!r || r[6] !== s) bad.push(n + ": " + (r ? r[6] : "missing") + " (want " + s + ")"); }
+      const inTable = trs.slice(1).map((c) => c[1] + ": " + c[6]);
+      if (JSON.stringify(inTable) !== '["Rival One Plumbing: shown"]') bad.push("the table rows are " + JSON.stringify(inTable));
+      const out = md.split("\n").find((l) => l.startsWith("Left out (nobody to track):")) || "";
+      const leftWant = ["Rival Three Drains (name-missing: ", "Rival Four Pipes (not-found: 404 from ", "Rival Five Boilers (http-error: 403 from ", "Rival Six Heating (no-answer: no answer from http://" + h("hang"), "Rival Seven Rooter (rate-limited: 429 from http://" + h("limit"), "Rival Eight Rooter (not-checked: not asked: " + h("limit") + " answered 429"];
+      for (const s of leftWant) if (!out.includes(s)) bad.push("the Left out line has no " + JSON.stringify(s));
+      // the words the table itself uses for each state, asked of the writer directly
+      const words = [["shown", "", "shown"], ["name-missing", "", "page does not name it"], ["not-found", "404 from http://a.test/x", "page not found"], ["http-error", "403 from http://a.test/x", "not checked: 403 from a.test"], ["no-answer", "no answer from http://a.test/x", "no answer from a.test"], ["rate-limited", "429 from http://a.test/x", "not checked: 429 from a.test"], ["not-checked", "", "not checked"]];
+      const all = D.table({ business: "x.test", generatedAt: "2026-01-01T00:00:00Z", source: [], rows: words.map(([state, stateReason], i) => ({ name: "Co " + i, platform: "web", kind: "agency", closeness: 3, evidenceUrl: null, state, stateReason })), needsEvidence: [], dropped: [] });
+      words.forEach(([state, , w], i) => { const l = all.split("\n").find((x) => x.includes("| Co " + i + " |")) || ""; if (cells(l)[6] !== w) bad.push(state + " reads " + JSON.stringify(cells(l)[6]) + "; want " + JSON.stringify(w)); });
       const bare = D.table({ business: "x.test", generatedAt: "2026-01-01T00:00:00Z", source: [], rows: [{ name: "No State Co", platform: "web", kind: "agency", closeness: 3, evidenceUrl: null }], needsEvidence: [], dropped: [] });
       const br = bare.split("\n").find((l) => l.includes("No State Co")) || "";
       if (cells(br)[6] !== "not checked") bad.push("a row with no state reads " + JSON.stringify(cells(br)[6]) + "; want not checked");
-      check("i: competitors-proposed.md has a State column after Evidence; the rows read shown, page does not name it, page not found, not checked: 403 from <host>, no answer from <host>, not checked: 429 from <host>, not checked; a row with no state reads not checked", !bad.length, bad.join(" | "));
+      check("i: competitors-proposed.md has a State column after Evidence; the table holds only the shown row, every other rival stands on the Left out line with its state and reason; the seven states read in their words and a row with no state reads not checked", !bad.length, bad.join(" | "));
     }
   } finally {
     for (const k of Object.keys(srvs)) { srvs[k].srv.closeAllConnections?.(); srvs[k].srv.close(); }

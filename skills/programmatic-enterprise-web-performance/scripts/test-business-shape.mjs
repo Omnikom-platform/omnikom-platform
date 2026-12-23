@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
-const COUNT = 163;
+const COUNT = 166;
 const ALLOW = [
   ["intake.mjs",349,"63327812"],
   ["test-first-read.mjs",84,"45f5cfa1"],
@@ -182,6 +182,9 @@ const ALLOW = [
   ["tools/omnikom-cli/test/take.mjs",129,"a2ea04b7"],
   ["tools/omnikom-cli/test/take.mjs",132,"b5ad3a3a"],
   ["tools/omnikom-cli/test/take.mjs",133,"b9ef33f7"],
+  ["sign-by-rule.mjs",134,"e2417098"],
+  ["test-chain8.mjs",39,"cf6d1894"],
+  ["test-web-read.mjs",78,"37f062fd"],
 ];
 
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.name === "node_modules" ? [] : x.isDirectory() ? walk(path.join(d, x.name)) : x.name.endsWith(".mjs") ? [path.join(d, x.name)] : [])) : []);
