@@ -4,6 +4,7 @@ import { t } from '../../plan';
 import { useClientBoard } from '../../data';
 import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
+import { tradeWords } from './industries';
 import css from './Staff.module.css';
 
 
@@ -23,7 +24,7 @@ export function ClientListView({ rows }: { rows: ClientRow[] }) {
           {rows.map(c => (
             <li key={c.id} className={css.row} data-client={c.id}>
               <Link to="/staff/client/$ws" params={{ ws: c.id }} className={css.name} data-plan="DP-1.7-12">{c.name}</Link>
-              <span className={css.muted}>{c.industry}</span>
+              <span className={css.muted} data-plan="DP-1.7-12">{tradeWords(c.industry)}</span>
               <span className={css.muted} data-plan="DP-1.7-12">{c.site ? c.site.state : 'No site yet'}</span>
               <span className={css.links}>
                 {c.next_question && <Link to="/staff/add/$ws" params={{ ws: c.id }} className={css.link} data-plan="DP-1.7-12" aria-label={`Finish adding ${c.name}`}>Finish adding</Link>}

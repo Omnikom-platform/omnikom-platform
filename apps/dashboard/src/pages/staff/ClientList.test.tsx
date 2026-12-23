@@ -36,6 +36,17 @@ describe('ClientListView', () => {
     expect(text(need(ra, 'row a'))).toContain('No site yet');
     expect(text(need(rb, 'row b'))).toContain('preview');
   });
+  it('the industry is words a person reads: the typed trade as typed, a file by its name in words, "Other trade" for general, default and editorial-media, never the raw word', () => {
+    const industries = ['general', 'default', 'editorial-media', 'Chimney sweep', 'insurance-agency'];
+    const shown = rowsOf(ClientListView({ rows: many(5).map((c, i) => ({ ...c, industry: industries[i]! })) })).map(text);
+    for (const [i, raw] of ['general', 'default', 'editorial-media'].entries()) {
+      expect(shown[i]).toContain('Other trade');
+      expect(shown[i]).not.toContain(raw);
+    }
+    expect(shown[3]).toContain('Chimney sweep');
+    expect(shown[4]).toContain('Insurance agency');
+    expect(shown[4]).not.toContain('insurance-agency');
+  });
   it('each row links to its parts screen with the client id; the page links to Add a client', () => {
     const tree = ClientListView({ rows: many(2) });
     const links = walk(tree).filter(e => typeof e.props.to === 'string');

@@ -16,3 +16,8 @@ export function industryOptions(paths: string[]): { value: string; label: string
 }
 
 export const INDUSTRIES = industryOptions(slugs);
+
+/** The client's industry column in words a person reads (DP-1.7-12): what was typed stays as typed, a file's slug reads by its name, and the three that name no trade of the business read "Other trade". */
+const NO_OWN_TRADE = [GENERAL, 'default', 'editorial-media'];
+export const tradeWords = (industry: string): string =>
+  NO_OWN_TRADE.includes(industry) ? t('DP-1.7-12', 'Other trade') : INDUSTRIES.find(o => o.value === industry)?.label ?? industry;
