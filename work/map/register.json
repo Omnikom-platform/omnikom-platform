@@ -1286,6 +1286,7 @@
     "skills/programmatic-enterprise-web-performance/scripts/test-intake-contact.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-industry.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-industry-b2b.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-industry-general.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-kind-options.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-profile-inputs.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-position.mjs",

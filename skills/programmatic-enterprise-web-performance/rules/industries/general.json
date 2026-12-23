@@ -1,0 +1,396 @@
+{
+ "slug": "general",
+ "title": "General rules for a business whose trade has no file of its own here (any trade, local or online)",
+ "jurisdiction": "US federal; state rules where marked",
+ "sources": [
+  "FTC Act section 5 (15 U.S.C. 45); FTC Policy Statement on Advertising Substantiation (1984)",
+  "FTC Guides Concerning Endorsements and Testimonials (16 CFR 255)",
+  "TCPA (47 U.S.C. 227); FCC rules (47 CFR 64.1200); CAN-SPAM Act (15 U.S.C. 7701 et seq.)",
+  "CalOPPA (Cal. Bus. & Prof. Code 22575)"
+ ],
+ "notes": "The file of every trade that has none of its own: position.mjs and the intake fall to it, so an unknown trade never stops a run. \"general\" is the name of this file, never a trade: the trade stands in words in business.json \"kind\" and position.json \"trade\". It holds only what is true for every business; it knows no licence law. A trade the law licenses (health, law, money, building, food) has rules this file does NOT hold: a person checks them before such a site goes live. Items with severity warn fail only under --strict (launch); --waive <id> lifts one. The needs price, compare, how-it-works and hire tell the plan what a page is for; jobs, licence-exam and support are searches by people who are no client. No client name and no client fact.",
+ "licenceDetect": [
+  {
+   "id": "LIC",
+   "label": "licence number (the page does not say for which trade)",
+   "pattern": "\\b(?:licen[sc]e|lic\\.?|registration)\\s*(?:no\\.?|number|#)\\s*:?\\s*#?\\s*[A-Z]{0,4}[- ]?\\d{4,9}\\b",
+   "flags": "gi"
+  }
+ ],
+ "pageTypes": [
+  {
+   "id": "home",
+   "description": "Home: who the business is, what it does and for whom. The plan picks its schema by the record: LocalBusiness with a place, Organization without one"
+  },
+  {
+   "id": "service",
+   "plannerKind": "money",
+   "schema": [
+    "Service"
+   ],
+   "description": "One page per service the business really sells, with what it covers, how it goes and the proof"
+  },
+  {
+   "id": "service-in-a-town",
+   "plannerKind": "city-landing",
+   "schema": [
+    "Service"
+   ],
+   "description": "A page for a town only where the business serves it and has facts of its own about it; never swapped town names"
+  },
+  {
+   "id": "comparison",
+   "plannerKind": "comparison",
+   "schema": [
+    "Article"
+   ],
+   "description": "Two or more choices side by side, with where each one is the better one"
+  },
+  {
+   "id": "situation",
+   "plannerKind": "situation",
+   "schema": [
+    "Article"
+   ],
+   "description": "One situation a customer is in, and what to do in it"
+  },
+  {
+   "id": "guide",
+   "plannerKind": "guide",
+   "schema": [
+    "Article"
+   ],
+   "description": "The answer to one question customers ask before they call"
+  },
+  {
+   "id": "hub",
+   "plannerKind": "hub",
+   "schema": [
+    "WebPage"
+   ],
+   "description": "The list page above a group of pages"
+  }
+ ],
+ "intents": {
+  "jobs": {
+   "label": "a job in this trade",
+   "plan": false,
+   "phrases": [
+    "job openings"
+   ],
+   "cues": [
+    "job opening",
+    "job openings",
+    "jobs hiring",
+    "now hiring",
+    "salary",
+    "internship",
+    "resume",
+    "job description",
+    "interview questions"
+   ],
+   "audience": [],
+   "judge": {
+    "offer": [
+     "recruiting",
+     "recruitment",
+     "job placement",
+     "job board",
+     "career coaching",
+     "resume writing"
+    ],
+    "sells": "no",
+    "near": "not a client",
+    "why": "the searcher wants a job, not this service",
+    "sure": [
+     "job opening",
+     "jobs hiring",
+     "now hiring",
+     "salary",
+     "internship",
+     "job description",
+     "interview questions"
+    ]
+   }
+  },
+  "licence-exam": {
+   "label": "learning the trade",
+   "plan": false,
+   "phrases": [
+    "license exam"
+   ],
+   "cues": [
+    "license exam",
+    "licensing exam",
+    "practice test",
+    "apprenticeship"
+   ],
+   "audience": [],
+   "judge": {
+    "offer": [
+     "training",
+     "course",
+     "courses",
+     "class",
+     "classes",
+     "school",
+     "academy",
+     "lessons",
+     "certification",
+     "exam prep"
+    ],
+    "sells": "no",
+    "near": "not a client",
+    "why": "the searcher wants to work in the trade",
+    "sure": [
+     "license exam",
+     "licence exam",
+     "licensing exam",
+     "practice test",
+     "apprenticeship"
+    ]
+   }
+  },
+  "support": {
+   "label": "help for someone who is a customer already",
+   "plan": false,
+   "phrases": [
+    "customer service number"
+   ],
+   "cues": [
+    "login",
+    "customer service number",
+    "forgot password",
+    "cancel subscription",
+    "track my order"
+   ],
+   "audience": [],
+   "judge": {
+    "offer": [
+     "login",
+     "customer service",
+     "customer support",
+     "call center"
+    ],
+    "sells": "no",
+    "near": "not a client",
+    "why": "the searcher has a provider and wants its help desk",
+    "sure": [
+     "login",
+     "customer service number",
+     "customer service phone number",
+     "forgot password",
+     "cancel subscription",
+     "cancel my subscription",
+     "track my order"
+    ]
+   }
+  },
+  "price": {
+   "label": "what it costs",
+   "phrases": [
+    "how much does it cost",
+    "price list"
+   ],
+   "cues": [
+    "cost",
+    "costs",
+    "price",
+    "prices",
+    "pricing",
+    "rates",
+    "fee",
+    "fees",
+    "how much",
+    "quote",
+    "quotes",
+    "estimate",
+    "estimates",
+    "affordable",
+    "cheap",
+    "cheapest"
+   ],
+   "audience": []
+  },
+  "compare": {
+   "label": "which choice is better",
+   "phrases": [
+    "pros and cons"
+   ],
+   "cues": [
+    "vs",
+    "versus",
+    "compare",
+    "compared",
+    "comparison",
+    "alternative",
+    "alternatives",
+    "difference between",
+    "better than",
+    "pros and cons",
+    "worth it"
+   ],
+   "audience": []
+  },
+  "how-it-works": {
+   "label": "how it works",
+   "phrases": [
+    "how does it work"
+   ],
+   "cues": [
+    "how to",
+    "how do",
+    "how does",
+    "how long",
+    "how often",
+    "what is",
+    "what are",
+    "what does",
+    "why",
+    "when to",
+    "should i",
+    "do i need",
+    "guide",
+    "steps",
+    "tips",
+    "examples",
+    "ideas",
+    "checklist"
+   ],
+   "audience": []
+  },
+  "hire": {
+   "label": "hiring someone now",
+   "phrases": [
+    "near me"
+   ],
+   "cues": [
+    "near me",
+    "nearby",
+    "hire",
+    "for hire",
+    "company",
+    "companies",
+    "service",
+    "services",
+    "agency",
+    "agencies",
+    "contractor",
+    "contractors",
+    "firm",
+    "firms",
+    "specialist",
+    "specialists",
+    "expert",
+    "experts",
+    "provider",
+    "providers",
+    "emergency",
+    "same day",
+    "24 hour",
+    "best",
+    "top rated"
+   ],
+   "audience": []
+  }
+ },
+ "items": [
+  {
+   "id": "GEN-PLACEHOLDER-001",
+   "type": "forbidden-phrases",
+   "severity": "fail",
+   "description": "No unfilled placeholder such as {{PHONE}} or [TODO] visible on a published page",
+   "source": "Nothing that needs a placeholder publishes until it is filled (the same rule as every pack)",
+   "patterns": [
+    "\\{\\{\\s*[A-Z][A-Z0-9_]*\\s*\\}\\}",
+    "\\[(?:TODO|TBD|INSERT)[^\\]]*\\]"
+   ]
+  },
+  {
+   "id": "GEN-GUAR-001",
+   "type": "forbidden-phrases",
+   "severity": "fail",
+   "description": "No guaranteed outcome: no guaranteed results, rankings, leads, sales, savings, approval or returns (a guarantee on the work itself is allowed)",
+   "source": "FTC Act section 5 (15 U.S.C. 45) deceptive claims; FTC Policy Statement on Advertising Substantiation (1984)",
+   "patterns": [
+    "\\bguaranteed (?:results|rankings?|leads|sales|revenue|roi|returns?|profits?|savings|success|approval|outcomes?)\\b",
+    "\\bwe guarantee (?:you )?(?:\\d+ )?(?:results|rankings?|leads|sales|revenue|returns?|profits?|savings|success|approval)\\b"
+   ]
+  },
+  {
+   "id": "GEN-TOP-001",
+   "type": "forbidden-phrases",
+   "severity": "warn",
+   "description": "No unproven 'number one' or 'best in the country' claim",
+   "source": "FTC Policy Statement on Advertising Substantiation (1984); FTC Act section 5 (15 U.S.C. 45)",
+   "patterns": [
+    "(?:the |our |america'?s )?#\\s?1(?:-| )(?:rated |ranked )?(?:[a-z]+ ){0,2}(?:service|provider|company|agency|team|firm|choice|shop|store|studio|clinic|contractor)\\b",
+    "\\bnumber one (?:rated |ranked )?(?:[a-z]+ ){0,2}(?:service|provider|company|agency|team|firm|choice|shop|store|studio|clinic|contractor)\\b",
+    "\\bbest in the (?:nation|country|world|industry)\\b"
+   ]
+  },
+  {
+   "id": "GEN-LICENCE-001",
+   "type": "forbidden-phrases",
+   "severity": "warn",
+   "unlessField": "credentials.licensed",
+   "description": "'Licensed', 'insured', 'bonded' or 'certified' stands on a page only when the business's record holds it (off when credentials.licensed is set)",
+   "source": "FTC Act section 5 (15 U.S.C. 45) (misrepresented qualifications); state licence laws, trade by trade (UNVERIFIED per state)",
+   "patterns": [
+    "\\b(?:fully |state[- ])?licen[sc]ed(?:,|,? and| &)? (?:bonded|insured|certified)\\b",
+    "\\bwe(?:'re| are) (?:a |an |all )?(?:fully |state[- ])?(?:licen[sc]ed|certified|accredited|bonded|insured)\\b",
+    "\\bour (?:licen[sc]ed|certified|accredited) (?:team|staff|technicians?|experts?|professionals?|specialists?)\\b"
+   ]
+  },
+  {
+   "id": "GEN-FORM-001",
+   "type": "required-when-present",
+   "severity": "warn",
+   "pageHasForm": true,
+   "description": "A page with a form shows consent wording (who may contact the person, by which channel) and mentions the privacy policy",
+   "source": "TCPA (47 U.S.C. 227) and FCC rules (47 CFR 64.1200): prior express written consent for marketing calls and texts; CAN-SPAM Act (15 U.S.C. 7701 et seq.). WARN because the gate sees a form, not a phone field",
+   "require": [
+    {
+     "label": "consent wording: by submitting, you agree to be contacted by call, text or email",
+     "pattern": "(?:agree|consent|authori[sz]e)[^.]{0,200}(?:calls?|texts?|sms|messages?|emails?|contact(?:ed)?)"
+    },
+    {
+     "label": "a link or mention of the privacy policy",
+     "pattern": "privacy (?:policy|notice)"
+    }
+   ]
+  },
+  {
+   "id": "GEN-RESULTS-001",
+   "type": "required-when-present",
+   "severity": "warn",
+   "trigger": "case stud(?:y|ies)|client results?|customer results?|success stor(?:y|ies)",
+   "nearChars": 400,
+   "description": "A case study or client result says within 400 characters that results are not typical or the example is illustrative",
+   "source": "FTC Guides Concerning Endorsements and Testimonials (16 CFR 255.2)",
+   "require": [
+    {
+     "label": "a note that results are not typical, or that the example is illustrative",
+     "pattern": "(?:results|outcomes) (?:are not|aren't|may not be) typical|(?:individual )?results (?:vary|may vary)|not an actual (?:customer|client) result|illustrative example"
+    }
+   ]
+  },
+  {
+   "id": "GEN-DISC-001",
+   "type": "required-pages",
+   "severity": "warn",
+   "description": "Disclosure pages exist: a privacy policy and an accessibility statement",
+   "source": "CalOPPA (Cal. Bus. & Prof. Code 22575) for the privacy policy; an accessibility statement as good practice (ADA Title III web coverage UNVERIFIED). WARN while planning, FAIL under --strict at launch",
+   "anyOf": [
+    [
+     "/privacy/",
+     "/privacy-policy/"
+    ],
+    [
+     "/accessibility/",
+     "/accessibility-statement/"
+    ]
+   ]
+  }
+ ]
+}

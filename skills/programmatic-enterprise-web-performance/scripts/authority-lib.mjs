@@ -11,6 +11,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { domainOf, queryOverlap, tokens, Usage } from "./research-lib.mjs";
 import { cachedFetch } from "./cache.mjs";
+import { tradeOf } from "./lib-industry.mjs";
 
 // decodeURIComponent throws on a stray "%" ("/50%-off"): one odd link on a page must not crash the whole vetting run.
 const safeDecode = (s) => { try { return decodeURIComponent(s); } catch { return s; } };
@@ -41,7 +42,7 @@ export function loadRules(dir = linkSourcesDir()) {
 }
 // The pack for this business: --industry, else business.json industry/kind (slug or alias), else local-generic and it says so.
 export function pickPack(rules, business, override = null) {
-  const asked = override || business?.industry || business?.kind || null;
+  const asked = override || tradeOf(business);
   const n = norm(asked);
   if (n) for (const p of rules.packs.values()) if (p.slug === n || (p.aliases || []).map(norm).includes(n)) return { pack: p, via: override ? "--industry" : "business.json industry", asked };
   return { pack: rules.packs.get("local-generic"), via: "fallback", asked, note: asked ? `the industry "${asked}" has no pack; local-generic is used (add a pack in rules/link-sources/)` : "no industry named in business.json; local-generic is used (pass --industry <slug>)" };
@@ -363,7 +364,7 @@ export function aiCitedFor(ai, { targets = null, business = {}, own = "", vocab 
   const clusters = (targets?.clusters || []).filter((c) => !String(c.primaryQuery || "").startsWith("["));
   const texts = clusters.flatMap((c) => [c.primaryQuery, ...(c.queries || [])]).filter(Boolean);
   const places = new Set(tokens([...(business.locations || []).flatMap((l) => [l.name, ...(l.serviceArea || [])]), "ca"].join(" ")));
-  const offerT = new Set(tokens([business.offer, business.industry, business.kind, ...vocab].filter(Boolean).join(" ")).filter((t) => !places.has(t) && !GENERIC_WORDS.has(t)));
+  const offerT = new Set(tokens([business.offer, tradeOf(business), business.kind, ...vocab].filter(Boolean).join(" ")).filter((t) => !places.has(t) && !GENERIC_WORDS.has(t)));
   const mode = texts.length ? (offerT.size ? "clusters of targets.json or the offer in business.json" : "clusters of targets.json") : offerT.size ? "the offer in business.json (no targets.json)" : null;
   const belongs = (q) => {
     if (!mode) return true;

@@ -15,7 +15,8 @@ function fake() {
 
 describe('intake questions: the kind options follow the packs', () => {
   const dir = resolve(REPO, 'skills/programmatic-enterprise-web-performance/rules/industries');
-  const packs = readdirSync(dir).filter(f => f.endsWith('.json')).map(f => f.slice(0, -5)).sort();
+  // the general file is where a kind with no file of its own ends up: it is no kind, so neither the list nor migration 68 holds it
+  const packs = readdirSync(dir).filter(f => f.endsWith('.json') && f !== 'general.json').map(f => f.slice(0, -5)).sort();
   it('the options are the pack files plus local-service', () => {
     expect(KIND_OPTIONS.map(o => o.value).sort()).toEqual([...packs, 'local-service'].sort());
   });

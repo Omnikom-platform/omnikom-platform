@@ -167,6 +167,10 @@ describe('AddClient: the industry pick', () => {
     expect(industryOptions(['../x/rules/industries/new-thing.json']).map(o => o.value)).toEqual(['new-thing']);
     expect(industryOptions(['../x/rules/industries/new-thing.json'])[0]?.label).toBe('New thing');
   });
+  it('the general file is offered last, as any other trade', () => {
+    expect(industryOptions(['x/general.json', 'x/zebra-shop.json', 'x/alpha-shop.json'])).toEqual([{ value: 'alpha-shop', label: 'Alpha shop' }, { value: 'zebra-shop', label: 'Zebra shop' }, { value: 'general', label: 'Any other trade' }]);
+    expect(INDUSTRIES.at(-1)).toEqual({ value: 'general', label: 'Any other trade' });
+  });
 });
 
 describe('AddClient: Confirm for a found answer', () => {

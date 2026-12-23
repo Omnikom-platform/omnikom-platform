@@ -58,7 +58,7 @@ read `plan/summary.md` and the briefs, tell the owner in plain words, and fix wh
 ## Rules of the stage
 - One cluster, one page; no two pages on one primary query (the validator and the gate both enforce it).
 - Nothing in a brief is invented: proof items are the kinds of evidence needed, each "with source and date". The plan never writes a review, a statistic or a licence number.
-- Industry rules come from `rules/industries/<slug>.json` (real-estate-agent, cash-home-buyer, insurance-agency); their ids are listed in each brief so the builder sees them before the gate does. A pack with `pageTypes` (insurance-agency) also names the schema of each page kind (`plannerKind`); a pack without it keeps the built-in choice.
+- Industry rules come from `rules/industries/<slug>.json` (real-estate-agent, cash-home-buyer, insurance-agency, ...; `general` for every trade with no file of its own, the trade then stands in words in `kind`); their ids are listed in each brief so the builder sees them before the gate does. A pack with `pageTypes` (insurance-agency) also names the schema of each page kind (`plannerKind`); a pack without it keeps the built-in choice.
 - A plan for a site that is not live yet says so in the briefs (noindex is expected, not a defect).
 - One prompt row, one page or one off-site item, or a written reason: nothing is dropped, and a row that names a page the plan does not have stops the plan.
 - A plan on `proposals/hp` or any project folder is a skill test artefact (scratch or `site-checks/`), never a project blueprint (Phase 1 sign-off rule).

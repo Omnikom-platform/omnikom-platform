@@ -15,6 +15,7 @@
 import path from "node:path";
 import { J, W, context, runCli, Blocked, iso } from "./research-lib.mjs";
 import { POLITE_GAP_MS, MIN_GAP_MS } from "./lib-polite.mjs";
+import { tradeOf } from "./lib-industry.mjs";
 import { loadRules, pickPack, buildOpportunities, aiCitedFor, opportunitiesMd, createClient, analyzeHtml, UA, hostOf, mergedPack, Stop, compileExcludes } from "./authority-lib.mjs";
 
 export function parseOrigins(list) {
@@ -57,7 +58,7 @@ export async function run(ctx, o = {}) {
     doc = buildOpportunities({ ...base, fetched });
   }
   const out = {
-    generatedAt: iso(), target: doc.targetDomain, business: { name: business.name || null, domain: business.domain || null, industry: business.industry || business.kind || null },
+    generatedAt: iso(), target: doc.targetDomain, business: { name: business.name || null, domain: business.domain || null, industry: tradeOf(business) },
     pack: { slug: doc.pack.slug, title: doc.pack.title, chain: doc.pack.chain, via: picked.via, asked: picked.asked, note: picked.note || null },
     inputs: { authority: { release: authority.release, fetchedAt: authority.fetchedAt, source: authority.source, file: path.join(ctx.pewp, "authority.json") }, citations: !!base.citations, aiCitations: !!base.aiCitations, businessJson: !!ctx.business },
     options: { fetch: !!o.fetch, maxFetch: o.maxFetch ?? 25, userAgent: o.fetch ? UA : null },

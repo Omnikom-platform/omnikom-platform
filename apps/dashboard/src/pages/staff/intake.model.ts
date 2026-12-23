@@ -1,12 +1,12 @@
 import { t } from '../../plan';
 import { FormProblem, setAnswer, type Answer, type Api } from './AddClient.model';
-import { INDUSTRIES } from './industries';
+import { GENERAL, INDUSTRIES } from './industries';
 
 // The intake questions: the 8 answers the run's intake reads. Keys and shapes are those of migration 68 (service.set_answer) and schemas/profile-inputs.json.
 const words = (v: string) => { const w = v.replace(/-/g, ' '); return w.charAt(0).toUpperCase() + w.slice(1); };
 
-/** One pack of rules/industries per file, then local-service (migration 68 holds the same list; a test keeps the two equal). */
-export const KIND_OPTIONS: { value: string; label: string }[] = [...INDUSTRIES, { value: 'local-service', label: words('local-service') }];
+/** One pack of rules/industries per file, then local-service (migration 68 holds the same list; a test keeps the two equal). The general file is no kind of business. */
+export const KIND_OPTIONS: { value: string; label: string }[] = [...INDUSTRIES.filter(o => o.value !== GENERAL), { value: 'local-service', label: words('local-service') }];
 export const GOALS = [
   { value: 'leads', label: t('DP-1.7-13', 'Leads') }, { value: 'calls', label: t('DP-1.7-13', 'Calls') },
   { value: 'bookings', label: t('DP-1.7-13', 'Bookings') }, { value: 'sales', label: t('DP-1.7-13', 'Sales') },

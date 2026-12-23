@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readPacks, INDUSTRIES_DIR } from "./lib-industry.mjs";
+import { readPacks, INDUSTRIES_DIR, GENERAL } from "./lib-industry.mjs";
 
 export const contractFile = () => process.env.PEWP_PROFILE_INPUTS || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "schemas", "profile-inputs.json");
 export const STEPS = ["intake", "plan", "position"];
@@ -107,7 +107,8 @@ export function rowQuestion(row, { facts = [], cand = {} } = {}) {
   let allOptions;
   if (row.optionsFrom === PACKS_FROM) {
     // the packs are the options: label = slug, description = the pack's title. optionsFirst orders the shown ones; local-service (the row's own option) is always the last shown
-    const packs = readPacks(INDUSTRIES_DIR).map((p) => ({ label: p.slug, description: String(p.title ?? ""), value: p.slug })).sort((a, b) => (a.value < b.value ? -1 : a.value > b.value ? 1 : 0));
+    // the general file is no kind of business: it is where a kind with no file of its own ends up
+    const packs = readPacks(INDUSTRIES_DIR).filter((p) => p.slug !== GENERAL).map((p) => ({ label: p.slug, description: String(p.title ?? ""), value: p.slug })).sort((a, b) => (a.value < b.value ? -1 : a.value > b.value ? 1 : 0));
     const own = (q.options || []).map((o) => ({ label: o.label, description: o.description, value: o.value }));
     const first = (row.optionsFirst || []).map((s) => packs.find((p) => p.value === s)).filter(Boolean); // optionsFirst: a slug with no pack file is skipped
     const cap = Math.max(0, (q.maxOptions || 1e9) - own.length);

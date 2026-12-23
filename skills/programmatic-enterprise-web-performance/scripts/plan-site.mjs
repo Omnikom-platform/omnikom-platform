@@ -74,7 +74,7 @@ function outlineFor(kind, ctx) {
 function schemaFor(kind, nQuestions, bizKind) {
   const packed = industry?.pageTypes?.find((t) => t.plannerKind === kind)?.schema; // an industry pack names the schema of each page kind it knows
   if (packed) return [...packed.filter((t) => t !== "FAQPage"), ...(nQuestions >= 2 && kind !== "home" && kind !== "hub" ? ["FAQPage"] : [])]; // like the built-in choice: no FAQPage on the home or a hub page
-  const biz = bizKind === "real-estate-agent" ? "RealEstateAgent" : "LocalBusiness";
+  const biz = bizKind === "real-estate-agent" ? "RealEstateAgent" : business.locations?.length ? "LocalBusiness" : "Organization"; // no place in the record: nothing local is claimed
   const faq = nQuestions >= 2 ? ["FAQPage"] : [];
   switch (kind) {
     case "home": return [biz, "WebSite"];

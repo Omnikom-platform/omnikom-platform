@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { loadContract, CHECKS, typeOptions } from "./profile-inputs.mjs";
 import { placeFaults, positionOf } from "./lib-position.mjs";
+import { GENERAL, fileForTrade } from "./lib-industry.mjs";
 
 export const REQUIRED_POSITION = ["position.industry", "position.type", "position.site", "position.reach"];
 const SOURCES = ["told", "found-on-them", "found-in-market", "default"];
@@ -43,15 +44,20 @@ export function checkAnswers(answers, contract, industriesDir) {
   }
   for (const id of REQUIRED_POSITION) if (!given.has(id)) fault(id, "required: no answer");
   const industry = byId["position.industry"], type = byId["position.type"];
+  let found = null; // a trade with no file under its own name: the file it falls to (general at the last), and its words
   if (industry && CHECKS.text(industry.value)) {
-    const opts = typeOptions(String(industry.value), industriesDir);
+    const said = String(industry.value), own = typeOptions(said, industriesDir);
+    const fell = own.ok ? null : fileForTrade(said, { dir: industriesDir });
+    const opts = fell ? typeOptions(fell.slug, industriesDir) : own;
+    found = fell;
     if (!opts.ok) errs.push(`position.industry: ${text("position.industry")} -> ${opts.error}`);
-    else if (type) {
+    else if (type && (fell?.slug || said) !== GENERAL) { // the general file has no types to hold an answer to: the type stands as it was said
       if (opts.options && !opts.options.includes(String(type.value))) fault("position.type", `"${type.value}" is not in the types of ${industry.value} (${opts.options.join(", ")})`);
       if (!opts.options && type.value !== "not decided yet") fault("position.type", `${industry.value} has no types list yet: the only answer is "not decided yet"`);
     }
   }
   const position = positionOf(answers);
+  if (found) Object.assign(position, { industry: found.slug, trade: found.words });
   return { errors: errs, position };
 }
 
@@ -82,7 +88,7 @@ async function cli(argv) {
   fs.mkdirSync(pewp, { recursive: true });
   const out = path.join(pewp, "position.json"), tmp = out + ".tmp";
   fs.writeFileSync(tmp, JSON.stringify({ position, answers }, null, 1) + "\n"); fs.renameSync(tmp, out);
-  console.log(`POSITION WRITTEN ${out} (${position.places?.length ?? 0} places)`);
+  console.log(`POSITION WRITTEN ${out} (${position.places?.length ?? 0} places)${position.trade ? `; trade: ${position.trade}; file: ${position.industry}` : ""}`);
   return 0;
 }
 

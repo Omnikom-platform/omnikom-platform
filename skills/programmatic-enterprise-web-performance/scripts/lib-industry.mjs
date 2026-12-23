@@ -9,6 +9,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// The file of every trade that has none of its own. business.json then holds the trade in words in `kind` and "general" in `industry`: general is the name of a file, never a trade,
+// so whoever names the trade, or looks something up by it, asks tradeOf.
+export const GENERAL = "general";
+export const tradeOf = (business) => (business?.industry && business.industry !== GENERAL ? business.industry : business?.kind || null);
+
 // PEWP_INDUSTRIES_DIR points the tests at a fixture folder of packs; nothing else sets it
 export const INDUSTRIES_DIR = process.env.PEWP_INDUSTRIES_DIR || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "rules", "industries");
 // What a competitor's page may state, when no pack says which kind applies: a real-estate licence (what research-competitors.mjs always looked for) AND the lender kinds
@@ -40,6 +45,16 @@ export function resolvePack(business, { dir = INDUSTRIES_DIR } = {}) {
     if (byAlias) return { slug: byAlias.slug, pack: byAlias, via: `alias of ${label}` };
   }
   return null;
+}
+
+// The file for a trade said in words ("Insurance agency", "piano tuner"): the one of that name or alias, else the general one. -> { slug, words } or null (no general file in the folder,
+// or no trade at all: a path is never one)
+export function fileForTrade(words, { dir = INDUSTRIES_DIR } = {}) {
+  const said = String(words ?? "").trim();
+  if (!said || /[\\/]/.test(said)) return null;
+  const hit = resolvePack({ industry: said }, { dir });
+  if (hit) return { slug: hit.slug, words: said };
+  return readPacks(dir).some((p) => p.slug === GENERAL) ? { slug: GENERAL, words: said } : null;
 }
 
 // The topic filter setting for a business: business.json wins either way, then the pack, then off. -> { value: "vocabulary" | "off", from }
