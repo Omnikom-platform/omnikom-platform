@@ -159,6 +159,18 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       if (d) enqueueCall("run_document", "sheet/" + d.name, null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
     } catch (e) { say("DB: phrase sheet not written: " + e.message); }
   }
+  // AUDIT-7AM: the runner's signals.json (every axis: state, count, date, source, reason, step) as one run document of kind "signals", again when the file changed; no file = nothing sent
+  let signalsSent = null;
+  async function signalsDocument() {
+    try {
+      const abs = path.join(pewp, "signals.json");
+      if (!fs.existsSync(abs)) return;   // no signals.json
+      const d = await docOf("run/signals.json", abs, "signals");
+      if (!d || d.sha256 === signalsSent) return;
+      signalsSent = d.sha256;
+      enqueueCall("run_document", "run/signals.json", null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
+    } catch (e) { say("DB: signals.json not written: " + e.message); }
+  }
   // the file a person reads at approve-<kind>, as a run document of kind approval-<kind>, named by its path in the run folder; enqueued before the one run_wait (58:166 refuses every later call)
   async function approvalDocument(stepId, ins = { found: [] }) {
     try {
@@ -246,6 +258,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       if (row.need && step.id === "seeds") await sheetDocument();
       for (const e of old) fs.appendFileSync(file, JSON.stringify({ closed: e.seq }) + "\n");
     } catch (e) { say("DB: step " + step.id + " not written: " + e.message); }
+    await signalsDocument();
     await flush();
   });
 
@@ -262,6 +275,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   });
 
   const finish = () => enqueue(async () => {
+    await signalsDocument();   // before run_wait: the database refuses every later call
     await flush();
     const sendFamilies = async () => { try { const f = familiesOf(pewp); if (f.rows.every((x) => ["NOT COLLECTED", "NOT BUILT"].includes(x.state))) return; enqueueCall("run_families", "families", null, { p_run: run, p_worker: worker, p_rows: f.rows, p_client: f.client }); await flush(); } catch (e) { say("DB FAMILIES: not written (" + String(e.message).trim().split(/[\s:]/)[0] + ")"); } };
     if (SEND_BEFORE_WAIT) await sendFamilies();

@@ -608,6 +608,24 @@ async function scenarios(dir) {
     const fs5 = f.sink.ok.find((x) => x.fn === "run_step" && x.step === "p1");
     ck("writer pd (5): a person-wait that is not an approval stage sends no signed-input, and no missing-input note", docsOf(f.sink, "signed-input").length === 0 && f.sink.ok.some((x) => x.fn === "run_wait") && !!fs5 && !/signed input missing/.test(fs5.args.p_detail || ""), JSON.stringify([f.sink.ok.map((x) => x.fn), fs5 && fs5.args.p_detail]));
   });
+  // AUDIT-7AM: the runner's signals.json (every axis: state, count, date, source, reason, step) goes to the client page as one run document of kind "signals"
+  await safe("writer sg: crash", async () => {
+    const a = mk("sg1"), sent = () => a.sink.ok.filter((c) => c.fn === "run_document" && c.args.p_kind === "signals");
+    await a.w.settle(step("s1"), E("RUN"));
+    const noFile = sent().length;
+    put(a.p, "signals.json", '{"at":"2026-12-23T01:00:00.000Z","axes":[{"axis":"ads","state":"missing","count":0}]}');
+    await a.w.settle(step("s2"), E("RUN"));
+    await a.w.settle(step("s3"), E("RUN"));
+    const unchanged = sent().length;
+    put(a.p, "signals.json", '{"at":"2026-12-23T02:00:00.000Z","axes":[{"axis":"ads","state":"gathered","count":3}]}');
+    await a.w.settle(step("s4"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the hours", inputs: [], outputs: [], evidence: [] } }));
+    const changed = sent().length;
+    put(a.p, "signals.json", '{"at":"2026-12-23T03:00:00.000Z","axes":[{"axis":"ads","state":"gathered","count":4}]}');   // the runner writes it at the end of the run
+    const f = await a.w.finish(), fns = a.sink.ok.map((c) => c.fn), last = sent()[sent().length - 1] || { args: {} };
+    ck("writer sg (1): with no signals.json nothing of that kind is sent", noFile === 0, String(noFile));
+    ck("writer sg (2): signals.json goes as one document of kind signals, body as written, sent once while unchanged", unchanged === 1 && sent()[0].args.p_name === "run/signals.json" && sent()[0].args.p_body?.axes?.[0]?.axis === "ads", JSON.stringify(sent().map((c) => [c.args.p_name, c.args.p_body])));
+    ck("writer sg (3): a changed file is sent again, and the last one at the end before run_wait", changed === 2 && sent().length === 3 && last.args.p_body?.axes?.[0]?.count === 4 && fns.lastIndexOf("run_document") < fns.indexOf("run_wait") && f.exit === 0 && a.sink.refused.length === 0, JSON.stringify([changed, sent().length, fns, f]));
+  });
   await safe("writer s10: crash", async () => {
     const sink = fakeSink(), down = mk("s10", { sink }); sink.down = true;
     await down.w.settle(step("p1"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the menu page", inputs: [], outputs: [], evidence: [] } }));
@@ -626,6 +644,9 @@ async function scenarios(dir) {
 }
 
 const MUTANTS = [
+  { name: "writer: signals.json never read", patches: [{ file: "lib-run-writer.mjs", from: "if (!fs.existsSync(abs)) return;   // no signals.json", to: "return;" }], expect: [/^writer sg \(2\)/] },
+  { name: "writer: signals.json not sent at the end", patches: [{ file: "lib-run-writer.mjs", from: "await signalsDocument();   // before run_wait", to: "// before run_wait" }], expect: [/^writer sg \(3\)/] },
+  { name: "writer: an unchanged signals.json sent again", patches: [{ file: "lib-run-writer.mjs", from: "if (!d || d.sha256 === signalsSent) return;", to: "if (!d) return;" }], expect: [/^writer sg \(2\)/] },
   { name: "families: the call is not sent", patches: [{ file: "lib-run-writer.mjs", from: 'enqueueCall("run_families"', to: 'void ("run_families"' }], expect: [/^writer fam \(a\)/] },
   { name: "families: sent after run_wait", patches: [{ file: "lib-family-rows.mjs", from: "export const SEND_BEFORE_WAIT = true;", to: "export const SEND_BEFORE_WAIT = false;" }], expect: [/^writer fam \(a\)/] },
   { name: "families: the whole got sent on the row", patches: [{ file: "lib-family-rows.mjs", from: "const row = { family: r.id,", to: "const row = { got: r.got, family: r.id," }], expect: [/^writer fam \(b\): 14 rows/] },
