@@ -51,7 +51,7 @@ test('W4: competitors runs after the signature, reads the signed rivals only and
 });
 
 // chain-8 (HEAD 2026-12-23): one bad row, a national brand, a page that did not answer once, the held web results
-const { parseAnswer, buildPrompt, webPack } = await import(pathToFileURL(path.join(here, 'rivals.mjs')).href);
+const { parseAnswer, buildPrompt, webResults } = await import(pathToFileURL(path.join(here, 'rivals.mjs')).href);
 const good = (name, domain) => ({ ...row(name, domain, 'http://a.test/' + name.length), closeness: 4 });
 
 test('W5: a page that names no place keeps the rival, marked national or town not shown', async () => {
@@ -79,8 +79,9 @@ test('W7: one bad row is left out by name; the answer fails only when no row is 
 test('W8: the held web results go to the session by name and domain, never a position; rivals waits for research without depending on it', () => {
   const pewp = fs.mkdtempSync(path.join(os.tmpdir(), 'sign-web-'));
   W(path.join(pewp, 'research', 'serp.json'), { captures: [{ organic: [{ position: 1, title: 'Cedar Dental | Home', domain: 'cedar.test' }, { position: 2, title: 'Us', domain: 'alderdental.test' }] }, { organic: [{ position: 7, title: 'Cedar again', domain: 'cedar.test' }] }] });
-  assert.deepEqual(webPack(pewp, business), [{ title: 'Cedar Dental | Home', domain: 'cedar.test' }]);
-  assert.match(buildPrompt('play', business, null, [], webPack(pewp, business)), /"webResults": \[\s*\{\s*"title": "Cedar Dental \| Home"/);
+  const web = webResults(J(path.join(pewp, 'research', 'serp.json')), business);
+  assert.deepEqual(web, [{ domain: 'cedar.test', name: 'Cedar Dental | Home' }]);
+  assert.match(buildPrompt('play', business, null, [], web), /"webResults": \[\s*\{\s*"domain": "cedar.test"/);
   const step = J(path.join(here, '..', 'pipeline.json')).steps.find((x) => x.id === 'rivals');
   assert.deepEqual(step.after, ['research']);
   assert.ok(!step.dependsOn.includes('research'));
