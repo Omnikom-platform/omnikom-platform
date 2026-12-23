@@ -220,6 +220,12 @@ describe('the signals on the client page (AUDIT-7AM)', () => {
   });
 });
 
+describe('the town facts tile reads the places the business named (AUDIT-7AM look 5)', () => {
+  const none = 'No town is named for this business, so there are no town facts to read.';
+  const at = (answers: unknown[]) => { reset(); now.run = { data: { run: { id: 'r1' }, steps: [], docs: [], answers }, isLoading: false, isError: false } as never; return page(); };
+  it('no place answer: the tile says the business names no town', () => { expect(at([])).toContain(none); });
+  it('a place answer: it does not', () => { expect(at([{ id: 'a', question: 'position.place', item: 'tn-chattanooga', value: { kind: 'served', city: 'Chattanooga', state: 'TN' }, confirmed_at: null }])).not.toContain(none); });
+});
 describe('the PDF and the site stand on the client page itself (AUDIT-7AM look 4)', () => {
   const file = (id: string, name: string, kind: string, body: unknown = null, storage_path: string | null = 'ws/' + id) => ({ id, kind, name, step: null, body, storage_path, sha256: null, created_at: '2026-12-23T03:00:00Z' });
   const held = [

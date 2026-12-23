@@ -331,6 +331,21 @@ describe("signalsView with the runner's signals documents", () => {
   });
 });
 
+describe('a business with no town has no town facts to miss (AUDIT-7AM look 5)', () => {
+  const town = (noTown: boolean, docs: ReturnType<typeof doc>[] = []) => real.signalsView([], [], [], docs, noTown);
+  const why = doc('2026-12-23T00:00:00Z', ax('site', 'gathered', 14), ax('town facts', 'missing', 0, null, 'no step of pipeline.json gathers town facts'));
+  it('with no town the tile says so, offers no gather and is not the first thing missing', () => {
+    const tiles = town(true, [why]);
+    const t1 = tiles.find(x => x.family === 'town-facts')!;
+    expect([t1.signal, t1.word, t1.line, t1.noButton, t1.button, t1.raw]).toEqual(['not-needed', 'Not needed', 'No town is named for this business, so there are no town facts to read.', null, null, null]);
+    const only = tiles.filter(x => x.family === 'site' || x.family === 'town-facts');
+    expect(real.heroView(only, null)).toMatchObject({ pct: '100%', firstBreak: 'No break' });
+  });
+  it('with a town it stays missing, and facts that are held stay shown', () => {
+    expect(town(false, [why]).find(x => x.family === 'town-facts')!.signal).toBe('missing');
+    expect(town(true, [doc('2026-12-23T00:00:00Z', ax('town facts', 'gathered', 3))]).find(x => x.family === 'town-facts')!.signal).toBe('gathered');
+  });
+});
 describe('a tile without a signals document reads the steps of every run', () => {
   const tileOf = (facts: unknown[]) => real.signalsView([], facts as never).find(t => t.family === 'speed')!;
   const f = (state: string, skip_reason: string | null, detail: string | null = null, finished_at: string | null = null) => ({ step: 'psi', state, skip_reason, detail, finished_at });

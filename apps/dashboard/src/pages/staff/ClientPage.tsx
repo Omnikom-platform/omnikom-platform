@@ -87,7 +87,9 @@ export function ClientPage() {
   const press = () => { if (g.disabled) return; void pressGatherAll(k => calls.queueRun(k).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
   const pressTile = (family: string) => { void pressGatherTile(k => calls.queueRun(k, family).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), family, row.parts, row.last_run, flight).then(r => setQueued({ family, text: r.notice })); };
   const running = !canGather(row.parts, row.last_run).ok && canGather(row.parts, row.last_run).reason === WORDS.gatherActive;
-  const tiles = signalsView(data.data?.rows ?? [], Array.isArray(facts.data) ? facts.data : [], open, Array.isArray(signals.data) ? signals.data : []);
+  // the places the business named (read with the run); with none read yet nothing is claimed
+  const noTown = run.data?.answers ? !run.data.answers.some(a => a.question === 'position.place') : false;
+  const tiles = signalsView(data.data?.rows ?? [], Array.isArray(facts.data) ? facts.data : [], open, Array.isArray(signals.data) ? signals.data : [], noTown);
   const readFailed = data.isError || facts.isError || signals.isError;
   // the hero is read off the tiles, so it is drawn only when every read behind them finished: while one loads or after one failed, a number or "No score yet" would be untrue
   const heroRead = readFailed || run.isError ? 'error' : data.isLoading || facts.isLoading || signals.isLoading || run.isLoading ? 'loading' : 'ok';

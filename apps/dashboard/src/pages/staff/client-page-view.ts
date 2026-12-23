@@ -149,6 +149,7 @@ export const SIGNAL_LINES = {
   short: t('DP-1.7-26', 'Part of this is still missing'),
   none: t('DP-1.7-26', 'The last run found none.'),
   notNeeded: t('DP-1.7-26', 'This business does not need it.'),
+  noTown: t('DP-1.7-26', 'No town is named for this business, so there are no town facts to read.'),
   notAlone: t('DP-1.7-29', 'It cannot be gathered on its own yet.'),
   runActive: t('DP-1.7-29', 'A run is active, so the Gather buttons are off.'),
   inPart: t('DP-1.7-26', 'Gathered in part'),
@@ -261,7 +262,7 @@ function partOf(family: string, facts: StepFact[], signal: Signal): { line: stri
 const counted = (row: FamilyRow | undefined): boolean => (row?.have ?? 0) > 0;
 
 /** every axis, whatever the run has written: the runner's signals documents first, else its row (the newest read the database keeps) and the step facts of every run. A count that is held is shown, whatever a later run met. */
-export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[] = [], docs: SignalDoc[] = []): SignalTile[] {
+export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[] = [], docs: SignalDoc[] = [], noTown = false): SignalTile[] {
   const newestFirst = [...docs].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return AXES.map((axis, i) => {
     const row = rows.find(r => r.family === axis.family);
@@ -299,6 +300,8 @@ export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[]
     else if (wall) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${wallName(wall, axis.by)}`; raw = wall; }
     else if (barred && !why) { signal = 'left-out'; raw = barred; line = leftLine(axis.family, raw); }
     else { raw = why ?? row?.missing ?? null; line = raw ? plainReason(raw) : SIGNAL_LINES.never; signal = line === PLAIN.leftOut ? 'left-out' : 'missing'; if (raw && signal === 'left-out') line = leftLine(axis.family, raw); }
+    // a business that names no town has no town facts to read: nothing is missing
+    if (noTown && axis.family === 'town-facts' && signal !== 'gathered') { signal = 'not-needed'; line = SIGNAL_LINES.noTown; raw = null; more = null; }
     let word = SIGNAL_WORDS[signal];
     // what was really read: a web search is not Google, and Bing's keyword numbers are not what Bing shows
     const real = signal === 'not-needed' ? null : partOf(axis.family, facts, signal);
