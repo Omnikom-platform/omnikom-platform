@@ -19,7 +19,7 @@ export async function runSinkTests({ check, lib }) {
     const fetch = async (url, init) => { fetches.push({ url, init }); return failFetch ? { ok: false, status: 500, text: async () => `boom ${KEY}` } : { ok: true, status: 200, text: async () => '{}' }; };
     return { sql, fetches, spawn, fetch };
   };
-  const mk = (w, extra = {}) => makeRunSink({ env, spawn: w.spawn, fetch: w.fetch, runId: RUN, worker: 'w1', ...extra });
+  const mk = (w, extra = {}) => makeRunSink({ env, spawn: w.spawn, fetch: w.fetch, runId: RUN, worker: 'w1', pause: async () => {}, ...extra });
   const docs = [{ kind: 'evidence', name: 'serp/out.json', body: { a: 1 } }];
   const said = (name, ok, d = '') => check('run-sink: ' + name, ok === true, d);
 

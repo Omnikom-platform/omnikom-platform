@@ -265,9 +265,13 @@
    "run": "omnikom seo take [--once] --target staging",
    "code": [
     "tools/omnikom-cli/commands/take.mjs",
-    "tools/omnikom-cli/taker.mjs"
+    "tools/omnikom-cli/taker.mjs",
+    "tools/omnikom-cli/take-site.mjs",
+    "tools/omnikom-cli/lib/own-hosts.mjs",
+    "tools/omnikom-cli/lib/zip-folder.mjs"
    ],
    "tests": [
+    "tools/omnikom-cli/test/take-site.test.mjs",
     "tools/omnikom-cli/test/taker.test.mjs",
     "tools/omnikom-cli/test/take.mjs",
     "tools/omnikom-cli/test/take-db.mjs",

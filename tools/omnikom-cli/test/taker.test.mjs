@@ -75,6 +75,8 @@ test('take is called once for staging, through every key file, from the lane', (
   const a = takeArgs('L', ['a.env', 'b.env']).map(x => x.replaceAll('\\', '/'));
   assert.deepEqual(a.slice(-5), ['seo', 'take', '--once', '--target', 'staging']);
   assert.equal(a.filter(x => x === 'L/tools/with-env.mjs').length, 2); assert.ok(a.includes('L/tools/omnikom-cli/omnikom.mjs'));
+  const s = takeArgs('L', ['a.env'], '2', 'site.txt').map(x => x.replaceAll('\\', '/')), i = s.findIndex(x => x.endsWith('/take-site.mjs'));
+  assert.deepEqual(s.slice(i + 1, i + 8), ['L', 'site.txt', 'seo', 'take', '--once', '--target', 'staging']); assert.ok(!s.includes('L/tools/omnikom-cli/omnikom.mjs'));
 });
 
 test('a second taker stops with exit 3 while one is at work', async t => {

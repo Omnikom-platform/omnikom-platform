@@ -11,7 +11,7 @@ import { makeSql, lit, uuidLit, jsonLit } from './sql.mjs';
 import { isUuid } from './args.mjs';
 import { redact } from './redact.mjs';
 
-export const BUCKET = 'audit';
+export const BUCKET = 'audit', UPLOAD_AGAIN_MS = [10000, 20000, 40000, 60000];   // the waits before an upload is tried again when the line breaks (HEAD 2026-12-23)
 
 export const valueLit = (k, v) => {
   if (v === null || v === undefined) return 'null';
@@ -38,7 +38,7 @@ export function callFailure(r, safe) {
   return e;
 }
 
-export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch, runId, worker = null, workspaceId = null, target = 'staging' } = {}) {
+export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch, runId, worker = null, workspaceId = null, target = 'staging', pause = ms => new Promise(r => setTimeout(r, ms)) } = {}) {
   if (target !== 'staging') throw new Blocked('the run sink writes to staging only (beta): it runs for --target staging and for no other target', 'use --target staging');
   if (runId !== undefined && runId !== null && !isUuid(runId)) throw new Usage('the run sink needs OMNIKOM_RUN_ID, a uuid');   // job 10b: the import builds it with no run id and binds run_import's with setRun
   const tgt = resolveTarget('staging', env);
@@ -75,12 +75,17 @@ export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch
     return (ws = r.value);
   }
 
+  // the one retry of every upload (the PDF, the pictures, the zip): a broken line or a server fault is tried again, a refusal (HTTP 4xx) is not
   async function upload(relPath, bytes) {
+    for (let i = 0; ; i++) try { return await uploadOnce(relPath, bytes); } catch (e) { if (!e.again || i >= UPLOAD_AGAIN_MS.length) throw e; await pause(UPLOAD_AGAIN_MS[i]); }
+  }
+
+  async function uploadOnce(relPath, bytes) {
     needRun('an upload');
     const rel = String(relPath || '');
     if (!rel || rel.startsWith('/') || rel.split('/').some(s => s === '' || s === '..')) throw new Usage('an upload path is relative, with no empty or .. part');
     const w = workspace();
-    if (!w) throw new Error('could not read the workspace of the run');
+    if (!w) throw Object.assign(new Error('could not read the workspace of the run'), { again: true });
     const path = `${w}/${run}/${rel}`;
     const body = Buffer.from(bytes);
     const sha256 = createHash('sha256').update(body).digest('hex');
@@ -91,8 +96,8 @@ export function makeRunSink({ env = process.env, spawn, fetch = globalThis.fetch
         method: 'POST', body, signal: AbortSignal.timeout(120000),
         headers: { authorization: 'Bearer ' + key, apikey: key, 'content-type': 'application/octet-stream', 'x-upsert': 'true' },
       });
-      if (!res.ok) throw new Error(`upload refused: HTTP ${res.status}`);
-    } catch (e) { throw new Error(safe((e && e.message) || e)); }
+      if (!res.ok) throw Object.assign(new Error(`upload refused: HTTP ${res.status}`), { final: res.status < 500 && ![408, 429].includes(res.status) });
+    } catch (e) { throw Object.assign(new Error(safe((e && e.message) || e)), { again: !(e && e.final) }); }
     return { ok: true, storage_path: path, sha256 };
   }
 
