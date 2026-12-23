@@ -168,14 +168,14 @@ export function realReaders({ ua }) {
     const mod = await import(collector("us-browser-reader.mjs"));
     // the debug Edge on 9333 when it is open (the laptop's own address, no proxy): our own new tab only, and only that tab is closed; the browser is never closed or changed. Else the direct browser (a kept profile, seeded, no proxy).
     const io = d.realIo();
-    let port = null;
+    let port = null, opened = false;
     try { await (await fetch("http://127.0.0.1:9333/json/version", { signal: AbortSignal.timeout(3000) })).json(); port = 9333; } catch {}
     if (!port) port = await d.directPort(io);
-    if (!port) { await d.openBrowser(io); port = await d.directPort(io); }
+    if (!port) { opened = true; await d.openBrowser(io); port = await d.directPort(io); }
     if (!port) return { error: "the laptop's own Edge (no proxy) could not be opened" };
     const c = await connect(port), { targetId } = await c.send("Target.createTarget", { url: "about:blank" }), { sessionId } = await c.send("Target.attachToTarget", { targetId, flatten: true });
     const conn = { send: (m, p) => c.send(m, p || {}, sessionId) };
-    return { conn, wallIoFor: mod.wallIoFor, recoverWall, close: async () => { try { await c.send("Target.closeTarget", { targetId }); } catch {} c.close(); } };   // the browser itself stays open, never closed here
+    return { conn, wallIoFor: mod.wallIoFor, recoverWall, close: async () => { try { await c.send("Target.closeTarget", { targetId }); } catch {} c.close(); if (opened) { try { await d.closeBrowser(io); } catch {} } } };   // a browser this reader opened is closed with it (the owner saw an empty window stay for an hour, 2026-12-23); one that was open stays
   });
   return {
     plain: null,   // snapshot-site.mjs reads plain itself (its polite fetch with the gap and the 429 allowance)

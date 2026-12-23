@@ -30,7 +30,7 @@ export const AUTO_BY = 'rule, HEAD 2026-12-23';
 const NEVER_RULED = new Set(['snapshot', 'checker', 'intake', 'approve-business', 'seeds', 'research', 'client-profile', 'analysis-judge', 'report-live', 'verify', 'client-copy']);
 export const HELD = 'HELD';   // HOLDCOPY: a step whose manifest entry carries `hold`: never started, never a failure, finished; the row shows the hold's reason. Not in STATES (the counts line names it only when a step is held).
 export const MAX_PARALLEL = 4;     // independent steps in flight at once
-export const LOCK_WAIT_MIN = 30;     // heavy.mjs's own default --wait-min; written here so the runner and heavy.mjs agree on it
+export const LOCK_WAIT_MIN = 120;    // HEAD 2026-12-23: two runs share the one machine lock, so a heavy step waits this long (heavy.mjs --wait-min); how long a job may HOLD it is heavy.mjs's own limit
 export const LOCK_READ_RETRY_MS = 20000;   // CHAIN-1: the first wait after heavy.mjs could not read its own creation time (then twice and three times this, until the wait bound)
 const LOCK_UNREAD = /^heavy: cannot read this process's creation time \(pwsh\), so the lock could not be checked; refusing to run$/m;
 export const LOCK_SLACK_MS = 60000;  // heavy.mjs ends itself at the wait bound (exit 75); the runner stops it only this long after, if it is stuck
@@ -518,9 +518,9 @@ export async function runSeo(o) {
       const secs = Math.round((Date.now() - startMs) / 1000), said = (lastLine(err) || '').replace(/^heavy: /, '');
       // waitedOut: heavy.mjs never printed its "running" line, so the step may well have started (the wording may have changed): the report must not say it was not run
       const what = r.waitedOut ? `waited ${secs} s for the machine lock; heavy.mjs never said it held the machine lock within ${lockWaitMin} min, so the step was stopped (it may have started; see its log)` : ramRefused ? `waited ${secs} s for free RAM and the step was not run (${said})` : `waited ${secs} s for the machine lock and the step was not run (${said})`;
-      return { ...done, state: 'BLOCKED', exit: r.status, line: null, reason: `BLOCKED: ${what} | unblocks: the machine being free; run seo resume again`, outside: false };
+      return { ...done, state: 'BLOCKED', exit: r.status, line: null, reason: `BLOCKED: ${what} | unblocks: the machine being free; run seo resume again`, outside: false, lockWait: true };
     }
-    if (unread) return { ...done, state: 'BLOCKED', exit: r.status, line: null, reason: `BLOCKED: waited ${Math.round((Date.now() - startMs) / 1000)} s: heavy.mjs could not read this process's creation time (pwsh) in ${tries.length} tries, so the lock was not checked and the step was not run | unblocks: the machine being free; run seo resume again`, outside: false };
+    if (unread) return { ...done, state: 'BLOCKED', exit: r.status, line: null, reason: `BLOCKED: waited ${Math.round((Date.now() - startMs) / 1000)} s: heavy.mjs could not read this process's creation time (pwsh) in ${tries.length} tries, so the lock was not checked and the step was not run | unblocks: the machine being free; run seo resume again`, outside: false, lockWait: true };
     if (r.error && r.status === null && !r.timedOut) return { ...done, state: 'FAILED', exit: null, line: null, reason: `could not run: ${redact(String(r.error.message || r.error), secrets).slice(0, 300)}` };
     if (r.timedOut) return { ...done, state: 'FAILED', exit: r.status, timedOut: true, line: clip(redact(lastLine(err) || lastLine(out) || '', secrets) || null), ...(r.leftover.length ? { leftover: r.leftover } : {}), reason: r.leftover.length ? `timeout after ${step.timeoutMinutes} min; the process tree did not exit after the kill (pids ${r.leftover.join(', ')})` : `timeout after ${step.timeoutMinutes} min, the process tree was stopped` };
     const code = r.status === null ? -1 : r.status;
@@ -594,7 +594,7 @@ export async function runSeo(o) {
     const mine = rulingOf(rulings, step.id);
     if (entry.state === 'RUN') { if (mine?.by === AUTO_BY) writeRuling(step.id, null); return; }
     const def = o.manifest.steps.find(x => x.id === step.id);
-    if ((entry.state !== 'BLOCKED' && entry.state !== 'FAILED') || NEVER_RULED.has(step.id) || !(def?.kind === 'time-sensitive' || /-import$/.test(step.id)) || planRows.get(step.id)?.mode === 'BLOCKED') return;   // BLOCKED by the plan = a question for a person, not a dead source
+    if (entry.lockWait || (entry.state !== 'BLOCKED' && entry.state !== 'FAILED') || NEVER_RULED.has(step.id) || !(def?.kind === 'time-sensitive' || /-import$/.test(step.id)) || planRows.get(step.id)?.mode === 'BLOCKED') return;   // BLOCKED by the plan = a question for a person, not a dead source
     const rows = steps.filter(s => settled.has(s.id)).map(s => rowFor(s.id)), row = rows.find(r => r.id === step.id);
     if (rulingCounts(mine, row, def, stateOf)) return;
     try {

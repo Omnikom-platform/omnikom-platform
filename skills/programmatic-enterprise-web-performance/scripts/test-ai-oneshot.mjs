@@ -68,6 +68,13 @@ async function scenarios(dir) {
 
     const B = world({ ...BIZ, locations: [{ name: "Sampleville", address: "1 Main St", serviceArea: ["Sampleville"] }] }), bb = await cmd(B, "build");
     check("case 2: a place in the United States without its state stops the build (exit 3) and no prompt is written", bb.code === 3 && /state/.test(bb.out) && !fs.existsSync(path.join(B.pewp, "research", "ai-oneshot-prompt.json")), d(bb));
+    // the intake writes reach into business.json; a run with no position.json still asks a business that sells in the whole country with the country
+    for (const reach of ["country", "online"]) {
+      const R = world({ ...BIZ, locations: [], reach }), br = await cmd(R, "build"), rdoc = jr(path.join(R.pewp, "research", "ai-oneshot-prompt.json")) || {};
+      check(`case 2b: a business whose reach is ${reach} (business.json) and that names no place is asked with the country`, br.code === 0 && rdoc.placesNamed === "country" && (rdoc.questions || []).length > 0, d(br));
+    }
+    const L = world({ ...BIZ, locations: [], reach: "local" }), bl = await cmd(L, "build");
+    check("case 2c: a local business that names no place is still blocked (exit 3)", bl.code === 3 && /names no place/.test(bl.out), d(bl));
     const C = world({ ...BIZ, prep: { ...BIZ.prep, services: ["homes for sale", "sample valley realty homes"] } }), bc = await cmd(C, "build");
     check("case 3: the business's own name inside message 1 is refused (exit 1) and no prompt is written", bc.code === 1 && /own name/.test(bc.out) && !fs.existsSync(path.join(C.pewp, "research", "ai-oneshot-prompt.json")), d(bc));
 

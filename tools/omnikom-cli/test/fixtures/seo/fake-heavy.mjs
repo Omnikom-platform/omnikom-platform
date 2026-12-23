@@ -27,7 +27,7 @@ if (hold > 0) {
 }
 if (!mute) process.stderr.write(`heavy: running ${label} (lock stub)\n`);
 const t0 = Date.now();
-if (process.env.SEO_FIXTURE_RECORD) appendFileSync(process.env.SEO_FIXTURE_RECORD, JSON.stringify({ id: 'heavy', event: 'start', label, t: t0 }) + '\n');
+if (process.env.SEO_FIXTURE_RECORD) appendFileSync(process.env.SEO_FIXTURE_RECORD, JSON.stringify({ id: 'heavy', event: 'start', label, waitMin, t: t0 }) + '\n');
 const r = spawnSync(argv[sep + 1], argv.slice(sep + 2), { stdio: 'inherit', timeout: 120000 });
 if (process.env.SEO_FIXTURE_RECORD) appendFileSync(process.env.SEO_FIXTURE_RECORD, JSON.stringify({ id: 'heavy', event: 'end', label, t: Date.now() }) + '\n');
 process.exit(r.status ?? 1);

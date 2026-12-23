@@ -92,8 +92,8 @@ function compose(ctx, max) {
     // no city: a business that sells in the whole country is asked with the country (position reach country or online; with no position.json, every place names only the country)
     let pos;
     try { pos = readPositionFiles(ctx.pewp); } catch (e) { if (e instanceof PositionError) throw new Blocked(`${e.message} | unblocks: repair that file`); throw e; }
-    const reach = pos.position?.reach, named = seen.filter(Boolean), same = (x) => norm(x) === norm(country) || norm(x) === norm(code) || (us && norm(x) === "united states of america");
-    const wholeCountry = pos.files.position ? (reach === "country" || reach === "online") : named.length > 0 && named.every(same);
+    const reach = pos.position?.reach ?? b.reach, named = seen.filter(Boolean), same = (x) => norm(x) === norm(country) || norm(x) === norm(code) || (us && norm(x) === "united states of america");
+    const wholeCountry = pos.files.position || reach ? (reach === "country" || reach === "online") : named.length > 0 && named.every(same);
     if (!wholeCountry) throw new Blocked("business.json names no place (locations, serviceArea) | unblocks: the intake sets the places the business serves");
     all = [{ city: null, state: null, country, full: withThe(country) }]; placesNamed = "country";
   }

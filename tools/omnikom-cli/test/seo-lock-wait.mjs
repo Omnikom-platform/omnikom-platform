@@ -82,6 +82,19 @@ export async function seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     r = await run(s, { SEO_FIXTURE_HEAVY_OTHER75: '1' }, { lockWaitMin: 1, lockReadRetryMs: 50 });
     check('seo run lock wait: another exit 75 is not tried again: FAILED as before, one try [seo-lock-wait]', row(r, 'hv').state === 'FAILED' && tries(s) === 1, JSON.stringify(row(r, 'hv')) + ' tries ' + tries(s));
 
+    // ---- C6: two runs share the one lock, so a heavy step waits 120 minutes by default (the hold limit is heavy.mjs's own and stays as it is)
+    s = site(M(S('hv', { timeoutMinutes: 5 })));
+    r = await run(s);
+    const said = readFileSync(s.record, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).find(x => x.id === 'heavy' && x.event === 'start')?.waitMin;
+    check('seo run lock wait: with no wait named a heavy step is given 120 minutes for the machine lock [seo-lock-wait]', row(r, 'hv').state === 'RUN' && said === 120, `waitMin ${said} ` + JSON.stringify(row(r, 'hv')));
+    // ---- C7: a lock wait that ran out says nothing about the source: a time-sensitive step is not ruled "not gathered" for it, however it gave up
+    for (const [name, env, seo] of [['the lock was not free', { SEO_FIXTURE_LOCK_HOLD_MS: '20000' }, { lockWaitMin: 0.03 }], ['heavy.mjs could not read its creation time', { SEO_FIXTURE_HEAVY_NOREAD: '999' }, { lockWaitMin: 0.02, lockReadRetryMs: 2000 }]]) {
+      s = site(M(S('hv', { timeoutMinutes: 5, kind: 'time-sensitive', maxAgeDays: 7 })));
+      r = await run(s, env, seo);
+      const ruled = existsSync(join(s.pewp, 'stations', 'rulings.json')) ? readFileSync(join(s.pewp, 'stations', 'rulings.json'), 'utf8') : '';
+      check(`seo run lock wait: ${name}: the source step is BLOCKED and is not ruled a dead source [seo-lock-wait]`, row(r, 'hv').state === 'BLOCKED' && !/"hv"/.test(ruled), JSON.stringify(row(r, 'hv')) + ' rulings ' + ruled);
+    }
+
     // ---- C3: a step that really runs past its limit is still stopped and reported FAILED (timeout), after a wait too
     for (const hold of ['0', '3000']) {
       s = site(M(S('hang', { script: 'scripts/hang.mjs', args: ['--id', 'hang', '--pidfile', '{work}/pid'], timeoutMinutes: 0.08 })));

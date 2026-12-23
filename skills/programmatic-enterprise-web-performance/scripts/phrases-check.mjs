@@ -192,7 +192,8 @@ export async function checkPhrases(ctx0, { pewp, bingRun = realBing } = {}) {
 export function missingSearchKinds(keptPhrases, seeds, business) {
   const name = plain(business?.name), gaps = seeds?.kindGaps && typeof seeds.kindGaps === "object" ? seeds.kindGaps : {};
   const has = (kind) => keptPhrases.some((p) => { const t = plain(p); return kind === "brand" ? !!name && t.includes(name) : KIND_WORDS[kind].test(t); }) || (kind === "brand" && (seeds?.queries || []).some((q) => /^brand/.test(String(q.source))));
-  return SEARCH_KINDS.filter((k) => !has(k) && !(typeof gaps[k] === "string" && gaps[k].trim()));
+  const kinds = business?.industry === "general" ? SEARCH_KINDS.filter((k) => k !== "buy" && k !== "sell") : SEARCH_KINDS;   // buy and sell are searches of a trade that has a file with those words; a chimney sweep has neither
+  return kinds.filter((k) => !has(k) && !(typeof gaps[k] === "string" && gaps[k].trim()));
 }
 export function assertKinds(res) {
   const m = res?.missingKinds || [];
