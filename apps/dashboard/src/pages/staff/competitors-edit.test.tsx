@@ -65,6 +65,10 @@ describe('the competitors editor of the client page (HEAD 05:46, F)', () => {
       expect(b.calls).toHaveLength(0);
     }
   });
+  it('the box is as tall as its names, a long name counting for the lines it wraps to, and never under three', () => {
+    const rows = (t: string) => walk(CompetitorsEditorView({ text: t, none: false, note: null, busy: false, onText: () => {}, onNone: () => {}, onSave: () => {} })).find(e => e.type === 'textarea')!.props.rows;
+    expect([rows(''), rows('a.example\nb.example'), rows(Array.from({ length: 12 }, (_, i) => 'r' + i + '.example').join('\n')), rows('a.example\nThe Very Long Named Chimney Sweeping And Fireplace Company Of The Valley\nc.example')]).toEqual([3, 3, 12, 5]);
+  });
   it('the live editor draws on the page markup with its box', () => {
     const html = renderToStaticMarkup(createElement('div', null, CompetitorsEditorView({ text: 'a.example', none: false, note: null, busy: false, onText: () => {}, onNone: () => {}, onSave: () => {} })));
     expect(html).toContain('name="competitors"'); expect(html).toContain('a.example');

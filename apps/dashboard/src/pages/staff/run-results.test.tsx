@@ -32,7 +32,7 @@ describe('the results of a run', () => {
     const t = text(data(full(), [], 'done'));
     for (const want of ['Who this business is', 'neighbourhood bakery', 'Source: harbour.example/about', 'Harbour Bakery', 'Source: the site', 'Portland, ME; Saco, ME', 'bread and cakes', 'Source: harbour.example/menu',
       'Its competitors', 'Quay Loaves', 'quayloaves.example', 'same town, same bread', 'Checked: its site shows it', 'What to do', 'Page titles', 'no town in its title', 'Page: Home',
-      'The PDF', 'Get the file', 'The site', '12 pages', 'Get the site files', 'Open the site', 'noindex is on']) expect(t).toContain(want);
+      'The PDF', 'Get the file', 'The site', '12 pages', 'Get the site files', 'Open the site', 'Noindex is on']) expect(t).toContain(want);
     expect(t).not.toContain('state shown');
     expect(t).not.toContain('{');
   });
@@ -116,7 +116,7 @@ describe('the results of a run', () => {
     const put = vi.fn();
     await loadPictures(ids.slice(0, 2), async id => { if (id === ids[1]) throw new Error('x'); return 'https://signed.example/' + id; }, put);
     expect(put.mock.calls).toEqual([[ids[0], 'https://signed.example/' + ids[0]]]);
-    expect(html(data(docs), { [ids[0]!]: 'https://signed.example/a' })).toContain('<img src="https://signed.example/a" alt="Picture of the page /p0"');
+    expect(html(data(docs), { [ids[0]!]: 'https://signed.example/a' })).toContain('<img src="https://signed.example/a" alt="Picture of the page P0"');
   });
 });
 
@@ -165,11 +165,58 @@ describe('the site notes are a short list a person can act on (AUDIT-7AM look 4)
     expect(h).toContain('Before this site can go live:');
     const lines = [...h.matchAll(/<li data-note[^>]*>([^<]*)<\/li>/g)].map(m => m[1]!.replace(/&#x27;/g, "'"));
     expect(lines).toEqual([
-      'No logo was found', '7 pages are not signed yet', 'A person reads the legal pages, which are drafts', 'The page /cookies/ is left out: no text for it',
+      'No logo was found', '7 planned pages are not signed yet', 'A person reads the legal pages, which are drafts', 'The page Cookies is left out: no text for it',
       'What is the license number?', 'Have a licensed lawyer and the client approved this page?',
       'Search engines do not list it, and its form sends nothing until an address for leads is given',
     ]);
     expect(h).not.toMatch(/plan\/site\.json|green is false|legal-review|words file|noindex/);
+    expect(h).not.toContain('Details for our team');
+  });
+  const lines = (h: string) => [...h.matchAll(/<li data-note[^>]*>([^<]*)<\/li>/g)].map(m => m[1]!.replace(/&#x27;/g, "'"));
+  const site = (n: string, pages = 9) => html(data([doc('site', { url: null, pages, note: n, photos_unconfirmed: 0 }, 'site-preview')], [], 'done'));
+  it('a page sent on is named, and is not said a second time when it is left out', () => {
+    expect(lines(site('sent on (301): /cookies/ to /privacy/\nleft out of the site: /cookies/ (no text for it)\nsent on (301): /old-prices/ to /'))).toEqual(['The page Cookies is left out: no text for it', 'The old page Old prices leads on to Home']);
+  });
+  it('a note with no words of its own is shown only when it holds no file name and no code', () => {
+    const h = site('opening hours are not shown: no fact names the days\nNo preview address: it did not answer.\nthe home page title of plan/site.json is only the business name\nThe site was not made: ENOENT <path>.\nthe logo is small');
+    expect(lines(h)).toEqual(['Opening hours are not shown: no days are named', 'No preview address: it did not answer', 'The logo is small', '2 more points for our team']);
+    expect(h).toContain('Details for our team');
+    const [shown, details] = h.split('<details');
+    expect(shown).not.toMatch(/plan\/site\.json|ENOENT/);
+    expect(details).toContain('plan/site.json is only the business name');
+    expect(details).toContain('ENOENT');
+  });
+  it('one such note is one more point, and a reason with a file name is not said', () => {
+    expect(lines(site('left out of the site: /new/ (plan/site.json: 0 fact(s) of its own, a new page needs 2)\ntaken out of /about/: "x" says it without its limit (y)'))).toEqual(['The page New is left out', 'One more point for our team']);
+  });
+  it('two counts of unsigned pages are one line, the later', () => {
+    expect(lines(site('not yet signed: 18 page(s) of the site (green is false in plan/site.json)\nnot yet signed: 1 page(s) of the site (green is false in plan/site.json)'))).toEqual(['1 planned page is not signed yet']);
+  });
+  it('the pages counted are the pages built, apart from the pages planned', () => {
+    const h = site('not yet signed: 18 page(s) of the site (green is false in plan/site.json)', 17);
+    expect(h).toContain('17 pages built');
+    expect(lines(h)).toEqual(['18 planned pages are not signed yet']);
+  });
+});
+
+describe('the pictures and the photos of the site (AUDIT-7AM look 5)', () => {
+  const business = doc('intake/business.json', { businessName: 'Harbour Chimney', locations: [{ name: 'Chattanooga, TN' }] });
+  const shot = (name: string) => doc(name, null, 'site-picture', 'ws/' + name.length + '.png');
+  it('a caption is the page\'s name, never a path', () => {
+    const shots = ['/', '/about/', '/chimney-cleaning-cost-chattanooga/', '/services/chimney-caps/'].map(shot);
+    const h = html(data([business, ...shots, doc('site', { url: null, pages: 4 }, 'site-preview')], [], 'done'), Object.fromEntries(shots.map(s => [s.id, 'https://x/' + s.id])));
+    expect([...h.matchAll(/<img[^>]*\/><span[^>]*>([^<]*)<\/span>/g)].map(m => m[1])).toEqual(['Home', 'About', 'Chimney cleaning cost Chattanooga', 'Chimney caps']);
+    expect(h).toContain('alt="Picture of the page Home"');
+  });
+  const photos = (extra: object) => text(data([doc('site', { url: null, pages: 9, ...extra }, 'site-preview')], [], 'done'));
+  it('says how many photos wait for a yes, nothing at 0, and that it does not know without a number', () => {
+    expect(photos({ photos_unconfirmed: 3 })).toContain('3 photos wait for a yes');
+    expect(photos({ photos_unconfirmed: 1 })).toContain('1 photo waits for a yes');
+    expect(photos({ photos_unconfirmed: 0 })).not.toMatch(/waits? for a yes|photos were confirmed/);
+    for (const extra of [{}, { photos_unconfirmed: null }, { photos_unconfirmed: '0' }, { photos_unconfirmed: 1.5 }, { photos_unconfirmed: -1 }]) expect(photos(extra)).toContain('We do not know yet whether the photos were confirmed');
+  });
+  it('a site that was not made says nothing about photos', () => {
+    expect(text(data([doc('site', { url: null, pages: 0, note: 'The site was not made: no page at all in the plan.' }, 'site-preview')], [], 'done'))).not.toContain('photos');
   });
 });
 

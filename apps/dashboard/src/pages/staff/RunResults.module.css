@@ -11,6 +11,7 @@
 .row { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) 0; border-top: 1px solid var(--line); }
 .row dt { font-weight: 600; }
 .row dd { display: flex; flex-direction: column; gap: var(--s-1); }
+.team summary { min-height: 44px; display: list-item; align-content: center; }
 .name { font-weight: 600; }
 .muted { color: var(--ink-muted); }
 .open { display: inline-flex; align-items: center; min-height: 44px; }

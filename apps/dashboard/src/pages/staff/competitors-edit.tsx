@@ -43,13 +43,16 @@ export async function saveCompetitors(api: Api, ws: string, form: { text: string
   return setAnswer(api, ws, 'competitors', list, 'intake');
 }
 
+/** every name shows: one row per line, and one more for each 30 letters a long one wraps to at 390; never under three */
+const boxRows = (text: string) => Math.max(3, text.split('\n').reduce((n, line) => n + Math.max(1, Math.ceil(line.length / 30)), 0));
+
 type ViewProps = { text: string; none: boolean; fromRun?: string | null; note: string | null; busy: boolean; onText: (v: string) => void; onNone: (v: boolean) => void; onSave: () => void };
 export function CompetitorsEditorView(p: ViewProps) {
   return (
     <section className={css.form} aria-label={COMPETITOR_WORDS.heading} data-plan="DP-1.7-25">
       <h2 data-plan="DP-1.7-25">{COMPETITOR_WORDS.heading}</h2>
       <label className={css.field} data-plan="DP-1.7-25">{COMPETITOR_WORDS.label}
-        <textarea name="competitors" rows={3} value={p.text} disabled={p.none} onChange={e => p.onText(e.target.value)} />
+        <textarea name="competitors" rows={boxRows(p.text)} value={p.text} disabled={p.none} onChange={e => p.onText(e.target.value)} />
       </label>
       {p.fromRun ? <p data-plan="DP-1.7-25">{p.fromRun}</p> : null}
       <label className={css.choice} data-plan="DP-1.7-25"><input type="checkbox" name="noCompetitors" checked={p.none} onChange={e => p.onNone(e.target.checked)} />{COMPETITOR_WORDS.none}</label>

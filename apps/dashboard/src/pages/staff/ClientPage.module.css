@@ -65,7 +65,8 @@
   border-radius: var(--radius);
   padding: var(--s-5);
 }
-.score { display: flex; flex-direction: column; gap: var(--s-1); }
+.score { display: flex; flex-direction: column; gap: var(--s-1); max-width: 320px; }
+.counts { margin: 0; }
 .big { font-family: var(--font-head); font-size: var(--text-xl); font-weight: 600; line-height: var(--leading-head); font-variant-numeric: tabular-nums; }
 .heroBar { flex: 1 1 240px; display: flex; flex-direction: column; gap: var(--s-2); min-width: 0; }
 .heroBar p { margin: 0; }

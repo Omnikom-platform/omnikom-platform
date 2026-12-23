@@ -53,6 +53,7 @@ describe('the hero of the client page tells the truth (DP-1.7-25)', () => {
     expect(html).toContain(HERO);
     // the score and the sentence are read off the tiles (14 rows with something held; the three axes with no row say missing), never off the database's own score
     expect(html).toContain('82%');
+    expect(html).toContain('of what we can read today');
     expect(html).not.toContain('37%');
     expect(html).toContain(HERO_WORDS.firstBreak + ': the pages of the site');
     expect(html).toContain('2 done, 0 skipped of 3');

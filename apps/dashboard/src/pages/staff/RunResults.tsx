@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from '@tanstack/react-router';
 import type { RunData } from './run-data';
-import { cutPaths, type DocRow, type RunRow, type StepRow } from './run-view';
-import { STEPS, WORDS, beforeLive, fromRun, lookedAt, partFiles, loadPictures, partStatus, pdfOf, resultsLine, rivals, siteOf, todos, whoFacts, whoLine } from './run-results';
+import { cutPaths, PLAIN, type DocRow, type RunRow, type StepRow } from './run-view';
+import { STEPS, WORDS, beforeLive, fromRun, lookedAt, pageName, partFiles, loadPictures, partStatus, pdfOf, photosLine, placeWords, resultsLine, rivals, sentence, siteOf, todos, whoFacts, whoLine } from './run-results';
 import css from './RunResults.module.css';
 
 export interface ResultsViewProps { data: RunData; pictures: Record<string, string>; note: string | null; onFile: (documentId: string) => void }
@@ -31,7 +31,10 @@ function SitePart({ docs, run, pictures, onFile, first = false }: Shown & { pict
   const site = siteOf(docs);
   const siteWait = run.state === 'failed' || run.state === 'cancelled' || run.state === 'blocked' ? WORDS.before : run.state === 'done' ? WORDS.notMade : WORDS.waitsSite;
   const shots = site.pictures.filter(p => pictures[p.id]).slice(0, first ? 1 : undefined);
-  const notes = first ? [] : beforeLive(site.notes);
+  const known = placeWords(docs), named = (path: string) => pageName(path, known);
+  const { lines, team } = first ? { lines: [], team: [] } : beforeLive(site.notes, known);
+  const notes = team.length ? [...lines, team.length === 1 ? WORDS.teamOne : team.length + ' ' + WORDS.teamMany] : lines;
+  const photos = site.built ? photosLine(site.photos) : null;
   return (
     <div className={css.part} data-part="site">
       <h2 data-plan="DP-1.7-30">{WORDS.site}</h2>
@@ -39,12 +42,13 @@ function SitePart({ docs, run, pictures, onFile, first = false }: Shown & { pict
       {!site.sent ? missing(siteWait) : (
         <>
           {site.pages ? <p data-plan="DP-1.7-30">{site.pages}</p> : null}
+          {photos ? <p data-plan="DP-1.7-30">{photos}</p> : null}
           {shots.length ? (
             <ul className={first ? css.first : css.pictures}>
               {shots.map(p => (
                 <li key={p.id}>
-                  <img src={pictures[p.id]} alt={WORDS.picture + ' ' + p.page} loading="lazy" />
-                  <span className={css.muted} data-plan="DP-1.7-30">{p.page}</span>
+                  <img src={pictures[p.id]} alt={WORDS.picture + ' ' + named(p.page)} loading="lazy" />
+                  <span className={css.muted} data-plan="DP-1.7-30">{named(p.page)}</span>
                 </li>
               ))}
             </ul>
@@ -56,8 +60,14 @@ function SitePart({ docs, run, pictures, onFile, first = false }: Shown & { pict
           {!site.built ? notes.map(n => <p key={n} className={css.muted} data-plan="DP-1.7-30">{WORDS.stopped + ' ' + n}</p>) : notes.length ? (
             <>
               <p className={css.name} data-plan="DP-1.7-30">{WORDS.beforeLive}</p>
-              <ul className={css.notes}>{notes.map(n => <li data-note="" key={n} data-plan="DP-1.7-30">{n}</li>)}</ul>
+              <ul className={css.notes}>{notes.map(n => <li data-note="" key={n} data-plan="DP-1.7-30">{sentence(n)}</li>)}</ul>
             </>
+          ) : null}
+          {team.length ? (
+            <details className={css.team} data-plan="DP-1.7-30">
+              <summary data-plan="DP-1.7-16">{PLAIN.details}</summary>
+              {team.map(l => <p key={l} className={css.muted} data-plan="DP-1.7-30">{cutPaths(l)}</p>)}
+            </details>
           ) : null}
         </>
       )}

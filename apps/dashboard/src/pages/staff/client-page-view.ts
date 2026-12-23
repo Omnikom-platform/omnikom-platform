@@ -11,7 +11,19 @@ export interface Steps { done: number; skipped: number; of: number }
 export const HERO_WORDS = {
   score: t('DP-1.7-25', 'Completion score'),
   noScore: t('DP-1.7-25', 'No score yet'),
-  noBreak: t('DP-1.7-25', 'No break'),
+  nothing: t('DP-1.7-25', 'Nothing is missing from what we can read today.'),
+  noWholeKind: t('DP-1.7-25', 'No whole kind is missing from what we can read today.'),
+  oneGap: t('DP-1.7-25', 'has a gap, named on its tile.'),
+  gaps: t('DP-1.7-25', 'have a gap, named on their tiles.'),
+  of: t('DP-1.7-25', 'of what we can read today'),
+  oneKind: t('DP-1.7-25', 'kind'),
+  kinds: t('DP-1.7-25', 'kinds'),
+  isHeld: t('DP-1.7-25', 'is held'),
+  areHeld: t('DP-1.7-25', 'are held'),
+  inPart: t('DP-1.7-25', 'of them in part'),
+  isNotRead: t('DP-1.7-25', 'is not read yet'),
+  areNotRead: t('DP-1.7-25', 'are not read yet'),
+  why: t('DP-1.7-25', 'Each tile below says why'),
   firstBreak: t('DP-1.7-25', 'First thing missing'),
   steps: t('DP-1.7-25', 'Steps of the last run'),
   noRun: t('DP-1.7-25', 'No audit run yet'),
@@ -39,17 +51,27 @@ export function stepCounts(steps: { state: string }[]): Steps | null {
   return { done: steps.filter(s => s.state === 'done').length, skipped: steps.filter(s => s.state === 'skipped').length, of: steps.length };
 }
 
-export interface Hero { pct: string | null; bar: number | null; firstBreak: string | null; steps: string }
-/** the hero: the score, its bar and the first thing missing, read off the tiles the page shows (so they agree with them), and the steps run.
- *  Left out and not needed are not counted. Nothing gathered and no run is no score, never 0%. */
-export function heroView(tiles: { signal: Signal; words: string }[], steps: Steps | null): Hero {
+export interface Hero { pct: string | null; bar: number | null; of: string | null; held: string | null; notRead: string | null; why: string | null; firstBreak: string | null; steps: string }
+/** the hero: the score and what it counts, what is held, what is left out and why, the first thing missing and the steps run, all read off the tiles the page shows (so they agree with them).
+ *  Left out and not needed are not in the score, so the score says it is of what can be read today and the left out are counted beside it. Nothing gathered and no run is no score, never 0%. */
+export function heroView(tiles: { signal: Signal; words: string; word?: string; lacks?: string | null }[], steps: Steps | null): Hero {
   const stepsLine = steps ? `${HERO_WORDS.steps}: ${steps.done} ${HERO_WORDS.done}, ${steps.skipped} ${HERO_WORDS.skipped} ${TILE_WORDS.of} ${steps.of}` : HERO_WORDS.noRun;
   const counted = tiles.filter(x => x.signal !== 'left-out' && x.signal !== 'not-needed');
   const gathered = counted.filter(x => x.signal === 'gathered').length;
-  if (!counted.length || (!gathered && !steps)) return { pct: null, bar: null, firstBreak: null, steps: stepsLine };
+  if (!counted.length || (!gathered && !steps)) return { pct: null, bar: null, of: null, held: null, notRead: null, why: null, firstBreak: null, steps: stepsLine };
   const pct = Math.floor(gathered / counted.length * 100);
   const first = counted.find(x => x.signal !== 'gathered');
-  return { pct: `${pct}%`, bar: pct, firstBreak: first ? `${HERO_WORDS.firstBreak}: ${lowerFirst(first.words)}` : HERO_WORDS.noBreak, steps: stepsLine };
+  const kinds = (n: number, one: string, many: string) => `${n} ${n === 1 ? HERO_WORDS.oneKind : HERO_WORDS.kinds} ${n === 1 ? one : many}`;
+  const part = counted.filter(x => x.word === SIGNAL_LINES.inPart).length, left = tiles.filter(x => x.signal === 'left-out').length;
+  const held = kinds(gathered, HERO_WORDS.isHeld, HERO_WORDS.areHeld) + (part ? `, ${part} ${HERO_WORDS.inPart}` : '');
+  // a gathered tile that says a part of it is short is a gap: the sentence that nothing is missing never stands over it
+  const short = counted.filter(x => x.lacks).length;
+  const whole = short ? `${HERO_WORDS.noWholeKind} ${short} ${short === 1 ? HERO_WORDS.oneGap : HERO_WORDS.gaps}` : HERO_WORDS.nothing;
+  return {
+    pct: `${pct}%`, bar: pct, of: HERO_WORDS.of, held,
+    notRead: left ? kinds(left, HERO_WORDS.isNotRead, HERO_WORDS.areNotRead) : null, why: left ? HERO_WORDS.why : null,
+    firstBreak: first ? `${HERO_WORDS.firstBreak}: ${lowerFirst(first.words)}` : whole, steps: stepsLine,
+  };
 }
 const lowerFirst = (words: string): string => words.charAt(0).toLowerCase() + words.slice(1);
 
@@ -150,6 +172,7 @@ export const SIGNAL_LINES = {
   none: t('DP-1.7-26', 'The last run found none.'),
   notNeeded: t('DP-1.7-26', 'This business does not need it.'),
   noTown: t('DP-1.7-26', 'No town is named for this business, so there are no town facts to read.'),
+  noTownStep: t('DP-1.7-26', 'Not read yet: no step of a run gathers town facts.'),
   notAlone: t('DP-1.7-29', 'It cannot be gathered on its own yet.'),
   runActive: t('DP-1.7-29', 'A run is active, so the Gather buttons are off.'),
   inPart: t('DP-1.7-26', 'Gathered in part'),
@@ -300,6 +323,8 @@ export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[]
     else if (wall) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${wallName(wall, axis.by)}`; raw = wall; }
     else if (barred && !why) { signal = 'left-out'; raw = barred; line = leftLine(axis.family, raw); }
     else { raw = why ?? row?.missing ?? null; line = raw ? plainReason(raw) : SIGNAL_LINES.never; signal = line === PLAIN.leftOut ? 'left-out' : 'missing'; if (raw && signal === 'left-out') line = leftLine(axis.family, raw); }
+    // the runner says it itself: no step gathers town facts, so nothing of a run "did not finish"; they are not read yet
+    if (axis.family === 'town-facts' && signal === 'missing' && /no step of pipeline\.json gathers/.test(raw ?? '')) { signal = 'left-out'; line = SIGNAL_LINES.noTownStep; more = null; }
     // a business that names no town has no town facts to read: nothing is missing
     if (noTown && axis.family === 'town-facts' && signal !== 'gathered') { signal = 'not-needed'; line = SIGNAL_LINES.noTown; raw = null; more = null; }
     let word = SIGNAL_WORDS[signal];

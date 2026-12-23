@@ -69,8 +69,30 @@ describe('heroView', () => {
   it('with every counted tile gathered there is no break, and no run says so', () => {
     const h = real.heroView([tile('gathered', 'Site speed'), tile('left-out', 'Reviews')], null);
     expect(h.pct).toBe('100%');
-    expect(h.firstBreak).toBe('No break');
+    expect(h.firstBreak).toBe('Nothing is missing from what we can read today.');
     expect(h.steps).toBe('No audit run yet');
+  });
+});
+
+describe('the score says what it counts: what is held, what is left out and why (AUDIT-7AM look 5)', () => {
+  const t = (signal: 'gathered' | 'left-out' | 'not-needed', extra: { word?: string; lacks?: string | null } = {}) => ({ signal, words: 'Site speed', ...extra });
+  const many = <T,>(n: number, x: T): T[] => Array.from({ length: n }, () => x);
+  const omnikom = [...many(6, t('gathered')), ...many(2, t('gathered', { word: 'Gathered in part' })), ...many(8, t('left-out')), t('not-needed')];
+  it('100% is of what can be read today, with the kinds not read counted from the tiles, and never "No break"', () => {
+    const h = real.heroView(omnikom, null);
+    expect([h.pct, h.of, h.notRead, h.why, h.held, h.firstBreak]).toEqual(['100%', 'of what we can read today', '8 kinds are not read yet', 'Each tile below says why', '8 kinds are held, 2 of them in part', 'Nothing is missing from what we can read today.']);
+    expect(JSON.stringify(h)).not.toContain('No break');
+  });
+  it('one is one, and with nothing left out there is no line about it', () => {
+    expect(real.heroView([t('gathered'), t('left-out')], null)).toMatchObject({ notRead: '1 kind is not read yet', held: '1 kind is held' });
+    expect(real.heroView([t('gathered'), t('not-needed')], null)).toMatchObject({ notRead: null, why: null });
+  });
+  it('a tile that says a part is short is never covered by "nothing is missing"', () => {
+    expect(real.heroView([t('gathered', { lacks: 'Some services have too few search phrases' })], null).firstBreak).toBe('No whole kind is missing from what we can read today. 1 has a gap, named on its tile.');
+    expect(real.heroView([t('gathered', { lacks: 'x' }), t('gathered', { lacks: 'y' })], null).firstBreak).toBe('No whole kind is missing from what we can read today. 2 have a gap, named on their tiles.');
+  });
+  it('with no score it claims nothing', () => {
+    expect(real.heroView([t('left-out')], null)).toMatchObject({ pct: null, of: null, held: null, notRead: null, why: null });
   });
 });
 
@@ -339,10 +361,16 @@ describe('a business with no town has no town facts to miss (AUDIT-7AM look 5)',
     const t1 = tiles.find(x => x.family === 'town-facts')!;
     expect([t1.signal, t1.word, t1.line, t1.noButton, t1.button, t1.raw]).toEqual(['not-needed', 'Not needed', 'No town is named for this business, so there are no town facts to read.', null, null, null]);
     const only = tiles.filter(x => x.family === 'site' || x.family === 'town-facts');
-    expect(real.heroView(only, null)).toMatchObject({ pct: '100%', firstBreak: 'No break' });
+    expect(real.heroView(only, null)).toMatchObject({ pct: '100%', firstBreak: 'Nothing is missing from what we can read today.' });
   });
-  it('with a town it stays missing, and facts that are held stay shown', () => {
-    expect(town(false, [why]).find(x => x.family === 'town-facts')!.signal).toBe('missing');
+  it('with a town and no step that reads town facts, the tile says that, never that a part did not finish', () => {
+    const t = town(false, [why]).find(x => x.family === 'town-facts')!;
+    expect([t.signal, t.word, t.line, t.noButton, t.button]).toEqual(['left-out', 'Left out', 'Not read yet: no step of a run gathers town facts.', null, null]);
+    expect(t.raw).toContain('no step of pipeline.json gathers town facts');
+  });
+  it('a town-facts read that failed stays missing, and facts that are held stay shown', () => {
+    const failed = doc('2026-12-23T00:00:00Z', ax('town facts', 'missing', 0, null, 'the census did not answer'));
+    expect(town(false, [failed]).find(x => x.family === 'town-facts')!.signal).toBe('missing');
     expect(town(true, [doc('2026-12-23T00:00:00Z', ax('town facts', 'gathered', 3))]).find(x => x.family === 'town-facts')!.signal).toBe('gathered');
   });
 });
@@ -400,7 +428,7 @@ describe('a source left out by rule is one state with its true reason', () => {
     const tiles = real.signalsView([], [], [], [doc('2026-12-23T00:00:00Z', ax('forums', 'missing', 0, null, BETA), ax('site', 'gathered', 14))]);
     const t = tiles.find(x => x.family === 'forums')!;
     expect([t.signal, t.word, t.line, t.noButton]).toEqual(['left-out', 'Left out', 'Not read yet: Reddit is not part of the beta.', null]);
-    expect(real.heroView(tiles.filter(x => x.family === 'forums' || x.family === 'site'), null).firstBreak).toBe('No break');
+    expect(real.heroView(tiles.filter(x => x.family === 'forums' || x.family === 'site'), null).firstBreak).toBe('Nothing is missing from what we can read today.');
   });
   it('each tile the rule leaves out says why in its own words', () => {
     const by = Object.fromEntries(['serp', 'trends', 'maps', 'reviews', 'ai', 'ads', 'index', 'social'].map(f => {

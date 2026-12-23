@@ -34,8 +34,10 @@ export const WORDS = {
   newerFailed: t('DP-1.7-30', 'A newer run did not finish. These are the results of'), newerGoing: t('DP-1.7-30', 'A newer run is still going. These are the results of'),
   noneDone: t('DP-1.7-30', 'No run has finished yet. These are the results made so far.'), whole: t('DP-1.7-30', 'Open the whole run'), unread: t('DP-1.7-30', 'The results could not be read.'),
   beforeLive: t('DP-1.7-30', 'Before this site can go live:'),
+  home: t('DP-1.7-30', 'Home'), teamOne: t('DP-1.7-30', 'One more point for our team'), teamMany: t('DP-1.7-30', 'more points for our team'),
+  oneWaits: t('DP-1.7-30', 'photo waits for a yes'), manyWait: t('DP-1.7-30', 'photos wait for a yes'), photosUnknown: t('DP-1.7-30', 'We do not know yet whether the photos were confirmed'),
   getPdf: t('DP-1.7-30', 'Get the file'), getSite: t('DP-1.7-30', 'Get the site files'), openSite: t('DP-1.7-30', 'Open the site'),
-  onePage: t('DP-1.7-30', 'page'), pages: t('DP-1.7-30', 'pages'), picture: t('DP-1.7-30', 'Picture of the page'), noLink: t('DP-1.7-30', 'The file link could not be made'),
+  onePage: t('DP-1.7-30', 'page built'), pages: t('DP-1.7-30', 'pages built'), picture: t('DP-1.7-30', 'Picture of the page'), noLink: t('DP-1.7-30', 'The file link could not be made'),
 };
 const STATES: Record<string, string> = {
   shown: t('DP-1.7-30', 'Checked: its site shows it'),
@@ -52,7 +54,7 @@ const obj = (v: unknown): Obj => (v && typeof v === 'object' && !Array.isArray(v
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : typeof v === 'number' && Number.isFinite(v) ? String(v) : '');
 /** a list, also when a file holds it as an object of rows */
 const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : Object.values(obj(v)));
-const sentence = (s: string) => s.replace(/^./, c => c.toUpperCase());
+export const sentence = (s: string) => s.replace(/^./, c => c.toUpperCase());
 const idWords = (s: string) => sentence(s.replace(/[-_]+/g, ' '));
 /** the newest document of one name (the rows come oldest first) */
 const named = (docs: DocRow[], name: string) => [...docs].reverse().find(d => d.name === name);
@@ -177,33 +179,59 @@ export function resultsLine(data: RunData): string | null {
 /** who the business is, in one line: what it is, where, what it sells */
 export const whoLine = (docs: DocRow[]): string => whoFacts(docs).filter(f => f.label !== WORDS.name).map(f => sentence(f.value).replace(/\.+$/, '')).join('. ');
 
-// the site step's own notes (factory/gen/from-run.mjs) as lines a person can act on: no file name, one line each
-const NOTES: [RegExp, (m: RegExpExecArray) => string[]][] = [
+/** the words of the business's places as they are written, so a page's name keeps a town's capital */
+export const placeWords = (docs: DocRow[]): string[] => whoFacts(docs).filter(f => f.label === WORDS.places).flatMap(f => f.value.split(/[^\p{L}\p{N}']+/u)).filter(Boolean);
+/** a page's name from its address, as a person says it, never the path */
+export function pageName(path: string, known: string[] = []): string {
+  const last = path.replace(/(\/index)?\.html?$/, '').split('/').filter(Boolean).pop();
+  if (!last) return WORDS.home;
+  return sentence(last.split(/[-_]+/).map(w => known.find(k => k.toLowerCase() === w.toLowerCase()) ?? w).join(' '));
+}
+
+// the site step's own notes (factory/gen/from-run.mjs) as lines a person can act on: no file name and no code, one line each
+type Note = [RegExp, (m: RegExpExecArray, name: (path: string) => string) => string[]];
+const NOTES: Note[] = [
   [/^no logo:/, () => [t('DP-1.7-30', 'No logo was found')]],
-  [/^not yet signed: (\d+) page/, m => [m[1] + ' ' + (m[1] === '1' ? t('DP-1.7-30', 'page is not signed yet') : t('DP-1.7-30', 'pages are not signed yet'))]],
+  [/^not yet signed: (\d+) page/, m => [m[1] + ' ' + (m[1] === '1' ? t('DP-1.7-30', 'planned page is not signed yet') : t('DP-1.7-30', 'planned pages are not signed yet'))]],
   [/^the legal pages are drafts/, () => [t('DP-1.7-30', 'A person reads the legal pages, which are drafts')]],
   [/^no legal drafts:/, () => [t('DP-1.7-30', 'The legal pages have no draft yet')]],
-  [/^left out of the site: (\S+) \((.*)\)$/, m => [t('DP-1.7-30', 'The page') + ' ' + m[1] + ' ' + t('DP-1.7-30', 'is left out:') + ' ' + m[2]!]],
+  [/^left out of the site: (\S+) \((.*)\)$/, (m, name) => [t('DP-1.7-30', 'The page') + ' ' + name(m[1]!) + ' ' + (CODE.test(m[2]!) ? t('DP-1.7-30', 'is left out') : t('DP-1.7-30', 'is left out:') + ' ' + m[2]!)]],
+  [/^sent on \(301\): (\S+) to (\S+)$/, (m, name) => [t('DP-1.7-30', 'The old page') + ' ' + name(m[1]!) + ' ' + t('DP-1.7-30', 'leads on to') + ' ' + name(m[2]!)]],
+  [/^opening hours are not shown/, () => [t('DP-1.7-30', 'Opening hours are not shown: no days are named')]],
   [/^legal lines to answer before the site goes live: (.*)$/, m => m[1]!.split(' | ').map(q => q.replace(/\s*Its words file records no yes of both$/, ''))],
   [/^a draft: the site is noindex/, () => [t('DP-1.7-30', 'Search engines do not list it, and its form sends nothing until an address for leads is given')]],
   [/^the writer failed on (\d+) page/, m => [t('DP-1.7-30', 'Pages whose words could not be written:') + ' ' + m[1]]],
-  [/^legal text of (\S+) is not on the site/, m => [t('DP-1.7-30', 'The legal text is not complete on the page') + ' ' + m[1]]],
-  [/^read for fair housing[^:]*: (\S+)/, m => [t('DP-1.7-30', 'A person checks the fair housing words of the page') + ' ' + m[1]]],
+  [/^legal text of (\S+) is not on the site/, (m, name) => [t('DP-1.7-30', 'The legal text is not complete on the page') + ' ' + name(m[1]!)]],
+  [/^read for fair housing[^:]*: (\S+)/, (m, name) => [t('DP-1.7-30', 'A person checks the fair housing words of the page') + ' ' + name(m[1]!)]],
   [/^the logo and colours of the site were not read/, () => [t('DP-1.7-30', 'The logo and colours of the current site were not read')]],
   [/^(notes on the legal drafts|no section where there is nothing to show)/, () => []],
 ];
-export function beforeLive(notes: string[]): string[] {
-  const said = notes.flatMap(n => n.split('\n')).map(s => s.trim()).filter(Boolean).flatMap(line => {
-    for (const [re, words] of NOTES) { const m = re.exec(line); if (m) return words(m); }
-    // a line with no words of its own stands as written, unless it names a file
-    return /\.(json|md|mjs)\b/.test(line) ? [] : [line];
-  });
-  return [...new Set(said.map(s => s.trim()).filter(Boolean))];
+/** a file name or code: a line with no words of its own that holds one is for our team, not for this screen */
+const CODE = /\.(json|md|mjs|js|ts|html?|png|jpe?g|svg|tsv|txt|ya?ml|env|zip)\b|[\\/{}<>[\]=_|`$]|\(\d{3}\)|\(s\)|\b[A-Z]{1,4}-[A-Z0-9]{2,}\b|\b[a-z]+[A-Z]\w*|\bE[A-Z]{4,}\b|Error\b|\bexit \d/;
+export interface BeforeLive { lines: string[]; team: string[] }
+/** the notes of the site step: the lines a person reads, and the raw ones that are only for our team */
+export function beforeLive(notes: string[], known: string[] = []): BeforeLive {
+  const name = (path: string) => pageName(path, known);
+  const raw = [...new Set(notes.flatMap(n => n.split('\n')).map(s => s.trim()).filter(Boolean))];
+  // a page that is left out is not said a second time as a page that leads on; the unsigned pages are counted again as pages leave, and the later count stands
+  const left = new Set(raw.map(l => /^left out of the site: (\S+) /.exec(l)?.[1]));
+  const earlier = raw.filter(l => /^not yet signed:/.test(l)).slice(0, -1);
+  const lines: string[] = [], team: string[] = [];
+  for (const line of raw) {
+    if (earlier.includes(line) || left.has(/^sent on \(301\): (\S+) /.exec(line)?.[1] ?? '')) continue;
+    const found = NOTES.map(([re, words]) => { const m = re.exec(line); return m ? words(m, name) : null; }).find(x => x !== null);
+    for (const said of found ?? [line]) {
+      const one = said.trim().replace(/\.$/, '');
+      if (CODE.test(one)) { if (!team.includes(line)) team.push(line); }
+      else if (one && !lines.includes(one)) lines.push(one);
+    }
+  }
+  return { lines, team };
 }
 
 export const pdfOf = (docs: DocRow[]): DocRow | null => [...docs].reverse().find(d => d.kind === KINDS.pdf && d.storage_path) ?? null;
 
-export interface Site { pages: string | null; url: string | null; link: boolean; notes: string[]; pictures: { id: string; page: string }[]; zip: string | null; built: boolean; sent: boolean }
+export interface Site { pages: string | null; url: string | null; link: boolean; notes: string[]; photos: number | null; pictures: { id: string; page: string }[]; zip: string | null; built: boolean; sent: boolean }
 export function previewLink(url: string): boolean {
   try { const u = new URL(url); return u.protocol === 'https:' && u.hostname.endsWith(PREVIEW_HOST) && !u.username; } catch { return false; }
 }
@@ -215,8 +243,13 @@ export function siteOf(docs: DocRow[]): Site {
   const n = Number(b.pages), url = str(b.url) || null;
   const notes = (typeof b.note === 'string' ? [b.note] : list(b.note)).map(str).filter(Boolean);
   const pages = n > 0 ? n + ' ' + (n === 1 ? WORDS.onePage : WORDS.pages) : null;
-  return { pages, url, link: !!url && previewLink(url), notes, pictures, zip, built: !!(pages || url || zip || pictures.length), sent: !!(doc || zip || pictures.length) };
+  // the site step passes on how many photos wait for a yes: a whole number, else we do not know
+  const photos = typeof b.photos_unconfirmed === 'number' && Number.isInteger(b.photos_unconfirmed) && b.photos_unconfirmed >= 0 ? b.photos_unconfirmed : null;
+  return { pages, url, link: !!url && previewLink(url), notes, photos, pictures, zip, built: !!(pages || url || zip || pictures.length), sent: !!(doc || zip || pictures.length) };
 }
+
+/** the line beside the site about its photos; nothing when none waits */
+export const photosLine = (n: number | null): string | null => (n === null ? WORDS.photosUnknown : n === 0 ? null : n + ' ' + (n === 1 ? WORDS.oneWaits : WORDS.manyWait));
 
 /** one signed link per picture; a picture whose link fails is left out */
 export async function loadPictures(ids: string[], link: (id: string) => Promise<string>, put: (id: string, url: string) => void): Promise<void> {

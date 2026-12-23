@@ -106,8 +106,11 @@ export function ClientPage() {
         <section className={css.hero} aria-label={HERO_WORDS.score}>
           <div className={css.score}>
             <span className={css.muted} data-plan="DP-1.7-25">{HERO_WORDS.score}</span>
-            <span className={css.big} data-plan="DP-1.7-25">{hero.pct ?? HERO_WORDS.noScore}</span>
+            <p className={css.counts}><span className={css.big} data-plan="DP-1.7-25">{hero.pct ?? HERO_WORDS.noScore}</span>{hero.of ? <span data-plan="DP-1.7-25"> {hero.of}</span> : null}</p>
+            {hero.notRead ? <span data-plan="DP-1.7-25">{hero.notRead}</span> : null}
             {hero.firstBreak ? <span className={css.muted} data-plan="DP-1.7-25">{hero.firstBreak}</span> : null}
+            {hero.held ? <span className={css.muted} data-plan="DP-1.7-25">{hero.held}</span> : null}
+            {hero.why ? <span className={css.muted} data-plan="DP-1.7-25">{hero.why}</span> : null}
           </div>
           <div className={css.heroBar}>
             {hero.bar !== null ? <div className={css.bar}><span className={css.fill} style={{ width: `${hero.bar}%` }} /></div> : null}
