@@ -91,6 +91,16 @@ const all = r.so + texts(rl).join("\n");
 check("F1 report-live's speed line says measured on 12 of 60 pages", /Phone speed \(lab\)[^\n]*measured on 12 of 60 pages/.test(all), "exit " + r.code + " " + r.se.slice(-300) + (all.match(/Phone speed[^\n]*/) || [""])[0]);
 check("F2 report-live's counts from the rendered pages say on how many", /without sharing tags[^\n]*measured on 12 of 60 pages/.test(all), (all.match(/without sharing tags[^\n]*/) || [""])[0]);
 check("F3 report-live's speed fact says measured on 12 of 60 pages", /"lcpMedianMs"[\s\S]{0,400}?measured on 12 of 60 pages/.test(all), (all.match(/"lcpMedianMs"[\s\S]{0,200}/) || [""])[0]);
+// 2026-12-23: "5 pages have no description" beside "6 pages read": the sixth was not measured, and had none either
+const factsAt = (dir) => { const f = fs.readdirSync(dir, { recursive: true }).map(String).find((x) => x.endsWith("report.json")); return f ? J(path.join(dir, f))?.questions?.[0]?.facts || {} : {}; };
+const f1 = factsAt(rl);
+check("F6 what the raw page and the rendered page of every measured page agree on is counted on all 60 pages, and the count says so", f1.pagesWithoutDescription?.value === 60 && f1.pagesWithoutDescription.of === 60 && f1.pagesWithoutCanonical?.of === 60 && /raw page of 48 more/.test(f1.pagesWithoutDescription.source) && /without a description: 60 of 60/.test(all), JSON.stringify([f1.pagesWithoutDescription, f1.pagesWithoutCanonical]));
+const mixed = path.join(tmp, "mixed"), rl2 = path.join(tmp, "rl2"), one = a.site.pages.find((p) => p.mobile);
+fs.cpSync(a.out, mixed, { recursive: true }); fs.mkdirSync(rl2, { recursive: true });
+const shownFile = path.join(mixed, "pages", one.slug, "browser-mobile.json"), shownPage = J(shownFile); shownPage.page.metaDescription = "written by a script"; fs.writeFileSync(shownFile, JSON.stringify(shownPage));
+await node(path.join(scriptsDir, "report-live.mjs"), ["http://127.0.0.1:9/", "--snapshot", mixed, "--cwd", rl2]);
+const f2 = factsAt(rl2);
+check("F7 a site whose script adds a description on one page: only the measured pages count, 11 of 12", f2.pagesWithoutDescription?.value === 11 && f2.pagesWithoutDescription.of === 12 && /measured on 12 of 60 pages/.test(f2.pagesWithoutDescription.source), JSON.stringify(f2.pagesWithoutDescription));
 const prf = await import(pathToFileURL(path.resolve(scriptsDir, "../../../tools/audit/checks/prf-001.mjs")).href);
 const notOne = a.site?.pages?.find((p) => !p.mobile) || { slug: "none" };
 const lines = prf.run({ mode: "snapshot", config: { speed: { lcpMs: 2500, cls: 0.1, tbtMs: 200 } }, psi: null, meta: a.site, pageList: [{ path: "/p", slug: notOne.slug, url: "http://127.0.0.1:9/p" }], readJson: () => null });

@@ -12,6 +12,7 @@ import { isMain } from "./lib-main.mjs";
 import path from "node:path";
 import { readJson, writeJson, canonicalNap, normName, normAddress, normPhone, blocked, ymd } from "./local-lib.mjs";
 import { htmlInfo, domainOf, fact } from "./measure-sources.mjs";
+import { US_STATE_CODES } from "./research-lib.mjs";
 
 export const DEFAULT_CITATION_SOURCES = { _note: "built-in default, UNVERIFIED; replace with the ruleset citation-sources.json (per country and industry)",
   US: ["yelp.com", "bing.com (Bing Places)", "apple.com (Apple Business Connect)", "facebook.com", "bbb.org", "yellowpages.com", "mapquest.com", "nextdoor.com", "foursquare.com"],
@@ -33,24 +34,41 @@ const STRONG = /LocalBusiness|RealEstateAgent|Store|ProfessionalService|HomeAndC
 // (a bare Organization name is often a publisher or a partner, so it is not compared).
 const isBiz = (n) => (nodeTypes(n).some((t) => STRONG.test(t)) && (n.name || n.telephone || n.address)) || (nodeTypes(n).some((t) => /Organization/i.test(t)) && (n.telephone || n.address));
 
+// The business's own address as the text of a page spells it: its house number and a word of its street, up to the ZIP. Another place on the page (a listing, a partner) has another number or street.
+const STATE_WORDS = new RegExp(" (" + Object.keys(US_STATE_CODES).join("|") + ") (\\d{5})\\b"), plainAddress = (a) => normAddress(a).replace(STATE_WORDS, (_, name, zip) => " " + US_STATE_CODES[name] + " " + zip);
+export function ownAddresses(text, canon) {
+  const [no, ...rest] = canon.norm.address.split(" "), street = rest.slice(0, 5).filter((w) => w.length > 2 && !/^(?:ste|apt|ave|blvd|hwy|pkwy|unit|\d+)$/.test(w));
+  if (!/^\d+$/.test(no || "")) return [];
+  return [...String(text || "").matchAll(new RegExp("\\b" + no + "\\s[^<>|]{5,110}?\\b\\d{5}(?:-\\d{4})?\\b", "g"))].map((m) => ({ said: m[0].replace(/\s+/g, " ").trim(), norm: plainAddress(m[0]) })).filter((a) => street.some((w) => a.norm.split(" ").includes(w)));
+}
+
+// pagesWithNap: name, address AND phone stand in the text of the page (a page with a phone link alone carries no address). Two spellings are two addresses: "1450 Mack Smith Road" is not "1450 N Mack Smith Road"
+// to a map or to a driver (HEAD, 2026-12-23 7:18 AM; the first real report printed "6 pages, 1 address" where 2 pages had it, in two spellings).
 export function checkSiteNap(pages, canon) {
-  const issues = [], seen = { names: new Map(), phones: new Map(), addresses: new Map() }; let withNap = 0;
+  const issues = [], seen = { names: new Map(), phones: new Map(), addresses: new Map() }, spelled = new Map(), withPhone = [], withAddress = []; let withNap = 0;
   const bump = (m, k, page) => { if (!k) return; (m.get(k) || m.set(k, []).get(k)).push(page); };
   for (const p of pages) {
-    const info = htmlInfo(p.html); let found = false;
+    const info = htmlInfo(p.html), shown = ownAddresses(info.text, canon);
     for (const n of info.jsonld.filter(isBiz)) {
-      found = true;
       if (n.name) { bump(seen.names, normName(n.name), p.page); if (normName(n.name) !== canon.norm.name) issues.push({ page: p.page, field: "name", found: n.name, expected: canon.nap.name, where: "JSON-LD" }); }
       if (n.telephone) { bump(seen.phones, normPhone(n.telephone), p.page); if (normPhone(n.telephone) !== canon.norm.phone) issues.push({ page: p.page, field: "phone", found: n.telephone, expected: canon.nap.phone, where: "JSON-LD" }); }
       if (n.address) { const a = normAddress(n.address); bump(seen.addresses, a, p.page); if (a !== canon.norm.address) issues.push({ page: p.page, field: "address", found: typeof n.address === "string" ? n.address : [n.address.streetAddress, n.address.addressLocality, n.address.addressRegion, n.address.postalCode].filter(Boolean).join(", "), expected: canon.nap.address, where: "JSON-LD" }); }
     }
-    for (const t of info.tel) { found = true; bump(seen.phones, normPhone(t), p.page); if (normPhone(t) !== canon.norm.phone) issues.push({ page: p.page, field: "phone", found: t, expected: canon.nap.phone, where: "tel: link" }); }
+    for (const t of info.tel) { bump(seen.phones, normPhone(t), p.page); if (normPhone(t) !== canon.norm.phone) issues.push({ page: p.page, field: "phone", found: t, expected: canon.nap.phone, where: "tel: link" }); }
     const other = [...new Set((info.text.match(PHONE_RE) || []).map(normPhone).filter((x) => x && x !== canon.norm.phone))];
     if (other.length) issues.push({ page: p.page, field: "phone", found: other.join(", "), expected: canon.nap.phone, where: "visible text", lowConfidence: true, note: "may be a tracking number or a partner's number; check" });
-    if (info.text && normAddress(info.text).includes(canon.norm.address.split(" ").slice(0, 3).join(" ")) && canon.norm.address) found = true;
-    if (found) withNap++;
+    for (const a of shown) {
+      const s = spelled.get(a.norm) || spelled.set(a.norm, { said: a.said, pages: [] }).get(a.norm); if (!s.pages.includes(p.page)) s.pages.push(p.page);
+      bump(seen.addresses, a.norm, p.page);
+      if (a.norm !== canon.norm.address && !issues.some((i) => i.page === p.page && i.field === "address" && i.found === a.said)) issues.push({ page: p.page, field: "address", found: a.said, expected: canon.nap.address, where: "visible text" });
+    }
+    const text = normName(info.text), phone = info.tel.some((t) => normPhone(t) === canon.norm.phone) || (info.text.match(PHONE_RE) || []).some((t) => normPhone(t) === canon.norm.phone);
+    const address = shown.length > 0 || (!!canon.norm.address && normAddress(info.text).includes(canon.norm.address.split(" ").slice(0, 4).join(" ")));
+    if (phone) withPhone.push(p.page);
+    if (address) withAddress.push(p.page);
+    if (phone && address && text.includes(canon.norm.name)) withNap++;
   }
-  return { pages: pages.length, pagesWithNap: withNap, distinct: { names: seen.names.size, phones: seen.phones.size, addresses: seen.addresses.size }, issues };
+  return { pages: pages.length, pagesWithNap: withNap, pagesWithPhone: withPhone.length, pagesWithAddress: withAddress.length, addressPages: withAddress, addresses: [...spelled.values()], distinct: { names: seen.names.size, phones: seen.phones.size, addresses: seen.addresses.size }, issues };
 }
 
 // A row is CHECKED only when something was read to compare: name, address or phone. A row that says BLOCKED or UNPROVEN (status, any letter case), one that holds none

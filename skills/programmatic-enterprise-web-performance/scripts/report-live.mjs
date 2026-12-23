@@ -26,6 +26,7 @@ import { parseEnv } from "./lib-env.mjs";
 import { locate, load, markStage } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
 import { fact } from "./cache.mjs";
+import { htmlInfo } from "./measure-sources.mjs";
 import { adsLines, reviewSubjects } from "./lib-board.mjs";
 import { relatedOf, leftOutLine } from "./lib-related.mjs";
 import { loadSite, normPath } from "./lib-site.mjs";
@@ -87,10 +88,7 @@ function allowedRoot(agent) {
 const robotsFile = path.join(snapDir, "site/robots.json");
 const blockedBots = AI_BOTS.filter((b) => !allowedRoot(b));
 const noindexPages = pages.filter((p) => (p.b?.page?.robotsMeta || []).some((m) => /noindex/i.test(m)) || /noindex/i.test(p.r?.headers?.["x-robots-tag"] || ""));
-const noCanonical = pages.filter((p) => p.b && !p.b.page.canonical);
-const noDesc = pages.filter((p) => p.b && !p.b.page.metaDescription);
 const badH1 = pages.filter((p) => p.b && p.b.page.h1Count !== 1);
-const noLd = pages.filter((p) => p.b && !(p.b.page.structuredData || []).length);
 const noOg = pages.filter((p) => p.b && !p.b.page.og?.["og:title"]);
 const measured = pages.filter((p) => p.b?.vitals?.lcpMs != null);
 const med = (xs) => { const v = xs.filter((x) => typeof x === "number").sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
@@ -99,6 +97,16 @@ const worst = (k) => measured.reduce((w, p) => (!w || (p.b.vitals[k] ?? -1) > (w
 const rendered = pages.filter((p) => p.b);
 const partOf = (n) => (n && n < pages.length ? `measured on ${n} of ${pages.length} pages` : "");
 const onSome = partOf(rendered.length) ? ` (${partOf(rendered.length)})` : "";
+// A page the browser did not measure still has its raw page. When the raw page of EVERY measured page says the same as its rendered page, this site adds nothing by script, and the raw page of the others counts
+// too; else they stay out. of = on how many pages the count rests (2026-12-23: "5 of 6 pages have no description" was printed where the sixth, the home page, was not measured, and has none either).
+const rawInfo = new Map(pages.map((p) => [p.slug, htmlInfo(["head.html", "body.html"].map((f) => { try { return fs.readFileSync(path.join(snapDir, "pages", p.slug, f), "utf8"); } catch { return ""; } }).join("\n"))]));
+const without = (shown, raw) => {
+  const rest = pages.filter((p) => !p.b), sure = rest.length > 0 && rendered.length >= 2 && rendered.every((p) => shown(p.b.page) === raw(rawInfo.get(p.slug))) && rest.every((p) => rawInfo.get(p.slug).text.trim());
+  const list = pages.filter((p) => (p.b ? shown(p.b.page) : sure && raw(rawInfo.get(p.slug)))), of = sure ? pages.length : rendered.length;
+  return { list, of, note: sure ? "" : onSome, share: rest.length ? ` of ${of}` : "", source: "rendered pages" + (sure ? ` and the raw page of ${rest.length} more (raw and rendered say the same on all ${rendered.length} measured pages)` : onSome) };
+};
+const canonicalOff = without((b) => !b.canonical, (r) => !r.canonical), descOff = without((b) => !b.metaDescription, (r) => !r.description), ldOff = without((b) => !(b.structuredData || []).length, (r) => !r.jsonld.length);
+const noCanonical = canonicalOff.list, noDesc = descOff.list, noLd = ldOff.list;
 const speed = {
   // no page measured = no number (never a 0 that reads as "instant")
   lcpMedianMs: measured.length ? fact(Math.round(med(measured.map((p) => p.b.vitals.lcpMs))), `${partOf(measured.length) || `${measured.length} pages`}, real Chrome, phone, slow 4G, 4x CPU, median of ${site.runs || 1} runs each`, snapAt, rel(path.join(snapDir, "pages"))) : fact(null, "NOT MEASURED: no page has a browser measurement in the snapshot (run without --no-browser)", snapAt, rel(path.join(snapDir, "pages"))),
@@ -123,10 +131,10 @@ const q1Facts = {
   sitemapUrls: fact(sitemaps.urlCount ?? 0, src(path.join(snapDir, "site/sitemaps.json")), snapAt, rel(path.join(snapDir, "site/sitemaps.json"))),
   notFoundStatus: fact(probes.notFound?.finalStatus ?? null, src(path.join(snapDir, "site/probes.json")), snapAt, rel(path.join(snapDir, "site/probes.json"))),
   pagesNoindex: fact(noindexPages.length, "rendered pages (robots meta + X-Robots-Tag)" + onSome, snapAt, rel(path.join(snapDir, "pages")), { byDesign: launchState === "preview" }),
-  pagesWithoutCanonical: fact(noCanonical.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
-  pagesWithoutDescription: fact(noDesc.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
+  pagesWithoutCanonical: fact(noCanonical.length, canonicalOff.source, snapAt, rel(path.join(snapDir, "pages")), { of: canonicalOff.of }),
+  pagesWithoutDescription: fact(noDesc.length, descOff.source, snapAt, rel(path.join(snapDir, "pages")), { of: descOff.of }),
   pagesWithoutOneH1: fact(badH1.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
-  pagesWithoutStructuredData: fact(noLd.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
+  pagesWithoutStructuredData: fact(noLd.length, ldOff.source, snapAt, rel(path.join(snapDir, "pages")), { of: ldOff.of }),
   pagesWithoutSharingTags: fact(noOg.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
   ...speed,
   rootCauses: causes ? fact({ total: causes.length, critical: count("critical"), high: count("high"), medium: count("medium"), low: count("low") }, `the checker's root causes (${FOUND_BY})`, J(path.join(path.dirname(causesFile), "plan.json"))?.createdAt || snapAt, rel(causesFile)) : null,
@@ -468,8 +476,8 @@ if (robots.status !== 200) problemsQ1.push(`the robots.txt file is missing or br
 if (blockedBots.length) problemsQ1.push(`robots.txt blocks ${blockedBots.join(", ")}`);
 if (!sitemaps.urlCount) problemsQ1.push("no sitemap file (sitemap.xml) was found");
 if (noindexPages.length && launchState !== "preview") problemsQ1.push(`${noindexPages.length} page${s(noindexPages.length)} ask${noindexPages.length === 1 ? "s" : ""} to be left out of search results (noindex)`);
-if (noCanonical.length) problemsQ1.push(`${noCanonical.length} page${s(noCanonical.length)} have no canonical tag${onSome}`);
-if (noLd.length) problemsQ1.push(`${noLd.length} page${s(noLd.length)} have no structured data${onSome}`);
+if (noCanonical.length) problemsQ1.push(`${noCanonical.length} page${s(noCanonical.length)} have no canonical tag${canonicalOff.note}`);
+if (noLd.length) problemsQ1.push(`${noLd.length} page${s(noLd.length)} have no structured data${ldOff.note}`);
 if (labUntrusted) {
   // the busy computer is a note (speedTrustLines, labSpeedTrust), never one of the counted problems of the site
   if (psiMedianLcp != null && psiMedianLcp > 2500) problemsQ1.push(`pages are slow on phones according to PageSpeed Insights (Google's own test): the typical page takes ${sec(psiMedianLcp)} to show its main content (LCP)`);
@@ -681,8 +689,8 @@ const md = [
   `- ${term("robots.txt")}: status ${robots.status ?? "none"}; ${term("AI crawler")}s blocked: ${blockedBots.length ? blockedBots.join(", ") : "none"}`,
   `- ${term("sitemap file")}: ${sitemaps.urlCount ?? 0} addresses listed`,
   `- Pages left out of search (${term("noindex")}): ${noindexPages.length}${launchState === "preview" ? " (by design: preview)" : ""}`,
-  `- Pages without a ${term("canonical")} tag: ${noCanonical.length}; without a description: ${noDesc.length}; without exactly one main heading: ${badH1.length}${onSome}`,
-  `- Pages without ${term("structured data")}: ${noLd.length}; without sharing tags: ${noOg.length}${onSome}`,
+  `- Pages without a ${term("canonical")} tag: ${noCanonical.length}${canonicalOff.share}; without a description: ${noDesc.length}${descOff.share}; without exactly one main heading: ${badH1.length}${onSome}`,
+  `- Pages without ${term("structured data")}: ${noLd.length}${ldOff.share}; without sharing tags: ${noOg.length}${onSome}`,
   `- Phone speed (lab)${partOf(measured.length) ? `, ${partOf(measured.length)}` : ""}: typical ${term("LCP")} ${sec(speed.lcpMedianMs.value)} (slowest ${sec(speed.lcpWorst?.value)}, ${speed.lcpWorst?.source || "-"}); typical ${term("TBT")} ${sec(speed.tbtMedianMs.value)}; worst ${term("CLS")} ${speed.clsWorst?.value ?? "n/a"}; heaviest page ${speed.heaviestKb ? `${(speed.heaviestKb.value / 1024).toFixed(1)} MB` : "n/a"}${labUntrusted ? " (UNTRUSTED, see below)" : ""}`,
   ...speedTrustLines,
   causes ? `- The checklist (${FOUND_BY}) found ${causes.length} ${term("root cause")}s: ${count("critical")} critical, ${count("high")} high, ${count("medium")} medium, ${count("low")} low (fix order in section 6)` : `- The shipgate checklist (${RULES}) has not run on this snapshot yet: run the skill's checker on the snapshot folder.`,
