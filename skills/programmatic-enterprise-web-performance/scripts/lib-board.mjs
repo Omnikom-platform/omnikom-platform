@@ -3,6 +3,13 @@
 // States: OK, GAP, NOT COLLECTED (no usable file, or the file says blocked), NOT BUILT (row 14: no built site), CANNOT CHECK (row 14: demand below floor).
 import fs from "node:fs";
 import path from "node:path";
+// the review summary as every report prints it. An older reputation.json counts listed:false rows with no proof the page was read as sites checked: here they are not readable
+export const reviewSubjects = (d) => (d?.summary?.subjects || []).map((s) => {
+  const k = (d.rows || []).filter((r) => r.subject === s.subject && r.listed === false && r.read !== true && r.status !== "blocked").length;
+  if (!k) return s;
+  const sitesChecked = Math.max(0, (s.sitesChecked || 0) - k);
+  return { ...s, sitesChecked, notReadable: (s.notReadable || 0) + k, ...(sitesChecked ? {} : { totalReviews: null }) };
+});
 
 const cutText = (s) => { s = String(s); return s.length > 90 ? s.slice(0, 90).replace(/\s\S*$/, "") + "..." : s; };
 // the ads row of the client: by role (the advertiser carries its real name); the old advertiser named "client" is still read
@@ -176,7 +183,7 @@ export function buildCoverage({ pewp, contract, siteRoot = null, client = null }
   // 7 reviews
   { const d = J("research/reputation.json"), b = blockedOf(d);
     if (!d || b) nc("reviews", b ?? "no file");
-    else { const subs = d.summary?.subjects ?? [], listedOn = (s) => new Set((d.rows ?? []).filter((r) => r.subject === s && r.listed).map((r) => lc(r.site))), client = subs.find((s) => s.subject === "client");
+    else { const subs = reviewSubjects(d), listedOn = (s) => new Set((d.rows ?? []).filter((r) => r.subject === s && r.listed).map((r) => lc(r.site))), client = subs.find((s) => s.subject === "client");
       // the floor is per site: Google and at least 1 other site, for the client and the top competitors
       const full = subs.filter((s) => { const on = listedOn(s.subject); return on.has("google") && on.size >= 2; }), clientOk = client && full.includes(client), clientSites = [...listedOn("client")];
       put("reviews", clientOk && full.length >= T("reviews").subjects ? "OK" : "GAP", full.length, full.length + " of " + subs.length + " subjects are rated on Google and at least 1 other site; client is on " + (clientSites.length ? clientSites.join(", ") : client?.notReadable && !client.sitesChecked ? "not known (no review site readable)" : "no site"), { example: full[0] ? full[0].subject + ", " + full[0].totalReviews + " reviews" : null, have: { subjects: full.length, client: clientOk ? 1 : 0 } }); } }

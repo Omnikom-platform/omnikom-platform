@@ -209,10 +209,10 @@ export function reputationFromText(text, name) {
 export async function reputation(subject, site, query, { egress = 'us', read = readPage, warmRead = usBrowserRead, pace: paceFn = pace } = {}) {   // read = test seam of the headless reader (not Google); warmRead = the warm US Edge reader
   if (!REP_SITES.includes(site)) return null;
   await paceFn();
-  // A wall or an unread page is no answer about the business: the row says blocked with its reason and carries no listed. listed false is written only for
-  // a page that was read, with read: true (the proof import-reputation.mjs asks for; an older row without it is taken as not readable).
+  // A wall, an unread page or a page that shows no rating is no answer about the business: the row says blocked with its reason and carries no listed.
+  // This reader never writes listed: false: "verify you are human", "enable JavaScript" and a page of other results look the same to it.
   const notRead = (why) => ({ subject, site, blocked: String(why), url: null, at: Date.now() });
-  const noRating = () => ({ subject, site, listed: false, read: true, url: null, at: Date.now() });
+  const noRating = () => notRead('page read, no rating found');
   if (site === 'google') {   // PROFILE-WARM: Google is read by typing the query in the warm US Edge, never by the headless reader
     const { portForExit } = await import('./exits.mjs');   // lazy: test-gather-filter copies this file into a folder without exits.mjs
     const r = await warmRead({ which: 'serp', query: query + ' reviews', pages: 1, withText: true, socksPort: portForExit(egress) ?? undefined }).catch(() => null);

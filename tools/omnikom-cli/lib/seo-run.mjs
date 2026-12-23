@@ -566,6 +566,7 @@ export async function runSeo(o) {
     if (!(await wbEnsure())) return blocked(step, wb.blocked);
     return execute(step);
   }
+  let signalsDoc = [];   // sent to the board only when this run wrote it, never an older run's
   async function wbClose() {
     if (wb.openedByRun) {
       const c = await wbCall('close');
@@ -641,11 +642,11 @@ export async function runSeo(o) {
   } finally {
     await wbClose();   // also when a step failed or the runner threw
     // AUDIT-7AM: the one file that says for every axis gathered | walled | missing, at the end of every run; it never fails a run
-    try { (await importRepo('skills/programmatic-enterprise-web-performance/scripts/signals.mjs')).writeSignals(pewp); }
+    try { (await importRepo('skills/programmatic-enterprise-web-performance/scripts/signals.mjs')).writeSignals(pewp); signalsDoc = ['signals.json']; }
     catch (e) { process.stderr.write(`signals.json not written: ${String(e && e.message || e).slice(0, 200)}\n`); }
   }
   let dbLine = null;   // job 5a: run-level files, then the flush; a call left in the outbox fails the run (the taker ends it failed with this line)
-  if (o.writer) { await o.writer.runDocuments(['seo-run.json', 'position.json', 'signals.json']); dbLine = (await o.writer.finish()).line; }
+  if (o.writer) { await o.writer.runDocuments(['seo-run.json', 'position.json', ...signalsDoc]); dbLine = (await o.writer.finish()).line; }
   const rows = steps.map(s => rowFor(s.id));
   return { mode, discarded, url, client, host: vars.host, runStartedAt: log.runStartedAt, updatedAt: log.updatedAt, logFile, hasLog: true, order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows, rulings) + (dbLine ? 1 : 0), ...(dbLine ? { dbOutbox: dbLine } : {}), position: positionData, ...(rulingsProblem ? { rulingsProblem } : {}) };
 }

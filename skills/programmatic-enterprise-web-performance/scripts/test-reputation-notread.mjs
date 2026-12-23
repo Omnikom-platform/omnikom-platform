@@ -148,8 +148,12 @@ try {
   check("case 9: four walls: every row says blocked with its reason and no listed, the summary counts no site and no review total, the report names no number but says 4 not readable",
     all.rows.every((x) => x.blocked && x.listed === undefined) && all.code === 0 && all.client.sitesChecked === 0 && all.client.notReadable === 4 && all.client.totalReviews === null && all.line === "- client: review sites: 4 not readable", all.say);
   const one = await through({ ...WALLS, bbb: { read: async () => ({ extracted: { rating: null, reviewCount: null } }) } });
-  check("case 10: one site read and not listed plus three walls: 0 of 1, 3 not readable",
-    one.client.sitesChecked === 1 && one.client.sitesListed === 0 && one.client.notReadable === 3 && one.line === "- client: listed on 0 of 1 review sites, 3 not readable, 0 reviews, rating n/a (weighted), complaints not read", one.say);
+  check("case 10: a page read that shows no rating proves no absence: not readable, like the three walls",
+    one.client.sitesChecked === 0 && one.client.notReadable === 4 && one.rows[1].blocked === "page read, no rating found" && one.line === "- client: review sites: 4 not readable", one.say);
+  const held = world();   // a reputation.json of an older importer: its summary counts an unproven "no" as a site checked
+  W(path.join(held.pewp, "research", "reputation.json"), { step: "reputation", status: "ok", generatedAt: ago(1), rows: [{ subject: "client", site: "google", listed: false }, { subject: "rival.example", site: "google", listed: false, read: true }], summary: { subjects: [{ subject: "client", sitesChecked: 1, sitesListed: 0, totalReviews: 0, weightedRating: null, complaints: null }, { subject: "rival.example", sitesChecked: 1, sitesListed: 0, totalReviews: 0, weightedRating: null, complaints: null }] } });
+  const hr = await report(held);
+  check("case 14: a held summary that counted an unproven no is printed as not readable; a proven one stays 0 of 1", hr.line("client") === "- client: review sites: 1 not readable" && hr.line("rival.example").startsWith("- rival.example: listed on 0 of 1 review sites"), hr.line("client") + " | " + hr.line("rival.example"));
   const old = world();
   W(path.join(old.pewp, "captures", "reputation", "client-google.json"), cap("client", "google", { listed: false }));
   await run("import-reputation.mjs", [SITE, "--cwd", old.cwd]);

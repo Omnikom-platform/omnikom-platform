@@ -44,7 +44,7 @@ export const def = {
     }
     if (j.url != null && !isHttp(j.url)) e.push("url is not an http(s) address");
     if (e.length) return { errors: e };
-    return { errors: [], row: { subject: j.subject.trim().toLowerCase(), site: j.site.trim().toLowerCase(), listed: j.listed, rating, ratingScale: scale, reviewCount: reviews, newestReviewDate: newest, daysSinceNewest: daysSince(newest, ctx.now), complaintCount: complaints, accredited: j.listed ? (j.accredited ?? null) : null, url: j.url || null } };
+    return { errors: [], row: { subject: j.subject.trim().toLowerCase(), site: j.site.trim().toLowerCase(), listed: j.listed, ...(j.listed ? {} : { read: true }), rating, ratingScale: scale, reviewCount: reviews, newestReviewDate: newest, daysSinceNewest: daysSince(newest, ctx.now), complaintCount: complaints, accredited: j.listed ? (j.accredited ?? null) : null, url: j.url || null } };
   },
   summarize(rows) {
     const subjects = [...new Set(rows.map((r) => r.subject))].sort((a, b) => (a === "client" ? -1 : b === "client" ? 1 : a.localeCompare(b)));

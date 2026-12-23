@@ -481,8 +481,8 @@ export function collect(cfg) {
   const rank = (d) => { const k = Object.keys(dirNames).indexOf(d); return k < 0 ? Infinity : k; }; // directories.json's order first, the others after in capture order (stable sort)
   let citeRows = [], dirRows = [];
   section("directories", ["directories"], () => {
-  citeRows = get("cites", "$", "array").map((_, i) => ({ i, directory: get("cites", `[${i}].directory`, "text"), status: get("cites", `[${i}].status`, "text"), at: get("cites", `[${i}].capturedAt`, "date") }));
-  dirRows = citeRows.filter((r) => r.status === "listed" || r.status === "not listed").map((r) => ({ name: printedName(r.directory), status: r.status, at: r.at, directory: r.directory }));
+  citeRows = get("cites", "$", "array").map((row, i) => ({ i, via: row?.via, directory: get("cites", `[${i}].directory`, "text"), status: get("cites", `[${i}].status`, "text"), at: get("cites", `[${i}].capturedAt`, "date") }));
+  dirRows = citeRows.filter((r) => r.status === "listed" || (r.status === "not listed" && r.via !== "bing-web-fetch")).map((r) => ({ name: printedName(r.directory), status: r.status, at: r.at, directory: r.directory }));
   dirRows.sort((a, b) => (rank(a.directory) === rank(b.directory) ? 0 : rank(a.directory) < rank(b.directory) ? -1 : 1));
   put("directories", dirRows, ...dirRows.map((r) => src("cites", `[directory=${r.directory}].status (${r.name})`, r.status, r.at)));
   });

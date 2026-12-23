@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { workspaceRoot, runFolderOf } from "./lib-home.mjs";
 import { isMain } from "./lib-main.mjs";
 import { LATER_LABEL } from "./lib-next-step.mjs";
-import { buildCoverage, hidePaths, readJson, servicesOf, demandOf, topPhrases, slug } from "./lib-board.mjs";
+import { buildCoverage, reviewSubjects, hidePaths, readJson, servicesOf, demandOf, topPhrases, slug } from "./lib-board.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const esc = (s) => String(hidePaths(s ?? "")).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -85,7 +85,7 @@ export const SECTION = {
     const rows = (g?.solv ?? []).map((s) => [s.query, s.city, s.localizedPoints + " of " + s.plannedPoints, s.pointsIn3Pack]);
     return rows.length ? "<p class=\"note\">" + esc(LATER_LABEL) + "</p>" + table(["Search", "City", "Points read", "Points in the top 3"], rows) : ""; },
   competitors: (c) => table(["Competitor", "Site", "Closeness"], (c.J("approved/competitors.json")?.rows ?? []).slice(0, 15).map((r) => [r.name, r.domain ?? "none", r.closeness ?? ""])),
-  reviews: (c) => table(["Subject", "Sites listed", "Reviews", "Rating"], (c.J("research/reputation.json")?.summary?.subjects ?? []).map((s) => [s.subject, s.notReadable && !s.sitesChecked ? s.notReadable + " not readable" : s.sitesListed + " of " + s.sitesChecked, s.totalReviews ?? "", s.weightedRating ?? "none"])),
+  reviews: (c) => table(["Subject", "Sites listed", "Reviews", "Rating"], reviewSubjects(c.J("research/reputation.json")).map((s) => [s.subject, s.notReadable && !s.sitesChecked ? s.notReadable + " not readable" : s.sitesListed + " of " + s.sitesChecked, s.totalReviews ?? "", s.weightedRating ?? "none"])),
   ai: (c) => { const o = c.J("research/ai-oneshot.json"); return table(["Assistant", "Status", "Answers counted", "Business listed"], (o?.engines ?? []).map((e) => [e.engine, e.status, e.counted ?? "", e.listed ?? ""])) + (o?.instead?.length ? "<p class=\"note\">Named instead: " + esc(o.instead.slice(0, 5).map((x) => x.name + " (" + x.count + ")").join(", ")) + "</p>" : ""); },
   ads: (c) => table(["Advertiser", "Libraries read", "Running", "Ads"], (c.J("research/ads.json")?.summary?.advertisers ?? []).slice(0, 12).map((a) => [a.advertiser, a.librariesRead?.join(", ") || "none", a.running == null ? "not known" : a.running ? "yes" : "no", a.adCount ?? ""])),
   index: (c) => table(["Engine", "Pages counted", "Read on"], (c.J("research/index.json")?.rows ?? []).map((r) => [r.engine, r.countText ?? r.resultCount, String(r.capturedAt ?? "").slice(0, 10)])),

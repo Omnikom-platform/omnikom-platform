@@ -26,7 +26,7 @@ import { parseEnv } from "./lib-env.mjs";
 import { locate, load, markStage } from "./state.mjs";
 import { latestComplete } from "./live-target.mjs";
 import { fact } from "./cache.mjs";
-import { adsLines } from "./lib-board.mjs";
+import { adsLines, reviewSubjects } from "./lib-board.mjs";
 import { relatedOf, leftOutLine } from "./lib-related.mjs";
 import { loadSite, normPath } from "./lib-site.mjs";
 import { overlap, tokens, tokenSet, seqContains, showsQuestion, THRESHOLD, words as wordsOf } from "./lib-text.mjs";
@@ -598,7 +598,7 @@ const EXTRA_IMPORTERS = [
     L.push(`- The business's own domain is ${y.ownDomainCited ? "" : "not "}among the sources the answers cite`);
     return L;
   } },
-  { id: "reputation", title: "Reviews", file: "reputation.json", script: "import-reputation.mjs", dir: "reputation", what: "reviews and ratings on the review sites", lines: (d) => (d.summary?.subjects || []).map((x) => x.notReadable && !x.sitesChecked ? `- ${x.subject}: review sites: ${x.notReadable} not readable` : `- ${x.subject}: listed on ${x.sitesListed} of ${x.sitesChecked} review sites, ${x.notReadable ? `${x.notReadable} not readable, ` : ""}${x.totalReviews} reviews, rating ${x.weightedRating ?? "n/a"} (weighted), ${x.complaints == null ? "complaints not read" : `${x.complaints} complaint${s(x.complaints)}`}${x.newestReviewDate ? `, newest ${x.newestReviewDate}` : ""}`) },
+  { id: "reputation", title: "Reviews", file: "reputation.json", script: "import-reputation.mjs", dir: "reputation", what: "reviews and ratings on the review sites", lines: (d) => reviewSubjects(d).map((x) => x.notReadable && !x.sitesChecked ? `- ${x.subject}: review sites: ${x.notReadable} not readable` : `- ${x.subject}: listed on ${x.sitesListed} of ${x.sitesChecked} review sites, ${x.notReadable ? `${x.notReadable} not readable, ` : ""}${x.totalReviews} reviews, rating ${x.weightedRating ?? "n/a"} (weighted), ${x.complaints == null ? "complaints not read" : `${x.complaints} complaint${s(x.complaints)}`}${x.newestReviewDate ? `, newest ${x.newestReviewDate}` : ""}`) },
   { id: "social", title: "Social profiles", file: "social.json", script: "import-social.mjs", dir: "social", what: "the business's social profiles", lines: (d) => {
     const y = d.summary || {}, act = y.platformsActive || [], na = y.platformsNotActive || [], nj = y.platformsNotJudged || [];
     const activity = [...(act.length || !nj.length ? [`active on: ${act.join(", ") || "none"}`] : []), ...(na.length ? [`not active on: ${na.join(", ")}`] : []), ...(nj.length ? [`not judged (post date not read): ${nj.join(", ")}`] : [])].join("; ");

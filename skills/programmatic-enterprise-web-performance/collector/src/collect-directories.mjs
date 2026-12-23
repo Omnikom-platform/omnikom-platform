@@ -15,4 +15,4 @@ const rows = await directories(name, city || '', domains, { socksPort });
 const outFile = path.join(pewp, 'captures', 'local', 'citations.json');
 writeReadings(outFile, rows);
 const n = s => rows.filter(r => r.status === s).length;
-console.log('citations.json: ' + rows.length + ' rows — ' + n('listed') + ' listed, ' + n('not listed') + ' not listed, ' + n('BLOCKED') + ' blocked -> ' + outFile);
+console.log('citations.json: ' + rows.length + ' rows — ' + n('listed') + ' listed, ' + n('not found by web search') + ' not found by web search, ' + n('BLOCKED') + ' blocked -> ' + outFile);
