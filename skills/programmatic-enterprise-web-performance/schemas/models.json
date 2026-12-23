@@ -1,5 +1,5 @@
 {
- "analysis-judge": "claude-sonnet-5-5",
+ "analysis-judge": "claude-opus-5-6",
  "analysis-judge.effort": "high",
  "audit-writer": "claude-opus-5-6",
  "audit-writer.effort": "high",

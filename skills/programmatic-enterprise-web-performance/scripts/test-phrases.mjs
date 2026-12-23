@@ -98,7 +98,7 @@ async function scenarios(dir) {
       if (!pc || !["autocomplete-import", "demand-bing"].every((d) => pc.dependsOn.includes(d)) || pc.needsAi) bad.push("phrases-check: " + JSON.stringify(pc && pc.dependsOn));
       check("a: the manifest: phrases between seeds and approve-seeds with the runsClaude mark and its playbook; analysis-judge has the mark; phrases-check follows autocomplete-import and demand-bing", !bad.length, bad.join(" | "));
       let models = null; try { models = J(path.join(REALSKILL, "schemas", "models.json")); } catch { /* none */ }
-      check("a: schemas/models.json holds analysis-judge = claude-sonnet-5-5 (the full id, JUDGE-READ) and phrases = claude-sonnet-5-5", models && models.analysis_judge === undefined && models["analysis-judge"] === "claude-sonnet-5-5" && models.phrases === "claude-sonnet-5-5", JSON.stringify(models));
+      check("a: schemas/models.json holds analysis-judge = claude-opus-5-6 (the full id, JUDGE-READ) and phrases = claude-sonnet-5-5", models && models.analysis_judge === undefined && models["analysis-judge"] === "claude-opus-5-6" && models.phrases === "claude-sonnet-5-5", JSON.stringify(models));
       const bad2 = [];
       if (!L || !L.validateManifest) bad2.push("no validator");
       else {

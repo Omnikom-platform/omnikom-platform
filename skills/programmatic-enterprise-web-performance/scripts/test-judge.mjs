@@ -129,7 +129,7 @@ async function scenarios(dir) {
       if (norm(o.cwd) !== norm(m.pewp) || o.addDirs?.length !== 1 || norm(o.addDirs[0]) !== norm(m.pewp)) bad.push("working folders " + JSON.stringify([o.cwd, o.addDirs]));
       check("1: a good answer at once: exit 0 and the last line; analysis.json; analysis.checked.json with the pointers filled; run.json without the prompt's or the answer's text; ONE call whose prompt holds the pewp path, the gathered .json files only and every key, and whose opts hold the tools Read, Grep, Glob, the model and the effort", bad.length === 0, bad.join(" | "));
       const d = mk(), r2 = await go(d, [text(GOOD)]), o2 = r2.calls[0]?.opts || {};
-      check("1: with no flags the model is claude-sonnet-5-5, the effort high and the limit 15 minutes", o2.model === "claude-sonnet-5-5" && o2.effort === "high" && o2.timeoutMs === 15 * 60000 && readJ(d.run)?.model === "claude-sonnet-5-5", JSON.stringify([o2.model, o2.effort, o2.timeoutMs]));
+      check("1: with no flags the model is claude-opus-5-6, the effort high and the limit 15 minutes", o2.model === "claude-opus-5-6" && o2.effort === "high" && o2.timeoutMs === 15 * 60000 && readJ(d.run)?.model === "claude-opus-5-6", JSON.stringify([o2.model, o2.effort, o2.timeoutMs]));
     }
 
     // ---- 1b: the brief itself: it carries the wording bars of the copy's gates, and its example is a good answer
@@ -483,7 +483,7 @@ async function scenarios(dir) {
 const JM = "judge.mjs";
 const MUTANTS = [
   { name: "run.json drops the refusal lines", patches: [{ file: "judge.mjs", from: "refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)) }", to: "refusals: [] }" }], expect: [/^4b:/, /^19:/] },
-  { name: "judge falls back to a built-in model", patches: [{ file: JM, from: 'opt("--model", row?.model), effort = opt("--effort", row?.effort)', to: 'opt("--model", row?.model ?? "claude-sonnet-5-5"), effort = opt("--effort", row?.effort ?? "high")' }], expect: [/^S4: the judge's ask/] },
+  { name: "judge falls back to a built-in model", patches: [{ file: JM, from: 'opt("--model", row?.model), effort = opt("--effort", row?.effort)', to: 'opt("--model", row?.model ?? "claude-opus-5-6"), effort = opt("--effort", row?.effort ?? "high")' }], expect: [/^S4: the judge's ask/] },
   { name: "the second ask is removed", patches: [{ file: JM, from: "const MAX_ASKS = 2;", to: "const MAX_ASKS = 1;" }], expect: [/^3:/, /^4:/, /^5:/] },
   { name: "nothing is cut after the second refusal", patches: [{ file: JM, from: "if (code !== 0 && byCheck && lastObject) {", to: "if (false) {" }], expect: [/^26:/, /^27:/, /^28:/] },
   { name: "the prompt does not say the rule on standing", patches: [{ file: JM, from: "(places.rows.length ? \"\" : NO_PLACE)", to: "\"\"" }], expect: [/^29:/] },

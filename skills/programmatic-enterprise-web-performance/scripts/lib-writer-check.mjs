@@ -108,7 +108,7 @@ export function truthLines({ pewp, answer }) {
     const a = pointers(c?.[key]).map((p) => p.raw);
     if (pointers(c?.[text]).some((p) => a.includes(p.raw))) out.push("$." + list + "[" + i + "]: the same number stands twice in one card: say it once");
   });
-  (Array.isArray(answer?.have) ? answer.have : []).forEach((c, i) => { if (pointers(c?.value).some((p) => p.value === 0)) out.push("$.have[" + i + "]: a zero is nothing the business already has: leave this card out"); });
+  (Array.isArray(answer?.have) ? answer.have : []).forEach((c, i) => { if (pointers(c?.value).some((p) => p.value !== null && p.value !== "" && typeof p.value !== "object" && Number(p.value) === 0)) out.push("$.have[" + i + "]: a zero is nothing the business already has: leave this card out"); });
   return out;
 }
 
