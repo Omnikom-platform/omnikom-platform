@@ -404,6 +404,18 @@
    "source": "pro"
   },
   {
+   "host": "thisoldhouse.com",
+   "brand": "this old house",
+   "kind": "directory",
+   "source": "ref"
+  },
+  {
+   "host": "google.com",
+   "brand": "google",
+   "kind": "directory",
+   "source": "ref"
+  },
+  {
    "host": "nextdoor.com",
    "brand": "nextdoor",
    "kind": "directory",

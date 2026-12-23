@@ -1488,6 +1488,9 @@
     "{pewp}/captures/serp/",
     "{pewp}/research/bing.json"
    ],
+   "staleOn": [
+    "{pewp}/captures/web/"
+   ],
    "outputs": [
     "{pewp}/targets.json",
     "{pewp}/research/clusters.json",

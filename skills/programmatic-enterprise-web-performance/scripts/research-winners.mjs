@@ -97,21 +97,22 @@ export async function run(ctx, { fromSerp = false, maxPages = 20, perCluster = 3
   for (const { cluster, cap, urls, domains } of cands) {
     if (!cap) { out.push({ clusterId: cluster.id, head: cluster.head, basis: "no capture of this query", pages: [], entities: [], requiredTerms: [], pageType: null, format: null, wordRange: null }); continue; }
     let pages = [], basis;
+    const web = cap.engine === "web", found = web ? `pages found by web search, ${cap.capturedAt.slice(0, 10)}` : null; // a web list holds no place: no rank word
     if (urls.length && fromSerp) {
-      basis = "audit of the top-ranking pages in the capture (raw HTML)";
+      basis = web ? `audit of ${found} (raw HTML)` : "audit of the top-ranking pages in the capture (raw HTML)";
       for (const u of urls) {
         if (!done.has(u.url)) { if (fetched >= maxPages) { budgetStopped = true; continue; } fetched++; done.set(u.url, await auditUrl(ctx.pewp, u.url)); }
         pages.push({ ...done.get(u.url), position: u.position });
       }
-    } else if (urls.length) basis = `not fetched: pass --from-serp to audit ${urls.length} top-ranking page(s)`;
+    } else if (urls.length) basis = web ? `not fetched: pass --from-serp to audit ${urls.length} of the ${found}` : `not fetched: pass --from-serp to audit ${urls.length} top-ranking page(s)`;
     if (!pages.some((p) => !p.error)) { // nothing fetched (domains only, no flag, or all refused): the audits already cached
       const cached = fromCachedAudits(domains.map((d) => audits.get(d)).filter(Boolean), classifyIntent(cluster.head, { places }));
-      if (cached.length) { pages = [...pages, ...cached]; basis = urls.length && fromSerp ? "top pages refused or unreadable; competitor audits already cached" : "competitor audits already cached (the capture holds domains, not page addresses)"; }
-      else basis = basis || "no page addresses in the capture and no cached audit of its winners";
+      if (cached.length) { pages = [...pages, ...cached]; basis = web ? `${found}; competitor audits already cached` : urls.length && fromSerp ? "top pages refused or unreadable; competitor audits already cached" : "competitor audits already cached (the capture holds domains, not page addresses)"; }
+      else basis = basis || (web ? `${found}; no page address and no cached audit` : "no page addresses in the capture and no cached audit of its winners");
     }
     const d = deriveFromPages(pages, cluster.head, { locale: localeOf(ctx.market) });
     const good = pages.filter((p) => !p.error), when = good.map((p) => p.fetchedAt).filter(Boolean).sort().at(-1) || iso();
-    const wordRange = d.wordRange ? fact(d.wordRange, `${good.length} winning page(s) for "${cluster.head}": visible words in the raw HTML, ${d.basisNote} (${good.some((p) => p.via) ? "from cached competitor audits" : "audited from the capture"})`, when, good[0]?.cacheFiles?.[0] || (good[0]?.via ? path.join(ctx.rdir, "competitors.json") : null), { estimate: true, location: cap.locationLabel, device: cap.device }) : null;
+    const wordRange = d.wordRange ? fact(d.wordRange, `${web ? `${good.length} of the ${found},` : `${good.length} winning page(s)`} for "${cluster.head}": visible words in the raw HTML, ${d.basisNote} (${good.some((p) => p.via) ? "from cached competitor audits" : "audited from the capture"})`, when, good[0]?.cacheFiles?.[0] || (good[0]?.via ? path.join(ctx.rdir, "competitors.json") : null), { estimate: true, location: cap.locationLabel, device: cap.device }) : null;
     out.push({ clusterId: cluster.id, head: cluster.head, basis, pages: pages.map((p) => ({ ...p })), entities: d.entities, requiredTerms: d.requiredTerms, pageType: d.pageType, format: d.format, wordRange });
   }
   return writeStep(ctx, "winners", { fromSerp, maxPages, perCluster, topClusters, pagesFetched: fetched, budgetStopped, blockedHosts: [...new Set(out.flatMap((c) => c.pages).filter((p) => /^BLOCKED/.test(p.error || "")).map((p) => p.domain))], clusters: out });

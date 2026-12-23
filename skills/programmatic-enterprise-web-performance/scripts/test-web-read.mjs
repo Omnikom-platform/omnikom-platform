@@ -14,6 +14,7 @@ const check = (name, ok, detail) => { console.log((ok ? "ok   " : "FAIL ") + Mat
 const imp = async (f) => { try { return await import(pathToFileURL(path.join(here, f)).href); } catch (e) { return { importError: String(e).slice(0, 200) }; } };
 const R = await imp("lib-web-read.mjs"), WR = await imp("web-read.mjs"), SI = await imp("research-serp-import.mjs"), L = await imp("research-lib.mjs");
 const CL = await imp("research-cluster.mjs"), RS = await imp("research.mjs"), MS = await imp("measure-sources.mjs");
+const RC = await imp("research-competitors.mjs"), RW = await imp("research-winners.mjs"), RA = await imp("research-assets.mjs"), LP = await imp("lib-pipeline.mjs"), PC = await imp("phrases-check.mjs"), SH = await imp("lib-phrase-sheet.mjs");
 const tmp = mkTmp("webread");
 const NOW = Date.parse("2026-12-23T10:00:00Z"), DAY = 86400000;
 const LIST = [{ title: "Alder Homes", url: "https://alderhomes.example/agents" }, { title: "Town guide", url: "https://guide.example/quillford" }];
@@ -78,7 +79,7 @@ try {
   const site = (name, biz = BIZ) => { const root = path.join(tmp, name), pewp = path.join(root, "site-checks", biz.domain, ".pewp"); W(path.join(pewp, "business.json"), biz); return { root, pewp, ctx: () => L.context("https://" + biz.domain + "/", { cwd: root }) }; };
   { const f = site("s1"), items = ["realtor in quillford ne", "sell my house quillford ne", "home value estimate"].flatMap((q) => ["google", "bing"].flatMap((engine) => ["mobile", "desktop"].map((device) => ({ query: q, engine, device }))));
     W(path.join(f.pewp, "research", "capture-requests.json"), { items });
-    const s = stand(), r = WR.run ? await WR.run(f.ctx(), { run: s.run, now: NOW, max: 2 }) : null, dir = path.join(f.pewp, "captures", "serp");
+    const s = stand(), r = WR.run ? await WR.run(f.ctx(), { run: s.run, now: NOW, max: 2 }) : null, dir = path.join(f.pewp, "captures", "web");
     const files = fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [], c = files.length ? J(path.join(dir, files.find((x) => x.startsWith("realtor")) || files[0])) : {};
     check("web-read: one ask per distinct query, the plan's order, the cut at max is said", s.calls.map((x) => x.q).join("|") === "realtor in quillford ne|sell my house quillford ne" && r?.leftOut === 1 && files.length === 2 && files.every((x) => x.endsWith(".web.json")), JSON.stringify([s.calls.map((x) => x.q), r, files]));
     check("web-read: the capture the importer reads", c.engine === "web" && c.browser === "Claude web search tool" && c.device === "desktop" && c.deviceSource === "not a device: a search by Claude" && c.language === "en" && c.location?.requested === "Quillford, NE" && c.location?.basis === "words of the search" && c.organic?.[0]?.url === LIST[0].url && String(c.capturedAt).startsWith("2026-12-23") && SI.validateCapture(c).ok, JSON.stringify([c, SI.validateCapture(c)])); }
@@ -86,14 +87,14 @@ try {
     const stub = path.join(tmp, "dead.cjs"); W(stub, "process.stderr.write('boom');process.exit(1);");
     const x = spawnSync(process.execPath, [path.join(here, "web-read.mjs"), "https://harborlane.example/", "--cwd", f.root], { encoding: "utf8", timeout: 60000, env: { ...process.env, PEWP_CLAUDE_CMD: stub } });
     const g = site("s3"), y = spawnSync(process.execPath, [path.join(here, "web-read.mjs"), "https://harborlane.example/", "--cwd", g.root], { encoding: "utf8", timeout: 60000 });
-    check("web-read: a dead command and a missing request list are exit 0 with the reason", x.status === 0 && /not answered/.test(x.stdout) && /boom/.test(x.stdout) && y.status === 0 && /capture-requests\.json/.test(y.stdout), x.status + " " + x.stdout + x.stderr + " / " + y.status + " " + y.stdout + y.stderr); }
+    check("web-read: a dead command and a missing request list are exit 0 with the reason", x.status === 0 && /not answered/.test(x.stdout) && /list: research\/capture-requests\.json/.test(x.stdout) && /boom/.test(x.stdout) && y.status === 0 && /capture-requests\.json/.test(y.stdout), x.status + " " + x.stdout + x.stderr + " / " + y.status + " " + y.stdout + y.stderr); }
 
   // the importer and after it
   const Q = "realtor in quillford ne";
   const webCap = (organic, q = Q) => ({ query: q, engine: "web", capturedAt: new Date(Date.now() - DAY).toISOString(), browser: "Claude web search tool", device: "desktop", deviceSource: "not a device: a search by Claude", language: "en", location: { requested: "Quillford, NE", basis: "words of the search" }, organic });
   const googleCap = (days) => ({ query: Q, engine: "google", capturedAt: new Date(Date.now() - days * DAY).toISOString(), browser: "Edge", device: "desktop", language: "en", location: { requested: "Quillford, NE", footer: "Quillford, NE" }, organic: [{ position: 1, url: "https://other.example/", title: "Other" }] });
   const OURS = [{ url: "https://harborlane.example/", title: "Harbor Lane Realty Quillford NE" }, ...LIST.map((x) => ({ ...x }))];
-  const imported = async (name, caps, biz) => { const f = site(name, biz); caps.forEach((c, i) => W(path.join(f.pewp, "captures", "serp", i + (c.engine === "web" ? ".web" : "") + ".json"), c)); const ctx = f.ctx(); const doc = await SI.run(ctx); return { ctx, doc, f }; };
+  const imported = async (name, caps, biz) => { const f = site(name, biz); caps.forEach((c, i) => W(path.join(f.pewp, "captures", c.engine === "web" ? "web" : "serp", i + (c.engine === "web" ? ".web" : "") + ".json"), c)); const ctx = f.ctx(); const doc = await SI.run(ctx); return { ctx, doc, f }; };
   const shape = (d) => JSON.stringify({ c: d.captures.map((c) => [c.engine, c.query, c.ourPosition?.value]), d: d.forDemand || [], a: d.setAsideNotLocalized || [], n: d.counts, r: d.rejected, notes: d.notes || [] });
   { const without = await imported("g59a", [googleCap(59)]), withWeb = await imported("g59b", [googleCap(59), webCap(OURS)]);
     check("a Google page of 59 days: the output is the same as without the web page", shape(without.doc) === shape(withWeb.doc), shape(without.doc) + " / " + shape(withWeb.doc));
@@ -118,6 +119,73 @@ try {
     check("another engine name is still refused", !s.ok && /not google\|bing/.test(s.problems.join()), JSON.stringify(s)); }
   { const M = J(path.join(here, "..", "pipeline.json")), s = M.steps.find((x) => x.id === "web-read"), res = M.steps.find((x) => x.id === "research");
     check("pipeline: web-read after research-plan, before research, needs no person, research starts after it ends in any state", !!s && s.needsPerson === false && s.needsAi === false && s.dependsOn.join() === "research-plan" && res.after?.includes("web-read") && M.steps.indexOf(s) < M.steps.indexOf(res) && s.script === "scripts/web-read.mjs", JSON.stringify(s)); }
+
+  // ---- review fixes (slice1-fix.md)
+  const M = J(path.join(here, "..", "pipeline.json")), step = (id) => M.steps.find((s) => s.id === id);
+  const vars = (f) => ({ pewp: f.pewp.split(path.sep).join("/") });
+  const age = (file, days) => { const t = new Date(Date.now() - days * DAY); fs.utimesSync(file, t, t); };
+  const put = (f, rel, o, days) => { const file = path.join(f.pewp, rel); W(file, o); age(file, days); return file; };
+  const adopt = (f, id) => { const a = LP.adoptStep(step(id), { vars: vars(f) }); return a.ok ? "ADOPTED" : a.rule; };
+  const requests = { items: [{ query: "realtor in quillford ne", engine: "google", device: "desktop" }] };
+
+  // 1. own folder
+  { const f = site("f1"); put(f, "business.json", BIZ, 50); put(f, "research/capture-requests.json", requests, 50); put(f, "captures/serp/a.google.json", googleCap(40), 40);
+    const current = () => { const s = step("capture-collect"), e = LP.evidenceState(s, vars(f), { since: 0 }); return e.state === "done" ? LP.notCurrent(s, e.files)?.rule ?? "CURRENT" : JSON.stringify(e.problems); };
+    const before = current(); await WR.run(f.ctx(), { run: stand().run });
+    check("a web file does not make an old Google capture look fresh", before !== "CURRENT" && current() === before, before + " / " + current()); }
+  { const f = site("f2"); put(f, "business.json", BIZ, 50); put(f, "research/capture-requests.json", requests, 50); await WR.run(f.ctx(), { run: stand().run });
+    check("web files alone are never collect-serp done", adopt(f, "collect-serp") !== "ADOPTED", adopt(f, "collect-serp")); }
+  { const sheetOf = (f, rows) => { fs.writeFileSync(path.join(f.pewp, "phrases.tsv"), rows.map(([engine, phrase]) => [engine, "query", "t", "", "Quillford, NE", phrase, "x=answers.name"].join("\t")).join("\n") + "\n"); SH.markOk(f.pewp); };
+    const missing = async (name, web) => { const f = site(name); put(f, "business.json", BIZ, 1); sheetOf(f, [["google", "sell my house quillford ne"]]); put(f, "research/capture-requests.json", { items: [{ query: "sell my house quillford ne" }] }, 1); if (web) await WR.run(f.ctx(), { run: stand().run }); const r = await PC.checkPhrases(null, { pewp: f.pewp, bingRun: async () => ({ keywords: [] }) }); return r.missingKinds.join(); };
+    const a = await missing("pc1", false), b = await missing("pc2", true);
+    check("a web search is no captured results page for the phrase check", a === b && a.includes("sell"), a + " / " + b);
+
+    // 7. an empty request list: the approved sheet's searches, most wanted first
+    const seven = async (name, req, ok = true) => { const f = site(name, { ...BIZ, industry: "real-estate-agent", notOffer: "rentals" }); sheetOf(f, [["google", "rentals quillford ne"], ["google", "home value quillford ne"], ["claude", "sell my house quillford ne"], ["google", "sell my house quillford ne"], ["google", "realtor near me"]]); if (!ok) fs.rmSync(path.join(f.pewp, "sheet-ok.json")); put(f, "research/capture-requests.json", req, 1); const s = stand(), r = await WR.run(f.ctx(), { run: s.run }); return { asked: s.calls.map((x) => x.q), r, f }; };
+    const e = await seven("sh1", { items: [], autocompleteRequests: [{ seed: "x" }] }), full = await seven("sh2", requests), no = await seven("sh3", { items: [] }, false);
+    check("an empty request list: the approved sheet's searches, each once, most wanted first, none the client does not sell", e.asked.join("|") === "realtor near me|home value quillford ne|sell my house quillford ne" && /sheet/.test(e.r.list), JSON.stringify([e.asked, e.r.list]));
+    check("a full request list is used as before and is named", full.asked.join() === "realtor in quillford ne" && /capture-requests/.test(full.r.list), JSON.stringify([full.asked, full.r.list]));
+    check("a sheet with no ok mark is not read, and the reason is kept", no.asked.length === 0 && /sheet not ok/.test(no.r.why), JSON.stringify([no.asked, no.r])); }
+  { const res = step("research"); check("research is stale on a new web file, which is none of its inputs", !!res.staleOn?.includes("{pewp}/captures/web/") && !res.inputs.includes("{pewp}/captures/web/"), JSON.stringify([res.staleOn, res.inputs])); }
+  { const f = site("dir1"); put(f, "captures/web/a.web.json", webCap(OURS), 1); const serp = path.join(f.pewp, "captures", "other"); W(path.join(serp, "g.json"), googleCap(59));
+    const doc = await SI.run(f.ctx(), { dir: serp }); check("with a capture folder of its own the importer still reads captures/web", doc.captures.length === 1 && doc.captures[0].engine === "google" && !doc.counts.web, shape(doc));
+    W(path.join(serp, "g.json"), googleCap(61)); const d2 = await SI.run(f.ctx(), { dir: serp }); check("with a capture folder of its own the web row is taken", d2.counts.web === 1, shape(d2)); }
+
+  // 2. directories are no rivals in a web list
+  const DIRS = ["https://www.angi.com/calculator", "https://www.houzz.co.uk/calculator", "https://www.google.com/maps/calculator", "https://bbb.org/calculator", "https://www.yelp.com/calculator", "https://realrival.example/calculator",
+    "https://match.angi.com/x", "https://library.superpages.com/x", "https://www.thumbtack.com/x", "https://www.thisoldhouse.com/x", "https://www.homeadvisor.com/x", "https://www.houzz.com/x", "https://business.google.com/x"].map((url) => ({ url, title: "Cost calculator " + url }));
+  const planned = async (x) => { const cl = await CL.run(x.ctx, {}); const caps = L.demandCaptures(x.doc, x.ctx.business); const built = RS.buildTargets(x.ctx, { clusters: cl.clusters, captures: caps, portals: cl.portals || [], wikiDoc: null, forumsDoc: null, gscDoc: null, pages: [] });
+    const why = Object.fromEntries(built.map((c) => [c.id, c._why])); return { cl, built, md: RS.reportMd(x.ctx, { serp: x.doc, clusters: cl }, { clusters: built.map(({ _why, ...c }) => c) }, [], { items: [], autocompleteRequests: [] }, why) }; };
+  { const a = await imported("dirs", [webCap(DIRS)]), p = await planned(a);
+    check("no directory or search engine of a web list is a rival", p.built[0]?.competitorsTop3.map((c) => c.domain).join() === "realrival.example" && RC.pickCompetitors(a.ctx).join() === "realrival.example", JSON.stringify([p.built[0]?.competitorsTop3.map((c) => c.domain), RC.pickCompetitors(a.ctx)])); }
+
+  // 3. over 60 days
+  { const old = (days) => ({ ...googleCap(days), organic: [{ position: 1, url: "https://oldgoogle.example/", title: "Old" }, { position: 2, url: "https://harborlane.example/", title: "us" }] });
+    const a = await imported("old61", [old(61), webCap(OURS)]), p = await planned(a), head = p.cl.clusters.find((c) => c.head === Q)?.captureOfHead;
+    check("61 days beside a web row: no position, no rival and no cluster head from the old page", a.doc.captures.length === 0 && a.doc.counts.captures === 0 && a.doc.setAsideOld?.length === 1 && head?.engine === "web" && !JSON.stringify([a.doc.captures, a.doc.forDemand]).includes("oldgoogle") && !RC.pickCompetitors(a.ctx).includes("oldgoogle.example") && !JSON.stringify(p.built).includes("oldgoogle"), JSON.stringify([a.doc.counts, head, RC.pickCompetitors(a.ctx)]));
+    const b = await imported("old200", [old(200), webCap(OURS)].map((c) => (c.engine === "web" ? { ...c, capturedAt: new Date(Date.now() - 61 * DAY).toISOString() } : c)));
+    check("a web search over 60 days does not count, and the old Google page stays as it was", !b.doc.counts.web && !b.doc.setAsideOld && b.doc.captures.length === 1 && !(b.doc.forDemand || []).length, shape(b.doc)); }
+
+  // 4. nothing answered is not done
+  { const f = site("none"); put(f, "research/capture-requests.json", requests, 1); const dead = async () => ({ code: 1, stdout: "", stderr: "not logged in" });
+    await WR.run(f.ctx(), { run: dead }); const d = J(path.join(f.pewp, "research", "web-read.json"));
+    check("0 answered is recorded blocked with the reason, and the step runs again", d.status === "blocked" && /not logged in/.test(d.blocked) && adopt(f, "web-read") !== "ADOPTED", JSON.stringify([d.status, d.blocked, adopt(f, "web-read")]));
+    await WR.run(f.ctx(), { run: stand().run }); check("an answered run is done", adopt(f, "web-read") === "ADOPTED", adopt(f, "web-read")); }
+
+  // 5. words
+  { const a = await imported("words", [webCap(DIRS)]), p = await planned(a), day = webCap(DIRS).capturedAt.slice(0, 10);
+    W(path.join(a.f.pewp, "research", "competitors.json"), { step: "competitors", status: "ok", sites: [{ domain: "realrival.example", page: { fetchedAt: new Date().toISOString(), title: "Cost calculator", h1: "Cost", h2: [], h3: [], li: [], words: 900, mainWords: 800, schemaTypes: [], faqQuestions: [] } }] });
+    const words = async (o) => { const r = await RW.run(a.ctx, o); return r.clusters.flatMap((c) => [c.basis, c.wordRange?.source]).filter(Boolean); };
+    const w = await words({}), ideas = (await RA.run(a.ctx)).ideas, texts = [...w, ...ideas.flatMap((i) => [i.title, i.why, ...i.evidence.map((x) => x.ref)])];
+    check("winners and assets call a web row pages found by web search, with the date, never a rank word", w.length >= 1 && ideas.some((i) => i.type === "tool") && texts.some((t) => t.includes("found by web search, " + day)) && w.some((t) => t.includes("found by web search, " + day)) && ideas.filter((i) => i.type === "tool").every((i) => i.why.includes("found by web search, " + day) && i.evidence.every((x) => x.ref.includes("found by web search, " + day))) && !texts.some((t) => /top[- ]ranking|top pages|winning|winners|#|\brank|Google/i.test(t)), JSON.stringify(texts));
+    check("a web head is not counted as a captured results page", /\b0 have a captured results page/.test(p.md), p.md.split("\n").find((l) => /captured results page/.test(l))); }
+
+  // 6. the rivals step's start: the real sixth site, never five directories (HEAD 5:38 AM)
+  { const RV = await imp("rivals.mjs"), organic = ["www.angi.com", "houzz.co.uk", "business.google.com", "match.angi.com", "bbb.org", "realrival.example", "yelp.com", "second.example"].map((d, i) => ({ position: i + 1, url: "https://" + d + "/x", domain: d, title: d }));
+    const got = RV.webResults?.({ captures: [], forDemand: [{ engine: "web", query: "chimney sweep quillford ne", organic }] }, { domain: "client.example" }) || [];
+    check("rivals starts from the businesses a web search shows, not from its directories", got.map((x) => x.domain).join() === "realrival.example,second.example", JSON.stringify(got));
+    const g = RV.webResults?.({ captures: [{ engine: "google", query: "q", organic: organic.slice(0, 2) }], forDemand: [] }, { domain: "client.example" }) || [];
+    check("a held results page gives what it gave before", g.length === 2, JSON.stringify(g)); }
 } catch (e) { check("the test ran to its end", false, String(e.stack || e).slice(0, 800)); }
 finally { rmTmp(tmp); }
 const bad = results.filter((r) => !r.ok);

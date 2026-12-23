@@ -8,8 +8,9 @@
 //           organic:[{position, url, title}], localPack:[{name, rating, reviews}], paa:[...], aiOverview:{present, text, sources:[domain]},
 //           features:[...], robotCheck:false }
 //   *.google.md / *.bing.md  the text form this project used on 2026-10-17 (icm/work/p0.2/fresh/<ID>.<engine>.md)
-// Engine "web" (web-read.mjs: Claude's own web search) is read too, and is never a place, a rank or a share: it is no captured results page (not in captures or their counts,
-// no ourPosition). The newest one of a query with no held Google page (none, or only pages older than 60 days) joins serp.forDemand; otherwise it leaves no trace.
+// Engine "web" (web-read.mjs: Claude's own web search, its files in <pewp>/captures/web, read beside every --dir) is read too, and is never a place, a rank or a share: it is no captured results page (not in captures or their counts,
+// no ourPosition). The newest one of 60 days or less of a query with no held Google page (none, or only pages older than 60 days) joins serp.forDemand, and that
+// query's Google pages over 60 days move to serp.setAsideOld before any count; otherwise it leaves no trace.
 // --device fills a missing device (recorded as deviceSource "default"); a capture without query, engine, date, location or device is
 // REJECTED with the reason (a row the next run cannot compare is worse than no row). "Localized" is claimed only when the page footer
 // shows the requested city; otherwise the location reads "NOT LOCALIZED (baseline): <what the footer said>".
@@ -143,6 +144,8 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
   const b = needBusiness(ctx);
   const roots = [...(dir ? [dir] : []), ...dirs];
   if (!roots.length) roots.push(path.join(ctx.pewp, "captures", "serp"));
+  const webDir = path.join(ctx.pewp, "captures", "web");
+  if (fs.existsSync(webDir) && !roots.some((d) => path.resolve(d) === path.resolve(webDir))) roots.push(webDir);
   const files = roots.flatMap((d) => (fs.existsSync(d) ? fs.readdirSync(d).filter((f) => /\.json$|\.(google|bing)\.md$/i.test(f) && f !== "bing-read.json").sort().map((f) => path.join(d, f)) : []));
   if (!files.length) { writeBlocked(ctx, "serp", UNBLOCK); throw new Blocked(UNBLOCK); }
   const captures = [], rejected = [], national = nationalReading(ctx.pewp);
@@ -166,6 +169,18 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
   for (const c of captures) { const k = [c.engine, normQuery(c.query), c.device, c.capturedAt, c.locationLabel].join("|"); if (seen.has(k)) continue; seen.add(k); unique.push(c); }
   const duplicates = captures.length - unique.length;
   captures.length = 0; captures.push(...unique);
+  // which web rows count, and the old Google pages they replace: settled here, before any count, flag or position is made
+  const held = new Set(captures.filter((c) => c.engine === "google" && c.status !== "BLOCKED" && c.organic.length && ageDays(c.capturedAt) <= GOOGLE_HELD_DAYS).map((c) => normQuery(c.query)));
+  const newest = new Map();
+  for (const c of webRead.filter((c) => c.status !== "BLOCKED" && c.organic.length && ageDays(c.capturedAt) <= GOOGLE_HELD_DAYS).sort((a, b) => Date.parse(a.capturedAt) - Date.parse(b.capturedAt))) if (!held.has(normQuery(c.query))) newest.set(normQuery(c.query), c);
+  const webRows = [], webSet = [];
+  for (const c of newest.values()) {
+    const why = isLocalBusiness(b) ? demandRefusal(c.query, b) : null;
+    if (why) webSet.push({ query: c.query, reason: why }); else webRows.push(c);
+  }
+  const taken = new Set(webRows.map((c) => normQuery(c.query))), old = (c) => c.engine === "google" && taken.has(normQuery(c.query)) && ageDays(c.capturedAt) > GOOGLE_HELD_DAYS;
+  const setAsideOld = captures.filter(old).map((c) => ({ ...c, setAsideReason: `over ${GOOGLE_HELD_DAYS} days, and a web search of this query is newer` }));
+  captures.splice(0, captures.length, ...captures.filter((c) => !old(c)));
   for (const c of captures) { c.aiSourcesMissing = c.aiOverview?.present === true && !(c.aiOverview.sources || []).length; }
   for (const c of captures) { c.ourPosition = ourPosition(c, b.domain); c.ageDays = Math.round(ageDays(c.capturedAt) * 10) / 10; c.stale = c.ageDays > maxAgeDays; }
   const counts = { files: files.length - webRead.length, duplicates, captures: captures.length, rejected: rejected.length, blocked: captures.filter((c) => c.status === "BLOCKED").length, partial: captures.filter((c) => c.status === "PARTIAL").length, stale: captures.filter((c) => c.stale).length, notLocalized: captures.filter((c) => !c.location.localized).length, aiOverviewWithoutSources: captures.filter((c) => c.aiSourcesMissing).length };
@@ -180,6 +195,7 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
   if (captures.length && captures.every((c) => !c.location.localized)) notes.push("baseline captures cannot support city ranking claims: every capture is NOT LOCALIZED (the page footer did not show the requested city)");
   if (counts.aiOverviewWithoutSources) notes.push(`${counts.aiOverviewWithoutSources} capture(s) show an AI Overview with no source domains (not expanded when captured): capture them again`);
   if (notes.length) doc.notes = notes;
+  if (setAsideOld.length) { doc.setAsideOld = setAsideOld; counts.setAsideOld = setAsideOld.length; }
   // AMRIT-LIST D4 (e): a capture made from another place (its footer is not the requested city) says nothing about that city. A local business takes nothing from it, so it is set aside HERE, once,
   // after the counts and notes above are made; every step that reads serp.captures (clusters, targets, winners, competitors, AI, assets, citations, capture requests) inherits the rule.
   // KEEP-GOOGLE-DATA: a page whose QUERY names a client town is kept for demand only in serp.forDemand (no ourPosition; read by research-lib demandCaptures alone); the rest is set aside with its reason, counted
@@ -194,13 +210,7 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
     doc.captures = captures.filter((c) => c.location.localized || c.status === "BLOCKED"); doc.forDemand = forDemand; doc.setAsideNotLocalized = out;
     counts.forDemand = forDemand.length; counts.setAsideReasons = reasons;
   } }
-  const held = new Set(captures.filter((c) => c.engine === "google" && c.status !== "BLOCKED" && c.organic.length && ageDays(c.capturedAt) <= GOOGLE_HELD_DAYS).map((c) => normQuery(c.query)));
-  const newest = new Map();
-  for (const c of webRead.filter((c) => c.status !== "BLOCKED" && c.organic.length).sort((a, b) => Date.parse(a.capturedAt) - Date.parse(b.capturedAt))) if (!held.has(normQuery(c.query))) newest.set(normQuery(c.query), c);
-  const webSet = [];
-  for (const c of newest.values()) {
-    const why = isLocalBusiness(b) ? demandRefusal(c.query, b) : null;
-    if (why) { webSet.push({ query: c.query, reason: why }); continue; }
+  for (const c of webRows) {
     (doc.forDemand ||= []).push({ ...c, ageDays: Math.round(ageDays(c.capturedAt) * 10) / 10, stale: ageDays(c.capturedAt) > maxAgeDays, use: "demand" });
     counts.web = (counts.web || 0) + 1;
   }

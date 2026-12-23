@@ -20,6 +20,7 @@ const skill = path.dirname(dir);
 // ---------------------------------------------------------------- mutants
 if (args.includes("--mutants")) {
   const MUT = [
+    { id: "web-only-serp", file: "client-copy-data.mjs", from: "if (!captures.length) stop(", to: "if (false) stop(", red: "case 42b:" },
     { id: "section-profile", file: "client-copy-data.mjs", from: 'section("profile", ["rating", "profileEmpty"], () => {', to: '((n, k, fn) => fn())("profile", ["rating", "profileEmpty"], () => {', red: "case 51:" },
     { id: "section-directories", file: "client-copy-data.mjs", from: 'section("directories", ["directories"], () => {', to: '((n, k, fn) => fn())("directories", ["directories"], () => {', red: "case 51:" },
     { id: "section-addresses", file: "client-copy-data.mjs", from: 'section("addresses", ["addresses"], () => {', to: '((n, k, fn) => fn())("addresses", ["addresses"], () => {', red: "case 51:" },
@@ -469,6 +470,16 @@ try {
         if (GAP.test(t)) bad.push(x.id + ": gap word " + GAP.exec(t)[0]);
       }
       return [bad.length === 0, bad.join(" | ")];
+    }));
+
+  const noPages = () => ({ ...A(), patch: { "research/serp.json": (j) => { j.captures = []; j.counts = { captures: 0, notLocalized: 0 }; } } });
+  const webOnly = await collectOf(makeRun(noPages())).then((c) => ({ c }), (e) => ({ e }));
+  check("case 42b: a serp.json with web searches only (no captured results page) drops the search results section; the PDF is made and counts no page",
+    ...T(() => {
+      if (webOnly.e) return [false, String(webOnly.e.stack || webOnly.e)];
+      const run = makeRun(noPages()), r = go(run, { client: cA }), { D: d, dropped } = webOnly.c;
+      const ok = r.status === 0 && r.files.length === 2 && d.serp === null && dropped.some((x) => x.section === "search-results") && !/\b0 of 0\b/.test(norm(r));
+      return [ok, r.status + " " + r.stderr + " " + JSON.stringify([d.serp, dropped.map((x) => x.section)]) + " " + (norm(r).match(/.{60}\b0 of 0\b.{60}/) || [""])[0]];
     }));
 
   check("case 43: S4 the PDF needs the core and one evidence section (local ranking, search results, AI answers or speed); with none, no PDF and the reason is the internal file's",

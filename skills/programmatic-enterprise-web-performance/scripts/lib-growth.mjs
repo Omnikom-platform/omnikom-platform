@@ -68,6 +68,11 @@ export function categoryPath(urlPath) {
   const known = loadRule("route-patterns.json").categorySegments.map((x) => x.segment);
   return segs.some((s, i) => known.includes(s) && (i === segs.length - 1 || i === segs.length - 2));
 }
+// A web search's list holds no place, so its order is no proof of a rival: a search engine, directory or portal in it is never one. A country form (houzz.co.uk, yelp.ca) counts as the listed host.
+export function noRival(host) {
+  const h = String(host || "").replace(/^www\./, "").toLowerCase();
+  return /(^|\.)(google|bing|duckduckgo|yahoo)\.[a-z.]+$/.test(h) || !!(directoryEntry(h) || directoryEntry(h.replace(/\.(co|com|org)\.[a-z]{2}$|\.(ca|uk|au|ie|nz|in|mx)$/, ".com")));
+}
 export function directoryEntry(host) {
   const h = String(host || "").replace(/^www\./, "").toLowerCase();
   if (!h) return null;

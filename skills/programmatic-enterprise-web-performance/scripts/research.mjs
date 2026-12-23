@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 import { markStage } from "./state.mjs";
 import { sha256, signedCopy } from "./approve.mjs";
 import { RuleMissing } from "./lib-rules.mjs";
-import { matchPages, pageTypeOf, pageTypeOfPage, schemaInfoOf } from "./lib-growth.mjs";
+import { matchPages, noRival, pageTypeOf, pageTypeOfPage, schemaInfoOf } from "./lib-growth.mjs";
 import { demandCaptures, otherDeal, Blocked, Usage, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness, noSite, NO_SITE } from "./research-lib.mjs";
 import * as existing from "./research-existing.mjs";
 import * as seeds from "./research-seeds.mjs";
@@ -164,7 +164,7 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
     const demand = headCap?.use === "demand", web = headCap?.engine === "web";
     const serpFeatures = web ? fact([], `FEATURES NOT CAPTURED: a web search, ${headCap.capturedAt.slice(0, 10)}, gives a list of links only; the empty list means UNKNOWN`, `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel }) : demand ? fact([], "FEATURES NOT CAPTURED: this results page was read from outside the area and is used for demand only; the empty list means UNKNOWN", `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel, device: headCap.device }) : headCap ? fact([...new Set(sameSerp.flatMap((c) => c.features))].sort(), `${headCap.engine} results captured in the browser (${headCap.browser || "browser"}), ${sameSerp.length} capture(s) of this cluster's queries, head ${headCap.status}`, `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel, device: headCap.device })
       : fact([], "NOT CAPTURED: no browser capture of this query yet (research/capture-requests.json); the empty list means UNKNOWN, not 'no features'", iso(), null, {});
-    const others = headCap ? headCap.organic.filter((o) => o.domain !== own && !o.domain.endsWith("." + own)) : [];
+    const others = headCap ? headCap.organic.filter((o) => o.domain !== own && !o.domain.endsWith("." + own) && !(web && noRival(o.domain))) : [];
     const top = others.filter((o) => o.url).slice(0, 3); // the contract wants absolute URLs; a capture that holds only domains yields none
     // difficulty: the share of the captured organic slots held by portals (domains that fill many different SERPs); a SIGNAL, labelled
     let difficulty = null;
@@ -274,7 +274,7 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   const aiRows = S.ai?.rows || [], outside = S.serp?.forDemand || [], kept = outside.filter((c) => c.engine !== "web"), webRows = outside.filter((c) => c.engine === "web");
   const L = [];
   L.push(`# Research: ${b.name} (${b.domain}), ${iso().slice(0, 10)}`, "");
-  L.push(`**Short answer:** ${cl.length} search topics (clusters) found for ${b.name} in ${b.market?.country || ctx.market.country}; ${cl.filter((c) => !/^NOT CAPTURED/.test(c.serpFeatures.source)).length} have a captured results page, ${cl.filter((c) => typeof c.volume.value === "number").length} have a measured demand number${tier.length ? ` and ${tier.length} rest on a free demand-tier estimate (no count)` : ""}, ${blocked.length} of ${steps.length} research steps are BLOCKED${failed.length ? `, ${failed.length} FAILED` : ""}. ${blocked.length ? "Nothing blocked was filled in from memory." : ""}`, "");
+  L.push(`**Short answer:** ${cl.length} search topics (clusters) found for ${b.name} in ${b.market?.country || ctx.market.country}; ${cl.filter((c) => !/^(NOT CAPTURED|FEATURES NOT CAPTURED: a web search)/.test(c.serpFeatures.source)).length} have a captured results page, ${cl.filter((c) => typeof c.volume.value === "number").length} have a measured demand number${tier.length ? ` and ${tier.length} rest on a free demand-tier estimate (no count)` : ""}, ${blocked.length} of ${steps.length} research steps are BLOCKED${failed.length ? `, ${failed.length} FAILED` : ""}. ${blocked.length ? "Nothing blocked was filled in from memory." : ""}`, "");
   L.push("Words used: a **cluster** is a group of searches that one page should answer (they get mostly the same results). **SERP** means the search results page. **Volume** is how often a search happens in a month; where it is marked an estimate it is a range or a stand-in (Keyword Planner ranges, Bing impressions, our own Search Console impressions), never an exact count. **Captured in browser** means a person looked at the real results page in a browser, at human pace, and saved it.", "");
   L.push("## What ran, and what is blocked", "", "| Step | Result | What it needs |", "|---|---|---|");
   for (const s of steps) L.push(`| ${s.step} | ${s.status.toUpperCase()}${s.note ? `: ${s.note}` : ""} | ${s.unblock || s.error || ""} |`);

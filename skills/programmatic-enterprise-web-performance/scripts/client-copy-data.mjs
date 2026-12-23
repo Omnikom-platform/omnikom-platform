@@ -328,6 +328,7 @@ export function collect(cfg) {
   // ---- results pages (read from outside the area)
   section("search-results", ["serp"], () => {
   const captures = get("serp", "captures", "array");
+  if (!captures.length) stop(`STOP: ${label(defs.serp)} holds no captured results page (a web search is none)`);
   const total2 = get("serp", "counts.captures", "count");
   const notLoc = get("serp", "counts.notLocalized", "count");
   const caps = captures.map((_, i) => {
