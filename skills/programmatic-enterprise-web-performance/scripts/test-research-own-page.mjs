@@ -27,11 +27,13 @@ async function scenarios(dir) {
 
   // 2 Bing: related searches for a service, never for the business's own name
   const asked = [], one = (Query, Impressions) => ({ Query, Impressions, BroadImpressions: Impressions + 20, Date: "/Date(1760000000000)/" });
-  const srv = await serve((r) => { const u = new URL(r.url, "http://127.0.0.1"), m = u.pathname.split("/").pop(), q = u.searchParams.get("q"); asked.push(m + ":" + q); return { body: { d: [m === "GetRelatedKeywords" ? one(q + " cost", 40) : one(q, 30)] } }; });
+  const srv = await serve((r) => { const u = new URL(r.url, "http://127.0.0.1"), m = u.pathname.split("/").pop(), q = u.searchParams.get("q"); asked.push(m + ":" + q); return { body: { d: m === "GetRelatedKeywords" ? [one(q + " cost", 40), one("wells fargo appointment", 900), one("appointment setting companies", 50)] : [one(q, 30)] } }; });
   process.env.BING_API_BASE = srv.url; process.env.BING_WEBMASTER_KEY = "test"; process.env.PEWP_TEST_GAP_MS = "0";
   const bing = await B.run(ctx, { seeds: ["tallwood callers reviews", "appointment setting service"], related: true }).catch((e) => ({ error: String(e.message || e) }));
   await srv.close?.();
   check("2: the business's own name is asked for its number and never for related searches; a service still is", asked.includes("GetKeyword:tallwood callers reviews") && !asked.includes("GetRelatedKeywords:tallwood callers reviews") && asked.includes("GetRelatedKeywords:appointment setting service"), JSON.stringify([asked, bing.error]));
+  const has = (q) => (bing.keywords || []).some((k) => k.query === q);
+  check("2b: a related search that shares only one general word (appointment, review) with what the business sells stays out, with the reason", has("appointment setting companies") && has("appointment setting service cost") && !has("wells fargo appointment") && (bing.droppedOffTopic || []).some((d) => d.query === "wells fargo appointment" && /only the general word/.test(d.reason)), JSON.stringify([(bing.keywords || []).map((k) => k.query), bing.droppedOffTopic]));
   delete process.env.BING_WEBMASTER_KEY; delete process.env.BING_API_BASE; fs.rmSync(path.join(rdir, "bing.json"), { force: true });
 
   // 3 the list of results pages holds the proposed searches the judge said yes to
@@ -59,6 +61,20 @@ async function scenarios(dir) {
   const home = cl.find((c) => c.primaryQuery === "real estate appointment setting");
   check("4d: two searches that are one search make one page, both searches kept", !!home && home.queries.includes("appointment setting for real estate") && !names.includes("appointment setting for real estate"), JSON.stringify(cl.map((c) => [c.primaryQuery, c.queries])));
 
+  // 6 the worth check inside the run: its "no" is in no group and no target; a search it gave no answer for is not signed on its number alone
+  const FOREIGN = "quest real estate exam login", OPEN = "zorb tycoon game online", { context } = await imp("research-lib.mjs"), S = await imp("sign-by-rule.mjs");
+  W(path.join(rdir, "bing.json"), { step: "bing", status: "ok", generatedAt: now, keywords: [{ query: FOREIGN, related: true, volume: vol(9000), broad: vol(9000) }, { query: OPEN, related: true, volume: vol(8000), broad: vol(8000) }, { query: "real estate cold calling services", related: true, volume: vol(120), broad: vol(130) }] });
+  W(path.join(rdir, "phrase-worth.json"), { version: 1, phrases: [] });
+  const said = async (a) => ({ kind: "ok", structured: { needs: JSON.parse(a.prompt.split("<<<BUSINESS-DATA\n")[1].split("\nBUSINESS-DATA>>>")[0]).needs.filter((n) => !/tycoon/.test(n)).map((need) => ({ need, sells: /exam/.test(need) ? "no" : "yes", near: "now", reason: "test" })) } });
+  const held = { GSC_TOKEN_FILE: process.env.GSC_TOKEN_FILE, GOOGLE_SERVICE_ACCOUNT_JSON: process.env.GOOGLE_SERVICE_ACCOUNT_JSON };
+  Object.assign(process.env, { GSC_TOKEN_FILE: path.join(tmp, "none.json"), GOOGLE_SERVICE_ACCOUNT_JSON: "" });
+  const r6 = await R.run(context("https://" + HOST + "/", { cwd: tmp }), { yes: true, rivalsLater: true, ask: said }).catch((e) => ({ error: String(e.message || e) }));
+  for (const [k, v] of Object.entries(held)) if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  const read = (f) => (fs.existsSync(f) ? J(f) : {}), t6 = read(path.join(pewp, "targets.json")), g6 = (read(path.join(rdir, "clusters.json")).clusters || []).flatMap((c) => c.queries.map((x) => x.query)), n6 = read(path.join(rdir, "not-sold.json")).searches || [], names6 = (t6.clusters || []).map((c) => c.primaryQuery);
+  check("6: what the worth check says no to is in no group and no target, and is listed with its reason; what it says yes to stays", names6.includes("real estate cold calling services") && !names6.includes(FOREIGN) && !g6.includes(FOREIGN) && n6.some((x) => x.query === FOREIGN && x.sells === "no"), JSON.stringify([r6.error, names6, g6, n6]).slice(0, 900));
+  const j6 = S.judgeTargets(pewp, t6, read(path.join(rdir, "phrase-worth.json")));
+  check("6b: a search with no answer from the worth check is not signed on its number alone", names6.includes(OPEN) && !j6.signed.some((c) => c.primaryQuery === OPEN) && j6.notSigned.some((x) => x.name === OPEN && /did not judge it/.test(x.why)) && j6.signed.some((c) => c.primaryQuery === "real estate cold calling services"), JSON.stringify([names6, j6.notSigned, j6.signed.map((c) => c.primaryQuery)]));
+
   // 5 the trade words
   const ask = (b) => LS.prepOf({ ...b, fromRead: true, audiences: ["home buyers", "producing real estate teams"] }).audiences.map((a) => a.ask ?? null).at(-1);
   check("5: teams that buy a service are not asked to join a brokerage; a brokerage's own teams still are", ask(biz) === null && ask({ ...biz, kind: "real estate brokerage", industry: "real-estate" }) !== null, JSON.stringify([ask(biz), ask({ ...biz, kind: "real estate brokerage", industry: "real-estate" })]));
@@ -70,6 +86,9 @@ const F = "research.mjs";
 const MUTANTS = [
   { name: "the proposed searches are not judged", patches: [{ file: "phrase-worth.mjs", from: "(d.phrases || []).map((p) => p.phrase)", to: "[]" }], expect: [/^1:/] },
   { name: "Bing is asked for searches related to the own name", patches: [{ file: "research-bing.mjs", from: "if (related && !namesUs(q)) {", to: "if (related) {" }], expect: [/^2:/] },
+  { name: "one general word in common is enough", patches: [{ file: "research-bing.mjs", from: "if (shared.length === 1 && ALONE.has(shared[0])) return", to: "if (false) return" }], expect: [/^2b:/] },
+  { name: "a no stays in the groups and the targets", patches: [{ file: F, from: ", notSold: refuser(worthOf(ctx.pewp)) })", to: " })" }, { file: F, from: "late = clusters.filter((c) => no(c.primaryQuery))", to: "late = []" }], expect: [/^6:/] },
+  { name: "no answer counts as a maybe with a number", patches: [{ file: "sign-by-rule.mjs", from: "!r || unread ?", to: "!r ?" }], expect: [/^6b:/] },
   { name: "the proposed searches stay out of the results list", patches: [{ file: F, from: "own = sheet && Array.isArray(b.notAsked) ?", to: "own = false ?" }], expect: [/^3:/] },
   { name: "near me counts as a target without a town", patches: [{ file: F, from: "const nowhere = (c) => c.intent === \"local\" && !c.location;", to: "const nowhere = () => false;" }], expect: [/^4:/, /^4b:/] },
   { name: "a local seed without a town stays local", patches: [{ file: F, from: "read === \"local\" && !location && cl.fromSeed ? \"commercial\" : read;", to: "read;" }], expect: [/^4:/, /^4c:/] },

@@ -29,6 +29,8 @@ import { topicSetting, sellsToSetting } from "./lib-industry.mjs";
 
 // words that make a search no more about the business even when they are shared ("cars for sale" shares "sale" with "historic homes for sale")
 const GENERIC = new Set(["sale", "sell", "buy", "find", "best", "top", "near", "nearby", "cheap", "price", "cost", "online", "free", "new", "used", "get"].map(stem));
+// words every trade books, serves and is reviewed with: alone they do not say what THIS business sells ("wells fargo appointment", "movie reviews", "hand held snow blower")
+const ALONE = new Set(["appointment", "booking", "booked", "held", "review", "service", "company", "business", "schedule", "scheduling", "visit", "meeting", "call", "quote", "estimate", "consultation", "office", "client", "customer", "annual", "capacity", "start", "next", "here"].map(stem));
 const termsOf = (s) => tokens(s).filter((t) => t.length >= 3 && !/^\d+$/.test(t) && !GENERIC.has(t));
 const TLD = "com|net|org|io|co|us|info|biz|app|dev|ai|tv|me|edu|gov|uk|ca|au";
 const stripEdges = (w) => w.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
@@ -57,6 +59,8 @@ export function offTopicReason(query, seed, { vocabTerms, seedListTerms, placeTe
   }
   const qt = termsOf(q), seedT = new Set(termsOf(seed)), pool = new Set([...vocabTerms, ...seedListTerms]);
   const svc = (t) => !placeTerms.has(t) && !marketTerms.has(t);
+  const shared = [...new Set(qt.filter((t) => (seedT.has(t) || pool.has(t)) && svc(t)))];
+  if (shared.length === 1 && ALONE.has(shared[0])) return { drop: `off topic: shares only the general word "${shared[0]}", nothing of what the business sells` };
   const inSeed = qt.find((t) => seedT.has(t) && svc(t));
   if (inSeed) return { keep: `shares "${inSeed}" with the seed` };
   const inVocab = qt.find((t) => pool.has(t) && svc(t));

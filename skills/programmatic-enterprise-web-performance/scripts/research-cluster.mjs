@@ -189,9 +189,11 @@ export function clusterQueries({ universe, captures, engine = "google", shared =
   });
 }
 
-export async function run(ctx, { engine = "google", shared = 4, maxClusters = 80 } = {}) {
+// notSold: (search) -> null | why the worth check keeps it out; such a search is in no group and is listed with its reason
+export async function run(ctx, { engine = "google", shared = 4, maxClusters = 80, notSold = () => null } = {}) {
   const b = needBusiness(ctx);
-  const universe = buildUniverse(ctx);
+  const all = buildUniverse(ctx), refused = all.map((u) => ({ query: u.query, sells: notSold(u.query), volume: u.volume?.value ?? null })).filter((x) => x.sells), universe = all.filter((u) => !notSold(u.query));
+  if (all.length && !universe.length) throw new Blocked(`the worth check says the business sells none of the ${all.length} searches found, so no group is made: read research/phrase-worth.json, and what the business sells in business.json`);
   if (!universe.length) throw new Blocked("no queries at all: write research/seeds.json (research-seeds.mjs), or connect Search Console / Bing / a Keyword Planner export, or import captures");
   const serp = readStep(ctx, "serp");
   const captures = serp?.status === "ok" ? demandCaptures(serp, b) : [];
@@ -199,7 +201,7 @@ export async function run(ctx, { engine = "google", shared = 4, maxClusters = 80
   const clusters = clusterQueries({ universe, captures, engine, shared, maxClusters, places, locale: localeOf(ctx.market) });
   const portals = portalDomains(captures.filter((c) => c.engine === engine || c.engine === "web")); // a web row is here only for a query with no held Google page
   const cut = universe.length - clusters.reduce((n, c) => n + c.queries.length, 0);
-  return writeStep(ctx, "clusters", { engine, shared, universe: universe.length, droppedTemplates: universe.dropped || [], withCapture: clusters.filter((c) => c.captureOfHead).length, droppedByCap: cut, portals, clusters });
+  return writeStep(ctx, "clusters", { engine, shared, universe: universe.length, droppedTemplates: all.dropped || [], notSold: refused, withCapture: clusters.filter((c) => c.captureOfHead).length, droppedByCap: cut, portals, clusters });
 }
 
 await runCli(import.meta.url, "node research-cluster.mjs <target> [--engine google|bing] [--shared 4] [--max-clusters 80] [--cwd DIR]", [], async (a) => {

@@ -399,8 +399,9 @@ export async function run(ctx, o = {}) {
   if (fs.existsSync(path.join(ctx.pewp, "captures", "autocomplete"))) S.autocomplete = await step("autocomplete suggestions", () => autocomplete.run(ctx, { maxAgeDays: age }), (r) => autocomplete.runLine(r));
   else skip("autocomplete suggestions", "no captures yet; the seeds to type are in research/capture-requests.json (autocompleteRequests)");
   if (fs.existsSync(path.join(ctx.pewp, "captures", "related"))) S.related = await step("related searches", () => readRelated(ctx), (r) => `${r.rows.length} related searches from ${r.files} capture files, ${r.rejected.length} rejected`);
-  // 5 clusters
-  S.clusters = await step("clusters", () => cluster.run(ctx, { engine: "google", shared: o.shared ?? 4, maxClusters: o.maxClusters ?? 80 }), (r) => `${r.clusters.length} clusters from ${r.universe} queries`);
+  // 5 clusters. The worth check judges first all that was found: what the business does not sell is in no group, so nothing after this reads it (winner pages, the assistants' questions, targets, the report)
+  await judgeWorth(ctx, o);
+  S.clusters = await step("clusters", () => cluster.run(ctx, { engine: "google", shared: o.shared ?? 4, maxClusters: o.maxClusters ?? 80, notSold: refuser(worthOf(ctx.pewp)) }), (r) => `${r.clusters.length} clusters from ${r.universe} queries`);
   // 6 competitors
   if (o.rivalsLater) skip("competitor audit", "the competitors step reads the signed rivals after this one");
   else if (S.clusters) {
@@ -440,10 +441,19 @@ export async function run(ctx, o = {}) {
   W(path.join(ctx.rdir, "unmeasured.json"), { generatedAt: iso(), why: "no free source gave a volume for these searches (Keyword Planner export, Bing key or Search Console would); they are not in targets.json", searches: unmeasured.map((c) => ({ primaryQuery: c.primaryQuery, queries: c.queries, intent: c.intent, location: c.location, volume: c.volume, ...(nowhere(c) ? { why: "a search for a place, and the business names no town" } : {}) })) });
   if (!clusters.length) { const m = `none of the ${built.length} searches has a sourced volume, so targets.json is not written (a volume is never invented): export Keyword Planner ideas as CSV (--kwp-file), set BING_WEBMASTER_KEY, or connect Search Console`; W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps }); W(path.join(ctx.rdir, "report.md"), reportMd(ctx, S, { clusters: [] }, steps, req, {}, unmeasured)); throw new Blocked(m); }
   const targets = { version: 1, business: b.domain, market: b.market, createdAt: iso(), clusters: clusters.map(({ _why, ...c }) => c) };
-  const why = Object.fromEntries(clusters.map((c) => [c.id, c._why]));
-  const errs = checkTargets(targets);
   const tfile = path.join(ctx.pewp, "targets.json");
   W(tfile, targets);
+  // what only the groups added is judged too; a "no" never stands in targets.json when this step ends (HEAD, 2026-12-23): it is listed with its reason in research/not-sold.json
+  await judgeWorth(ctx, o);
+  const no = refuser(worthOf(ctx.pewp)), late = clusters.filter((c) => no(c.primaryQuery)), notSold = [...(S.clusters.notSold || []), ...late.map((c) => ({ query: c.primaryQuery, sells: no(c.primaryQuery), volume: c.volume?.value ?? null }))];
+  if (late.length) {
+    clusters = clusters.filter((c) => !late.includes(c)); targets.clusters = targets.clusters.filter((c) => !no(c.primaryQuery));
+    if (!clusters.length) { fs.rmSync(tfile, { force: true }); throw new Blocked("the worth check says the business sells none of the searches found, so targets.json is not written: read research/phrase-worth.json, and what the business sells in business.json"); }
+    W(tfile, targets);
+  }
+  W(path.join(ctx.rdir, "not-sold.json"), { generatedAt: iso(), why: "the worth check says the business does not sell this, or that the searcher is no client: no group, no target and no page is made for it", searches: notSold });
+  const why = Object.fromEntries(clusters.map((c) => [c.id, c._why]));
+  const errs = checkTargets(targets);
   const vFile = path.join(HERE, "targets-validate.mjs");
   let validator = "targets-validate.mjs not present (own checks only)";
   if (fs.existsSync(vFile)) {
@@ -456,12 +466,16 @@ export async function run(ctx, o = {}) {
   W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps, clusterWhy: why, unmeasured: unmeasured.length, ...(noVolumeFallback ? { noVolumeFallback: true } : {}), sharedClusters: clusters.filter((c) => c.sharedWith?.length).map((c) => ({ primaryQuery: c.primaryQuery, sharedWith: c.sharedWith })), refusedSections: (S.existing?.refused || []).filter((r) => r.section), droppedTemplates: [...(S.existing?.droppedTemplates || []), ...(S.seeds?.droppedTemplates || []), ...(S.clusters?.droppedTemplates || [])], tierEstimateClusters: clusters.filter((c) => c.volume.rank).map((c) => c.primaryQuery), checks: { own: errs, validator } });
   if (errs.length) { console.error(`targets.json FAILED its checks:\n- ${errs.join("\n- ")}`); return { status: "invalid", errs, steps }; }
   markStage(ctx.loc, "research", { "targets.json": tfile, "report.md": path.join(ctx.rdir, "report.md") }, { partial: steps.some((s) => s.status === "blocked"), blocked: steps.filter((s) => s.status === "blocked").map((s) => s.step) });
-  // the worth step judged before this list existed: what Bing, suggestions and the captures added is judged now, kept answers are not asked again (else the rule signs none of them)
-  if (fs.existsSync(path.join(ctx.rdir, "phrase-worth.json"))) {
-    try { await (await import("./phrase-worth.mjs")).judgeRun(ctx.pewp, { skillDir: path.join(HERE, "..") }); } catch (e) { console.log("  NOTE the new searches were not judged for worth: " + String(e.message).slice(0, 200)); }
-  }
   return { status: "ok", targets: tfile, report: path.join(ctx.rdir, "report.md"), clusters: targets.clusters.length, steps, validator, requests: req.items.length };
 }
+
+// The worth step judged before this list existed: what Bing, suggestions and the captures added is judged now, kept answers are not asked again (else the rule signs none of them). ask: a test hands in recorded answers
+async function judgeWorth(ctx, { ask } = {}) {
+  if (!fs.existsSync(path.join(ctx.rdir, "phrase-worth.json"))) return;
+  try { await (await import("./phrase-worth.mjs")).judgeRun(ctx.pewp, { skillDir: path.join(HERE, ".."), ...(ask ? { ask } : {}) }); } catch (e) { console.log("  NOTE the new searches were not judged for worth: " + String(e.message).slice(0, 200)); }
+}
+// (search) -> null | why the worth check keeps it out: the business does not sell it, or the searcher is never a client. Its own name is never refused, and a search with no judgment is not refused here (the rule signs it only with one)
+export const refuser = (rows) => { const judged = new Map((rows || []).map((r) => [normQuery(r.phrase), r])); return (q) => { const r = judged.get(normQuery(q)); if (!r || r.brand) return null; return String(r.sells?.value || "").startsWith("no") ? r.sells.value : r.near?.value === "not a client" ? "not a client" : null; }; };
 
 // SKILL-PLAN-1: the searches the capture list asks for. Clusters made before the seeds now approved were approved (clusters.json generatedAt against approved/lock.json
 // seeds.approvedAt; approve.mjs copies approved/seeds.json byte for byte, so the lock holds the approval's time) plan nothing: the approved seeds do. No approved/seeds.json:
@@ -482,7 +496,7 @@ export function captureRequests(ctx, S, o) {
   // PHRASE-WORTH: with judgments held the list follows the sheet's cut: the results pages are the hand list (the sheet's google lines, for a person; none of Bing's),
   // and no seed the client does not sell is typed. A phrase with no judgment counts as "maybe": last.
   const rows = worthOf(ctx.pewp), judged = rows && new Map(rows.map((r) => [normQuery(r.phrase), r])), dropped = {};
-  const refused = (q) => { const r = judged.get(normQuery(q)); if (!r || r.brand) return null; return r.sells.value.startsWith("no") ? r.sells.value : r.near?.value === "not a client" ? "not a client" : null; };
+  const refused = refuser(rows);
   const cut = (list) => !judged ? list : list.filter((q) => { const why = refused(q); if (why) dropped[why] = (dropped[why] || 0) + 1; return !why; })
     .sort((a, b) => { const x = judged.get(normQuery(a)), y = judged.get(normQuery(b)); return x && y ? byWorth(x, y) : x ? -1 : y ? 1 : 0; });
   const sheet = rows && fs.existsSync(path.join(ctx.pewp, "phrases.tsv")) ? readSheet(ctx.pewp) : null, own = sheet && Array.isArray(b.notAsked) ? cut(sheet.filter((l) => l.engine === "claude" && l.kind === "query").map((l) => l.phrase)) : [];

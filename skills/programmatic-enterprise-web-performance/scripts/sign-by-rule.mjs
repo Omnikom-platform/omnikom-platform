@@ -73,8 +73,8 @@ export function judgeTargets(pewp, targets, worth) {
     const r = rows.get(norm(c.primaryQuery)), v = c.volume?.value, seen = r?.evidence || [];
     const number = Number(r?.showings) > 0 || seen.includes("Bing estimate") || (typeof v === "number" ? v > 0 : Array.isArray(v));
     const source = number || seen.length > 0 || (c.seed === true && own.has(norm(c.primaryQuery)));
-    const sells = r?.sells?.value;
-    const why = !source ? "no source for it" : !r ? "the worth check did not judge it" : sells === "yes" || (sells === "maybe" && number) ? null : "the worth check says " + sells + (sells === "maybe" ? " and there is no number" : "");
+    const sells = r?.sells?.value, unread = r?.sells?.source === "fallback" && !(c.seed === true && own.has(norm(c.primaryQuery))); // no answer yet is no answer: a number alone never signs somebody else's search
+    const why = !source ? "no source for it" : !r || unread ? "the worth check did not judge it" : sells === "yes" || (sells === "maybe" && number) ? null : "the worth check says " + sells + (sells === "maybe" ? " and there is no number" : "");
     if (why) notSigned.push({ name: c.primaryQuery, why }); else signed.push(c);
   }
   return { signed, notSigned };
