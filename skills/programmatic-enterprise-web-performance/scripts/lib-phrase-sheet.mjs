@@ -8,6 +8,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { aiLines, intakeOf } from "./lib-ai-intents.mjs";
+import { GENERAL } from "./lib-industry.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const COLUMNS = ["engine", "kind", "template", "audience", "place", "phrase", "vars"];
@@ -57,13 +58,34 @@ export function placesFull(b) {
 // R2: a vocabulary word is a service noun only when its LAST word is in phrase-templates.json "serviceNouns" for the business kind (or the "default" list)
 export function serviceNounsOf(kind, templates = loadTemplates()) { const m = templates.serviceNouns || {}; return new Set((m[String(kind || "").toLowerCase()] || m.default || []).map((x) => String(x).toLowerCase())); }
 export function isServiceNoun(word, kind, templates = loadTemplates()) { const last = clean(word).toLowerCase().split(" ").pop(); return !!last && serviceNounsOf(kind, templates).has(last); }
+// A trade with no file of its own (industry "general") has no list of service words: its services are its trade and what the record says it sells, in the words it is said in.
+// "Chimney sweeping, inspections and repair for homeowners" -> Chimney sweeping, Chimney inspections, Chimney repair; "kitchen and bath remodeling" -> kitchen remodeling, bath
+// remodeling. A bare "repair" takes the thing named before it, else the trade's ("chimney sweep": chimney), else it is no search. loose: a text, where one word alone says too little.
+const CLAUSE = /\s*[;|\u2022]\s*|[.:]\s+|\s+(?:including|such as)\s+/i, TAIL = /\s+(?:for|to|in|at|near|with|that|who|which|from|across|throughout|by|on)\s.*$/i, JOINS = /\s*(?:[,&+]|\/(?=\s*[a-z])|\band\b|\bplus\b|\bor\b|\bas well as\b)\s*/i;
+const LEAD = /^(?:(?:we|our|offers?|offering|provides?|providing|full[- ]service|professional|expert|quality|affordable|all|types?|kinds?|of|other|more|the|an?)\s+)+/i;
+export function saidServices(text, { nouns, thing = [], loose = false }) {
+  const parts = clean(text).split(CLAUSE).flatMap((c) => c.replace(TAIL, "").split(JOINS)).map((p) => clean(p.replace(LEAD, "").replace(/[.!?]+$/, ""))).filter((p) => /[a-z]/i.test(p)), act = (w) => nouns.has(String(w).toLowerCase());
+  return parts.map((p, i) => {
+    const w = p.split(" "), next = (parts[i + 1] || "").split(" ");
+    if (w.length > 1) { if (act(w.at(-1))) thing = w.slice(0, -1); return p; }
+    if (act(p)) return thing.length ? [...thing, p].join(" ") : "";
+    if (/ing$/i.test(p) || /^[A-Z]{2,}$/.test(p)) return p;
+    return next.length > 1 && act(next.at(-1)) ? p + " " + next.at(-1) : loose && parts.length > 1 ? "" : p;
+  }).filter((p) => p && p.split(" ").length <= 5 && !/^(?:are|is|was|were|have|has|do|does|can|will|be|been|makes?|helps?|gets?|you|your|it|its|they|this|that)\b/i.test(p)); // the start of a sentence is no service
+}
+function generalServices(b, given, nouns) {
+  const kind = clean(clean(b?.kind).replace(/[-_]/g, " ")), thing = kind.split(" ").slice(0, -1), said = (text, more) => saidServices(text, { nouns, thing, ...more });
+  const rows = given.flatMap((v, i) => said(v).map((value) => ({ value, source: "answers.services[" + i + "]" })));
+  return [...(kind && kind.split(" ").length <= 5 ? [{ value: kind, source: "answers.kind" }] : []), ...(rows.length ? rows : said(b?.offer, { loose: true }).map((value) => ({ value, source: "answers.offer" })))];
+}
 // the services of the business: an answers "services" list when given, then the vocabulary words that pass R2; [{ value, source }]
 export function servicesOf(b, templates = loadTemplates()) {
   const given = (Array.isArray(b?.services) ? b.services : []).map((s) => clean(typeof s === "string" ? s : s?.name));
   const vocab = (Array.isArray(b?.vocabulary) ? b.vocabulary : []).map(clean);
-  const out = [], seen = new Set();
-  const take = (v, source) => { if (v && isServiceNoun(v, b?.kind, templates) && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); out.push({ value: v, source }); } };
-  given.forEach((v, i) => take(v, "answers.services[" + i + "]"));
+  const out = [], seen = new Set(), general = b?.industry === GENERAL, list = general ? GENERAL : b?.kind;
+  const take = (v, source, said) => { if (v && (said || isServiceNoun(v, list, templates)) && !seen.has(v.toLowerCase())) { seen.add(v.toLowerCase()); out.push({ value: v, source }); } };
+  if (general) for (const s of generalServices(b, given, serviceNounsOf(GENERAL, templates))) take(s.value, s.source, true);
+  else given.forEach((v, i) => take(v, "answers.services[" + i + "]"));
   vocab.forEach((v, i) => take(v, "answers.vocabulary[" + i + "]"));
   return out;
 }
@@ -177,7 +199,7 @@ export function intakeFromBusiness(b, templates = loadTemplates(), knownRivals =
     aiIntake: intakeOf({ ...b, prep: b?.prep && typeof b.prep === "object" ? b.prep : prepOf(b, templates) }, placesFull(b).map((full) => ({ full }))),
     competitors: rivals.filter((x) => x.value),
     noRivalName: rivals.filter((x) => !x.value && x.host).map((x) => x.host),
-    ...(b?.fromRead ? { fromRead: true } : {}),
+    ...(b?.fromRead ? { fromRead: true } : {}), ...(b?.industry === GENERAL ? { general: true } : {}),
     audiences: [...new Set([...(b?.fromRead ? [] : ["buy", "sell"]), "brand", ...(Array.isArray(b?.audiences) ? b.audiences : splitAudiences(b?.audience)).flatMap((w) => keysOf(w, b))])] };
 }
 
@@ -212,6 +234,8 @@ export function buildSheet(intake, templates, producers = []) {
     if (t.audience !== "buy" && t.audience !== "sell" && t.audience !== "brand" && !(intake.audiences || []).includes(t.audience)) continue; // a second audience only when the intake names it
     if (intake.fromRead && (t.audience === "buy" || t.audience === "sell") && !intake.audiences.includes(t.audience) && !t.text.includes("{service}")) continue; // the read names no buyer (or no seller): no line that assumes one; a service search stays
     const names = [...t.text.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    if (intake.general && names.every((n) => n === "place")) continue; // "buy a home {place}": the lines that name nothing of the business are those of homes and brokerages
+    if (t.only === "no-place" && !(intake.general && !intake.places.length)) continue; // a general trade that serves no town is searched without one
     const lack = names.find((n) => (SCALAR.includes(n) ? !intake[n] : !(intake[MULTI[n]] || []).length));
     if (lack) { addMissing(lack, t.text); continue; }
     let combos = [{}];

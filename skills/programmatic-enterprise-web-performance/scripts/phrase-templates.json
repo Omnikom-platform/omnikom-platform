@@ -44,6 +44,14 @@
    "studio",
    "clinic",
    "firm"
+  ],
+  "general": [
+   "service", "services", "contractor", "specialist", "repair", "installation", "cleaning", "lawyer", "attorney", "dentist", "plumber", "electrician",
+   "consultant", "agency", "class", "classes", "lessons", "studio", "clinic", "firm", "company", "repairs", "inspection", "inspections",
+   "sweep", "sweeping", "removal", "replacement", "restoration", "maintenance", "design", "development", "hosting", "tuning", "rental", "rentals",
+   "training", "treatment", "treatments", "therapy", "care", "delivery", "catering", "photography", "coaching", "consulting", "marketing", "management",
+   "printing", "painting", "remodeling", "renovation", "waterproofing", "relining", "grooming", "boarding", "detailing", "towing", "storage", "moving",
+   "planning", "preparation", "audit", "audits", "support", "testing", "sealing", "trimming"
   ]
  },
  "templates": {
@@ -65,6 +73,13 @@
     "kind": "query",
     "audience": "buy",
     "text": "{service} near {place}"
+   },
+   {
+    "id": "g-svc-1",
+    "kind": "query",
+    "audience": "buy",
+    "only": "no-place",
+    "text": "{service}"
    },
    {
     "id": "g-sell-1",
@@ -163,6 +178,13 @@
     "text": "{service} near {place}"
    },
    {
+    "id": "b-svc-1",
+    "kind": "query",
+    "audience": "buy",
+    "only": "no-place",
+    "text": "{service}"
+   },
+   {
     "id": "b-sell-1",
     "kind": "query",
     "audience": "sell",
@@ -214,6 +236,13 @@
     "kind": "query",
     "audience": "buy",
     "text": "{service} {place}"
+   },
+   {
+    "id": "t-svc-1",
+    "kind": "query",
+    "audience": "buy",
+    "only": "no-place",
+    "text": "{service}"
    },
    {
     "id": "t-brand-1",
