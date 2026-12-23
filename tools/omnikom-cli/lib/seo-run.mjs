@@ -21,13 +21,18 @@ const { readRun, writeRun } = await importRepo('skills/programmatic-enterprise-w
 const { plan: positionPlan, loadParts, PositionError, RULE_TEXT } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-position.mjs');   // the rules (site-none, profile-none, not-local) are lib-position.mjs's, never copied here
 const NOT_GIVEN_LINE = 'POSITION: not given (site from the url; profile and reach unknown; every part ON; write it with position.mjs)';
 const { wouldRunLine } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-run-writer.mjs');   // job 9: the "gather missing data" line
-const { rulingCounts, SOURCE_RULED, buildSheet, sheetText } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');   // the one test of "this ruling counts": the sheet (seo station) and this runner use the same; so is the sheet itself (writeSheet below)
+const { rulingCounts, SOURCE_RULED, buildSheet, sheetText, ruleStep, StationError } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');   // the one test of "this ruling counts": the sheet (seo station) and this runner use the same; so is the sheet itself (writeSheet below)
 
 export const STATES = ['RUN', 'SKIPPED', 'BLOCKED', 'WAITING', 'PARTIAL', 'FAILED'];
 export const NOT_RUN = 'NOT RUN';
+// CHAIN-1: a SOURCE step (time-sensitive, or an importer) that ends BLOCKED or FAILED is ruled "not gathered" by the runner itself, so it never stops the run; these steps never are.
+export const AUTO_BY = 'rule, HEAD 2026-12-23';
+const NEVER_RULED = new Set(['snapshot', 'checker', 'intake', 'approve-business', 'seeds', 'research', 'client-profile', 'analysis-judge', 'report-live', 'verify', 'client-copy']);
 export const HELD = 'HELD';   // HOLDCOPY: a step whose manifest entry carries `hold`: never started, never a failure, finished; the row shows the hold's reason. Not in STATES (the counts line names it only when a step is held).
 export const MAX_PARALLEL = 4;     // independent steps in flight at once
 export const LOCK_WAIT_MIN = 30;     // heavy.mjs's own default --wait-min; written here so the runner and heavy.mjs agree on it
+export const LOCK_READ_RETRY_MS = 20000;   // CHAIN-1: the first wait after heavy.mjs could not read its own creation time (then twice and three times this, until the wait bound)
+const LOCK_UNREAD = /^heavy: cannot read this process's creation time \(pwsh\), so the lock could not be checked; refusing to run$/m;
 export const LOCK_SLACK_MS = 60000;  // heavy.mjs ends itself at the wait bound (exit 75); the runner stops it only this long after, if it is stuck
 export const GRACE_MS = 15000;     // after a timeout kill, how long to wait for the process to be gone before naming it and going on
 const MAX_LINE = 2000;
@@ -177,7 +182,7 @@ export function inputsWithoutWriter(manifest, table = WRITTEN_OUTSIDE) {
   return lone;
 }
 
-// ---- the rulings (AB-11): {pewp}/stations/rulings.json, which only `omnikom seo rule` writes; the runner only reads it. A file that is missing is no rulings; one that is not the shape `seo rule` writes
+// ---- the rulings (AB-11): {pewp}/stations/rulings.json, which `omnikom seo rule` writes, and the runner itself for a dead source step (CHAIN-1, ruleDeadSource). A file that is missing is no rulings; one that is not the shape `seo rule` writes
 // (not JSON, or not an object of step id to ruling) is no rulings too, with a one-line problem for the log. Reading never throws.
 export function readRulings(pewp) {
   const file = `${pewp}/stations/rulings.json`;
@@ -334,6 +339,10 @@ export async function runSeo(o) {
   // or skipped because its sources were, and of no step that RAN (that step should have written it)
   const owedByRuling = id => settled.has(id) && (isRuled(id) || (stateOf(id) === 'SKIPPED' && (settled.get(id).entry.rule === SOURCE_RULED || settled.get(id).entry.rule === 'no-key')));
   const ranOwed = id => settled.has(id) && stateOf(id) === 'RUN';
+  const barred = id => offIds.has(id) && planRows.get(id)?.rule === 'beta';   // a reader that is not run by a program for now (engine-parts.json betaSteps)
+  const fromBarred = id => barred(id) || settled.get(id)?.entry?.held === 'nothing';   // ... or a step that had nothing to read because of one
+  // CHAIN-1: every input of the step could only have come from a barred reader and none is there: nothing held, so it is skipped, never blocked (a capture a person or the web reader put there is used)
+  const nothingHeld = step => step.inputs.length > 0 && step.inputs.every((p, i) => { const w = writersOf(step.rawInputs[i]).filter(id => id !== step.id); return liveFiles(p).length === 0 && !runnerWrites(step, p) && w.some(fromBarred) && w.every(id => fromBarred(id) || owedByRuling(id)); });
   // "nothing but ruled sources could have put anything there": every output that is the path, lies under it or lies INSIDE it (the input is a parent folder of the output) belongs to a ruled or skipped-by-D step, there is at least one,
   // and no step that RAN has such an output (the two ran-guards say it twice on purpose: a step that ran should have made the file)
   const writesUnder = (t, raw) => t.rawOutputs.some(x => covers(x, raw));
@@ -341,7 +350,7 @@ export async function runSeo(o) {
   const waivable = (step, raw) => {
     const others = steps.filter(t => t.id !== step.id), w = others.filter(t => writesUnder(t, raw) || writesInside(t, raw)).map(t => t.id);
     const ranUnder = others.some(t => ranOwed(t.id) && writesUnder(t, raw)), ranInside = others.some(t => ranOwed(t.id) && writesInside(t, raw));
-    return w.length > 0 && w.every(owedByRuling) && !ranUnder && !ranInside;
+    return w.length > 0 && w.every(id => owedByRuling(id) || barred(id)) && !ranUnder && !ranInside;
   };
 
   const related = (a, b) => covers(a, b) || covers(b, a);
@@ -430,6 +439,7 @@ export async function runSeo(o) {
       if (lacking.length && step.skipWithoutKey) return { final: { entry: { id: step.id, module: step.module, state: 'SKIPPED', rule: 'no-key', line: `SKIPPED: ${lacking.length === 1 ? 'key' : 'keys'} ${lacking.join(', ')} not set; ${step.skipWithoutKey}`, endedAt: iso(Date.now()) }, how: null, store: true } };
       if (lacking.length) return { final: { entry: blocked(step, `BLOCKED: ${lacking.length === 1 ? 'key' : 'keys'} ${lacking.join(', ')} not set | unblocks: set ${lacking.length === 1 ? 'it' : 'them'} in the environment or pass --env-file with ${lacking.length === 1 ? 'it' : 'them'}`, true), store: true } };
     }
+    if (nothingHeld(step)) return { final: { entry: { id: step.id, module: step.module, state: 'SKIPPED', rule: SOURCE_RULED, held: 'nothing', line: `SKIPPED: nothing held: ${step.inputs.map(p => where(skillDir, p)).join(', ')} comes from a reader that is not run by a program for now, and nobody put it there`, endedAt: iso(Date.now()) }, how: null, store: true } };
     let without = null;   // the inputs of a ruled source this step starts without (listed on its row)
     const missing = inputsMissing(step), waived = missing.filter(({ raw }) => waivable(step, raw)), gone = missing.filter(g => !waived.includes(g));
     if (waived.length) without = waived.map(({ raw }) => raw);
@@ -481,11 +491,23 @@ export async function runSeo(o) {
     save();
     const readsSheet = step.inputs.some(p => runnerWrites(step, p));
     if (readsSheet) { readers.add(step.id); remakeSheet(); }   // VE-3a (A1): after the RUNNING save, so the sheet is never older than the run log (client-profile.mjs blocks on that); an OPEN station is the step's own matter (A2)
-    const r = await runStep(guard, argv, { cwd: skillDir, env: childEnv, timeout: Math.round(step.timeoutMinutes * 60000), graceMs, kill, listProcs, lock });
+    const logPath = `${pewp}/seo-run/${step.id}.log`, cmdLine = `$ ${argv.map(a => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')}\n`;
+    // CHAIN-1: a busy laptop can keep heavy.mjs from reading its own creation time (exit 75, nothing ran): wait and try this same step again, one log line per try, up to the wait bound. No other end is tried again.
+    const tries = [];
+    let r, unread = false;
+    for (let n = 1; ; n++) {
+      r = await runStep(guard, argv, { cwd: skillDir, env: childEnv, timeout: Math.round(step.timeoutMinutes * 60000), graceMs, kill, listProcs, lock });
+      if (!(step.heavy && r.status === 75 && LOCK_UNREAD.test(r.stderr || ''))) break;
+      const wait = (o.lockReadRetryMs === undefined ? LOCK_READ_RETRY_MS : o.lockReadRetryMs) * Math.min(n, 3);
+      unread = Date.now() - startMs + wait > lockWaitMin * 60000;
+      tries.push(`try ${n}: heavy.mjs could not read its creation time (pwsh), nothing ran; ${unread ? 'the wait bound is reached' : `again in ${wait / 1000} s`}\n`);
+      writeFileSync(logPath, cmdLine + tries.join(''));
+      if (unread) break;
+      await new Promise(res => setTimeout(res, wait));
+    }
     readers.delete(step.id);   // the reader has ended: later saves leave the sheet as it is
     const out = redact(r.stdout || '', secrets), err = redact(r.stderr || '', secrets);
-    const logPath = `${pewp}/seo-run/${step.id}.log`;
-    writeFileSync(logPath, `$ ${argv.map(a => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')}\n--- stdout\n${out}\n--- stderr\n${err}\n`);
+    writeFileSync(logPath, `${cmdLine}${tries.join('')}--- stdout\n${out}\n--- stderr\n${err}\n`);
     const done = { ...base, endedAt: iso(Date.now()), logFile: logPath };
     // the machine lock was not free within the wait bound (heavy.mjs ended 75 saying so, or never spoke and the runner stopped it): the step never ran. A state the run can be resumed from, not a failure.
     const ramRefused = r.status === 75 && /^heavy: refused: .*Nothing was run\.$/m.test(err);   // heavy.mjs "refused:" is the RAM wait that ran out (it holds the lock then), not a lock wait
@@ -496,6 +518,7 @@ export async function runSeo(o) {
       const what = r.waitedOut ? `waited ${secs} s for the machine lock; heavy.mjs never said it held the machine lock within ${lockWaitMin} min, so the step was stopped (it may have started; see its log)` : ramRefused ? `waited ${secs} s for free RAM and the step was not run (${said})` : `waited ${secs} s for the machine lock and the step was not run (${said})`;
       return { ...done, state: 'BLOCKED', exit: r.status, line: null, reason: `BLOCKED: ${what} | unblocks: the machine being free; run seo resume again`, outside: false };
     }
+    if (unread) return { ...done, state: 'BLOCKED', exit: r.status, line: null, reason: `BLOCKED: waited ${Math.round((Date.now() - startMs) / 1000)} s: heavy.mjs could not read this process's creation time (pwsh) in ${tries.length} tries, so the lock was not checked and the step was not run | unblocks: the machine being free; run seo resume again`, outside: false };
     if (r.error && r.status === null && !r.timedOut) return { ...done, state: 'FAILED', exit: null, line: null, reason: `could not run: ${redact(String(r.error.message || r.error), secrets).slice(0, 300)}` };
     if (r.timedOut) return { ...done, state: 'FAILED', exit: r.status, timedOut: true, line: clip(redact(lastLine(err) || lastLine(out) || '', secrets) || null), ...(r.leftover.length ? { leftover: r.leftover } : {}), reason: r.leftover.length ? `timeout after ${step.timeoutMinutes} min; the process tree did not exit after the kill (pids ${r.leftover.join(', ')})` : `timeout after ${step.timeoutMinutes} min, the process tree was stopped` };
     const code = r.status === null ? -1 : r.status;
@@ -555,10 +578,32 @@ export async function runSeo(o) {
   const hostsBusy = new Set();
   let heavyBusy = false, workBusy = false;
   const hostKey = s => (s.hits === 'none' ? null : s.hits);
+  // the one writer of the automatic rulings. The file is read again first: `seo rule` may have written meanwhile; one that cannot be read is left as it is.
+  const writeRuling = (id, ruling) => {
+    const put = v => { if (ruling) v[id] = ruling; else delete v[id]; return v; };
+    put(rulings);
+    const now = readRulings(pewp);
+    if (now.problem) return;
+    mkdirSync(`${pewp}/stations`, { recursive: true });
+    writeFileSync(`${pewp}/stations/rulings.json`, JSON.stringify(put(now.rulings), null, 1) + '\n');
+  };
+  // CHAIN-1: a dead source never stops the run. A ruling that already counts stands (a person's too); a later run that gathers the step takes the automatic one away.
+  const ruleDeadSource = (step, entry) => {
+    const mine = rulingOf(rulings, step.id);
+    if (entry.state === 'RUN') { if (mine?.by === AUTO_BY) writeRuling(step.id, null); return; }
+    const def = o.manifest.steps.find(x => x.id === step.id);
+    if ((entry.state !== 'BLOCKED' && entry.state !== 'FAILED') || NEVER_RULED.has(step.id) || !(def?.kind === 'time-sensitive' || /-import$/.test(step.id)) || planRows.get(step.id)?.mode === 'BLOCKED') return;   // BLOCKED by the plan = a question for a person, not a dead source
+    const rows = steps.filter(s => settled.has(s.id)).map(s => rowFor(s.id)), row = rows.find(r => r.id === step.id);
+    if (rulingCounts(mine, row, def, stateOf)) return;
+    try {
+      writeRuling(step.id, ruleStep(o.manifest, rows, rulings, { step: step.id, why: `${entry.state === 'FAILED' ? 'broken: ' : ''}${row.detail}`, by: AUTO_BY })[step.id]);
+    } catch (e) { if (!(e instanceof StationError)) throw e; }   // it only waits for another step, or it is an approval
+  };
   const settle = (step, final) => {
     settled.set(step.id, final);
     if (final.store && final.entry) entries.set(step.id, final.entry);
     pending.delete(step.id);
+    if (final.entry && (final.store || final.how === 'already done')) ruleDeadSource(step, final.entry);
     if (o.writer) o.writer.settle(step, final.how === 'already done' ? { ...final.entry, kept: true } : final.entry);   // job 5a: the one place every step ends goes to the board too (the writer queues, never throws)
     save();
   };

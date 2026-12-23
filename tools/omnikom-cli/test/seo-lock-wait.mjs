@@ -67,6 +67,21 @@ export async function seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }) {
     check('seo run lock wait: a step that ran under a heavy.mjs that never said "running" is stopped, and the report says heavy.mjs never said it held the lock, not "not run" [seo-lock-wait]', row(r, 'hang').state === 'BLOCKED' && mp > 0 && /never said it held the machine lock/.test(md) && !/was not run/.test(md), md + ' pid ' + mp);
     if (mp > 0 && pidAlive(mp)) guard.killTree(mp);
 
+    // ---- C5: heavy.mjs cannot read its own creation time on a busy laptop (exit 75, nothing ran): wait and try the SAME step again, one log line per try, BLOCKED (never FAILED) only past the wait bound
+    const tries = s2 => (existsSync(s2.record + '.noread') ? readFileSync(s2.record + '.noread', 'utf8').length : 0);
+    const stepLog = (s2, id) => readFileSync(join(s2.pewp, 'seo-run', id + '.log'), 'utf8');
+    s = site(M(S('hv', { timeoutMinutes: 5 })));
+    r = await run(s, { SEO_FIXTURE_HEAVY_NOREAD: '2' }, { lockWaitMin: 1, lockReadRetryMs: 50 });
+    check('seo run lock wait: a creation time that cannot be read twice is tried again and the step RUNs [seo-lock-wait]', row(r, 'hv').state === 'RUN' && r.exit === 0 && tries(s) === 3, JSON.stringify(row(r, 'hv')) + ' tries ' + tries(s));
+    const noread = row(r, 'hv').state === 'RUN' ? stepLog(s, 'hv').split('\n').filter(l => /^try \d+: .*creation time.*again in/.test(l)) : [];
+    check('seo run lock wait: each try is one line in the step log, the waits growing (20 s, 40 s, 60 s, here scaled) [seo-lock-wait]', noread.length === 2 && noread[0].includes('again in 0.05 s') && noread[1].includes('again in 0.1 s'), JSON.stringify(noread));
+    s = site(M(S('hv', { timeoutMinutes: 5 })));
+    r = await run(s, { SEO_FIXTURE_HEAVY_NOREAD: '999' }, { lockWaitMin: 0.3, lockReadRetryMs: 2000 });
+    check('seo run lock wait: a creation time that can never be read ends BLOCKED at the wait bound with that reason, not FAILED, after more than one try [seo-lock-wait]', row(r, 'hv').state === 'BLOCKED' && r.exit === 0 && /creation time/.test(row(r, 'hv').detail) && tries(s) > 1 && tries(s) < 20, JSON.stringify(row(r, 'hv')) + ' tries ' + tries(s));
+    s = site(M(S('hv', { timeoutMinutes: 5 })));
+    r = await run(s, { SEO_FIXTURE_HEAVY_OTHER75: '1' }, { lockWaitMin: 1, lockReadRetryMs: 50 });
+    check('seo run lock wait: another exit 75 is not tried again: FAILED as before, one try [seo-lock-wait]', row(r, 'hv').state === 'FAILED' && tries(s) === 1, JSON.stringify(row(r, 'hv')) + ' tries ' + tries(s));
+
     // ---- C3: a step that really runs past its limit is still stopped and reported FAILED (timeout), after a wait too
     for (const hold of ['0', '3000']) {
       s = site(M(S('hang', { script: 'scripts/hang.mjs', args: ['--id', 'hang', '--pidfile', '{work}/pid'], timeoutMinutes: 0.08 })));

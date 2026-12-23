@@ -184,7 +184,7 @@ export function plan(position, switches, manifest, parts) {
   const { fired, notes } = rulesOf(position);
   const partRows = list.map((p) => applies(p, position, rows, list));
   // the line that turns ONE step off by beta for one part: the whole part is beta-off, or the part is ON on its own (never over a manager's word) and names the step in betaSteps
-  const betaLine = (p, a, id) => (a.rule === "beta" ? a.reason : a.on && a.by !== "manager" && isObj(p.betaSteps) && typeof p.betaSteps[id] === "string" ? p.betaSteps[id] : null);
+  const betaLine = (p, a, id) => (a.rule === "beta" ? (isObj(p.betaSteps) && typeof p.betaSteps[id] === "string" ? p.betaSteps[id] : a.reason) : a.on && a.by !== "manager" && isObj(p.betaSteps) && typeof p.betaSteps[id] === "string" ? p.betaSteps[id] : null);
   const steps = [];
   for (const s of (isObj(manifest) && Array.isArray(manifest.steps)) ? manifest.steps : []) {
     const mine = partRows.filter((_, i) => list[i].steps.includes(s.id)), mineParts = list.filter((p) => p.steps.includes(s.id)), betaLines = mine.map((a, i) => betaLine(mineParts[i], a, s.id)), halves = mine.filter((a) => !a.on).map((a) => ({ part: a.id, rule: a.rule, reason: a.reason }));
@@ -193,7 +193,7 @@ export function plan(position, switches, manifest, parts) {
     const forced = mine.filter((a) => a.by === "manager" && a.on);
     if (rule && !forced.length) steps.push(row("OFF", rule, RULE_TEXT[rule], "rule"));
     else if (rule && forced.every((a) => a.blocked)) steps.push(row("BLOCKED", rule, forced[0].blocked, "manager"));
-    else if (mine.length && betaLines.every(Boolean)) steps.push(row("OFF", "beta", betaLines[0], "rule"));
+    else if (betaLines.some(Boolean) && mine.every((a, i) => betaLines[i] || !a.on)) steps.push(row("OFF", "beta", betaLines.find(Boolean), "rule"));   // every part it serves is off or bars it: a rule that turns one part off never brings a barred reader back
     else if (mine.length && mine.every((a) => !a.on && a.by === "manager")) steps.push(row("OFF", null, mine[0].reason, "manager"));
     else steps.push(row("ON", forced.length ? forced[0].rule : null, forced.length ? forced[0].reason : null, forced.length ? "manager" : null, halves));
   }

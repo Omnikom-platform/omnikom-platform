@@ -158,7 +158,7 @@ const seoVerb = async ctx => {
     fresh: Boolean(f.fresh), envFile: f['env-file'] !== undefined ? resolve(f['env-file']) : defaultEnvIfThere(ctx), env: ctx.env,
     heavyScript: (ctx.seo && ctx.seo.heavyScript) || join(homedir(), '.claude', 'scripts', 'heavy.mjs'),
     kill: ctx.seo && ctx.seo.killTree, listProcs: ctx.seo && ctx.seo.listProcs, graceMs: ctx.seo && ctx.seo.graceMs,   // tests only: a killer that does nothing, a short grace
-    lockWaitMin: ctx.seo && ctx.seo.lockWaitMin, lockSlackMs: ctx.seo && ctx.seo.lockSlackMs,   // tests only: a short wait for the machine lock
+    lockWaitMin: ctx.seo && ctx.seo.lockWaitMin, lockSlackMs: ctx.seo && ctx.seo.lockSlackMs, lockReadRetryMs: ctx.seo && ctx.seo.lockReadRetryMs,   // tests only: a short wait for the machine lock
   });
   const data = held ? await held.finish(work) : await work;
   // MONTHLY-RUN: the end of a client's first full run measures once, the baseline omnikom improve is compared with (a run that waits or failed has not ended)
@@ -275,6 +275,8 @@ export function seoText(obj, env) {
       for (const m of r.more) out.push(`${' '.repeat(8 + 1 + idw + 1 + mw + 1)}${m}`);
     }
     out.push(`counts: ${[...STATES, NOT_RUN, ...(d.counts[HELD] ? [HELD] : [])].map(s => `${s} ${d.counts[s]}`).join(', ')} (of ${d.total} steps)`);
+    const broken = d.steps.filter(r => r.state === 'FAILED' && r.ruling).map(r => r.id);   // CHAIN-1: the run went on past a broken program; nobody takes it for missing data
+    if (broken.length) out.push(`broken (a program failed, this is not missing data): ${broken.join(', ')}`);
     if (obj.command !== 'seo status' && d.notGathered > 0) out.push(`not gathered by ruling ${d.notGathered}`);   // AB-11: ruled not gathered, or skipped because every source was
     if (d.skippedBy && d.skippedBy.rule > 0) out.push(`SKIPPED by rule ${d.skippedBy.rule}, SKIPPED by script ${d.skippedBy.script}`);
     for (const [name, m] of Object.entries(d.modules)) out.push(`module ${name}: ${[...STATES, NOT_RUN, HELD].filter(s => m[s]).map(s => `${m[s]} ${s}`).join(', ')} (of ${m.total})`);

@@ -23,12 +23,13 @@ const OFF_WHEN = {
   "not-local": ["maps", "directories"],
 };
 // the steps that serve no part: they always run
-const ENGINE_STEPS = ["doctor", "vantage", "intake", "classify", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "verify-ai", "client-copy", "client-copy-pdf", "page-plan", "approve-targets", "approve-plan", "confirm-profile", "audit-writer", "business-read", "phrase-worth"];
+const ENGINE_STEPS = ["doctor", "intake", "classify", "approve-business", "seeds", "approve-seeds", "research-plan", "approve-cost", "targets-validate", "client-profile", "analysis-judge", "report-live", "verify", "verify-ai", "client-copy", "client-copy-pdf", "page-plan", "approve-targets", "approve-plan", "confirm-profile", "audit-writer", "business-read", "phrase-worth"];
 
 // the words of the beta key per part (owner 2026-12-06 for forums; 2026-12-08 for maps): betaWhy on the part row of engine-parts.json, word for word
 const BETA_WHY = {
   forums: "Reddit is not in the beta (owner 2026-12-06); it comes back when the beta key is removed from engine-parts.json and REDDIT_TOKEN is set",
   maps: "Maps is not in the beta (owner: it opens later, by a measurement); it comes back when the beta key is removed from engine-parts.json",
+  barred: "Not read by a program for now: Google, maps, assistants and directories are read by a person or not at all (HEAD, 23 December 2026).",   // CHAIN-1: the 14 readers a program does not run for now (betaSteps in every part that holds them)
   sitting: "The hand sitting for AI answers is not in the beta; the AI answers come from the two engineered prompts (owner 2026-12-06 12:09).",   // the hand sitting for AI answers (owner 2026-12-06 12:09; HEAD 2026-12-08 11:38): betaSteps on part ai, for ai-count and ai-import only
 };
 const place = (id, city, state, profile, kind = "branch") => ({ id, kind, city, state, address: kind === "branch" ? "1 Test Way" : null, profile });
@@ -64,6 +65,7 @@ const MANIFEST = { steps: [
   step("city-centres", ["not-local"]), step("local-grid-plan", ["not-local"]), step("local-grid-import", ["not-local"]), step("capture-directories", ["not-local"]),
   step("capture-maps"), step("local"), step("capture-collect"), step("collect-reviews"),
 ] };
+const BARRED = ["vantage", "google-crawl", "capture-collect", "collect-demand", "collect-serp", "collect-trends", "collect-social", "collect-ads", "collect-index", "ai-ask", "capture-maps", "collect-maps", "capture-directories", "collect-reviews"];
 const SITE_STEPS = ["snapshot", "psi", "crux", "checker", "search-console", "index-import", "authority-anchors"];
 const LOCAL_STEPS = ["city-centres", "local-grid-plan", "local-grid-import", "capture-directories"];
 
@@ -162,13 +164,12 @@ async function scenarios(dir, fault) {
   eq("plan: noProfile turns off the listing part only", off(p.noProfile.parts), ["listing"]);
   eq("plan: noProfile turns off no whole step (the own-listing half is stated by the step)", off(p.noProfile.steps), []);
   eq("plan: noProfile writes the finding has no Google business profile", p.noProfile.findings.map((f) => f.text), ["has no Google business profile"]);
-  check("plan: capture-maps stays ON for noProfile and lists its listing half as not applicable (and its maps half as beta)", row(p.noProfile.steps, "capture-maps").mode === "ON" && J(row(p.noProfile.steps, "capture-maps").halves.map((h) => [h.part, h.rule])) === J([["maps", "beta"], ["listing", "profile-none"]]), J(row(p.noProfile.steps, "capture-maps")));
+  check("plan: capture-maps is a barred reader: OFF by beta with the bar line for noProfile, notLocal and notLocalOffice, so a part a rule turns off never brings it back", [p.noProfile, p.notLocal, p.notLocalOffice].every((x) => ((r) => r.mode === "OFF" && r.rule === "beta" && r.reason === BETA_WHY.barred)(row(x.steps, "capture-maps"))), J([p.noProfile, p.notLocal, p.notLocalOffice].map((x) => row(x.steps, "capture-maps"))));
   eq("plan: notLocal turns off maps and directories", off(p.notLocal.parts), ["directories", "maps"]);
   eq("plan: notLocal turns off the four local steps whole", off(p.notLocal.steps), [...LOCAL_STEPS].sort());
-  check("plan: capture-maps and local stay ON for notLocal and list the maps half as not applicable: not-local", ["capture-maps", "local"].every((id) => row(p.notLocal.steps, id).mode === "ON" && row(p.notLocal.steps, id).halves.some((h) => h.part === "maps" && h.rule === "not-local")), J(["capture-maps", "local"].map((id) => row(p.notLocal.steps, id))));
+  check("plan: local stays ON for notLocal and lists the maps half as not applicable: not-local", row(p.notLocal.steps, "local").mode === "ON" && row(p.notLocal.steps, "local").halves.some((h) => h.part === "maps" && h.rule === "not-local"), J(row(p.notLocal.steps, "local")));
   eq("plan: notLocalOffice keeps the listing part ON", row(p.notLocalOffice.parts, "listing").mode, "ON");
   eq("plan: notLocalOffice (a branch) keeps directories ON and its maps part is OFF by beta only, never by not-local (MAPS-PLACE)", [row(p.notLocalOffice.parts, "directories").mode, row(p.notLocalOffice.parts, "maps").mode, row(p.notLocalOffice.parts, "maps").rule], ["ON", "OFF", "beta"]);
-  check("plan: notLocalOffice capture-maps lists only its maps half", J(row(p.notLocalOffice.steps, "capture-maps").halves.map((h) => h.part)) === J(["maps"]), J(row(p.notLocalOffice.steps, "capture-maps")));
   eq("plan: online, no profile, site: local halves are maps, listing, directories", row(p.online.steps, "local").halves.map((h) => h.part), ["maps", "listing", "directories"]);
   eq("plan: online, no profile, no site: local halves are maps, site-checks, listing, directories", row(plan({ ...FIX.online, site: "none" }).steps, "local").halves.map((h) => h.part), ["maps", "site-checks", "listing", "directories"]);
   eq("plan: unknownProfile turns nothing off", off(p.unknownProfile.parts), []);
@@ -195,7 +196,7 @@ async function scenarios(dir, fault) {
   eq("manager: the step row carries the manager's reason", row(mOff.steps, "snapshot").reason, "OFF BY MANAGER: the site is being rebuilt");
   const mOff2 = plan(FIX.full, [sw("maps", "off", "no grid for this client"), sw("listing", "off", "no listing either")]);
   eq("manager: capture-maps is OFF only when both of its parts are off", row(mOff2.steps, "capture-maps").mode, "OFF");
-  eq("manager: capture-maps stays ON when only one of its parts is off", row(plan(FIX.full, [sw("maps", "off", "no grid for this client")]).steps, "capture-maps").mode, "ON");
+  eq("manager: a barred capture-maps stays OFF by beta when the manager turns only the maps part off", row(plan(FIX.full, [sw("maps", "off", "no grid for this client")]).steps, "capture-maps").rule, "beta");
   const mOn = plan(FIX.noSite, [sw("site-checks", "on", "the site goes live Monday")]);
   eq("manager: ON over site-none with no url makes snapshot BLOCKED", row(mOn.steps, "snapshot").mode, "BLOCKED");
   eq("manager: the BLOCKED step names the question", row(mOn.steps, "snapshot").reason, "needs position.site: give the live url");
@@ -220,13 +221,16 @@ async function scenarios(dir, fault) {
   eq("real: noSite turns off the nine site steps", off(real(FIX.noSite).steps), sorted(SITE_REAL));
   eq("real: noProfile turns off no whole step", off(real(FIX.noProfile).steps), []);
   eq("real: notLocal turns off the seven local-area steps", off(real(FIX.notLocal).steps), sorted(LOCAL_REAL));
-  eq("real: notLocalOffice (a branch) turns off none of the six by rule; only the maps half is off (beta); its own listing stays ON in local", [off(real(FIX.notLocalOffice).steps), row(real(FIX.notLocalOffice).steps, "capture-maps").halves.map((h) => h.part), row(real(FIX.notLocalOffice).steps, "local").mode], [[], ["maps"], "ON"]);
+  eq("real: notLocalOffice (a branch) turns off none of the six by rule; capture-maps is barred (beta); its own listing stays ON in local", [off(real(FIX.notLocalOffice).steps), row(real(FIX.notLocalOffice).steps, "capture-maps").rule, row(real(FIX.notLocalOffice).steps, "local").mode], [[], "beta", "ON"]);
   eq("real: unknownProfile turns no step off", off(real(FIX.unknownProfile).steps), []);
   eq("real: online turns off the seven local-area steps", off(real(FIX.online).steps), sorted(LOCAL_REAL));
   eq("real: siteOnly (an old run folder) turns off the nine site steps", off(real(FIX.siteOnly).steps), sorted(SITE_REAL));
   eq("real: no position turns no step off", off(real(null).steps), []);
   eq("real: no site and not local together turn off both lists", off(real({ ...FIX.noSite, reach: "country", places: [place("p1", "Fakeville", "CA", URL1, "served")] }).steps), sorted([...SITE_REAL, ...LOCAL_REAL]));
-  check("real: local, capture-collect and collect-reviews are ON in every fixture; capture-maps is OFF exactly in notLocal and online", Object.entries(FIX).every(([name, f]) => ["local", "capture-collect", "collect-reviews"].every((id) => row(real(f).steps, id).mode === "ON") && (row(real(f).steps, "capture-maps").mode === "OFF") === ["notLocal", "online"].includes(name)), Object.entries(FIX).map(([name, f]) => name + ":" + row(real(f).steps, "capture-maps").mode).join(" "));
+  check("real: local is ON in every fixture; capture-collect, collect-reviews and capture-maps are OFF in every fixture (barred, or off by the position's own rule)", Object.values(FIX).every((f) => row(real(f).steps, "local").mode === "ON" && ["capture-collect", "collect-reviews", "capture-maps"].every((id) => row(real(f).steps, id).mode === "OFF")), Object.entries(FIX).map(([name, f]) => name + ":" + ["local", "capture-collect", "collect-reviews", "capture-maps"].map((id) => row(real(f).steps, id).mode).join("/")).join(" "));
+  eq("real: CHAIN-1 the steps OFF with the bar line are exactly the 14 barred readers", real(FIX.full).steps.filter((s) => s.reason === BETA_WHY.barred).map((s) => s.id).sort(), [...BARRED].sort());
+  check("real: CHAIN-1 a manager ON over a barred reader's part runs it again", row(real(FIX.full, [sw("serp", "on", "a person reads it now")]).steps, "collect-serp").mode === "ON", J(row(real(FIX.full, [sw("serp", "on", "a person reads it now")]).steps, "collect-serp")));
+  check("real: CHAIN-1 a no-site business runs no barred reader either (the index part off by site-none does not bring capture-collect back)", BARRED.every((id) => row(real(FIX.noSite).steps, id).mode === "OFF"), J(BARRED.filter((id) => row(real(FIX.noSite).steps, id).mode !== "OFF")));
   eq("real: the plan has one row per step of pipeline.json, in its order", real(FIX.full).steps.map((s) => s.id), pipeIds);
   // EXACT BOTH WAYS for a named exception: the parts the rule leaves ON must EQUAL the named list; every other step and rule: the rule turns off every part the step serves
   const keptOf = (s, r) => PARTS.filter((p) => p.steps.includes(s.id) && !p.offWhen.includes(r)).map((p) => p.id).sort();
@@ -259,10 +263,10 @@ async function scenarios(dir, fault) {
     check("MB3: a beta-off part with no betaWhy, a blank one or a non-text one is refused, naming the part", [e0, e1, e2].every((e) => e instanceof L.PositionError && /maps/.test(e.message) && /betaWhy/.test(e.message)), J([e0 && e0.message, e1 && e1.message, e2 && e2.message]));
     for (const [name, pos] of [["a local business with a site", FIX.full], ["a business with no site", FIX.noSite]]) {
       const rs = real(pos).steps;
-      check("MB4: " + name + ": the grid steps are OFF by beta with the maps line, never BLOCKED", GRID_ONLY.every((id) => row(rs, id).mode === "OFF" && row(rs, id).rule === "beta" && row(rs, id).reason === BETA_WHY.maps && row(rs, id).by === "rule"), J(GRID_ONLY.map((id) => row(rs, id))));
+      check("MB4: " + name + ": the grid steps are OFF by beta, never BLOCKED; collect-maps with the bar line, the others with the maps line", GRID_ONLY.every((id) => row(rs, id).mode === "OFF" && row(rs, id).rule === "beta" && row(rs, id).reason === (id === "collect-maps" ? BETA_WHY.barred : BETA_WHY.maps) && row(rs, id).by === "rule"), J(GRID_ONLY.map((id) => row(rs, id))));
       const cm = row(rs, "capture-maps"), lc = row(rs, "local");
-      check("MB5: " + name + ": capture-maps and local stay ON (not BLOCKED by local-grid-plan); capture-maps lists its maps half as beta", cm.mode === "ON" && lc.mode === "ON" && cm.halves.some((h) => h.part === "maps" && h.rule === "beta" && h.reason === BETA_WHY.maps), J([cm, lc.mode]));
-      eq("MB6: " + name + ": the steps OFF by beta are exactly the four grid steps, forums and the two hand-sitting steps (HC)", rs.filter((s) => s.mode === "OFF" && s.rule === "beta").map((s) => s.id).sort(), [...GRID_ONLY, "forums", "ai-count", "ai-import"].sort());
+      check("MB5: " + name + ": capture-maps is OFF with the bar line; local stays ON (not BLOCKED by local-grid-plan)", cm.mode === "OFF" && cm.rule === "beta" && cm.reason === BETA_WHY.barred && lc.mode === "ON", J([cm, lc.mode]));
+      eq("MB6: " + name + ": the steps OFF by beta are exactly the four grid steps, forums, the two hand-sitting steps (HC) and the barred readers (CHAIN-1)", rs.filter((s) => s.mode === "OFF" && s.rule === "beta").map((s) => s.id).sort(), [...new Set([...GRID_ONLY, "forums", "ai-count", "ai-import", ...BARRED.filter((id) => !(name.includes("no site") && ["google-crawl", "collect-index"].includes(id)))])].sort());
     }
     const rl = real(FIX.noSite, [sw("maps", "on", "serves three towns")]).steps;
     check("MB7: a manager ON over the beta key runs the grid steps again", GRID_ONLY.every((id) => row(rl, id).mode === "ON"), J(GRID_ONLY.map((id) => row(rl, id).mode)));
@@ -275,13 +279,13 @@ async function scenarios(dir, fault) {
   // --- HC: the hand sitting for AI answers is not in the beta (owner 2026-12-06 12:09; HEAD 2026-12-08 11:38): part ai keeps its pill ON and its three engine steps, and names ai-count and ai-import in betaSteps with one line; plan() turns just those two steps OFF by beta, so they are SKIPPED with the line, never BLOCKED for the sitting, and the steps after them are not chained to it
   {
     const ap = () => PARTS.find((p) => p.id === "ai"), HOLD = ["ai-count", "ai-import"], KEEP = ["ai-prompt", "ai-lock", "ai-ask"];
-    check("HC1: part ai names exactly ai-count and ai-import in betaSteps, each with the hand-sitting line word for word, and has no whole-part beta key", J(Object.keys(ap().betaSteps || {}).sort()) === J(HOLD) && HOLD.every((id) => ap().betaSteps[id] === BETA_WHY.sitting) && ap().beta === undefined, J(ap()));
+    check("HC1: part ai names exactly ai-ask (the bar line, CHAIN-1), ai-count and ai-import (the hand-sitting line) in betaSteps, word for word, and has no whole-part beta key", J(Object.keys(ap().betaSteps || {}).sort()) === J(["ai-ask", ...HOLD]) && ap().betaSteps["ai-ask"] === BETA_WHY.barred && HOLD.every((id) => ap().betaSteps[id] === BETA_WHY.sitting) && ap().beta === undefined, J(ap()));
     const pill = L.applies("ai", FIX.full, [], PARTS);
     check("HC2: part ai stays ON as a pill (no rule, no reason, not blocked)", pill.on === true && pill.mode === "ON" && pill.rule === null && pill.reason === null && pill.by === null && pill.blocked === null, J(pill));
     for (const [name, pos] of [["a local business with a site", FIX.full], ["a business with no site", FIX.noSite]]) {
       const rs = real(pos).steps;
       check("HC3: " + name + ": ai-count and ai-import are OFF by beta with the hand-sitting line, never BLOCKED", HOLD.every((id) => row(rs, id).mode === "OFF" && row(rs, id).rule === "beta" && row(rs, id).reason === BETA_WHY.sitting && row(rs, id).by === "rule"), J(HOLD.map((id) => row(rs, id))));
-      check("HC4: " + name + ": ai-prompt, ai-lock and ai-ask stay ON; report-live and verify are ON, not chained to the sitting", [...KEEP, "report-live", "verify"].every((id) => row(rs, id).mode === "ON"), J([...KEEP, "report-live", "verify"].map((id) => [id, row(rs, id).mode])));
+      check("HC4: " + name + ": ai-prompt and ai-lock stay ON, ai-ask is barred; report-live and verify are ON, not chained to the sitting", ["ai-prompt", "ai-lock", "report-live", "verify"].every((id) => row(rs, id).mode === "ON") && row(rs, "ai-ask").rule === "beta", J([...KEEP, "report-live", "verify"].map((id) => [id, row(rs, id).mode])));
     }
     check("HC5: the manifest still chains ai-import to ai-count and report-live and verify to them (the plan skips the sitting, the chain is not cut)", PIPELINE.steps.find((s) => s.id === "ai-import").dependsOn.includes("ai-count") && PIPELINE.steps.find((s) => s.id === "report-live").dependsOn.includes("ai-import") && PIPELINE.steps.find((s) => s.id === "verify").dependsOn.includes("ai-count"), "a dependsOn changed");
     const mon = real(FIX.full, [sw("ai", "on", "a hand sitting is booked")]).steps, moff = real(FIX.full, [sw("ai", "off", "no assistants for this client")]).steps;

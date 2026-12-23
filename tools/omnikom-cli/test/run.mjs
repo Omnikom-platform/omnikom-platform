@@ -18,6 +18,7 @@ import { withEnvTests } from './with-env.mjs';
 import { heavyRemoteTests } from './heavy-remote.mjs';
 import { seoRunTests, RULE_ENGINE_FILES } from './seo-run.mjs';
 import { seoLockWaitTests } from './seo-lock-wait.mjs';
+import { seoDeadSourceTests } from './seo-dead-source.mjs';
 import { seoSheetAgeTests } from './seo-sheet-age.mjs';
 import { seoMapsNaTests } from './seo-maps-na.mjs';
 import { seoRunOrderTests } from './seo-run-order.mjs';
@@ -2038,7 +2039,7 @@ const PERSON = n => ({ 'member-a1': '00000000-0000-0000-0000-0000000000a1' })[n]
 
 // --modules <name,...> (laptop proof, test/mutate.mjs --own-baseline): runs only the named parts of the units list below (the names are the function names, in the
 // order they run) and, when named, database. No flag: every part, as before. An unknown name is a usage error (exit 2) before anything runs.
-const MODULE_FILE = { partPlanTests: 'part-plan', entities: 'entities', truthTests: 'truth', checkTargetsTests: 'check-targets', stagingProbeTests: 'staging-probe', trainTests: 'train', selectTests: 'select', ciGuardTests: 'ci-guard', units: 'run', toolsAndCi: 'run', impactStampHooksTests: 'impact-stamp-hooks', toolkitTests: 'toolkit', journeyTests: 'journey', browserLockMsgTests: 'browser-lock-msg', mutateRunTests: 'mutate-run', withEnvTests: 'with-env', heavyRemoteTests: 'heavy-remote', seoRunTests: 'seo-run', seoLockWaitTests: 'seo-lock-wait', seoSheetAgeTests: 'seo-sheet-age', seoMapsNaTests: 'seo-maps-na', seoRunOrderTests: 'seo-run-order', improveTests: 'improve', wrapTests: 'wrap', registryTests: 'registry', onePerLineTests: 'one-per-line.test', sessionCheckTests: 'session-check', usageTests: 'usage', tunnelsTests: 'tunnels', ciWatchTests: 'ci-watch', takeTests: 'take', pushTests: 'push', takeKeysTests: 'take-keys', takeJointTests: 'take-joint.test', runSinkTests: 'run-sink', skillCheckTests: 'skill-check', sessionTests: 'session', probeTests: 'probe', heldImportTests: 'held-import.test' };   // --only <file>: the test file each part comes from
+const MODULE_FILE = { partPlanTests: 'part-plan', entities: 'entities', truthTests: 'truth', checkTargetsTests: 'check-targets', stagingProbeTests: 'staging-probe', trainTests: 'train', selectTests: 'select', ciGuardTests: 'ci-guard', units: 'run', toolsAndCi: 'run', impactStampHooksTests: 'impact-stamp-hooks', toolkitTests: 'toolkit', journeyTests: 'journey', browserLockMsgTests: 'browser-lock-msg', mutateRunTests: 'mutate-run', withEnvTests: 'with-env', heavyRemoteTests: 'heavy-remote', seoRunTests: 'seo-run', seoLockWaitTests: 'seo-lock-wait', seoDeadSourceTests: 'seo-dead-source', seoSheetAgeTests: 'seo-sheet-age', seoMapsNaTests: 'seo-maps-na', seoRunOrderTests: 'seo-run-order', improveTests: 'improve', wrapTests: 'wrap', registryTests: 'registry', onePerLineTests: 'one-per-line.test', sessionCheckTests: 'session-check', usageTests: 'usage', tunnelsTests: 'tunnels', ciWatchTests: 'ci-watch', takeTests: 'take', pushTests: 'push', takeKeysTests: 'take-keys', takeJointTests: 'take-joint.test', runSinkTests: 'run-sink', skillCheckTests: 'skill-check', sessionTests: 'session', probeTests: 'probe', heldImportTests: 'held-import.test' };   // --only <file>: the test file each part comes from
 const MODULES = {
   partPlanTests: () => partPlanTests({ check, CLI_ROOT }),
   entities: () => entitiesTests({ check, cli, REPO_ROOT }),
@@ -2059,6 +2060,7 @@ const MODULES = {
   heavyRemoteTests: () => heavyRemoteTests({ check, CLI_ROOT }),
   seoRunTests: () => seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   seoLockWaitTests: () => seoLockWaitTests({ check, cli, CLI_ROOT, REPO_ROOT }),
+  seoDeadSourceTests: () => seoDeadSourceTests({ check, cli, CLI_ROOT }),
   seoSheetAgeTests: () => seoSheetAgeTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   seoMapsNaTests: () => seoMapsNaTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }),
   seoRunOrderTests: () => seoRunOrderTests({ check, lib }),
