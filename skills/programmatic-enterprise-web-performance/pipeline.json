@@ -1998,7 +1998,7 @@
    "heavy": true,
    "hits": "third-party:commoncrawl",
    "pace": "downloads a release once and caches it; check 15 GB free first",
-   "timeoutMinutes": 180,
+   "timeoutMinutes": 3,
    "evidence": [
     "{pewp}/authority.json"
    ],

@@ -111,6 +111,23 @@ function takeOut(answer, bad, places) {
   return { answer: a, mine };
 }
 
+// The gate's own lines name their places ("$.sections[3].lede: ..."). Every one a sentence, a row or a card: they are taken out and the rest is checked again, at most four times.
+// A line about the whole ("a gathered topic has no section") names nothing to take out: null, and the answer stays refused.
+const REFUSED_AT = /^(?:shape: )?(\$\.(?:verdict|(?:back|plan|have|numbers|charts)\[\d+\][^:\s]*|sections\[\d+\]\.[^:\s]+)): /;
+export function cutRefused(answer, lines, places, check) {
+  let cur = answer, left = lines;
+  for (let round = 0; round < 4; round++) {
+    const bad = left.map((x) => x.match(REFUSED_AT)?.[1]);
+    if (bad.some((at) => !at)) return null;
+    let cut; try { cut = takeOut(cur, bad.map((at) => ({ at })), places); } catch { return null; }   // an answer with no usable shape
+    if (!cut) return null;
+    const checked = check(cut.answer);
+    if (!checked.lines.length) return { answer: cut.answer, checked };
+    cur = cut.answer; left = checked.lines;
+  }
+  return null;
+}
+
 export async function write(io, argv) {
   const out = (l) => io.log(l);
   const opt = (k, d) => (argv.includes(k) ? argv[argv.indexOf(k) + 1] : d);
@@ -171,8 +188,14 @@ export async function write(io, argv) {
     lastAnswer = cli.result; asks[asks.length - 1].answerChars = lastAnswer.length;
     const l = look(lastAnswer);
     if (l.lines) { refusals.push(l.lines); gateRefused++; continue; }
-    const c = checkWriter({ pewp, profile, answer: l.object, fixIds, fixEvidence, fileTopics, gatheredStations });
-    if (c.lines.length) { refusals.push(c.lines); gateRefused++; continue; }
+    let c = checkWriter({ pewp, profile, answer: l.object, fixIds, fixEvidence, fileTopics, gatheredStations });
+    if (c.lines.length) {
+      refusals.push(c.lines); gateRefused++;
+      // the last ask: the places the gate refuses are taken out like the second reader's, and what is left meets the same gate again (the untouched run of 2026-12-23: one lede cost a whole report)
+      const cut = gateRefused < MAX_ASKS ? null : cutRefused(l.object, c.lines, places, (answer) => checkWriter({ pewp, profile, answer, fixIds, fixEvidence, fileTopics, gatheredStations }));
+      if (!cut) continue;
+      l.object = cut.answer; c = cut.checked;
+    }
 
     // the second reader: every free sentence, no file. No usable answer from it holds the report: never passed.
     const read = async (object, checked) => {
