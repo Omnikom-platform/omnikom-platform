@@ -207,7 +207,7 @@ export function normaliseCandidate(c, file = "competitors-candidates.json") {
   const url = typeof c.evidenceUrl === "string" && /^https?:\/\//i.test(c.evidenceUrl.trim()) ? c.evidenceUrl.trim() : null;
   const platform = PLATFORMS.includes(c.platform) ? c.platform : platformOf({ handle, domain, url });
   const kind = KINDS.includes(c.kind) ? c.kind : "other";
-  return { row: { name, domain, handle, platform, kind, evidenceUrl: url, closeness: closeOk ? c.closeness : 3, ...(Number.isInteger(c.searches) ? { searches: c.searches, ...(Number.isInteger(c.searchesOf) ? { searchesOf: c.searchesOf } : {}) } : {}), note: [c.note && String(c.note).slice(0, 200), !KINDS.includes(c.kind) ? `kind "${c.kind ?? ""}" is not one of ${KINDS.join("|")}: set to other` : null, !closeOk ? "closeness defaulted" : null, `from ${file}`].filter(Boolean).join("; ") } };
+  return { row: { name, domain, handle, platform, kind, evidenceUrl: url, closeness: closeOk ? c.closeness : 3, ...(typeof c.sells === "string" && c.sells ? { sells: c.sells.slice(0, 120) } : {}), ...(Number.isInteger(c.searches) ? { searches: c.searches, ...(Number.isInteger(c.searchesOf) ? { searchesOf: c.searchesOf } : {}) } : {}), note: [c.note && String(c.note).slice(0, 200), !KINDS.includes(c.kind) ? `kind "${c.kind ?? ""}" is not one of ${KINDS.join("|")}: set to other` : null, !closeOk ? "closeness defaulted" : null, `from ${file}`].filter(Boolean).join("; ") } };
 }
 
 // the same account or site in two files is one row; the first file wins
