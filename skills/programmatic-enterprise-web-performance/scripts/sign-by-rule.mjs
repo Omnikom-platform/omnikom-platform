@@ -24,6 +24,7 @@ import { delegationOf } from "./lib-provenance.mjs";
 import { FILE_KINDS, OWNER_ONLY, approvedDir, approvedMatches, readLock, verifyLock } from "./approve.mjs";
 import { digestProblems, writePlanDigest } from "./lib-plan-digest.mjs";
 import { knownPlaces } from "./research-lib.mjs";
+import { factsNeeded } from "./lib-plan-site-file.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const USAGE = "usage: node sign-by-rule.mjs <url or profile:slug> <business|seeds|competitors|research-cost|targets|plan> [--cwd DIR]";
@@ -65,7 +66,8 @@ const writeDoc = (file, doc) => fs.writeFileSync(file, JSON.stringify(doc, null,
 // TARGETS: signed when it has a source (Search Console, a Bing number, a suggestion, a web search, the business's own words) AND the worth check says yes, or maybe with a number
 export function judgeTargets(pewp, targets, worth) {
   const rows = new Map((worth?.phrases || []).map((r) => [norm(r.phrase), r]));
-  const own = new Set((docOf(path.join(pewp, "research", "seeds.json"))?.queries || []).filter((q) => q.source !== "claude").map((q) => norm(q.query)));
+  let room = 25; // HEAD 2026-12-23 4:31 AM: a search proposed from the client's own page counts as a source for a draft, 25 at most; the worth check still has to say yes
+  const own = new Set((docOf(path.join(pewp, "research", "seeds.json"))?.queries || []).filter((q) => q.source !== "claude" || (String(q.from || "").startsWith("proposed from the client's own page") && room-- > 0)).map((q) => norm(q.query)));
   const signed = [], notSigned = [];
   for (const c of targets.clusters || []) {
     const r = rows.get(norm(c.primaryQuery)), v = c.volume?.value, seen = r?.evidence || [];
@@ -78,7 +80,7 @@ export function judgeTargets(pewp, targets, worth) {
   return { signed, notSigned };
 }
 
-// PLAN: a page is signed when it has one purpose, one main search no other page has and 3 facts of its own with sources (2 for about, contact, legal), for a town and a service the business serves
+// PLAN: a page is signed when it has one purpose, one main search no other page has and enough facts of its own with sources (factsNeeded: 3 for a new page, 1 for a live page of the business that is kept), for a town and a service the business serves
 const LIGHT = /^\/?(about|contact|legal|privacy|terms)\b|^(about|contact|legal)$/;
 const addr = (p) => String(p ?? "").replace(/^\/+|\/+$/g, "").toLowerCase();
 export function judgePlan(sm, site, business, maxPages) {
@@ -90,7 +92,7 @@ export function judgePlan(sm, site, business, maxPages) {
   const rank = (pg) => (pg.path === "/" ? 0 : light(pg, rows.get(addr(pg.path))) ? 1 : 2);
   const order = [...sm.pages].sort((a, b) => rank(a) - rank(b)), searches = new Map(), addresses = new Set(), signed = new Set(), notSigned = [];
   for (const pg of order) {
-    const r = rows.get(addr(pg.path)), few = light(pg, r), main = norm(r?.search?.phrase || pg.primaryQuery), need = few ? 2 : 3;
+    const r = rows.get(addr(pg.path)), few = light(pg, r), main = norm(r?.search?.phrase || pg.primaryQuery), need = r ? factsNeeded(r) : few ? 2 : 3;
     const own = (r?.facts || []).filter((f) => f?.own === true && String(f.text || "").trim() && f.source?.what && (f.source.url || f.source.file)).length;
     const why = !r ? "plan/site.json holds no row for it"
       : !(r.role || pg.role) || addresses.has(addr(pg.path)) ? "it has not one purpose of its own"
@@ -107,7 +109,7 @@ export function judgePlan(sm, site, business, maxPages) {
 }
 
 // the pages not signed leave every plan file that names them; the digest is written again over what stays
-function cutPlan(dir, sm, site, { signed, notSigned }) {
+export function cutPlan(dir, sm, site, { signed, notSigned }) {
   const gone = new Map(notSigned.map((x) => [x.name, x.why])), home = sm.pages.find((p) => p.path === "/" && signed.has(p.path))?.path ?? null;
   const out = sm.pages.filter((p) => !signed.has(p.path)), kept = sm.pages.filter((p) => signed.has(p.path));
   const keptGroups = new Set(kept.map((p) => p.cluster).filter(Boolean));
@@ -118,11 +120,25 @@ function cutPlan(dir, sm, site, { signed, notSigned }) {
   writeDoc(path.join(dir, "sitemap.json"), { ...sm, pages: kept.map((p) => ({ ...p, ...(gone.has(p.parent) ? { parent: home } : {}), ...(p.children ? { children: p.children.filter((c) => !gone.has(c)) } : {}) })), links: (sm.links || []).filter((l) => !gone.has(l.from) && !gone.has(l.to)), leftOut, merged, notSigned });
   for (const p of out) if (p.brief) fs.rmSync(path.join(dir, p.brief.replace(/^plan\//, "")), { force: true });
   const goneIds = new Set((site.pages || []).filter((p) => !signed.has(sm.pages.find((x) => addr(x.path) === addr(p.address))?.path)).map((p) => p.id));
-  writeDoc(path.join(dir, "site.json"), { ...site, pages: site.pages.filter((p) => !goneIds.has(p.id)).map((p) => ({ ...p, ...(goneIds.has(p.parent) ? { parent: null } : {}), ...(p.links ? { links: p.links.filter((l) => !goneIds.has(l.to)) } : {}) })) });
+  const homeId = (site.pages || []).find((p) => addr(p.address) === "" && !goneIds.has(p.id))?.id ?? null;
+  writeDoc(path.join(dir, "site.json"), { ...site, pages: site.pages.filter((p) => !goneIds.has(p.id)).map((p) => ({ ...p, ...(goneIds.has(p.parent) ? { parent: homeId } : {}), ...(p.links ? { links: p.links.filter((l) => !goneIds.has(l.to)) } : {}) })) });
   const rowsDoc = docOf(path.join(dir, "pages.json"));
   if (Array.isArray(rowsDoc?.rows)) writeDoc(path.join(dir, "pages.json"), { ...rowsDoc, rows: rowsDoc.rows.filter((r) => !gone.has(r.page?.address)) });
   const prog = docOf(path.join(dir, "programmatic.json"));
   if (prog?.groups) writeDoc(path.join(dir, "programmatic.json"), { ...prog, groups: prog.groups.map((g) => ({ ...g, pages: (g.pages || []).filter((p) => !gone.has(p)) })).filter((g) => g.pages.length) });
+  // the menu (what stood under a page that goes moves up), the work list, the off-site list, the assistants' questions and the briefs name pages by address too
+  const change = (name, to) => { const doc = docOf(path.join(dir, name)); if (doc) writeDoc(path.join(dir, name), { ...doc, ...to(doc) }); }, stays = (l, at) => (l || []).filter((x) => !gone.has(at(x)));
+  change("menu.json", (d) => ({ items: (d.items || []).flatMap((x) => { const children = stays(x.children, (c) => c.path); return gone.has(x.path) ? children.map((c) => ({ ...c, children: [] })) : [{ ...x, children }]; }) }));
+  change("priorities.json", (d) => ({ items: stays(d.items, (x) => x.page).map((x, i) => ({ ...x, rank: i + 1 })) }));
+  change("offsite.json", (d) => ({ linkableAssets: stays(d.linkableAssets, (x) => x.page), ...(d.aiVisibility ? { aiVisibility: { ...d.aiVisibility, citableStats: stays(d.aiVisibility.citableStats, (p) => p) } } : {}),
+    ...(d.local?.serviceAreaPages ? { local: { ...d.local, serviceAreaPages: { ...d.local.serviceAreaPages, cities: (d.local.serviceAreaPages.cities || []).filter((c) => kept.some((p) => p.location === c)) } } } : {}) }));
+  change("prompt-coverage.json", (d) => ({ rows: (d.rows || []).map((r) => (gone.has(r.coveredBy) ? { ...r, coveredBy: null, reason: "not signed by rule: " + gone.get(r.coveredBy) } : r)) }));
+  const briefs = path.join(dir, "briefs");
+  for (const name of fs.existsSync(briefs) ? fs.readdirSync(briefs) : []) {
+    const file = path.join(briefs, name), text = fs.readFileSync(file, "utf8");
+    const cut = text.split("\n").filter((l) => !(l.startsWith("- ") && l.includes(" | anchor: ") && gone.has(l.slice(2).split(" | ")[0]))).join("\n").replace(/\(parent (\S+)\)/, (m, p) => (gone.has(p) ? "(parent " + home + ")" : m));
+    if (cut !== text) fs.writeFileSync(file, cut);
+  }
   const summary = path.join(dir, "summary.md");
   if (fs.existsSync(summary)) fs.appendFileSync(summary, "\n## Not signed by the rule, left out of the plan\n" + notSigned.map((x) => "- " + x.name + ": " + x.why).join("\n") + "\n");
   writePlanDigest(dir);

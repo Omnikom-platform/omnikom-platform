@@ -1,0 +1,545 @@
+{
+ "version": 1,
+ "planId": "plan-1282293bfd06",
+ "madeAt": "2026-10-22T00:00:00Z",
+ "business": {
+  "name": "Invented Flues",
+  "trade": {
+   "file": "general",
+   "words": "chimney sweep"
+  },
+  "services": [
+   {
+    "id": "s-chimney-sweeping",
+    "name": "chimney sweeping",
+    "text": "What Invented Flues does: Chimney sweeping and repair.",
+    "source": {
+     "what": "the client's record",
+     "file": "business.json",
+     "date": "2026-10-22"
+    }
+   },
+   {
+    "id": "s-chimney-repair",
+    "name": "chimney repair",
+    "text": "What Invented Flues does: Chimney sweeping and repair.",
+    "source": {
+     "what": "the client's record",
+     "file": "business.json",
+     "date": "2026-10-22"
+    }
+   }
+  ],
+  "towns": [
+   {
+    "id": "t-springfield",
+    "name": "Springfield",
+    "region": "IL"
+   }
+  ],
+  "legal": [
+   {
+    "kind": "line",
+    "text": "Our team of 4 is certified and insured.",
+    "source": {
+     "what": "the client's own page",
+     "url": "https://invented-flues.test/about",
+     "date": "2026-12-20"
+    }
+   }
+  ],
+  "brand": {
+   "colours": [],
+   "logo": null,
+   "fonts": []
+  },
+  "phone": "+15550100100",
+  "email": null,
+  "hours": null,
+  "address": "1 Example Street, Springfield, IL 62701",
+  "social": [],
+  "pictures": []
+ },
+ "pages": [
+  {
+   "id": "p-bdca05727f",
+   "address": "/",
+   "kept": true,
+   "role": "home",
+   "kind": "home",
+   "title": "Invented Flues | Chimney Sweeping and Repair",
+   "h1": "Invented Flues",
+   "metaDescription": "Invented Flues helps home owners with Chimney sweeping and repair. Get a free consultation.",
+   "search": {
+    "phrase": "Invented Flues",
+    "source": "the client's record",
+    "others": []
+   },
+   "audience": "home owners",
+   "service": "s-chimney-sweeping",
+   "town": null,
+   "parent": null,
+   "questions": [],
+   "links": [
+    {
+     "to": "p-d799bd5882",
+     "words": "chimney repair"
+    },
+    {
+     "to": "p-4e87c8f204",
+     "words": "chimney crown repair"
+    },
+    {
+     "to": "p-20a8b0d268",
+     "words": "chimney liner repair"
+    },
+    {
+     "to": "p-69f9264dd3",
+     "words": "about us"
+    },
+    {
+     "to": "p-34cf51aa20",
+     "words": "contact us"
+    }
+   ],
+   "facts": [
+    {
+     "text": "What Invented Flues does: Chimney sweeping and repair.",
+     "kind": "service",
+     "own": true,
+     "source": {
+      "what": "the client's record",
+      "file": "business.json",
+      "date": "2026-10-22"
+     }
+    },
+    {
+     "text": "Services of Invented Flues: chimney sweeping; chimney repair.",
+     "kind": "service",
+     "own": true,
+     "source": {
+      "what": "the client's record",
+      "file": "business.json",
+      "date": "2026-10-22"
+     }
+    },
+    {
+     "text": "Who Invented Flues serves: home owners.",
+     "kind": "service",
+     "own": true,
+     "source": {
+      "what": "the client's record",
+      "file": "business.json",
+      "date": "2026-10-22"
+     }
+    },
+    {
+     "text": "Where Invented Flues works: Springfield, IL.",
+     "kind": "place",
+     "own": true,
+     "source": {
+      "what": "the client's record",
+      "file": "business.json",
+      "date": "2026-10-22"
+     }
+    },
+    {
+     "text": "Invented Flues sweeps and repairs chimneys in Springfield.",
+     "kind": "place",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "Every sweep ends with a written report and photos of your flue.",
+     "kind": "service",
+     "own": false,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "A standard sweep costs $189 and there is no trip fee.",
+     "kind": "price",
+     "own": false,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "If smoke comes back within 12 months, we return and fix it free of charge.",
+     "kind": "proof",
+     "own": false,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/",
+      "date": "2026-12-20"
+     }
+    }
+   ],
+   "green": false,
+   "note": null
+  },
+  {
+   "id": "p-d799bd5882",
+   "address": "/chimney-repair/",
+   "kept": true,
+   "role": "hub",
+   "kind": "service",
+   "title": "Chimney Repair | Invented Flues",
+   "h1": "Chimney Repair",
+   "metaDescription": "Chimney Repair: how it works, what you get and what to do next with Invented Flues. Get a free consultation.",
+   "search": {
+    "phrase": "chimney repair",
+    "source": "searches people make",
+    "others": []
+   },
+   "audience": "home owners",
+   "service": "s-chimney-repair",
+   "town": null,
+   "parent": "p-bdca05727f",
+   "questions": [],
+   "links": [
+    {
+     "to": "p-bdca05727f",
+     "words": "invented flues"
+    },
+    {
+     "to": "p-4e87c8f204",
+     "words": "chimney crown repair"
+    },
+    {
+     "to": "p-20a8b0d268",
+     "words": "chimney liner repair"
+    }
+   ],
+   "facts": [
+    {
+     "text": "We repair brick, mortar and flashing on every chimney.",
+     "kind": "service",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "We rebuild cracked chimney crowns with poured concrete.",
+     "kind": "service",
+     "own": false,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "A crown rebuild takes one day and costs from $650.",
+     "kind": "price",
+     "own": false,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "Our crown repair work is covered for 10 years.",
+     "kind": "proof",
+     "own": false,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "We fit stainless steel chimney liners in 2 sizes.",
+     "kind": "number",
+     "own": false,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "A new liner is cut to your flue within 5 days.",
+     "kind": "process",
+     "own": false,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "Our liner repair work is covered for 15 years.",
+     "kind": "proof",
+     "own": false,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    }
+   ],
+   "green": false,
+   "note": null
+  },
+  {
+   "id": "p-4e87c8f204",
+   "address": "/chimney-crown-repair/",
+   "kept": false,
+   "role": "spoke",
+   "kind": "service",
+   "title": "Chimney Crown Repair | Invented Flues",
+   "h1": "Chimney Crown Repair",
+   "metaDescription": "Chimney Crown Repair: how it works, what you get and what to do next with Invented Flues. Get a free consultation.",
+   "search": {
+    "phrase": "chimney crown repair",
+    "source": "searches people make",
+    "others": []
+   },
+   "audience": "home owners",
+   "service": "s-chimney-repair",
+   "town": null,
+   "parent": "p-d799bd5882",
+   "questions": [
+    {
+     "text": "How long does a chimney crown last?",
+     "source": {
+      "what": "what people ask in this search",
+      "url": null,
+      "date": "2026-10-22"
+     }
+    }
+   ],
+   "links": [
+    {
+     "to": "p-d799bd5882",
+     "words": "chimney repair"
+    },
+    {
+     "to": "p-20a8b0d268",
+     "words": "chimney liner repair"
+    }
+   ],
+   "facts": [
+    {
+     "text": "We rebuild cracked chimney crowns with poured concrete.",
+     "kind": "service",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "A crown rebuild takes one day and costs from $650.",
+     "kind": "price",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "Our crown repair work is covered for 10 years.",
+     "kind": "proof",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    }
+   ],
+   "green": false,
+   "note": null
+  },
+  {
+   "id": "p-20a8b0d268",
+   "address": "/chimney-liner-repair/",
+   "kept": false,
+   "role": "spoke",
+   "kind": "service",
+   "title": "Chimney Liner Repair | Invented Flues",
+   "h1": "Chimney Liner Repair",
+   "metaDescription": "Chimney Liner Repair: how it works, what you get and what to do next with Invented Flues. Get a free consultation.",
+   "search": {
+    "phrase": "chimney liner repair",
+    "source": "searches people make",
+    "others": []
+   },
+   "audience": "home owners",
+   "service": "s-chimney-repair",
+   "town": null,
+   "parent": "p-d799bd5882",
+   "questions": [],
+   "links": [
+    {
+     "to": "p-d799bd5882",
+     "words": "chimney repair"
+    },
+    {
+     "to": "p-4e87c8f204",
+     "words": "chimney crown repair"
+    }
+   ],
+   "facts": [
+    {
+     "text": "We fit stainless steel chimney liners in 2 sizes.",
+     "kind": "number",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "A new liner is cut to your flue within 5 days.",
+     "kind": "process",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "Our liner repair work is covered for 15 years.",
+     "kind": "proof",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/chimney-repair",
+      "date": "2026-12-20"
+     }
+    }
+   ],
+   "green": false,
+   "note": null
+  },
+  {
+   "id": "p-69f9264dd3",
+   "address": "/about/",
+   "kept": true,
+   "role": "support",
+   "kind": "about",
+   "title": "About us | Invented Flues",
+   "h1": "About us",
+   "metaDescription": "About about us",
+   "search": {
+    "phrase": "about Invented Flues",
+    "source": "the client's own page",
+    "others": []
+   },
+   "audience": "home owners",
+   "service": null,
+   "town": null,
+   "parent": "p-bdca05727f",
+   "questions": [],
+   "links": [
+    {
+     "to": "p-bdca05727f",
+     "words": "invented flues"
+    }
+   ],
+   "facts": [
+    {
+     "text": "Every sweep ends with a written report and photos of your flue.",
+     "kind": "service",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "A standard sweep costs $189 and there is no trip fee.",
+     "kind": "price",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "If smoke comes back within 12 months, we return and fix it free of charge.",
+     "kind": "proof",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "Ann Example founded Invented Flues in 2009.",
+     "kind": "person",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/about",
+      "date": "2026-12-20"
+     }
+    },
+    {
+     "text": "Our team of 4 is certified and insured.",
+     "kind": "law",
+     "own": true,
+     "source": {
+      "what": "the client's own page",
+      "url": "https://invented-flues.test/about",
+      "date": "2026-12-20"
+     }
+    }
+   ],
+   "green": false,
+   "note": null
+  },
+  {
+   "id": "p-34cf51aa20",
+   "address": "/contact/",
+   "kept": true,
+   "role": "support",
+   "kind": "contact",
+   "title": "Contact | Invented Flues",
+   "h1": "Contact",
+   "metaDescription": "About contact",
+   "search": {
+    "phrase": "contact Invented Flues",
+    "source": "the client's own page",
+    "others": []
+   },
+   "audience": "home owners",
+   "service": null,
+   "town": null,
+   "parent": "p-bdca05727f",
+   "questions": [],
+   "links": [
+    {
+     "to": "p-bdca05727f",
+     "words": "invented flues"
+    }
+   ],
+   "facts": [],
+   "green": false,
+   "note": null
+  }
+ ]
+}

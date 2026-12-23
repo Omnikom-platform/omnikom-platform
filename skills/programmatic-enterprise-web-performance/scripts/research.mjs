@@ -103,7 +103,7 @@ export function existingPages(ctx) {
     const title = (head.match(/<title[^>]*>([\s\S]*?)<\/title>/i) || [])[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() || "";
     const h1 = (body.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i) || [])[1]?.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() || "";
     const jsonld = [...(head + body).matchAll(/<script\b[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script\s*>/gi)].map((m) => { try { return { parsed: JSON.parse(m[1]) }; } catch { return { parsed: null }; } });
-    out.push({ path: pathOf(p.finalUrl || p.url) || "/", title, h1, jsonld, snapshot: path.basename(dir) });
+    out.push({ path: pathOf(p.finalUrl || p.url) || "/", title, h1, jsonld, snapshot: path.basename(dir), slug: p.slug, url: p.finalUrl || p.url });
   }
   return out;
 }

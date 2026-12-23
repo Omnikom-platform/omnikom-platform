@@ -4486,10 +4486,12 @@
     "skills/programmatic-enterprise-web-performance/scripts/plan-picture.mjs",
     "skills/programmatic-enterprise-web-performance/stages/plan.md",
     "skills/programmatic-enterprise-web-performance/scripts/lib-plan-data.mjs",
-    "skills/programmatic-enterprise-web-performance/scripts/lib-plan-rows.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/lib-plan-rows.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-plan-site-file.mjs"
    ],
    "tests": [
     "skills/programmatic-enterprise-web-performance/scripts/test-plan-rows.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-plan-site-file.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-page-plan-step.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-plan-basis.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-plan-menu.mjs",
@@ -4506,7 +4508,7 @@
    "writes": [
     {
      "what": "page plan",
-     "path": "{pewp}/plan/sitemap.json, summary.md, menu.json, gaps.json, digest.json"
+     "path": "{pewp}/plan/sitemap.json, site.json, summary.md, menu.json, gaps.json, digest.json"
     }
    ],
    "calledBy": [

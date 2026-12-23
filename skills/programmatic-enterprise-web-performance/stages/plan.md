@@ -40,6 +40,7 @@ read `plan/summary.md` and the briefs, tell the owner in plain words, and fix wh
 5. Hand `plan/briefs/<slug>.md` to the builder as its spec. It is the same file the S5 gate reads.
 
 ## What it writes (`<pewp>/plan/`)
+- `site.json` (`scripts/lib-plan-site-file.mjs`): what the site is built from: every page with its search, links and facts, each fact with its source. The business's own live pages stay in the plan at their own address (`kept`); each fact has ONE home page, other pages name it (`own: false`) and link there; with `--own-facts` a new page with fewer than 3 facts of its own (about: 2) is left out by name. A search the business has a page for goes to that page.
 - `sitemap.json` (the page plan, not the sitemap file search engines read, which is sitemap.xml and is made later from the built pages): one cluster = one page; `kind` (home, city-landing, guide, money, hub), `role` (home, hub, spoke, support), `parent`,
   slug and path (an existing `targetPage` keeps its URL; a new page gets `/<slug of the query>/`, guides under `/guides/`), planned title (<=60), H1,
   meta description (<=160), schema types, word range, and `links[]` {from, to, anchor, type}.

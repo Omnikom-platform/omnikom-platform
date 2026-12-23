@@ -2792,6 +2792,7 @@
     "{pewp}",
     "--require-approved-business",
     "--require-business-read",
+    "--own-facts",
     "--as-step"
    ],
    "inputs": [
@@ -2823,14 +2824,17 @@
     "{pewp}/plan/summary.md",
     "{pewp}/plan/menu.json",
     "{pewp}/plan/gaps.json",
+    "{pewp}/plan/site.json",
     "{pewp}/plan/digest.json"
    ],
    "after": [
-    "analysis-judge"
+    "analysis-judge",
+    "approve-targets"
    ],
    "dependsOn": [
     "targets-validate"
    ],
+   "partialSettles": true,
    "needsBrowser": "none",
    "needsAi": false,
    "needsPerson": false,
@@ -2850,7 +2854,7 @@
    "id": "approve-plan",
    "station": "report",
    "module": "report",
-   "what": "the page plan is signed by the written rule as a DRAFT: one main search and 3 facts of its own per page (2 for about, contact, legal), a town and service really served, at most 60 pages; no live door takes a draft",
+   "what": "the page plan is signed by the written rule as a DRAFT: one main search and 3 facts of its own for a new page (2 for about), 1 for a live page of the business that is kept, none for home, contact and legal, a town and service really served, at most 60 pages; no live door takes a draft",
    "script": "scripts/sign-by-rule.mjs",
    "args": [
     "{key}",

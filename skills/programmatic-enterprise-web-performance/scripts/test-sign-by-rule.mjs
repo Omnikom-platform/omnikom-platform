@@ -110,8 +110,9 @@ async function scenarios(sdir) {
 
     // ---------------------------------------------------------------- 7: a kind outside the rule
     const outside = [];
-    for (const kind of ["plan", "targets", "prompt-map"]) { c = mk(); r = await sign(c, kind); if (!(r.code === 2 && /the rule signs only business, seeds, competitors, research-cost/.test(r.out) && walk(c.cwd).length === 0)) outside.push(kind + ": " + r.code + " " + r.out + " " + walk(c.cwd).join()); }
-    check("case 7: a kind outside the rule (plan, targets, prompt-map): exit 2 and the sentence, nothing written", !outside.length, outside.join(" | "));
+    // targets and plan are kinds of the DRAFT rule since 2026-12-23 (test-sign-draft.mjs): with no file to sign they are BLOCKED, and nothing is written either
+    for (const [kind, code, says] of [["prompt-map", 2, /the rule signs only business, seeds, competitors, research-cost/], ["plan", 3, /^BLOCKED: no plan\/sitemap\.json/m], ["targets", 3, /^BLOCKED: no targets\.json/m]]) { c = mk(); r = await sign(c, kind); if (!(r.code === code && says.test(r.out) && walk(c.cwd).length === 0)) outside.push(kind + ": " + r.code + " " + r.out + " " + walk(c.cwd).join()); }
+    check("case 7: a kind outside the rule (prompt-map): exit 2 and the sentence; targets and plan with no file: exit 3, BLOCKED; nothing written", !outside.length, outside.join(" | "));
     c = mk(); r = await sign(c, "seeds", ["--yes"]);
     check("case 7: a flag that would loosen the rule does not exist: --yes is usage (exit 2), nothing written", r.code === 2 && walk(c.cwd).length === 0, r.out);
 
@@ -130,7 +131,8 @@ async function scenarios(sdir) {
 
     // ---------------------------------------------------------------- 9: the rule file
     const rf = path.join(sdir, "sign-off-rule.json");
-    check("case 9: the rule file holds exactly the object of the owner's ruling (ruledBy owner, 2026-11-21, the head, the four kinds, the ceiling 150)", fs.existsSync(rf) && JSON.stringify(J(rf)) === JSON.stringify(RULE), fs.existsSync(rf) ? fs.readFileSync(rf, "utf8") : "no file");
+    const DRAFT = { ruledBy: "head of operations", ruledOn: "2026-12-23", words: "draft", signer: "head of operations", kinds: ["targets", "plan"], maxPages: 60 };
+    check("case 9: the rule file holds exactly the object of the owner's ruling (ruledBy owner, 2026-11-21, the head, the four kinds, the ceiling 150) and beside it the draft rule of 2026-12-23, nothing else", fs.existsSync(rf) && JSON.stringify(J(rf)) === JSON.stringify({ ...RULE, draft: DRAFT }), fs.existsSync(rf) ? fs.readFileSync(rf, "utf8") : "no file");
 
     // ---------------------------------------------------------------- 11: the real manifest
     const L = await import(pathToFileURL(path.join(skillDir, "scripts", "lib-pipeline.mjs")).href);

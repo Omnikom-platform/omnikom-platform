@@ -41,6 +41,15 @@ test('T1: a target with a source and a yes, or a maybe with a number, is signed 
   assert.match(sign(f, 'targets').last, /^ALREADY SIGNED BY RULE: targets .*draft/);
 });
 
+test('T1b: a search proposed from the client\'s own page is a source for a draft when the worth check says yes, 25 at most; any other proposal of the model is none', async () => {
+  const { judgeTargets } = await import(pathToFileURL(path.join(here, 'sign-by-rule.mjs')).href);
+  const f = folder(), c = (primaryQuery) => ({ primaryQuery, seed: true, volume: { value: null } }), no = c('own search nobody buys'), own = Array.from({ length: 27 }, (_, i) => c('own search ' + i)), other = c('other search');
+  W(path.join(f.pewp, 'research', 'seeds.json'), { queries: [{ query: other.primaryQuery, source: 'claude', from: 'proposed by the model' }, ...[no, ...own].map((x) => ({ query: x.primaryQuery, source: 'claude', from: 'proposed from the client\'s own page https://acme.test/' }))] });
+  const { signed, notSigned } = judgeTargets(f.pewp, { clusters: [no, other, ...own] }, { phrases: [no, other, ...own].map((x) => yes(x, x === no ? 'no' : 'yes', { evidence: [] })) });
+  assert.deepEqual(signed.map((x) => x.primaryQuery), own.slice(0, 24).map((x) => x.primaryQuery));
+  assert.deepEqual(notSigned.map((x) => [x.name, x.why]), [[no.primaryQuery, 'the worth check says no'], ['other search', 'no source for it'], ...own.slice(24).map((x) => [x.primaryQuery, 'no source for it'])]);
+});
+
 test('T2: no worth file: nothing is signed, never a guess', () => {
   const f = folder(), r = sign(f, 'targets');
   assert.equal(r.code, 3, r.out);
