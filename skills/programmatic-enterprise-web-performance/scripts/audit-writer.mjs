@@ -215,7 +215,7 @@ export async function write(io, argv) {
     if (!bad.length) { result = c; answerObj = l.object; break; }
     const why = (b) => (b.english !== "yes" ? "the report is English and this sentence is not" : "a second reader says this sentence says or suggests how the business stands (" + b.standing + "): say a standing only with a {place:} mark, or leave it out");
     refusals.push(bad.map((b) => b.at + ": " + why(b) + ': "' + b.text + '"'));
-    if (reader.returns >= READER_RETURNS) {
+    if (reader.returns >= READER_RETURNS || gateRefused >= MAX_ASKS) {   // no ask is left either way: what the reader flags is taken out now
       let cur = l.object, left = bad; const mine = new Set();
       for (const b of bad.filter((x) => REQUIRED.test(x.at))) {   // once more, that sentence alone
         const p = oncePrompt(b.at, b.at.slice(2).split(/[.[\]]+/).filter(Boolean).reduce((o, k) => o?.[k], cur), why(b), placeLines(places));
