@@ -12,21 +12,21 @@
    {
     "id": "s-chimney-sweeping",
     "name": "chimney sweeping",
-    "text": "What Invented Flues does: Chimney sweeping and repair.",
+    "text": "Invented Flues sweeps and repairs chimneys in Springfield.",
     "source": {
-     "what": "the client's record",
-     "file": "business.json",
-     "date": "2026-10-22"
+     "what": "the client's own page",
+     "url": "https://invented-flues.test/",
+     "date": "2026-12-20"
     }
    },
    {
     "id": "s-chimney-repair",
     "name": "chimney repair",
-    "text": "What Invented Flues does: Chimney sweeping and repair.",
+    "text": "We repair brick, mortar and flashing on every chimney.",
     "source": {
-     "what": "the client's record",
-     "file": "business.json",
-     "date": "2026-10-22"
+     "what": "the client's own page",
+     "url": "https://invented-flues.test/chimney-repair",
+     "date": "2026-12-20"
     }
    }
   ],
