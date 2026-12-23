@@ -19,7 +19,7 @@ const L = (title, url) => ({ title, url });
 const SEVEN = [
   L("10 best plumbers in Quillford", "https://www.angi.com/companylist/us/nc/quillford/plumbing.htm"),
   L("four seasons plumbing inc reviews 1", "https://angi.com/companylist/us/nc/quillford/four-seasons-plumbing-inc-reviews-1.htm"),
-  L("business.google.com", "https://business.google.com/v/birch-pipe-llc/0157426/3926/_"),
+  L("business.google.com", "https://business.google.com/v/birch-plumbing-llc/0157426/3926/_"),
   L("Goodman Plumbing", "https://www.houzz.co.uk/pro/goodmanforthejob/goodman-plumbing"),
   L("Alder Plumbing", "https://www.yelp.com/biz/alder-plumbing-quillford"),
   L("Cedar Drain Co", "https://www.bbb.org/us/nc/quillford/profile/plumber/cedar-drain-co-0001-12345"),
@@ -54,7 +54,7 @@ try {
   check("web-rivals.mjs exports run", !!V.run, V.importError);
 
   { const ctx = fixture("a", [...SEVEN, OWN]), s = stand(), r = await go(ctx, s), names = cand(ctx).map((x) => x.name.toLowerCase()).sort();
-    check("names come from titles and addresses of 7 directory links and 1 own site; the list title, the client's own name and 'Write a Review' give none", names.join("|") === "birch pipe llc|cedar drain co|elmwood rooter|four seasons plumbing inc|goodman plumbing", JSON.stringify([names, r.error]));
+    check("names come from titles and addresses of 7 directory links and 1 own site; the list title, the client's own name and 'Write a Review' give none", names.join("|") === "birch plumbing llc|cedar drain co|elmwood rooter|four seasons plumbing inc|goodman plumbing", JSON.stringify([names, r.error]));
     const el = cand(ctx).find((x) => /elmwood/i.test(x.name)), four = cand(ctx).find((x) => /four/i.test(x.name));
     check("a link on a domain that carries the name is its own site and is not asked again", el?.domain === "elmwoodrooter.example" && !s.asked.some((q) => /elmwood/i.test(q)), JSON.stringify([el, s.asked]));
     check("no own site found: domain null, still in the file, the directory link as evidence, marked web search and the date", four && four.domain === null && /no own site found/.test(four.note) && /web search, 2026-12-23/.test(four.note) && four.evidenceUrl === SEVEN[1].url && four.platform === "web", JSON.stringify(four));
@@ -62,14 +62,30 @@ try {
     const rec = J(path.join(ctx.rdir, "web-rivals.json"));
     check("which directory names which rival is kept", rec?.directories?.some((d) => d.directory === "angi.com" && /four seasons/i.test(d.rival)) && rec.directories.some((d) => d.directory === "houzz.co.uk"), JSON.stringify(rec?.directories)); }
 
-  { const ctx = fixture("svc", [L("Drain Pipe Unit Install", "https://www.homeadvisor.com/tloc/Quillford-NC/Drain-Pipe-Unit-Install"), L("www.thumbtack.com", "https://www.thumbtack.com/nc/quillford/plumbing/scenic-brook-pipe-co/service/42212898"), L("Find top-rated Pros in your area", "https://angi.com/companylist/us/nc/quillford/french%27s-pipe-works-reviews-462087.htm")]), s = stand(); await go(ctx, s);
+  { const ctx = fixture("svc", [L("Drain Plumbing Unit Install", "https://www.homeadvisor.com/tloc/Quillford-NC/Drain-Plumbing-Unit-Install"), L("www.thumbtack.com", "https://www.thumbtack.com/nc/quillford/plumbing/scenic-brook-plumbing-co/service/42212898"), L("Find top-rated Pros in your area", "https://angi.com/companylist/us/nc/quillford/french%27s-plumbing-works-reviews-462087.htm")]), s = stand(); await go(ctx, s);
     const names = cand(ctx).map((x) => x.name.toLowerCase()).sort().join("|");
-    check("a directory's page of one service is no name; a thumbtack business page and a name with an apostrophe are", names === "french's pipe works|scenic brook pipe co", names);
+    check("a directory's page of one service is no name; a thumbtack business page and a name with an apostrophe are", names === "french's plumbing works|scenic brook plumbing co", names);
     const sent = R.buildPrompt("p", BIZ, null, [], [], R.webNames?.(ctx.pewp) || []);
-    check("the rivals step is given the names the directories hold", /"directoryNames"/.test(sent) && /scenic brook pipe co/i.test(sent) && !/directoryNames/.test(R.buildPrompt("p", BIZ, null, [], [])), sent.slice(0, 300)); }
+    check("the rivals step is given the names the directories hold", /"directoryNames"/.test(sent) && /scenic brook plumbing co/i.test(sent) && !/directoryNames/.test(R.buildPrompt("p", BIZ, null, [], [])), sent.slice(0, 300)); }
+
+  { const ctx = fixture("where", [L("drain cleaning", "https://www.angi.com/drain-cleaning"), L("Harbor Plumbing LLC", "https://angi.com/companylist/us/nc/otherton/harbor-plumbing-llc-reviews-1.htm"), L("Mesa Plumbing Co", "https://mapquest.com/us/georgia/mesa-plumbing-co-356462754"), L("Alders Plumbing", "https://angi.com/companylist/us/nc/quillford/alders-plumbing-reviews-3.htm"), L("Birch Plumbing LLC", "https://angi.com/companylist/us/nc/quillford/birch-plumbing-llc-reviews-2.htm")], { biz: { ...BIZ, name: "Alder", domain: "aldersplumbing.example" } }), s = stand((q) => (/birch/i.test(q) ? [L("Birch Plumbing | Quillford, NC", "https://birchplumbing.example/")] : [])); await go(ctx, s);
+    const rows = cand(ctx);
+    check("a service page, a firm of another town or state and the client under a longer name are no rivals", rows.map((x) => x.name).join("|") === "Birch Plumbing LLC", JSON.stringify(rows));
+    check("a rival with its own site is proven by that site, not by the directory page", rows[0]?.evidenceUrl === "https://birchplumbing.example/", JSON.stringify(rows[0])); }
+
+  { const ctx = fixture("notown", [L("what creosote", "https://www.angi.com/articles/what-creosote.htm"), L("whats price chimney sweep chicago", "https://www.yelp.com/biz/whats-price-chimney-sweep-chicago"), L("Birch Plumbing LLC", "https://angi.com/companylist/us/il/chicago/birch-plumbing-llc-reviews-2.htm")], { requested: null }), s = stand(), r = await go(ctx, s);
+    check("a search that names no town gives no name from a directory (Rock City, 23 article titles)", !r.error && cand(ctx).length === 0 && s.asked.length === 0, JSON.stringify([r.error, cand(ctx).map((x) => x.name)])); }
+
+  { const trade = (label, queries, links, biz) => { const c = fixture(label, links, { biz }); fs.rmSync(path.join(c.pewp, "captures"), { recursive: true }); queries.forEach((query, i) => W(path.join(c.pewp, "captures", "web", i + ".json"), { query, engine: "web", capturedAt: "2026-12-23T09:00:00Z", location: { requested: "Quillford, NC" }, organic: i ? [] : links })); return c; };
+    const page = (n) => L(n, "https://angi.com/companylist/us/nc/quillford/" + n.toLowerCase().replace(/[^a-z]+/g, "-") + "-reviews-7.htm"), firms = [page("Daher Cleaning Service"), page("Birch Chimney LLC")];
+    const a = trade("tr1", ["chimney cleaning quillford nc", "chimney repair quillford nc", "chimney sweep quillford nc", "fireplace repair quillford nc"], firms), b = trade("tr2", ["house cleaning quillford nc", "office cleaning quillford nc", "cleaning company quillford nc"], firms);
+    await go(a, stand()); await go(b, stand());
+    check("the name or its listing must hold the trade: a cleaner is no chimney firm, and is one for a cleaner", cand(a).map((x) => x.name).join() === "Birch Chimney LLC" && cand(b).map((x) => x.name).join() === "Daher Cleaning Service", JSON.stringify([cand(a), cand(b)].map((x) => x.map((y) => y.name))));
+    const o = trade("tr3", ["chimney sweep quillford nc"], [L("Harbor Appliance", "https://harborappliance.example/"), L("Mesa Hearth | Chimney sweeps", "https://mesahearth.example/")]); await go(o, stand());
+    check("the same for a firm's own site: its title or address says the trade", cand(o).map((x) => x.name).join() === "Mesa Hearth", JSON.stringify(cand(o).map((x) => x.name))); }
 
   { const words = ["Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper", "Larch"];
-    const ctx = fixture("b", words.map((w) => L(w + " Pipe LLC", "https://angi.com/companylist/us/nc/quillford/" + w.toLowerCase() + "-pipe-llc-reviews-1.htm"))), s = stand(), r = await go(ctx, s);
+    const ctx = fixture("b", words.map((w) => L(w + " Plumbing LLC", "https://angi.com/companylist/us/nc/quillford/" + w.toLowerCase() + "-plumbing-llc-reviews-1.htm"))), s = stand(), r = await go(ctx, s);
     check("at most 8 second asks: the ninth name is not asked and not said to have no site", s.asked.length === 8 && !s.asked.some((q) => /^(juniper|larch)/i.test(q)) && cand(ctx).length === 8 && r.leftOut?.length === 2, JSON.stringify([s.asked.length, r.leftOut, r.error])); }
 
   { const ctx = fixture("c", [SEVEN[1]], { used: 58 }), s = stand(), ctx2 = fixture("c2", words3(), { used: 58 }), s2 = stand(); await go(ctx, s); await go(ctx2, s2);
@@ -92,11 +108,11 @@ try {
     await go(ctx, stand()); await go(ctx, stand());
     const rows = cand(ctx), good = rows.filter((x) => /goodman/i.test(x.name));
     check("the rivals step's rows stay; a rival named by both stands once, also after a second run", rows.length === 5 && good.length === 1 && good[0].domain === "goodman.example" && good[0].note.split("also named by web search").length === 2 && J(path.join(ctx.rdir, "competitors-candidates.json")).by === "claude", JSON.stringify(rows.map((x) => x.name + " " + x.domain + " " + x.note)));
-    const stub = path.join(tmp, "stub.cjs"), answer = JSON.stringify({ rows: [claudeRow("Birch Pipe", "birchpipe.example"), claudeRow("Zed Drains", "zed.example")] });
+    const stub = path.join(tmp, "stub.cjs"), answer = JSON.stringify({ rows: [claudeRow("Birch Plumbing", "birchplumbing.example"), claudeRow("Zed Drains", "zed.example")] });
     fs.writeFileSync(stub, 'process.stdin.resume(); process.stdin.on("end", () => process.stdout.write(JSON.stringify({ type: "result", subtype: "success", is_error: false, result: process.env.STUB_RESULT })));\n');
     const st = await R.runClaudeStep({ mark: { playbook: "playbooks/rivals.md", modelKey: "rivals" }, skillDir: skill, pewp: ctx.pewp, env: { ...process.env, PEWP_CLAUDE_CMD: stub, STUB_RESULT: answer }, timeoutMs: 30000 });
     const after = cand(ctx), birch = after.filter((x) => /birch/i.test(x.name));
-    check("the rivals step, run later, keeps the web search's rivals and lists one named by both once", st.state === "RUN" && birch.length === 1 && birch[0].domain === "birchpipe.example" && after.some((x) => /cedar drain/i.test(x.name)) && after.some((x) => /four seasons/i.test(x.name)) && after.length === 5, JSON.stringify([st.line, after.map((x) => x.name)])); }
+    check("the rivals step, run later, keeps the web search's rivals and lists one named by both once", st.state === "RUN" && birch.length === 1 && birch[0].domain === "birchplumbing.example" && after.some((x) => /cedar drain/i.test(x.name)) && after.some((x) => /four seasons/i.test(x.name)) && after.length === 5, JSON.stringify([st.line, after.map((x) => x.name)])); }
 
   { const ctx = fixture("g", [SEVEN[1], OWN]); await go(ctx, stand());
     const r = D.run(ctx, {});
@@ -117,4 +133,4 @@ finally { rmTmp(tmp); }
 const bad = results.filter((r) => !r.ok).length;
 console.log(bad ? "FAIL " + bad + " of " + results.length : "OK " + results.length + " checks");
 process.exit(bad ? 1 : 0);
-function words3() { return ["Birch", "Cedar", "Fir"].map((w) => L(w + " Pipe LLC", "https://angi.com/companylist/us/nc/quillford/" + w.toLowerCase() + "-pipe-llc-reviews-1.htm")); }
+function words3() { return ["Birch", "Cedar", "Fir"].map((w) => L(w + " Plumbing LLC", "https://angi.com/companylist/us/nc/quillford/" + w.toLowerCase() + "-plumbing-llc-reviews-1.htm")); }

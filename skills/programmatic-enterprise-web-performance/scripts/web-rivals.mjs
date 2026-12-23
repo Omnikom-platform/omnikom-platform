@@ -79,13 +79,25 @@ function captures(pewp, now) {
   return files.map((f) => J(path.join(dir, f), null)).filter((c) => c && Array.isArray(c.organic) && now - Date.parse(c.capturedAt) <= MAX_AGE_DAYS * DAY);
 }
 
+// The trade, from the client's own searches: the words a quarter of them share. A bare action word (cleaning, repair) counts only when no word is more frequent.
+const ACTION = new Set(["repair", "installation", "install", "installer", "cleaning", "cleaner", "replacement", "inspection", "maintenance", "emergency"].map(stem));
+const NO_TRADE = new Set(["company", "companies", "service", "services", "pro", "pros", "expert", "experts", "solutions", "near", "me", "in", "of", "a", "for", "to", "the", "and", "full", "local", "professional", "professionals", "contractor", "contractors", "best", "top", "cost", "price", "cheap", "how", "what", "much"].map(stem));
+export function tradeOf(caps) {
+  const queries = new Map(caps.map((c) => [String(c.query).toLowerCase(), c])), n = new Map();
+  for (const [q, c] of queries) { const town = townOf(c.location?.requested), place = new Set(town ? [...wordsOf(town.city), ...wordsOf(town.state)] : []); for (const w of new Set(wordsOf(q).filter((x) => x.length > 2 && !place.has(x)).map(stem))) if (!NO_TRADE.has(w)) n.set(w, (n.get(w) || 0) + 1); }
+  const most = Math.max(0, ...n.values());
+  return [...n].filter(([w, k]) => k >= queries.size / 4 && (k === most || !ACTION.has(w))).map(([w]) => w);
+}
+
 // every name the searches' links hold -> one entry each; the client's own is never one
 export function namesFrom(caps, business) {
   const found = new Map(), own = domainOf(business.domain || "") || null, me = coreName(business.name);
   const isClient = (name, domain) => { const k = coreName(name); return (own && domain === own) || k === me || (Math.min(k.length, me.length) >= 8 && (k.startsWith(me) || me.startsWith(k))); };
-  const directories = [], sites = [], local = (business.locations || []).some((l) => l && (l.name || (l.serviceArea || []).length)) && (!business.reach || business.reach === "local");
+  const directories = [], sites = [], trade = tradeOf(caps);
+  // the name or its listing (title, address) holds the trade; with no trade known no name is refused for it
+  const inTrade = (name, link) => { const words = wordsOf(name + " " + link.title + " " + link.url.replace(/^https?:\/\//, "").replace(directoryOf(hostOf(link.url)) ? /^[^/]+/ : "", "")); return !trade.length || trade.some((x) => words.some((w) => w.startsWith(x)) || (!directoryOf(hostOf(link.url)) && hostOf(link.url).includes(x))); };
   const add = (name, t, c, link, domain) => {
-    if (isClient(name, domain) || (own && t.carries(own, name))) return;
+    if (isClient(name, domain) || (own && t.carries(own, name)) || !inTrade(name, link)) return;
     const k = coreName(name);
     let f = found.get(k);
     if (!f) found.set(k, (f = { name, domain: null, evidenceUrl: link.url, fromDirectory: false, date: c.capturedAt.slice(0, 10), town: townOf(c.location?.requested), t, directories: [] }));
@@ -100,8 +112,7 @@ export function namesFrom(caps, business) {
       const domain = domainOf(link.url);
       if (NOT_OWN_SITE.test(domain) || (own && domain === own)) continue;
       sites.push(domain);
-      // a local business: a site from a search that named no town may stand anywhere (a cost guide, an encyclopedia); a business with no town keeps them
-      const name = (townOf(c.location?.requested) || !local) && titleParts(link.title).find((x) => t.isName(x) && t.carries(domain, x));
+      const name = townOf(c.location?.requested) && titleParts(link.title).find((x) => t.isName(x) && t.carries(domain, x));
       if (name) add(name, t, c, link, domain);
     }
   }
