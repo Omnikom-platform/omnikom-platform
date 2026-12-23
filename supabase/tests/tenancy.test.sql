@@ -5964,6 +5964,49 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   assert x ->> 'next_question' = 'position.reach', 'T69e the whole board names position.reach for A: ' || coalesce(x ->> 'next_question', 'null');
 end $$;
 
+-- ===== T77 DRAFT-WALL (migration 77): a site whose active contract carries a draft mark is not published; a preview, a take-off and a put-back still work =====
+reset role;
+insert into workspaces (id, slug, name, industry, state) values ('77777777-0000-0000-0000-000000000000', 'te' || 'st-t77', 'TEST T77', 'test', 'active');
+insert into members (workspace_id, user_id, role) values ('77777777-0000-0000-0000-000000000000', '00000000-0000-0000-0000-00000000000a', 'owner');
+insert into sites (id, workspace_id, deploy_target, preview_host) values ('77777777-0000-0000-0000-00000000517e', '77777777-0000-0000-0000-000000000000', 'test-site-t77', 't77.preview.test');
+-- version 1 is an older contract with the mark, version 2 the active one without it: only the active one counts
+insert into site_contracts (workspace_id, version, contract, resolved, active)
+  select '77777777-0000-0000-0000-000000000000', x.v, x.c::jsonb, (select resolved from site_contracts where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000000' and active), x.a
+    from (values (1, '{"site":{"generatedFrom":{"plan":"p","draft":"targets, plan"}}}', false), (2, '{"site":{"generatedFrom":{"plan":"p"}}}', true)) x(v, c, a);
+insert into test.ids select 'd77a', row_id from service.save_as(test.cl('00000000-0000-0000-0000-00000000000a'), '77777777-0000-0000-0000-000000000000', 'listings', null, '{"street":"77 Draft Rd","status":"for-sale"}', null);
+do $$ declare
+  ws uuid := '77777777-0000-0000-0000-000000000000'; s uuid := '77777777-0000-0000-0000-00000000517e'; o jsonb := test.cl('00000000-0000-0000-0000-00000000000a');
+  a uuid := test.id('d77a'); mark text; publish text; removal text;
+  no text := 'S-DRAFT-PLAN: This site''s plan is not signed by a person yet. Sign the plan first.';
+begin
+  publish := format($q$select service.start_publish(%L::jsonb, %L::uuid, array[%L]::uuid[], array[1])$q$, o, s, a);
+  removal := format($q$select service.start_publish(%L::jsonb, %L::uuid, '{}', '{}')$q$, o, s);
+  -- (a) no mark on the active contract (the inactive one has it): published
+  perform service.set_job_state(service.start_publish(o, s, array[a], array[1]), 'failed');
+  -- (b) the mark from-plan writes, and every odd one: refused in these words, and no job
+  foreach mark in array array['"targets, plan"', '""', 'false', '{}', 'null'] loop
+    update site_contracts set contract = jsonb_set(contract, '{site,generatedFrom,draft}', mark::jsonb) where workspace_id = ws and active;
+    perform test.expect_error(publish, no);
+  end loop;
+  assert (select count(*) = 1 from publish_jobs where site_id = s), 'T77b a refused publish makes no job';
+  -- (c) a stranger learns nothing about the plan
+  perform test.expect_error(format($q$select service.start_publish(%L::jsonb, %L::uuid, array[%L]::uuid[], array[1])$q$, test.cl('00000000-0000-0000-0000-00000000000b'), s, a), 'S-NOT-FOUND');
+  -- (d) the preview of a draft still works
+  assert (service.start_preview(o, s) ->> 'job') is not null, 'T77d a draft is previewed';
+  -- (e) a site already live: take off and put back still work; publishing the removal is publishing, so it is refused
+  update content_rows set published_version = 1 where id = a;
+  perform service.unpublish(o, a);
+  assert (select off_site_at is not null from content_rows where id = a), 'T77e taken off';
+  perform test.expect_error(removal, no);
+  perform service.put_back(o, a);
+  assert (select off_site_at is null from content_rows where id = a), 'T77e put back';
+  -- (f) the plan signed (no mark), then an old contract with no site block at all: both publish
+  update site_contracts set contract = contract #- '{site,generatedFrom,draft}' where workspace_id = ws and active;
+  perform service.set_job_state(service.start_publish(o, s, array[a], array[1]), 'failed');
+  update site_contracts set contract = '{}' where workspace_id = ws and active;
+  perform service.set_job_state(service.start_publish(o, s, array[a], array[1]), 'failed');
+end $$;
+
 -- ===== T73 PROFILE-SAVE (migration 73): "is this your Google profile?" is saved per place. The set_answer calls for a1 are the ones the screen sends (apps/dashboard/src/pages/staff/profile-confirm.test.tsx builds them from saveProfileAnswer and fails when they differ). TEST rows only. Mutants "profile73: ..." in run-local.mjs =====
 reset role;
 insert into workspaces (id, slug, name, industry) values

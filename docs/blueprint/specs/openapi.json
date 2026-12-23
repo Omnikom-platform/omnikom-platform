@@ -2378,7 +2378,7 @@
       "$ref": "#/components/responses/NotFound"
      },
      "409": {
-      "description": "a build of this site is running; this one is queued behind it; or S-LIMIT (a Problem): the workspace reached its limit of publishes today",
+      "description": "a build of this site is running; this one is queued behind it; or S-LIMIT (a Problem): the workspace reached its limit of publishes today; or S-DRAFT-PLAN (a Problem): the site's plan is not signed by a person yet, so no job is made",
       "content": {
        "application/json": {
         "schema": {

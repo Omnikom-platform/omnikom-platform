@@ -61,6 +61,24 @@ t('publish: when GitHub refuses, the job stays queued and the answer says dispat
   } finally { await fake.reset(); }
 });
 
+t('publish: a plan that is only a draft is 409 S-DRAFT-PLAN in plain words, with no job and nothing sent to GitHub', async () => {
+  await fake.reset();
+  const team = await teamRows();
+  const v = await saveRow('owner-a', 'team', team.one, fullTeam('Agent One', 'agent-one'));
+  const jobs = () => withSql(async sql => (await sql`select count(*)::int as n from public.publish_jobs`)[0].n);
+  const contract = await withSql(async sql => (await sql`select contract from public.site_contracts where workspace_id = ${WS_A}::uuid and active`)[0].contract);
+  const put = (c: unknown) => withSql(async sql => { await sql`update public.site_contracts set contract = ${sql.json(c as never)} where workspace_id = ${WS_A}::uuid and active`; });
+  const before = await jobs(), events = await securityEvents({ actor: SUB['owner-a'], code: 'S-DRAFT-PLAN' });
+  await put({ ...(contract as object), site: { generatedFrom: { draft: 'targets, plan' } } });
+  try {
+    const r = await publish('owner-a', { site: SITE_A, rows: [team.one], versions: [v.version] });
+    eq(r.status, 409, 'status: ' + r.text); eq(r.json?.code, 'S-DRAFT-PLAN', 'code');
+    eq(r.json?.message, "This site's plan is not signed by a person yet. Sign the plan first.", 'the words');
+    eq(await jobs(), before, 'no job'); eq((await fake.recorded()).github.length, 0, 'nothing was sent');
+    eq(await securityEvents({ actor: SUB['owner-a'], code: 'S-DRAFT-PLAN' }), events + 1, 'a security event');
+  } finally { await put(contract); }
+});
+
 t('publish: an item that is not ready is 422 and every problem carries its row id; no job is made', async () => {
   const team = await teamRows();
   const before = await withSql(async sql => (await sql`select count(*)::int as n from public.publish_jobs`)[0].n);

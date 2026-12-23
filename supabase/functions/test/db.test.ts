@@ -84,10 +84,13 @@ t('db: refusal() maps the platform codes to statuses and never echoes the databa
   const want: [string, number][] = [['S-NOT-FOUND: not found', 404], ['S-OWN-ONLY: own items only', 403], ['S-ROLE: members cannot edit x', 403], ['S-LOCKED: "licence" is locked', 403],
     ['S-SIGNOFF: x', 403], ['S-SEED-ACTOR: x', 403], ['S-SINGLETON: x', 409], ['S-JOB-STATE: x', 409], ['S-JOB-BUSY: x', 409], ['S-WORKSPACE-STATE: x', 409], ['S-WORKSPACE-SUSPENDED: x', 409],
     ['S-SITE-PAUSED: x', 409], ['S-KIND: x', 422], ['I-NOT-READY: 0000 status required', 422], ['S-QUOTA: x', 429], ['S-AUTH: x', 401], ['consent text required', 400], ['I-MEDIA-TYPE: x', 415], ['I-MEDIA-SIZE: x', 413],
-    ['I-EMAIL: someone@example.com', 422], ['I-URL: the address must start with https://', 422], ['I-SECRET-REF: a name of the secret', 422], ['S-LAST-OWNER: a workspace keeps at least one owner', 409]];
+    ['I-EMAIL: someone@example.com', 422], ['I-URL: the address must start with https://', 422], ['I-SECRET-REF: a name of the secret', 422], ['S-LAST-OWNER: a workspace keeps at least one owner', 409], ['S-DRAFT-PLAN: x', 409]];
   for (const [msg, status] of want) { const r = refusal(msg); assert(r, msg); eq(r.status, status, msg); assert(!r.msg.includes('licence'), 'no echo'); }
   const nr = refusal('I-NOT-READY: 0000 status required');   // migration 11: the database refused a row that is not ready; the words are fixed, the field is not named
   eq(nr?.code, 'I-NOT-READY', 'I-NOT-READY keeps its code'); eq(nr?.msg, 'Some items are not ready to publish.', 'I-NOT-READY has plain words and names no field');
+  const draft = refusal('S-DRAFT-PLAN: x');   // migration 77: a wall, with the words the publish sheet shows
+  eq(draft?.code, 'S-DRAFT-PLAN', 'S-DRAFT-PLAN keeps its code'); eq(draft?.kind, 'refused', 'S-DRAFT-PLAN is a wall');
+  eq(draft?.msg, "This site's plan is not signed by a person yet. Sign the plan first.", 'S-DRAFT-PLAN has plain words');
   eq(refusal('boom: something else'), null, 'an unknown error is not a refusal');
   // slice 5.2: input problems are fixed words (the database message carries the value) and are not security events
   for (const [msg, code] of [['I-EMAIL: someone@example.com', 'I-EMAIL'], ['I-URL: https://token.example/?key=abc', 'I-URL'], ['I-SECRET-REF: crm-webhook-secret', 'I-SECRET-REF']] as const) {

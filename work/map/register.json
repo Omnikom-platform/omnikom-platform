@@ -9704,7 +9704,8 @@
     "supabase/migrations/20261213000070_engine_part_steps_local_rank_import.sql",
     "supabase/migrations/20261213000071_run_claim.sql",
     "supabase/migrations/20261219000072_engine_part_steps_google_crawl.sql",
-    "supabase/migrations/20261222000073_confirm_profile_place.sql"
+    "supabase/migrations/20261222000073_confirm_profile_place.sql",
+    "supabase/migrations/20261223000077_draft_wall.sql"
    ],
    "tests": [
     "supabase/tests/run-local.mjs",

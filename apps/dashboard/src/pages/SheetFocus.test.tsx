@@ -16,9 +16,10 @@ import { DeleteSheet } from './DeleteSheet';
 import { PanelClose } from './LeadPanel';
 import { Ask } from './MediaLibrary';
 import { PublishSheet } from './PublishSheet';
+import { CallFailed, problemFrom } from '../lib/problems';
 
 vi.mock('../supabase', () => ({ supabase: {} }));   // no client and no keys in a test
-vi.mock('../api', async importOriginal => ({ ...(await importOriginal<typeof import('../api')>()), publishRows: async () => ({ job: 'j1', state: 'queued', dispatched: true }) }));
+vi.mock('../api', async importOriginal => ({ ...(await importOriginal<typeof import('../api')>()), publishRows: async () => { if (stand.refusal) throw new CallFailed(problemFrom(409, stand.refusal)); return { job: 'j1', state: 'queued', dispatched: true }; } }));
 
 const stand = vi.hoisted(() => {   // before any import: react-dom reads window and document when it loads
   const log: string[] = [];
@@ -108,7 +109,7 @@ const stand = vi.hoisted(() => {   // before any import: react-dom reads window 
   const originalAdd = window.addEventListener.bind(window);
   window.addEventListener = (type: string, fn: EventListenerOrEventListenerObject | null, options?: boolean | AddEventListenerOptions) => { added.push(type); originalAdd(type, fn, options); };
   Object.assign(globalThis, { window, document, IS_REACT_ACT_ENVIRONMENT: true });
-  return { log, added, navigate: vi.fn() };
+  return { log, added, navigate: vi.fn(), refusal: null as null | { status: number; code: string; message: string } };
 });
 
 vi.mock('@tanstack/react-router', async importOriginal => ({ ...(await importOriginal<typeof import('@tanstack/react-router')>()), useParams: () => ({ ws: 'w1' }), useNavigate: () => stand.navigate }));
@@ -285,6 +286,17 @@ describe('the publish sheet (N40, F1)', () => {
     const s = await shown('failed', BAD, REPORT);
     expect(s.items()).toContain('/: the page has no <title> in <head> (MET-001)');
     expect(s.items()).toContain('audit failed');
+  });
+  it('P7: a refused publish shows the words the function sent, without its code, and stays on Cancel and Publish', async () => {
+    const words = "This site's plan is not signed by a person yet. Sign the plan first.";
+    stand.refusal = { status: 409, code: 'S-DRAFT-PLAN', message: words };
+    try {
+      const s = open(close => <SiteContext.Provider value={SITE_VALUE}><PublishSheet site={SITE} jobs={{ jobs: [], events: [] }} onClose={close} /></SiteContext.Provider>);
+      await click(s.button('Publish'));
+      expect(all(s.host, 'P').filter(p => p.getAttribute('role') === 'alert').map(p => p.textContent)).toEqual([words]);
+      expect(s.host.textContent).not.toContain('S-DRAFT-PLAN');
+      expect(buttons(s.host).map(b => b.textContent)).toEqual(['Cancel', 'Publish']);
+    } finally { stand.refusal = null; }
   });
   it('P5: the confirm view keeps Cancel and Publish', () => {
     const s = open(close => <SiteContext.Provider value={SITE_VALUE}><PublishSheet site={SITE} jobs={{ jobs: [], events: [] }} onClose={close} /></SiteContext.Provider>);
