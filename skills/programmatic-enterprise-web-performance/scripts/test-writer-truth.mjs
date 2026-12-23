@@ -19,6 +19,8 @@ for (const [trade, offer, good, bare] of [["plumbing", "drain and plumbing repai
   const P = (p) => "{{research/demand.json#" + p + "}}";
   const run = (answer) => C.truthLines({ pewp: dir, answer }).join("\n");
   ok(trade + " 1: buyers type a search with no count is refused", () => /\$\.back\[0\]: .*no count/.test(run({ back: ["Buyers type " + P("rows[1].phrase") + " and find no page."] })));
+  ok(trade + " 1: words between the buyers and the typing change nothing (the first untouched PDF, 2026-12-23)", () => /no count/.test(run({ back: ["Buyers in your town type phrases such as " + P("rows[1].phrase") + "."] })));
+  ok(trade + ": one address is no 'different addresses'; two are", () => { put(dir, "local/n.json", { one: 1, two: 2 }); const f = (k) => run({ back: ["Your site holds {{local/n.json#" + k + "}} different addresses."] }); return /no difference/.test(f("one")) && !/no difference/.test(f("two")); });
   ok(trade + " 1: a counted search passes", () => !/no count/.test(run({ back: ["Buyers type " + P("rows[0].phrase") + " and find no page."] })));
   ok(trade + " 2: a search without the trade is refused in a sentence and a table", () => { const l = run({ back: ["You have no page for " + P("rows[2].phrase") + " yet."], sections: [{ table: { columns: ["Search"], rows: [[P("rows[2].phrase")]] } }] }); return /\$\.back\[0\]: .*trade/.test(l) && /\$\.sections\[0\]\.table\.rows\[0\]\[0\]: .*trade/.test(l); });
   ok(trade + " 2: a search with the trade passes", () => !/trade/.test(run({ back: ["You have no page for " + P("rows[0].phrase") + " yet."] })));

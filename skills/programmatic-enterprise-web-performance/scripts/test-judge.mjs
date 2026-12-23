@@ -170,7 +170,7 @@ async function scenarios(dir) {
       const ck = readJ(m.ck), an = readJ(path.join(m.pewp, "analysis.json")), run = readJ(m.run), p1 = r.calls[0]?.prompt || "", p3 = r.calls[2]?.prompt || "";
       if (r.code !== 0 || r.calls.length !== 3) bad.push("exit " + r.code + ", calls " + r.calls.length + " " + r.last()?.slice(0, 200));
       if (!p3.startsWith("ONE SENTENCE AGAIN") || !p3.includes(stand) || !/standing/.test(p3)) bad.push("the third ask is not that sentence alone with the reason: " + p3.slice(0, 200));
-      if (!ck || an?.verdict !== "Words your home page sends: " + GOOD.numbers[0].value) bad.push("verdict " + an?.verdict);
+      if (!ck || an?.verdict !== "Google reviews you have: {{local/p.json#reviews}} reviews"   /* the strongest fact held, not the first line (writer-truth) */) bad.push("verdict " + an?.verdict);
       for (const k of ["business", "numbers", "have", "back", "sections", "plan"]) if (JSON.stringify(an?.[k]) !== JSON.stringify(GOOD[k])) bad.push(k + " changed");
       if (run?.outcome !== "checked" || run?.cut?.join() !== "$.verdict") bad.push("run.json " + JSON.stringify(run)?.slice(0, 200));
       check("26: a verdict refused twice, the rest fine: exit 0; it is asked for once more alone; still refused, the program's own line stands and every other part stays", bad.length === 0, bad.join(" | "));
@@ -472,7 +472,7 @@ async function scenarios(dir) {
       if (s.needsAi !== false || s.hits !== "third-party:anthropic.com" || s.needsBrowser !== "none" || s.needsPerson !== false || s.heavy !== false || s.timeoutMinutes !== 35) bad.push("fields " + JSON.stringify([s.needsAi, s.hits, s.needsBrowser, s.needsPerson, s.heavy, s.timeoutMinutes]));
       if (s.script !== "scripts/judge.mjs" || s.args?.join() !== "{key},--cwd,{data}" || s.dependsOn?.join() !== "client-profile") bad.push("script/args/dependsOn " + JSON.stringify([s.script, s.args, s.dependsOn]));
       if (s.outputs?.join() !== "{pewp}/analysis.json,{pewp}/analysis.checked.json,{pewp}/analysis.sheet.json,{pewp}/judge/run.json" || s.evidence?.join() !== "{pewp}/analysis.checked.json") bad.push("outputs " + JSON.stringify(s.outputs));
-      if (cc.script !== "scripts/analysis-copy.mjs" || cc.args?.join() !== "{key},--pewp,{pewp},--out,{pewp}/client-copy" || cc.dependsOn?.join() !== "analysis-judge,audit-writer,verify" || !cc.inputs?.includes("{pewp}/analysis.checked.json") || cc.inputs?.includes("{pewp}/client-copy.json")) bad.push("client-copy " + JSON.stringify([cc.script, cc.args, cc.dependsOn, cc.inputs?.slice(0, 2)]));
+      if (cc.script !== "scripts/analysis-copy.mjs" || cc.args?.join() !== "{key},--pewp,{pewp},--out,{pewp}/client-copy" || cc.dependsOn?.join() !== "audit-writer,verify" || !cc.after?.includes("analysis-judge") || !cc.inputs?.includes("{pewp}/writer.json")   /* the report never waits for the judge (HEAD 2026-12-23) */ || cc.inputs?.includes("{pewp}/client-copy.json")) bad.push("client-copy " + JSON.stringify([cc.script, cc.args, cc.dependsOn, cc.inputs?.slice(0, 2)]));
       if (!G.STEP_IDS.includes("analysis-judge")) bad.push("STEP_IDS lacks analysis-judge");
       check("9: the manifest: analysis-judge is in station report after client-profile and before client-copy, needsAi false, hits third-party:anthropic.com; client-copy (AB-8) runs analysis-copy.mjs after it and after verify, on its analysis files; the page gate knows the step id", bad.length === 0, bad.join(" | "));
     }

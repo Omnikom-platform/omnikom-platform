@@ -77,7 +77,7 @@ export const planSection = (row, sections, fixEvidence, fileTopics) => {
 };
 
 // WRITER-TRUTH (HEAD 2026-12-23): only what was counted is said. A "people search for X" needs X's own count, a search holds a word of the business's trade, and no number stands twice in a line or a card.
-const TYPED = /\b(buyers?|people|customers|homeowners|residents|searchers|locals)\s+(who\s+)?(\w+ly\s+|often\s+|also\s+)?(types?|typed|search(es|ed)?\s+for|googles?|look(s|ed|ing)?\s+for|asks?\s+for)\b/i;
+const TYPED = /\b(buyers?|people|customers|homeowners|residents|searchers|locals)\s+(who\s+)?([\w'-]+\s+){0,5}?(types?|typed|typing|search(es|ed)?\s+for|googles?|look(s|ed|ing)?\s+for|asks?\s+for)\b/i;
 const COUNT_KEY = /search|volume|count|month|times|impression|click|views|asked/i;
 const LOOKED = /\b(checks?|tests?|audit|we) (looked at|looks at|examined|reviewed)\b/i;
 const PHRASE_KEY = /^(phrase|query|search|keyword|term)$/i;
@@ -101,6 +101,7 @@ export function truthLines({ pewp, answer }) {
     const ps = pointers(v);
     if (TYPED.test(v) && ps.length && !ps.some((p) => p.counted)) out.push(at + ': no count in the data for this search, so nobody is said to type or search it: write "a search we would build a page for"');
     for (const p of ps.filter(offTrade)) out.push(at + ': the search "' + p.value + '" holds no word of the trade of this business: leave it out');
+    if (ps.some((p) => Number(p.value) <= 1 && p.value !== null && p.value !== "" && new RegExp(p.raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+(different|spellings|versions)\\b", "i").test(v))) out.push(at + ": with one there is no difference to tell: leave this out");
     if (LOOKED.test(v)) out.push(at + ": this says what was looked at, which is no finding: say what was found, or leave it out");
     if (new Set(ps.map((p) => p.raw)).size < ps.length) out.push(at + ": the same number or name stands twice in one line: say it once");
   })(answer, "$");
