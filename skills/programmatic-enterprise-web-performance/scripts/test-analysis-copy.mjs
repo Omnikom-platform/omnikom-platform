@@ -278,11 +278,11 @@ async function scenarios(dir) {
     const table3 = (topic) => ({ columns: ["Name", "Figure"], rows: [0, 1, 2].map(() => [S(topic + ".json", PTR[topic][0]), S(topic + ".json", PTR[topic][1])]) });
     const searchRich = () => sec("search", { points: ["Here are " + S("search.json", "share") + " and " + S("search.json", "tier"), "And " + S("search.json", "clicks") + " too"] });
     const bakery = () => ({ ...A1(), sections: [sec("site", { table: table3("site") }), searchRich(), sec("local", { table: table3("local") })] });
-    // the rule that sets a page's lower part larger (roomy) and the rule that puts space before a shared page's next title; the heading and the label are never scaled
-    const ZOOM_RULE = ".pg .in.roomy>*:not(.shead):not(h2){zoom:1.3}", SPACE_RULE = ".pg .in>:not(.shead)+h2{margin-top:20pt}";
+    // the rule that puts space before a shared page's next title (roomy sets the text of a page with little on it one size larger; the heading and the label are never touched, and nothing is zoomed)
+    const SPACE_RULE = ".pg .in>:not(.shead)+h2{margin-top:20pt}";
     // the direct children of a page's inner div, as { tag, cls, html } (a small tag walk: the report's html is regular)
     const kids = (page) => {
-      const m = /<div class="in(?: roomy)?">/.exec(page); if (!m) return [];
+      const m = /<div class="in(?: (?:one|dense|roomy))*">/.exec(page); if (!m) return [];
       const re = /<(\/?)([a-z0-9]+)([^>]*)>/gi, out = [], VOID = new Set(["br", "img", "hr", "input", "meta", "link"]); re.lastIndex = m.index + m[0].length;
       let depth = 0, cur = null, x;
       while ((x = re.exec(page))) {
@@ -418,22 +418,22 @@ async function scenarios(dir) {
 
     // ---- 18: a page with little on it is set larger
     {
-      const bad = [], roomy = (x) => !!x && x.startsWith('<section class="pg" id="p') && /<div class="in roomy">/.test(x), plainPg = (x) => !!x && x.startsWith('<section class="pg" id="p') && /<div class="in">/.test(x);
+      const bad = [], roomy = (x) => !!x && x.startsWith('<section class="pg" id="p') && /<div class="in(?: (?:one|dense))* roomy">/.test(x), plainPg = (x) => !!x && x.startsWith('<section class="pg" id="p') && /<div class="in(?: (?:one|dense))*">/.test(x);
       const s = secs(c1.html);
       if (c1.code !== 0) bad.push("the first run: exit " + c1.code + " " + c1.err.slice(0, 160));
       if (!roomy(s[1]) || !roomy(s[5])) bad.push("a summary of 2 have and 2 back, and a plan of 3 rows, are not both roomy");
       if (!(s[0] || "").startsWith('<section class="cover" id="p1">') || !plainPg(s[6])) bad.push("the cover or the last page is roomy");
       if (!s.slice(2, 5).every(plainPg)) bad.push("an analysis page of 21 lines is roomy");
-      // roomy scales only what is under the label and the heading: the one rule that mentions roomy selects the children of the inner div other than .shead and h2; modelled on the page's own children
+      // roomy sets only what is under the label and the heading: no rule that mentions roomy selects them, and nothing on the page is zoomed; modelled on the page's own children
       const style = (/<style>([\s\S]*?)<\/style>/.exec(c1.html) || [])[1] || "", rules = style.match(/[^{}]*roomy[^{}]*\{[^}]*\}/g) || [];
-      if (rules.length !== 1 || rules[0].trim() !== ZOOM_RULE) bad.push("the rules that mention roomy: " + JSON.stringify(rules));
+      if (!rules.length || rules.some((r) => /shead|label|h[12]\b/.test(r)) || /\.pg[^{}]*\{[^}]*zoom/.test(style)) bad.push("the rules that mention roomy: " + JSON.stringify(rules));
       const model = (page, tag) => { const ks = kids(page), zoomed = (k) => !k.cls.split(/\s+/).includes("shead") && k.tag !== "h2";
         const heads = ks.filter((k) => /class="label"/.test(k.html) || k.tag === "h2");
         if (!ks.some((k) => /class="label"/.test(k.html)) || !ks.some((k) => k.tag === "h2")) bad.push(tag + ": the label or the heading is not a direct child of the inner div: " + ks.map((k) => k.tag + "." + k.cls).join(" "));
         if (heads.some(zoomed)) bad.push(tag + ": the style scales a child that holds the label or the heading");
         if (!ks.some(zoomed)) bad.push(tag + ": the style scales nothing under the heading"); };
       model(s[1], "summary"); model(s[5], "plan");
-      if ((c1.html.match(/class="in roomy"/g) || []).length !== 2 || /<section class="pg roomy"/.test(c1.html)) bad.push("roomy is not on the inner div of the two pages, or it is on a section");
+      if ((c1.html.match(/class="in(?: (?:one|dense))* roomy"/g) || []).length !== 2 || /<section class="pg roomy"/.test(c1.html)) bad.push("roomy is not on the inner div of the two pages, or it is on a section");
       const ids = FIX.filter((f) => f.evidence.some((t) => ["site", "local", "rivals"].includes(t))).slice(0, 8).map((f) => f.id), whyOf = (id) => { const t = ["site", "local", "rivals"].find((x) => FIX.find((f) => f.id === id).evidence.includes(x)); return "Counted " + S(t + ".json", PTR[t][0]) + " here"; }; if (ids.length < 6) bad.push("fixes.json holds fewer than 6 fixes");
       const big = { ...A1(), have: [0, 1, 2, 3, 4].map((i) => ({ value: S("site.json", "pages"), text: "something that already works: the " + ["menu", "booking", "photos", "hours", "map"][i] })), back: ["One thing holds you back", "Another thing holds you back", "A third thing holds you back", "A fourth thing holds you back", "A fifth thing holds you back"], plan: ids.map((id) => ({ fix: id, why: whyOf(id) })) };
       const cg = copy(mk("rm1", ["site", "local", "rivals"], big)), sg = secs(cg.html);
@@ -448,7 +448,7 @@ async function scenarios(dir) {
         if (!cl.lines.includes("page 5 is under half full (14 of 40 lines)")) bad.push("the run does not say the page is under half full: " + JSON.stringify(cl.lines));
       }
       if (c1.lines.some((l) => /under half full/.test(l))) bad.push("a run with no page under half says so");
-      check("case 18: roomy: a summary of 2 have and 2 back and a plan of 3 rows are roomy; of 5 and 5 and a full plan are not; the cover, the last page and analysis pages of 21 lines never; roomy is the class of the page's inner div (the section keeps its class pg: the page gate counts only that form) and the style holds one rule for it, which scales the children of the inner div except the label's block and the heading; a last analysis page of 14 lines with the floor met without it is printed roomy and the run says page 5 is under half full (14 of 40 lines)", bad.length === 0, bad.join(" | "));
+      check("case 18: roomy: a summary of 2 have and 2 back and a plan of 3 rows are roomy; of 5 and 5 and a full plan are not; the cover, the last page and analysis pages of 21 lines never; roomy is the class of the page's inner div (the section keeps its class pg: the page gate counts only that form) and no rule for it touches the label's block or the heading, and nothing is zoomed; a last analysis page of 14 lines with the floor met without it is printed roomy and the run says page 5 is under half full (14 of 40 lines)", bad.length === 0, bad.join(" | "));
     }
     // ---- 19 (AB-8d): a fix rests on its own evidence
     {
@@ -510,6 +510,42 @@ async function scenarios(dir) {
       });
       check("case 22: no phrases.json, no town, only brand lines, no label for the audience, or no business.json: the row keeps today's fixed text and the sheet names fixes.json only", bad.length === 0, bad.join(" | "));
     }
+    // ---- 23 (PDF-DESIGN): a label that ends with "page" and the figure after it are no page reference
+    {
+      const bad = [], a = A1();
+      a.numbers = [{ value: S("site.json", "words"), label: "words on your home page" }, { value: S("local.json", "reviews"), label: "reviews on your map listing" }];
+      a.have = [{ value: S("site.json", "pages"), text: "is what stands on your page" }, { value: S("local.json", "reviews"), text: "reviews from happy buyers" }];
+      const c = copy(mk("pg1", ["site", "local", "rivals"], a));
+      if (c.code !== 0 || !secs(c.html)[0].includes("words on your home page.")) bad.push("exit " + c.code + " " + c.err.slice(0, 200));
+      check("case 23: a label that ends with the word page, with a figure after it (cover, summary, last page), is printed: the label ends with a full stop, so the two never read as a page of the report", bad.length === 0, bad.join(" | "));
+    }
+
+    // ---- 24 (PDF-DESIGN): every page reference is taken from the printed order
+    {
+      const bad = [], label = { site: "Your website", assistants: "Named in AI answers", local: "Seen on the map", rivals: "What rivals do" };
+      for (const [name, topics] of [["all", ["site", "assistants", "local", "rivals"]], ["no assistants", ["site", "local", "rivals"]]]) {
+        const a = { ...A1(), sections: topics.map((t) => sec(t)), plan: [{ fix: "reviews", why: "Your map listing shows " + S("local.json", "reviews") + " reviews" }, { fix: "words", why: "Search engines read " + S("site.json", "pages") + " of your pages" }] };
+        const c = copy(mk("ref" + topics.length, topics, a)), s = secs(c.html), pageOf = (t) => String(1 + s.findIndex((x) => labelOf(x).toLowerCase().includes(label[t].toLowerCase())));
+        if (c.code !== 0) { bad.push(name + ": exit " + c.code + " " + c.err.slice(0, 160)); continue; }
+        const see = [...(s[s.length - 2].match(/<table class="plan">[\s\S]*?<\/table>/) || [""])[0].matchAll(/<td>(\d+)<\/td>\s*<\/tr>/g)].map((m) => m[1]);
+        if (see.join() !== [pageOf("local"), pageOf("site")].join()) bad.push(name + ": the plan points to " + see.join() + ", the sections stand on " + [pageOf("local"), pageOf("site")].join());
+        const toc = [...(s[1].match(/<ul class="toc">[\s\S]*?<\/ul>/) || [""])[0].matchAll(/<b>(\d+)<\/b>/g)].map((m) => m[1]);
+        if (toc.join() !== topics.map(pageOf).join()) bad.push(name + ": the list of the summary says " + toc.join() + ", printed " + topics.map(pageOf).join());
+      }
+      check("case 24: the plan and the list on the summary name the page a section is printed on, with the assistants' section and without it", bad.length === 0, bad.join(" | "));
+    }
+
+    // ---- 25 (PDF-DESIGN): the drawings count when the sections are set on their pages
+    {
+      const bad = [], M = await import(pathToFileURL(copyScript).href + "?" + Math.random());
+      const list = ["demand", "assistants", "local", "rivals"].map((t) => ({ topic: t, title: "What we read about " + t, lede: "A plain sentence about it in your market today.", points: PT6.slice(0, 4) }));
+      const chart = (kind) => ({ kind, title: "t", items: Array.from({ length: 6 }, () => ({})) }), ids = (p) => p.map((x) => x.sections.join("+")).join(" / ");
+      const none = M.layOut(list, []), with3 = M.layOut(list, ["demand", "ai", "rivals"].map(chart));
+      if (none.length !== 2) bad.push("with no drawing: " + ids(none));
+      if (with3.length < 3 || with3.length > 4 || with3.flatMap((p) => p.sections).join() !== "0,1,2,3") bad.push("with three drawings: " + ids(with3));
+      if (with3.some((p) => p.least > 650)) bad.push("a page runs off the sheet: " + with3.map((p) => Math.round(p.least)).join());
+      check("case 25: four short sections fill two pages; with three drawings of six bars they are set on more pages, at most four, in their order, and none runs off the sheet", bad.length === 0, bad.join(" | "));
+    }
   } finally { rmTmp(tmp); }
   return results;
 }
@@ -523,7 +559,10 @@ const MUTANTS = [
   { name: "a section always starts a new page", patches: [{ file: "analysis-shape.mjs", from: "if (cur && cur.lines + GAP_LINES + n <= PAGE_LINES) {", to: "if (false) {" }], expect: [/^case 14:/, /^case 16:/] },
   { name: "the balancing step is removed", patches: [{ file: "analysis-shape.mjs", from: "if (last && prev && last.lines < HALF_LINES && prev.sections.length > 1) {", to: "if (false) {" }], expect: [/^case 14:/] },
   { name: "the floor counts a page under half", patches: [{ file: "analysis-shape.mjs", from: "p.lines >= HALF_LINES).length", to: "p.lines > 0).length" }], expect: [/^case 17:/] },
-  { name: "roomy scales the heading too", patches: [{ file: AC, from: ".pg .in.roomy>*:not(.shead):not(h2){zoom:1.3}", to: ".pg .in.roomy{zoom:1.3}" }], expect: [/^case 18:/] },
+  { name: "roomy scales the heading too", patches: [{ file: "client-copy-design.mjs", from: ".roomy .toc li{", to: ".roomy h2{font-size:30pt}\n.roomy .toc li{" }], expect: [/^case 18:/] },
+  { name: "a label has no full stop", patches: [{ file: AC, from: 'return /[\\w)"\']$/.test(t) ? t + "." : t; };', to: "return t; };" }], expect: [/^case 23:/] },
+  { name: "the plan's page is a fixed number", patches: [{ file: AC, from: 'si < 0 ? "" : String(3 + packed.findIndex((pg) => pg.sections.includes(si)))', to: 'si < 0 ? "" : "4"' }], expect: [/^case 24:/] },
+  { name: "the drawings are not counted", patches: [{ file: AC, from: "if (over(best, true) > ROOM && best.length < MAX_ANALYSIS_PAGES) {", to: "if (false) {" }], expect: [/^case 25:/] },
   { name: "a shared page's titles are smaller headings", patches: [{ file: AC, from: 'return "<h2>" + F(s.title, at + ".title") + "</h2>"', to: 'return "<h3" + (k ? "" : \' class="m0"\') + ">" + F(s.title, at + ".title") + "</h3>"' }], expect: [/^case 14:/, /^case 16:/] },
   { name: "roomy is never set", patches: [{ file: AC, from: "(lines !== undefined && lines < HALF_LINES ? \" roomy\" : \"\")", to: '""' }], expect: [/^case 18:/] },
   { name: "the contact box is back", patches: [{ file: AC, from: 'const box = \'<div class="goahead">', to: 'const box = \'<p class="note2"><a href="mailto:a@b.test">a@b.test</a></p><div class="goahead">' }], expect: [/^case 15:/] },

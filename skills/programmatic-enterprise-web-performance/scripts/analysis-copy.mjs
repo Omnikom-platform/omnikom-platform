@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { locate } from "./state.mjs";
 import { stop, fmt } from "./client-copy-data.mjs";
-import { CSS } from "./client-copy-design.mjs";
+import { REPORT_CSS } from "./client-copy-design.mjs";
 import { gates, visible } from "./client-copy-gates.mjs";
 import { writeSign, signProblem, signerProblem, withdrawCopies } from "./client-copy-final.mjs";
 import { readerPassed } from "./lib-second-reader.mjs";
@@ -56,7 +56,7 @@ const ourWords = (html) => {
   (html.match(/<section\b[\s\S]*?<\/section>/g) || []).forEach((s, i) => { const m = re.exec(visible(s)); if (m) stop(`STOP: gate our words: page ${i + 1} prints "${m[0]}"`); });
 };
 
-/** The writer's charts (playbook part 10): each is drawn at the foot of the page of the section whose topic its kind names, from the checked values and the sheet rows of the writer's answer. One row of the copy's sheet for every label and every value. Returns nothing; changes `all` (the pages, cover first) and adds the rows. */
+/** The writer's charts (playbook part 10): each is drawn in the frame its section keeps for it (class fig; with no frame, at the foot of the page) on the page of the section whose topic its kind names, from the checked values and the sheet rows of the writer's answer. One row of the copy's sheet for every label and every value. Returns nothing; changes `all` (the pages, cover first) and adds the rows. */
 export function withCharts(all, packed, sections, specs, checked, byAt, add, places = { rows: [] }) {
   (Array.isArray(specs) ? specs : []).forEach((spec, i) => {
     const at = "$.charts[" + i + "]", cs = checked?.charts?.[i];
@@ -69,12 +69,15 @@ export function withCharts(all, packed, sections, specs, checked, byAt, add, pla
     const src = (item, key, j) => { const m = /^\{\{([^{}]*)\}\}$/.exec(String(item?.[key])); const r = m && byAt.get(at + ".items[" + j + "]." + key + "\u0001" + m[1]); return r ? { file: r.file, where: r.where, value: String(r.value), measured: r.measured } : null; };
     const show = (v) => { const s = String(v); return plain(String(Number(s)) === s ? fmt(Number(s)) : s); };
     const items = map ? map.points.map((p) => ({ label: p.label, value: p.place, labelSrc: mapSrc(p), valueSrc: mapSrc(p) })) : spec.items.map((it, j) => { const c = cs.items?.[j] || {}; return { label: plain(String(c.label)), value: show(c.value), labelSrc: src(it, "label", j), valueSrc: src(it, "value", j), ...(spec.kind === "ai" ? { other: show(c.other), otherSrc: src(it, "other", j) } : {}), ...(it.you === true ? { you: true } : {}) }; });
-    const d = drawChart({ kind: spec.kind, title: plain(String(cs.title)), items, ...(map ? { notes: map.notes } : {}) }, { page: 3 + n });
+    const p = all[2 + n], slot = new RegExp('<div class="fig( big)?( side)?" data-fig="' + spec.kind + '"></div>').exec(p);
+    const d = drawChart({ kind: spec.kind, title: plain(String(cs.title)), items, ...(map ? { notes: map.notes } : {}) }, { page: 3 + n, big: Boolean(slot && slot[1]), ...(slot && slot[2] ? { chars: 46 } : {}) });
     if (!d) return;
     for (const row of d.rows) add(row);
-    const p = all[2 + n], k = p.lastIndexOf('</div><div class="rf">');
+    const fig = '<div class="fig" style="--h:' + d.min + 'pt">' + d.html + "</div>";
+    if (slot) { all[2 + n] = p.slice(0, slot.index) + fig + p.slice(slot.index + slot[0].length); return; }
+    const k = p.lastIndexOf('</div><div class="rf">');
     if (k < 0) return stop("STOP: the page of the chart " + at + " has no foot to put it before");
-    all[2 + n] = p.slice(0, k) + '<div class="mt">' + d.html + "</div>" + p.slice(k);
+    all[2 + n] = p.slice(0, k) + fig + p.slice(k);
   });
 }
 
@@ -133,6 +136,58 @@ export function phrasedFix(template, pewp) {
   return plain(template.replace("{audiences}", joinAnd(words.map((w) => "a " + w + " page"))).replace("{towns}", joinAnd(towns)));
 }
 
+// ---- the composition (PDF-DESIGN): how high a part stands on paper, in points, so that a page is packed with its drawings and never runs off the sheet. A letter is about half its size wide.
+const WIDTH = 511, ROOM = 650, MAX_ANALYSIS_PAGES = 4;   // the text width; what a page holds under its label; cover, summary, plan and last page leave four of the eight
+const linesAt = (t, width, size, k = 0.5) => Math.max(1, Math.ceil((String(t ?? "").length * size * k) / width));
+/** The parts a section has: its points, its table, its chart, and the form it takes on the page. */
+const partsOf = (s, spec, alone) => {
+  const cols = s.table ? s.table.columns.length : 0, big = alone && Boolean(spec) && spec.kind !== "ai" && spec.kind !== "map" && spec.items.length <= 5;
+  const form = spec && s.table ? "both" : spec ? "chart" : s.table ? (cols > 3 ? "wide" : "table") : "numbers";
+  return { form, big };
+};
+const chartHigh = (spec, big) => (spec.kind === "ai" ? 24 + spec.items.length * 57 : spec.kind === "map" ? 257 : 24 + spec.items.length * (big ? 53 : 38));
+/** Few and short points are set one size larger. */
+const isLead = (s) => s.points.length <= 3 && s.points.join("").length <= 240;
+const HUGE_ROWS = 4;   // up to four figures stand at the size of the cover's
+/** The least height of a section, in points; dense: as the page is set when it is fuller than a sheet (the class dense: less air, no smaller text). */
+export function heightOf(s, spec, alone, dense = false) {
+  const { form, big } = partsOf(s, spec, alone), [size, lead, gap] = isLead(s) && !dense ? [14, 19.6, 23] : [10.25, 14.9, dense ? 14 : 15];
+  const one = (p, w) => linesAt(p, w, size) * lead + gap, pts = (w) => s.points.reduce((n, p) => n + one(p, w), 0);
+  const half = (w) => { const h = s.points.map((p) => one(p, w)); let n = 0; for (let i = 0; i < h.length; i += 2) n += Math.max(h[i], h[i + 1] || 0); return n; };
+  const cols = s.table ? s.table.columns.length : 1, bars = s.table && s.table.rows.every((r) => r.slice(1).some((c) => /^[\d,.]+%?$/.test(String(c)))), pad = dense ? 8.5 : 13;
+  const row = (w) => (s.table ? 20 + s.table.rows.reduce((n, r) => n + Math.max(bars ? (dense ? 21 : 24) : 15, linesAt(r[0], (w / cols) * 0.95, 10.25) * 14.9) + pad, 0) : 0);
+  const counted = (p, w) => (dense ? 9 : 22) + (/\d/.test(p) ? 33 + (/\d of \d/.test(p) ? 13 : 0) : 0) + linesAt(p, w, 10.25) * 14.9;   // a point with its figure over it
+  const fig = spec ? chartHigh(spec, big) * (dense ? 0.86 : 1) : 0, air = dense ? 9 : 14;
+  const head = linesAt(s.title, 471, 24, 0.55) * 28.5 + (s.lede ? 7 + linesAt(s.lede, WIDTH, alone ? 14 : 10.25) * (alone ? 19.6 : 14.9) : 0) + air;
+  if (form === "chart") return head + (alone ? fig + air + half(245) : Math.max(fig, pts(200)));
+  if (form === "table") return head + Math.max(row(285), s.points.reduce((n, p) => n + counted(p, 200), 0));
+  if (form === "wide") return head + row(WIDTH) + air + half(245);
+  if (form === "both") return head + air + (alone ? fig + (cols > 3 ? row(WIDTH) + air + half(245) : Math.max(row(285), pts(200))) : Math.max(fig, pts(200)) + row(WIDTH));
+  if (alone) return head + s.points.reduce((n, p) => n + Math.max(s.points.length <= HUGE_ROWS ? 110 : 40, linesAt(p, 285, 14) * 19.6 + 24), 0);
+  const across = s.points.length === 1 ? 1 : s.points.length === 2 || s.points.length === 4 ? 2 : 3;
+  let n = head; for (let i = 0; i < s.points.length; i += across) n += Math.max(...s.points.slice(i, i + across).map((p) => counted(p, WIDTH / across - 14)));
+  return n;
+}
+/** The sections on their pages: the pack rule of analysis-shape.mjs as long as the pages hold their drawings too; when one would run off the sheet, the sections are set on as few more pages as hold them (at most four), evenly, in their order. */
+export function layOut(asked, specs, sections = asked) {
+  const packed = pagesOf(asked), specOf = (s) => (Array.isArray(specs) ? specs : []).find((c) => isObj(c) && Array.isArray(c.items) && CHART_KINDS[c.kind] === s.topic);
+  const high = (ids, dense) => ids.reduce((n, i) => n + heightOf(sections[i], specOf(sections[i]), ids.length === 1, dense), 0) + (dense ? 22 : 34) * (ids.length - 1);
+  const over = (pages, dense = false) => Math.max(...pages.map((ids) => high(ids, dense)));
+  let best = packed.map((p) => p.sections);
+  if (over(best, true) > ROOM && best.length < MAX_ANALYSIS_PAGES) {
+    for (let k = best.length; k <= Math.min(MAX_ANALYSIS_PAGES, sections.length); k++) {
+      let at = null;   // the split into k runs whose highest page is the lowest
+      (function split(from, left, acc) {
+        if (left === 1) { const pages = [...acc, Array.from({ length: sections.length - from }, (_, j) => from + j)], o = over(pages); if (!at || o < at.o) at = { o, pages }; return; }
+        for (let to = from + 1; to <= sections.length - left + 1; to++) split(to, left - 1, [...acc, Array.from({ length: to - from }, (_, j) => from + j)]);
+      })(0, k, []);
+      best = at.pages;
+      if (at.o <= ROOM) break;
+    }
+  }
+  return best.map((ids) => ({ sections: ids, lines: (packed.find((p) => p.sections.join() === ids.join()) || { lines: pagesOf(ids.map((i) => asked[i])).reduce((n, p) => n + p.lines, 0) }).lines, high: high(ids), least: high(ids, true) }));
+}
+
 /** Reads everything, builds the pages and runs the gates; returns { html, tsv, name, date, pages }. Writes nothing. */
 export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   // ---- the words that are data, the assets
@@ -184,7 +239,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   if (!isText(gen) || Number.isNaN(when.getTime())) stop("STOP: profile.json has no generatedAt");
   const MONTH = MONTHS[when.getUTCMonth()] + " " + when.getUTCFullYear(), date = when.toISOString().slice(0, 10);
   // the sections are packed onto pages by their size; the floor of 2 analysis pages is counted on pages at least half full
-  const packed = pagesOf(analysis.sections), full = fullPages(analysis.sections), printed = packed.length, needs = minPagesFor(gatheredStations);
+  const packed = layOut(analysis.sections, chartSpecs, checked.sections), full = fullPages(analysis.sections), printed = packed.length, needs = minPagesFor(gatheredStations);
   if (full < needs) stop("STOP: too little for a client's report: " + full + " analysis page(s) at least half full (it needs " + needs + "); the run stays an internal draft");
 
   // ---- the pages
@@ -203,8 +258,8 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   }).join("");
   const rh = () => '<div class="rh"><span class="nm">' + F(analysis.business, "$.business") + "</span><span>" + title + ", " + esc(MONTH) + "</span></div>";
   const rf = (n) => '<div class="rf"><span>Prepared by Omnikom</span><b>' + n + " / @@TOTAL@@</b></div>";
-  // a page with little on it (under half of a page's lines) is set larger: class roomy on its inner div (the section keeps class="pg": the page gate of client-copy-gates.mjs counts only that exact form)
-  const sheetPage = (n, inner, lines) => { page = n; return '<section class="pg" id="p' + n + '">' + rh() + '<div class="in' + (lines !== undefined && lines < HALF_LINES ? " roomy" : "") + '">' + inner + "</div>" + rf(n) + "</section>"; };
+  // a page with little on it (under half of a page's lines) has its text set one size larger: class roomy on its inner div (the section keeps class="pg": the page gate of client-copy-gates.mjs counts only that exact form)
+  const sheetPage = (n, inner, lines, set = "") => { page = n; return '<section class="pg" id="p' + n + '">' + rh() + '<div class="in' + (set ? " " + set : "") + (lines !== undefined && lines < HALF_LINES ? " roomy" : "") + '">' + inner + "</div>" + rf(n) + "</section>"; };
   const head = (label, h, lede) => '<div class="shead"><div class="label">' + label + "</div></div><h2>" + h + "</h2>" + (lede ? '<p class="lede">' + lede + "</p>" : "");
   const { numbers, have, back, sections, plan } = analysis;
   const title = titleOf(sections.map((s) => s.topic));
@@ -212,33 +267,76 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
 
   page = 1;
   add([1, "month of the audit", MONTH, "profile.json", "generatedAt", gen, gen, "RUN"]);
-  const nums = numbers.map((x, i) => '<div class="num"><b>' + F(x.value, "$.numbers[" + i + "].value") + "</b><span>" + F(x.label, "$.numbers[" + i + "].label") + "</span></div>").join("");
-  all.push('<section class="cover" id="p1">\n<img class="logo" src="' + logoUrl + '" alt="Omnikom">\n<div class="title"><p class="caps">Audit</p><h1>' + title + '</h1><p>' + F(analysis.business, "$.business") + "<br>" + esc(MONTH) + "</p></div>\n" +
-    '<div class="panel"><p class="caps">What we found</p><p class="lead">' + F(analysis.verdict, "$.verdict") + '</p></div>\n<div class="nums">' + nums + "</div>\n</section>");
+  // a label is a line of its own: it ends with a full stop, so that "... on your home page" and the figure after it never read as a page of this report
+  const line = (s, at) => { const t = F(s, at); return /[\w)"']$/.test(t) ? t + "." : t; };
+  // a figure "3 of 20": the count large, the whole small; ofParts gives both when the count is part of the whole
+  const ofParts = (html) => { const m = /^([\d,]+) of ([\d,]+)$/.exec(html), n = m && Number(m[1].replace(/,/g, "")), all = m && Number(m[2].replace(/,/g, "")); return m && all > 0 && n <= all ? { n, all } : null; };
+  const figure = (html) => html.replace(/^([\d.,]+%?) (.+)$/, "$1<small> $2</small>");
+  const hero = F(numbers[0].value, "$.numbers[0].value"), part = ofParts(hero), first = hero.replace(/ .*$/, "");
+  const dots = part && part.all <= 40 ? '<div class="dots">' + Array.from({ length: part.all }, (_, i) => (i < part.n ? '<i class="on"></i>' : "<i></i>")).join("") + "</div>" : "";
+  const rest = numbers.slice(1).map((x, i) => '<div class="num"><b>' + F(x.value, "$.numbers[" + (i + 1) + "].value") + "</b><span>" + line(x.label, "$.numbers[" + (i + 1) + "].label") + "</span></div>").join("");
+  const size = !/^[\d.,]+%?( |$)/.test(hero) ? " word" : first.length + (hero.length - first.length) / 4 > 6 ? " long stack" : !part || part.n > 99 || part.all > 999 ? " stack" : "";
+  all.push('<section class="cover" id="p1">\n<img class="logo" src="' + logoUrl + '" alt="Omnikom">\n<div class="title"><p class="who">' + F(analysis.business, "$.business") + '</p><h1>' + title + '</h1><p class="when">' + esc(MONTH) + "</p></div>\n" +
+    '<div class="panel' + (rest ? "" : " solo") + '"><div><p class="caps">What we found</p><p class="lead">' + F(analysis.verdict, "$.verdict") + '</p></div><div class="hero' + size + '"><b>' + figure(hero) + '</b><span class="l">' + line(numbers[0].label, "$.numbers[0].label") + "</span>" + dots + "</div></div>\n" + (rest ? '<div class="nums">' + rest + "</div>\n" : "") + "</section>");
 
   page = 2;   // the rows of the summary page are page 2 also when no line of "have" sets it
-  const haveHtml = have.length > 0 ? '<h3 class="m0">What you already have going for you</h3><ul class="have">' + have.map((h, i) => "<li><b>" + (page = 2, F(h.value, "$.have[" + i + "].value")) + "</b><span>" + F(h.text, "$.have[" + i + "].text") + "</span></li>").join("") + "</ul>" : "";
-  all.push(sheetPage(2, head("Summary", have.length ? "What works for you today, and what holds you back" : "What holds you back today", "") + haveHtml +
-    "<h3" + (have.length ? "" : ' class="m0"') + ">What holds you back</h3><ol class=\"back\">" + back.map((b, i) => "<li><span>" + F(b, "$.back[" + i + "]") + "</span></li>").join("") + "</ol>" + readAt("$.back", "$.have"), 3 + 3 * have.length + 2 * back.length));
+  const haveHtml = have.length > 0 ? '<div class="side"><h3>What you already have going for you</h3><ul class="have">' + have.map((h, i) => "<li><b>" + figure(F(h.value, "$.have[" + i + "].value")) + "</b><span>" + line(h.text, "$.have[" + i + "].text") + "</span></li>").join("") + "</ul></div>" : "";
+  // under the two columns stands what the pages that follow are about, each with the page it is printed on, when the two columns leave the room for them
+  const columnsAt = (large) => Math.max(checked.back.reduce((n, b) => n + (large ? linesAt(b, 240, 24, 0.55) * 31.2 + 34 : linesAt(b, 240, 14) * 19.6 + 28), 0), checked.have.reduce((n, h) => n + (large ? 142 : 58) + linesAt(h.text, 190, 14) * 19.6, 0));
+  const where = packed.flatMap((pg, n) => pg.sections.map((i) => [i, 3 + n]));
+  const large = 140 + columnsAt(true) + where.length * 34 <= ROOM, tocHtml = 140 + columnsAt(false) + where.length * 29 > ROOM ? "" : '<ul class="toc">' + where.map(([i, n]) => { add([2, "contents, page of section " + (i + 1), String(n), "writer.answer.json", "the page the section is printed on", String(n), "(not dated)", "STANDARD COPY"]); return "<li><span>" + TOPIC_LABEL[sections[i].topic] + "</span><b>" + n + "</b></li>"; }).join("") + "</ul>";
+  all.push(sheetPage(2, head("Summary", have.length ? "What works for you today, and what holds you back" : "What holds you back today", "") + '<div class="sum' + (have.length ? "" : " only") + '">' + haveHtml +
+    '<div><h3>What holds you back</h3><ol class="back">' + back.map((b, i) => "<li><span>" + F(b, "$.back[" + i + "]") + "</span></li>").join("") + "</ol></div></div>" + tocHtml + readAt("$.back", "$.have"), large ? 3 + 3 * have.length + 2 * back.length : undefined));
 
-  // one section's list of points and its table, every pointer filled
-  const bodyOf = (s, at) => '<ul class="draft">' + s.points.map((p, j) => "<li>" + F(p, at + ".points[" + j + "]") + "</li>").join("") + "</ul>" +
-    (s.table ? '<div class="mt"><table class="grid"><tr>' + s.table.columns.map((c, j) => "<th>" + F(c, at + ".table.columns[" + j + "]") + "</th>").join("") + "</tr>" +
-      s.table.rows.map((row, j) => "<tr>" + row.map((c, k) => "<td>" + F(c, at + ".table.rows[" + j + "][" + k + "]") + "</td>").join("") + "</tr>").join("") + "</table></div>" : "") + readAt(at + ".");
+  // a sentence that begins with a word of the run ("water heater repair is searched ...") is printed with a capital, by the style only; a name like iFixit keeps its own
+  const said = (html) => "<span" + (/^[a-z]+(?=[\s,.-])/.test(html) ? ' class="up"' : "") + ">" + html + "</span>";
+  // the figure of a point: the first count its sentence holds ("3 of 20", "46", "38%"), set large before it; a point with none is a sentence only
+  const COUNT = /(?:\{\{[^{}]*\}\}\s+of\s+)?\{\{[^{}]*\}\}%?/g;
+  const figureOf = (p, at) => {
+    for (const m of String(p).matchAll(COUNT)) { const t = F(m[0], at), part = ofParts(t); if (part || /^[\d,]+(?:\.\d+)?%?$/.test(t)) return '<b class="n">' + figure(t) + "</b>" + (part ? '<span class="track"><i style="width:' + Math.round((part.n / part.all) * 1000) / 10 + '%"></i></span>' : ""); }
+    return "";
+  };
+  const pointsOf = (s, at, cls, figures) => '<ul class="pts' + cls + '">' + s.points.map((p, j) => "<li>" + said(line(p, at + ".points[" + j + "]")) + (figures ? figureOf(p, at + ".points[" + j + "]") : "") + "</li>").join("") + "</ul>";
+  // a table draws its counts: a bar under each figure of a column of counts (never of a place, a rating or a year), a row of dots for "3 of 9", and the client's own row marked
+  const NOT_A_COUNT = /position|place|rank|rating|score|stars|year|since|date|day/i;
+  const tableOf = (s, at) => {
+    const own = F(analysis.business, "$.business"), cells = s.table.rows.map((row, j) => row.map((c, k) => F(c, at + ".table.rows[" + j + "][" + k + "]"))), heads = s.table.columns.map((c, j) => F(c, at + ".table.columns[" + j + "]"));
+    const val = (t) => (/^[\d,]+(?:\.\d+)?%?$/.test(t) ? Number(t.replace(/[,%]/g, "")) : null), max = heads.map((h, k) => { const v = cells.map((r) => val(r[k])); return k > 0 && !NOT_A_COUNT.test(h) && v.length > 1 && v.every((x) => x !== null) ? Math.max(...v) : 0; });
+    const cell = (t, k) => { const part = ofParts(t); if (/\bpages?$/i.test(t)) return t + ":";   // "Text on the home page: 212" is no page of this report
+      if (max[k] > 0) return '<b class="v">' + t + '</b><i class="b" style="width:' + Math.round((val(t) / max[k]) * 1000) / 10 + '%"></i>'; if (k > 0 && part && part.all <= 14) return '<b class="v">' + t + '</b><span class="dt">' + Array.from({ length: part.all }, (_, i) => (i < part.n ? '<i class="on"></i>' : "<i></i>")).join("") + "</span>"; return k > 0 && val(t) !== null ? '<b class="v">' + t + "</b>" : t; };
+    return '<div class="tb"><table class="grid"><tr>' + heads.map((h) => "<th>" + h + "</th>").join("") + "</tr>" + cells.map((r) => "<tr" + (r[0] === own ? ' class="you"' : "") + ">" + r.map((t, k) => "<td>" + cell(t, k) + "</td>").join("") + "</tr>").join("") + "</table></div>";
+  };
+  // a section under its title: its drawing and its points in the form its data has (partsOf); alone on a page the drawing leads across the page, beside others it stands next to its points, now left, now right
+  const specFor = (s) => (Array.isArray(chartSpecs) ? chartSpecs : []).find((c) => isObj(c) && Array.isArray(c.items) && CHART_KINDS[c.kind] === s.topic);
+  const bodyOf = (s, at, alone, k, i, full1 = false) => {   // full1: no section of the page has a drawing or a table, so its points take the height
+    const spec = specFor(s), { form, big } = partsOf(s, spec, alone), n = s.points.length, high = heightOf(checked.sections[i], spec, alone), lead = isLead(checked.sections[i]) ? " lead" : "", beside = spec && !alone ? " side" : "";
+    const fig = spec ? '<div class="fig' + (big ? " big" : "") + beside + '" data-fig="' + spec.kind + '"></div>' : "", two = n > 1 ? " c2" : "", side = k % 2 ? "b75" : "b57";
+    const open = (cls, rows = "") => '<div class="body ' + cls + '" style="flex-grow:' + (form === "numbers" && !alone && !full1 ? 0 : Math.round(high)) + (rows ? ";grid-template-rows:" + rows : "") + '">';
+    let inner;
+    if (form === "chart") inner = alone ? open("b12", "auto min-content") + fig + pointsOf(s, at, two + lead) : open(side) + pointsOf(s, at, lead) + fig;
+    else if (form === "table") inner = open(side) + pointsOf(s, at, " num", true) + tableOf(s, at);
+    else if (form === "wide") inner = open("b12", "auto min-content") + tableOf(s, at) + pointsOf(s, at, two + lead);
+    else if (form === "both" && !alone) inner = open("b75", "auto auto") + fig + pointsOf(s, at, lead) + tableOf(s, at).replace('class="tb"', 'class="tb top"');
+    else if (form === "both") inner = s.table.columns.length > 3 ? open("b12", "auto auto min-content") + fig + tableOf(s, at) + pointsOf(s, at, two + lead) : open("b57 lead1", "auto auto") + fig + pointsOf(s, at, lead) + tableOf(s, at);
+    else inner = open("b12") + pointsOf(s, at, alone ? " num rows tall" + (n <= HUGE_ROWS ? " huge" : "") : (n === 1 ? " num" : n === 2 || n === 4 ? " num c2" : " num c3") + (full1 ? " tall" : ""), true);
+    return inner + "</div>" + readAt(at + ".");
+  };
   // a page of one section: its topic's label, its title as the page's heading; a page of several: the labels joined, each section with its own title as a heading of the same element and size (h2; the one after another gets space before it)
   const notes = [];
   packed.forEach((pg, n) => {
     page = 3 + n;
+    const tight = pg.high > ROOM ? " dense" : "";   // a page fuller than a sheet is set closer: less air in the tables and drawings, the same sizes of text
     if (pg.sections.length === 1) {
       const i = pg.sections[0], s = sections[i], at = "$.sections[" + i + "]";
-      all.push(sheetPage(page, head(TOPIC_LABEL[s.topic], F(s.title, at + ".title"), F(s.lede, at + ".lede")) + bodyOf(s, at), pg.lines));
+      all.push(sheetPage(page, head(TOPIC_LABEL[s.topic], F(s.title, at + ".title"), F(s.lede, at + ".lede")) + bodyOf(s, at, true, n, i), pg.lines, "one" + tight));
     } else {
       const label = joinAnd(pg.sections.map((i, k) => (k ? TOPIC_LABEL[sections[i].topic].replace(/^./, (ch) => ch.toLowerCase()) : TOPIC_LABEL[sections[i].topic])));
       all.push(sheetPage(page, '<div class="shead"><div class="label">' + label + "</div></div>" + pg.sections.map((i, k) => {
         const s = sections[i], at = "$.sections[" + i + "]";
-        return "<h2>" + F(s.title, at + ".title") + "</h2>" + (s.lede ? '<p class="lede">' + F(s.lede, at + ".lede") + "</p>" : "") + bodyOf(s, at);
-      }).join(""), pg.lines));
+        return "<h2>" + F(s.title, at + ".title") + "</h2>" + (s.lede ? '<p class="lede">' + F(s.lede, at + ".lede") + "</p>" : "") + bodyOf(s, at, false, n + k, i, !pg.sections.some((x) => sections[x].table || specFor(sections[x])));
+      }).join(""), undefined, tight.trim()));
     }
+    if (pg.least > ROOM) notes.push("page " + page + " may run off the sheet (" + Math.round(pg.least) + " of " + ROOM + " points): look at it before it goes out");
     if (pg.lines < HALF_LINES) notes.push("page " + page + " is under half full (" + pg.lines + " of 40 lines)");
   });
 
@@ -253,9 +351,9 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     const si = planSection(p, sections, Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), writerTopicsOf(profile)), from = si < 0 ? "" : String(3 + packed.findIndex((pg) => pg.sections.includes(si)));
     if (from) add([page, "plan row " + fx.id + ", see page", from, "writer.answer.json", "the page of the section this row rests on", from, "(not dated)", "STANDARD COPY"]);
     add([page, "plan row " + fx.id, fixText, byPhrases ? "client-copy/fixes.json + phrases.json + business.json" : "client-copy/fixes.json", byPhrases ? "id=" + fx.id + " fixByPhrases" : "id=" + fx.id, fixText, "(not dated)", "STANDARD COPY"]);
-    return "<tr" + (i === 0 ? ' class="first"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(fixText) + "</td><td>" + F(p.why, "$.plan[" + i + "].why") + "</td><td>" + esc(who) + "</td><td>" + from + "</td></tr>";
+    return "<tr" + (i === 0 ? ' class="first"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(fixText) + "</td><td>" + said(F(p.why, "$.plan[" + i + "].why")) + "</td><td>" + esc(who) + "</td><td>" + from + "</td></tr>";
   }).join("");
-  all.push(sheetPage(page, head("Action plan", "What to fix, in this order", "") + '<table class="plan"><tr><th>#</th><th>What to do</th><th>Why</th><th>Who</th><th>See page</th></tr>' + planRows + "</table>" + readAt("$.plan"), 3 + 3 * plan.length));
+  all.push(sheetPage(page, head("Action plan", "What to fix, in this order", "") + '<div class="planw' + (plan.length > 8 ? " tight" : plan.length <= 3 ? " big3" : "") + '"><table class="plan"><tr><th>#</th><th>What to do</th><th>Why</th><th>Who</th><th>See page</th></tr>' + planRows + "</table></div>" + readAt("$.plan"), 3 + 3 * plan.length));
 
   // the last page: a line of what is in the draft stands only if every product book row behind it reads WORKS
   page = 4 + printed;
@@ -266,7 +364,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   const leftOut = LINE_KEYS.map((keys, j) => (stands[j] ? null : "left out of the last page: line " + (j + 1) + " of what is in the draft (the product book rows of " + keys.find((k) => !works[k]) + " do not all read WORKS)")).filter(Boolean);
   std.nextSteps.forEach((s, i) => add([page, "step " + (i + 1) + " title", s[1], "client-copy/how-we-work.json", "nextSteps[" + i + "]", s[1], "(not dated)", "STANDARD COPY"]));
   const steps = std.nextSteps.map((s, i) => '<li><span class="sn">' + (i + 1) + "</span><div><b>" + esc(s[1]) + "</b><p>" + esc(s[2]) + "</p>" + (i === 0 && stands.some(Boolean) ? '<ul class="draft">' + std.draftContainsPlain.filter((_, j) => stands[j]).map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : "") + "</div></li>").join("");
-  const rep = '<div class="rep">' + numbers.map((x, i) => "<div><b>" + F(x.value, "$.numbers[" + i + "].value") + "</b><span>" + F(x.label, "$.numbers[" + i + "].label") + "</span></div>").join("") + "</div>";
+  const rep = '<div class="rep">' + numbers.map((x, i) => "<div><b>" + F(x.value, "$.numbers[" + i + "].value") + "</b><span>" + line(x.label, "$.numbers[" + i + "].label") + "</span></div>").join("") + "</div>";
   // the box "To go ahead" holds the go-ahead line and the promise; the report prints no address and no mail link (owner rule: no contact line)
   const promise = esc(std.promise.replace("{outcome}", "customers"));
   const box = '<div class="goahead"><div><p class="label">To go ahead</p><p class="big">' + esc(std.goAhead) + '</p></div><div><p class="note2">' + promise + "</p></div></div>";
@@ -276,7 +374,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
 
   const pages = all.length, total = String(pages);
   const spaced = all.join("\n").replace(/>(?=<(?!\/?(?:i|svg|rect|br)\b))/g, ">\n");
-  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + F(analysis.business, "$.business") + ": " + title + ", " + esc(MONTH) + ' (draft)</title>\n<link href="' + pathToFileURL(cssFile).href + '" rel="stylesheet"><style>' + CSS + ".goahead a{color:#fff}.pg .in>:not(.shead)+h2{margin-top:20pt}.pg .in.roomy>*:not(.shead):not(h2){zoom:1.3}.readat{margin-top:8pt;font-size:9pt;color:var(--ink-3)}</style></head><body>\n" + spaced.replace(/@@TOTAL@@/g, total) + "\n</body></html>\n";
+  const html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' + F(analysis.business, "$.business") + ": " + title + ", " + esc(MONTH) + ' (draft)</title>\n<link href="' + pathToFileURL(cssFile).href + '" rel="stylesheet"><style>' + REPORT_CSS + "</style></head><body>\n" + spaced.replace(/@@TOTAL@@/g, total) + "\n</body></html>\n";
   const cell = (x) => plain(String(x).replace(/[\t\r\n]+/g, " "));
   const tsv = [["page", "the text it stands in", "printed", "file", "where in the file", "value there", "measured", "kind"], ...sheet].map((r) => r.map(cell).join("\t")).join("\n") + "\n";
   // the internal sheet of the run (what was not gathered): a page that holds one of its lines is refused
