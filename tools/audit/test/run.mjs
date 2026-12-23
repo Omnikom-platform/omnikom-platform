@@ -361,10 +361,12 @@ try {
     check(`audit.config.json with a speed number that is ${label} exits 2 naming WCF-004`, rr.status === 2 && /WCF-004/.test(rr.err), rr.err);
   }
   // PRF-016
-  snapAdhoc("PRF-016: TTFB exactly 600 ms passes", jedit("pages/home/response.json", (m) => { m.ttfbMs = 600; }), (j) => ownOf(j, "PRF-016").length === 0);
-  snapAdhoc("PRF-016: TTFB 601 ms is a WARN that says single cold request, and the run still exits 0", jedit("pages/home/response.json", (m) => { m.ttfbMs = 601; }), (j) => ownOf(j, "PRF-016", "WARN").length === 1 && ownOf(j, "PRF-016", "WARN")[0].what.includes("single cold request") && ownOf(j, "PRF-016", "FAIL").length === 0 && j.exit === 0);
-  snapAdhoc("PRF-016: a response with no ttfbMs is SKIP not measured", jedit("pages/home/response.json", (m) => { delete m.ttfbMs; }), (j) => j.lines.some((l) => l.startsWith("SKIP PRF-016 / not measured")));
-  snapAdhoc("PRF-016: speed.ttfbMs comes from options.config", jedit("pages/home/response.json", (m) => { m.ttfbMs = 900; }), (j, d) => ownOf(j, "PRF-016", "WARN").length === 1 && ownOf(engine.audit(d, { config: { speed: { ttfbMs: 1000 } } }), "PRF-016").length === 0);
+  // the server is judged from the page's own later call (browser-mobile.json), never from the one cold call of response.json
+  const later = (v) => jedit("pages/home/browser-mobile.json", (m) => { m.vitals.ttfbMs = v; });
+  snapAdhoc("PRF-016: TTFB exactly 600 ms passes", later(600), (j) => ownOf(j, "PRF-016").length === 0);
+  snapAdhoc("PRF-016: TTFB 601 ms on the later call is a WARN that says so, and the run still exits 0", later(601), (j) => ownOf(j, "PRF-016", "WARN").length === 1 && ownOf(j, "PRF-016", "WARN")[0].what.includes("on a later call") && ownOf(j, "PRF-016", "FAIL").length === 0 && j.exit === 0);
+  snapAdhoc("PRF-016: with no later call the one cold call, however slow, is not judged: SKIP not measured", seq(later(null), jedit("pages/home/response.json", (m) => { m.ttfbMs = 5000; })), (j) => ownOf(j, "PRF-016", "WARN").length === 0 && j.lines.some((l) => l.startsWith("SKIP PRF-016 / not measured")));
+  snapAdhoc("PRF-016: speed.ttfbMs comes from options.config", later(900), (j, d) => ownOf(j, "PRF-016", "WARN").length === 1 && ownOf(engine.audit(d, { config: { speed: { ttfbMs: 1000 } } }), "PRF-016").length === 0);
   // SE-001 and the IDX-004 http part
   const robotsJson = (fn) => jedit("site/robots.json", fn);
   snapAdhoc("SE-001: exactly 512000 bytes passes", robotsJson((m) => { m.bytes = 512000; }), (j) => ownOf(j, "SE-001").length === 0);

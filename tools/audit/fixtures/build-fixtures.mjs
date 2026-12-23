@@ -372,8 +372,8 @@ export const SNAPSHOT_FIXTURES = {
   "snapshot-bad-PRF-001-untrusted": { expect: "speed UNTRUSTED (machine busy (cpu avg 71%))", status: "SKIP", edit: (d) => { homeLab(d, "lcpMs", 3100); untrusted(d); } },
   "snapshot-bad-PRF-001-psi-fail": { expect: "LCP 3400 ms > 2500 ms (source: PSI 2026-10-30)", edit: (d) => { untrusted(d); add(d, "psi/2026-10-30.json", JSON.stringify(psiFile(3400), null, 1) + "\n"); } },
   "snapshot-bad-PRF-001-psi-pass": { expect: "", status: "PASS", edit: (d) => { homeLab(d, "lcpMs", 3100); untrusted(d); add(d, "psi/2026-10-30.json", JSON.stringify(psiFile(1900), null, 1) + "\n"); } },
-  // PRF-016: one cold request over ttfbMs is a WARN
-  "snapshot-bad-PRF-016": { expect: "TTFB 1900 ms > 600 ms (single cold request", status: "WARN", edit: (d) => edJson(d, "pages/home/response.json", (m) => { m.ttfbMs = 1900; }) },
+  // PRF-016: the page's own later call over ttfbMs is a WARN
+  "snapshot-bad-PRF-016": { expect: "TTFB 1900 ms > 600 ms on a later call", status: "WARN", edit: (d) => homeLab(d, "ttfbMs", 1900) },
   // slice 4c: the response header of every listed page says noindex, no target given: IDX-001 judges what the live site says (its meta tags say nothing)
   "snapshot-bad-IDX-001-header": { expect: "is noindex", count: 4, edit: (d) => { for (const p of SNAP_PAGES) edJson(d, `pages/${p.slug}/response.json`, (m) => { m.headers["x-robots-tag"] = "noindex"; }); } },
   // DSN (slice 4b): the design tells run on a snapshot's HTML too (its stylesheets are not in the snapshot)

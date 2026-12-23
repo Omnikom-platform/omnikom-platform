@@ -2781,7 +2781,13 @@
    "staleOn": [
     "{pewp}/plan/site.json",
     "{pewp}/approved/plan/digest.json",
-    "{pewp}/psi/"
+    "{pewp}/psi/",
+    "{pewp}/research/bing.json",
+    "{pewp}/local/",
+    "{pewp}/targets.json",
+    "{skill}/scripts/actions.mjs",
+    "{skill}/scripts/lib-actions.mjs",
+    "{skill}/scripts/lib-site-causes.mjs"
    ],
    "outputs": [
     "{pewp}/actions.json"

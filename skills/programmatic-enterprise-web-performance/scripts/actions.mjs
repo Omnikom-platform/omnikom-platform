@@ -1,5 +1,5 @@
 // Usage: node actions.mjs <url or profile:slug> [--cwd DIR]
-// Writes research/own-pages.json (lib-own-facts.mjs) and {pewp}/actions.json, what to get done (lib-actions.mjs), after the plan is signed and before the audit writer. No model, no network.
+// Writes research/own-pages.json (lib-own-facts.mjs), site-causes.json (lib-site-causes.mjs) and {pewp}/actions.json, what to get done (lib-actions.mjs), after the plan is signed and before the audit writer. No model, no network.
 //   reads  {pewp}/report.json; site-causes.json, research/own-pages.json and authority/opportunities.json if they are there; plan/site.json with approved/plan/digest.json (no signature: no new pages are named), the newest psi/<date>.json (Google's phone test) with the raw answer its home row names
 // Exit 0 "ACTIONS OK: ...". Exit 2 usage. Exit 3 "BLOCKED: <what> | unblocks: <what>" (the file is then {}: an older list is never left).
 import fs from "node:fs";
@@ -9,6 +9,7 @@ import { isMain } from "./lib-main.mjs";
 import { locate } from "./state.mjs";
 import { actionsOf } from "./lib-actions.mjs";
 import { writeOwnPages } from "./lib-own-facts.mjs";
+import { writeSiteCauses } from "./lib-site-causes.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const USAGE = "usage: node actions.mjs <url or profile:slug> [--cwd DIR]";
@@ -50,6 +51,7 @@ export function main(argv) {
     return 3;
   }
   writeOwnPages(pewp);   // the words of his own pages, counted before the rows that name the short ones
+  writeSiteCauses(pewp);   // the signed list of site faults, proven on the raw pages, before the rows that name them
   const towns = townWords(pewp), hasTown = (q) => /\bnear\b/i.test(q) || towns.some((t) => String(q).toLowerCase().includes(t));
   const signed = fs.existsSync(path.join(pewp, "approved", "plan", "digest.json"));
   const doc = actionsOf({ report, site: J(path.join(pewp, "plan", "site.json")), signed, google: googleTest(pewp), fixes, causes: J(path.join(pewp, "site-causes.json")) || [], ownPages: J(path.join(pewp, "research", "own-pages.json")), opportunities: J(path.join(pewp, "authority", "opportunities.json")), typed: { notOnPages: J(path.join(pewp, "research", "bing.json"))?.notOnPages, counted0: (J(path.join(pewp, "targets.json"))?.clusters || []).filter((c) => c.volume?.value === 0 && !hasTown(c.primaryQuery)).map((c) => c.primaryQuery) }, spellings: spellingsOf(pewp) });   // no site-causes.json: no cause rows

@@ -60,7 +60,7 @@ for (const [trade, a, b, c] of [["roofing", "roof repair", "gutter cleaning", "r
   put(pewp, "psi/2026-12-23.json", { pages: [{ url: "https://a.example.test/", strategy: "mobile", lcpMs: 4900, tbtMs: 3700, cacheFile: "cache/psi/one.json" }] });
   const run = () => spawnSync(process.execPath, [path.join(here, "actions.mjs"), "https://a.example.test/", "--cwd", root], { encoding: "utf8", timeout: 60000 });
   const r = run();
-  ok(trade + " the step writes actions.json from the run's files", () => { if (r.status !== 0) throw new Error(r.status + " " + r.stdout + r.stderr); const d = JSON.parse(fs.readFileSync(path.join(pewp, "actions.json"), "utf8")); return d.actions[0].id === "new-pages" && d.actions.some((x) => x.id === "cause-C1") && d.actions.find((x) => x.id === "speed").do.startsWith("Load less code"); });
+  ok(trade + " the step writes actions.json from the run's files", () => { if (r.status !== 0) throw new Error(r.status + " " + r.stdout + r.stderr); const d = JSON.parse(fs.readFileSync(path.join(pewp, "actions.json"), "utf8")); return d.actions[0].id === "new-pages" && !d.actions.some((x) => x.id === "cause-C1") && !fs.readFileSync(path.join(pewp, "site-causes.json"), "utf8").includes("C1") /* an older list is never read: the step writes its own first */ && d.actions.find((x) => x.id === "speed").do.startsWith("Load less code"); });
   fs.rmSync(path.join(pewp, "report.json"));
   const n = run();
   ok(trade + " with no report the step is BLOCKED and leaves no list", () => n.status === 3 && /^BLOCKED: /m.test(n.stdout) && JSON.parse(fs.readFileSync(path.join(pewp, "actions.json"), "utf8")).actions === undefined);

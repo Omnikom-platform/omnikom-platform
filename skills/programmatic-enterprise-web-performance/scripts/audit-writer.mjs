@@ -25,6 +25,7 @@ import { readModels } from "./lib-pipeline.mjs";
 import { locate } from "./state.mjs";
 import { TOPICS, minSectionsFor, WRITER_MAX_SECTIONS, PLAIN_TOPIC, SITE_REPORT, OWN_PAGES, siteGathered, writerTopicsOf, fixesProblem } from "./analysis-shape.mjs";
 import { writeOwnPages, SHORT_COUNTS } from "./lib-own-facts.mjs";
+import { writeSiteCauses, SITE_CAUSES } from "./lib-site-causes.mjs";
 import { checkWriter, standOwn, reportTopics, MIN_REPORT_PAGES, MAX_REPORT_PAGES, FIXED_PAGES } from "./lib-writer-check.mjs";
 import { CHART_KINDS } from "./client-copy-charts.mjs";
 import { buildPlaces, writePlaces, placeLines, mapPoints } from "./lib-read-area.mjs";
@@ -128,6 +129,8 @@ export async function write(io, argv) {
   const siteFacts = siteGathered(profile) && fs.existsSync(path.join(pewp, SITE_REPORT)) ? ["- " + SITE_REPORT + " (the facts of the site, questions[0].facts and nothing else of this file: aiCrawlersBlocked, pagesWithoutCanonical, pagesWithoutDescription and the like)"] : [];
   // the business's own pages, counted from the raw pages like the rivals' (OWN-NUMBERS)
   if (siteGathered(profile) && writeOwnPages(pewp)) siteFacts.push("- " + OWN_PAGES + " (the words on each of the business's own pages, counted like the rivals': rows[i].path and rows[i].words, pagesRead, strengths: the only word counts of the business's own pages)");
+  // the site checker's causes that stand on the raw pages, the signed list only (SITE-CAUSES)
+  if (siteGathered(profile) && writeSiteCauses(pewp)) siteFacts.push("- " + SITE_CAUSES + " (what keeps the business from being found or chosen, proven on its raw pages: [i].sentence, [i].count, [i].of; no other fault of the site is a fact)");
   let actions = null; try { actions = JSON.parse(fs.readFileSync(path.join(pewp, "actions.json"), "utf8")); } catch { /* none: the writer is not told of the file */ }
   const prompt = fill(io.brief(), io.playbook(), pewp, [...filesOf(profile), ...siteFacts, ...writerLines(actions)], topicStations, fixes, chartKinds, placeLines(places));
   const opts = { model, effort, ...WRITER_ASK, cwd: pewp, addDirs: [pewp], timeoutMs: Math.round(minutes * 60_000) };
