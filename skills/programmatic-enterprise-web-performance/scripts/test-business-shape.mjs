@@ -17,8 +17,12 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
-const COUNT = 156;
+const COUNT = 163;
 const ALLOW = [
+  ["intake.mjs",349,"63327812"],
+  ["test-first-read.mjs",84,"45f5cfa1"],
+  ["test-rivals-never-stop.mjs",30,"5b2991b3"],
+  ["test-rivals-walk.mjs",14,"dc09445b"],
   ["ai-oneshot.mjs",83,"a2b3bb05"],
   ["ai-oneshot.mjs",92,"485baa1b"],
   ["authority-lib.mjs",365,"3454e8f4"],
