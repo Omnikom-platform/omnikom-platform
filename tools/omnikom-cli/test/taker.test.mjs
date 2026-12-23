@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { holdOne, loop, moveLane, runLeft, takeArgs, treeOf } from '../taker.mjs';
+import { holdOne, loop, markOf, moveLane, runLeft, takeArgs, treeOf } from '../taker.mjs';
 
 const TAKER = fileURLToPath(new URL('../taker.mjs', import.meta.url));
 const git = (dir, ...a) => { const r = spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8', windowsHide: true, timeout: 60000 }); assert.equal(r.status, 0, r.stderr); return r.stdout.trim(); };
@@ -82,4 +82,25 @@ test('a second taker stops with exit 3 while one is at work', async t => {
   const held = await holdOne(name); t.after(() => held.close());
   const r = await new Promise(done => { let err = ''; const c = spawn(process.execPath, [TAKER, '--lane', w.lane, '--tree', w.setting, '--env', env, '--rounds', '1'], { env: { ...process.env, OMNIKOM_TAKER_NAME: name } }); c.stderr.on('data', d => { err += d; }); c.on('exit', code => done({ code, err })); });
   assert.equal(r.code, 3); assert.match(r.err, /another taker is at work/);
+});
+
+test('two names are two workers with two marks: the run of one never holds the other', async t => {
+  const w = world(t), took = [];
+  const [a, b] = ['1', '2'].map(n => takeArgs('L', ['k.env'], n).at(-1));
+  assert.match(a, /^take-1-/); assert.match(b, /^take-2-/); assert.equal(takeArgs('L', ['k.env'], '1').at(-2), '--worker');
+  writeFileSync(markOf(w.setting, '1'), JSON.stringify({ pid: process.pid, at: Date.now() }));
+  for (const name of ['1', '2']) await loop({ ...quiet, lane: w.lane, setting: w.setting, rounds: 1, name, take: async o => { took.push(o.name); return 0; }, say() {} });
+  assert.deepEqual(took, ['2']);
+});
+
+test('another name on the same lane stops with exit 3; on its own lane it works', async t => {
+  const w = world(t), pipe = 'taker-lane-' + process.pid, env = join(w.repo, 'k.env'), two = w.lane + '2'; writeFileSync(env, '');
+  git(w.repo, 'worktree', 'add', '-q', '--detach', two, 'backup-gh/master');
+  // the made-up take of a lane: with-env.mjs there only waits, so the first taker holds its lane
+  for (const [lane, ms] of [[w.lane, 6000], [two, 0]]) { mkdirSync(join(lane, 'tools')); writeFileSync(join(lane, 'tools', 'with-env.mjs'), `setTimeout(() => {}, ${ms})`); }
+  const start = (name, lane) => new Promise(done => { let err = '', out = ''; const c = spawn(process.execPath, [TAKER, '--lane', lane, '--tree', w.setting, '--env', env, '--rounds', '1', '--name', name], { env: { ...process.env, OMNIKOM_TAKER_NAME: pipe } }); c.stderr.on('data', d => { err += d; }); c.stdout.on('data', d => { out += d; }); c.on('exit', code => done({ code, err, out })); });
+  const first = start('1', w.lane);
+  for (let i = 0; i < 100 && !existsSync(markOf(w.setting, '1')); i++) await new Promise(r => setTimeout(r, 100));
+  const same = await start('2', w.lane); assert.equal(same.code, 3); assert.match(same.err, /works from this lane/);
+  assert.equal((await start('2', two)).code, 0); assert.equal((await first).code, 0);
 });

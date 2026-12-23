@@ -1,14 +1,16 @@
 // The taker: the laptop takes queued audit runs with nobody there. A loop around "omnikom seo take --once --target staging", from the tree ONE setting names.
-//   node tools/omnikom-cli/taker.mjs --lane <git worktree of the taker> --tree <setting file> --env <key file> [--env <key file>] [--rounds <n>]
+//   node tools/omnikom-cli/taker.mjs --lane <git worktree of the taker> --tree <setting file> --env <key file> [--env <key file>] [--rounds <n>] [--name <word>]
 // Setting file (outside the repository): one line, a branch such as check/seo-and-audits/engine-train-3; absent or empty = backup-gh/master. It is read before every round.
 // The lane is moved to the newest commit of that branch only between runs. Run folders are git-ignored, so they stay when the lane moves; the lane is never cleaned and never reset.
 // The steps left out for now stand in the tree itself (skills/.../schemas/engine-parts.json "betaSteps"): the taker passes on no list of its own.
-// One taker at a time: a named pipe, which the system frees when this process ends. A run left by a taker that was cut is waited for (<setting file>.run holds its pid).
+// One taker per name: a named pipe, which the system frees when this process ends. Two at once = two names, each with its own lane (a second one on the same lane stops too): the name is part of the
+// worker, so the database gives each its own run (run_take, skip locked). A resumed run goes on only on the lane that holds its folder. A run left by a taker that was cut is waited for (<setting file>.<name>.run holds its pid).
 // Exits: 0 the rounds are done, 2 bad usage, 3 another taker is at work.
 import { spawn, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
-import { uptime } from 'node:os';
+import { hostname, uptime } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,16 +42,19 @@ export function runLeft(mark, now = Date.now()) {
   try { process.kill(m.pid, 0); return true; } catch (e) { return e.code === 'EPERM'; }
 }
 
-export const takeArgs = (lane, envs) => [...envs.flatMap(e => [join(lane, 'tools', 'with-env.mjs'), e, '--', process.execPath]), join(lane, 'tools', 'omnikom-cli', 'omnikom.mjs'), 'seo', 'take', '--once', '--target', 'staging'];
+// no name = one taker, the worker name seo take gives itself
+export const workerOf = name => (name ? ['--worker', `take-${name}-${hostname()}`.replace(/[^A-Za-z0-9._-]/g, '-').slice(0, 80)] : []);
+export const markOf = (setting, name) => `${setting}${name ? '.' + name : ''}.run`;
+export const takeArgs = (lane, envs, name) => [...envs.flatMap(e => [join(lane, 'tools', 'with-env.mjs'), e, '--', process.execPath]), join(lane, 'tools', 'omnikom-cli', 'omnikom.mjs'), 'seo', 'take', '--once', '--target', 'staging', ...workerOf(name)];
 
-const runTake = ({ lane, envs, mark }) => new Promise(done => {
-  const c = spawn(process.execPath, takeArgs(lane, envs), { cwd: lane, stdio: 'inherit', windowsHide: true, env: { ...process.env, WITH_ENV_TIMEOUT_MIN: '0' } });
+const runTake = ({ lane, envs, mark, name }) => new Promise(done => {
+  const c = spawn(process.execPath, takeArgs(lane, envs, name), { cwd: lane, stdio: 'inherit', windowsHide: true, env: { ...process.env, WITH_ENV_TIMEOUT_MIN: '0' } });
   if (c.pid) writeFileSync(mark, JSON.stringify({ pid: c.pid, at: Date.now() }));
   c.on('error', e => done(e.message)); c.on('exit', code => done(code));
 });
 
-export async function loop({ lane, setting, envs, rounds = Infinity, take = runTake, pause = ms => new Promise(r => setTimeout(r, ms)), say = console.log }) {
-  const mark = setting + '.run';
+export async function loop({ lane, setting, envs, name = '', rounds = Infinity, take = runTake, pause = ms => new Promise(r => setTimeout(r, ms)), say = console.log }) {
+  const mark = markOf(setting, name);
   let last = '';
   const tell = line => { if (line !== last) say(`${new Date().toISOString()} ${line}`); last = line; };
   for (let i = 0; i < rounds; i++) {
@@ -59,7 +64,7 @@ export async function loop({ lane, setting, envs, rounds = Infinity, take = runT
     try { tree = treeOf(setting); m = moveLane(lane, tree); } catch (e) { m = { ok: false, note: e.message }; }
     if (!m.ok) { tell('no run taken: ' + m.note); continue; }
     tell(`taking from ${tree} ${m.sha.slice(0, 8)}${m.note ? `; ${m.note}` : ''}`);
-    const code = await take({ lane, envs, mark });
+    const code = await take({ lane, envs, mark, name });
     rmSync(mark, { force: true });
     if (code !== 0) tell(`seo take ended with ${code}`);
   }
@@ -75,14 +80,15 @@ const isMain = (() => { try { return Boolean(process.argv[1]) && realpathSync(pr
 if (isMain) {
   const o = { env: [] }, a = process.argv.slice(2);
   let bad = a.length % 2 === 1;
-  for (let i = 0; i + 1 < a.length; i += 2) { if (a[i] === '--env') o.env.push(resolve(a[i + 1])); else if (['--lane', '--tree', '--rounds'].includes(a[i])) o[a[i].slice(2)] = a[i + 1]; else bad = true; }
+  for (let i = 0; i + 1 < a.length; i += 2) { if (a[i] === '--env') o.env.push(resolve(a[i + 1])); else if (['--lane', '--tree', '--rounds', '--name'].includes(a[i])) o[a[i].slice(2)] = a[i + 1]; else bad = true; }
   const missing = [o.lane && join(o.lane, '.git'), ...o.env].filter(p => p && !existsSync(p));
-  if (bad || !o.lane || !o.tree || !o.env.length || missing.length || (o.rounds !== undefined && !/^[1-9]\d*$/.test(o.rounds))) {
-    console.error(missing.length ? `not there: ${missing.join(', ')}` : 'usage: node tools/omnikom-cli/taker.mjs --lane <worktree> --tree <setting file> --env <key file> [--env <key file>] [--rounds <n>]');
+  if (bad || !o.lane || !o.tree || !o.env.length || missing.length || (o.rounds !== undefined && !/^[1-9]\d*$/.test(o.rounds)) || (o.name !== undefined && !/^[a-z0-9]{1,20}$/.test(o.name))) {
+    console.error(missing.length ? `not there: ${missing.join(', ')}` : 'usage: node tools/omnikom-cli/taker.mjs --lane <worktree> --tree <setting file> --env <key file> [--env <key file>] [--rounds <n>] [--name <word>]');
     process.exitCode = 2;
   } else {
-    const held = await holdOne(process.env.OMNIKOM_TAKER_NAME || 'omnikom-taker');
-    if (!held) { console.error('another taker is at work on this laptop: this one stops'); process.exitCode = 3; }
-    else { await loop({ lane: resolve(o.lane), setting: resolve(o.tree), envs: o.env, rounds: o.rounds ? Number(o.rounds) : Infinity }); held.close(); }
+    const name = o.name || '', lane = resolve(o.lane), pipe = process.env.OMNIKOM_TAKER_NAME || 'omnikom-taker';
+    const held = await holdOne(pipe + (name && '-' + name)), own = held && await holdOne(`${pipe}-lane-${createHash('sha256').update(realpathSync(lane).toLowerCase()).digest('hex').slice(0, 16)}`);
+    if (!own) { console.error(held ? 'another taker works from this lane: this one stops' : 'another taker is at work on this laptop: this one stops'); if (held) held.close(); process.exitCode = 3; }
+    else { await loop({ lane, setting: resolve(o.tree), envs: o.env, name, rounds: o.rounds ? Number(o.rounds) : Infinity }); held.close(); own.close(); }
   }
 }
