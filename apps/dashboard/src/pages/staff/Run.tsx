@@ -11,6 +11,7 @@ import { useRun, type RunData } from './run-data';
 import { makeApprover, runCalls } from './run-calls';
 import { WORDS, plainFiles, planLinks, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
 import { ProfileConfirm } from './ProfileConfirm';
+import { RunResults } from './RunResults';
 import order from 'virtual:run-order';
 import { groupByStation, noteShown, waitsFor, waitsLine, whatOf, personLine } from './run-order';
 import { PROFILE_STEP, WORDS as PROFILE_WORDS, profilePlaces, profileReady, saveProfileAnswer, type ProfileAnswer } from './profile-confirm';
@@ -160,6 +161,7 @@ export function Run() {
     <header className={staff.head}>
       <h1 data-plan="DP-1.7-14">{WORDS.heading}</h1>
       <Link to="/staff" className={staff.link} data-plan="DP-1.7-14">{WORDS.back}</Link>
+      {name ? <p className={css.client} data-plan="DP-1.7-30">{name}</p> : null}
     </header>
   );
   if (error && !data) return <section className={staff.page}>{header}<p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p></section>;
@@ -168,6 +170,7 @@ export function Run() {
     <section className={staff.page}>
       {header}
       {error ? <p role="alert" data-plan="DP-1.2s-07">{UNREACHABLE}</p> : null}
+      <RunResults data={data} link={calls.fileLink} />
       <RunView
         data={data} note={note} busy={busy}
         onRun={() => void press(() => calls.queue(), WORDS.notQueued)}

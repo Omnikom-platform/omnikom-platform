@@ -35,7 +35,11 @@ export function waitsFor(row: StepRow, rows: StepRow[], pipeline: RunOrder): str
 export const waitsLine = (id: string): string => t('DP-1.7-16', 'Waits for') + ' ' + stepLabel(id);
 
 /** what the step reads or makes, in the pipeline's own words; null for a step the pipeline does not know */
-export const whatOf = (row: StepRow, pipeline: RunOrder): string | null => pipeline.steps.find(s => s.id === row.step)?.what ?? null;
+export const whatOf = (row: StepRow, pipeline: RunOrder): string | null => {
+  // a part of the line that speaks the engine's state words is for the engine, not for a person: it is left out
+  const what = pipeline.steps.find(s => s.id === row.step)?.what;
+  return what ? what.split('; ').filter(p => !/\b(BLOCKED|FAILED|SKIPPED|PARTIAL)\b/.test(p)).join('; ') || null : null;
+};
 
 /** what a person must do at a step that waits for one, and which button does it; null for any other row */
 export function personLine(row: StepRow): string | null {

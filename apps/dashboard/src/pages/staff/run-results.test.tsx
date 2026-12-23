@@ -1,0 +1,100 @@
+// The results of a run in words at the top of the run screen (DP-1.7-30). Made-up business: Harbour Bakery.
+import { describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { RunData } from './run-data';
+import type { DocRow, RunState, StepState } from './run-view';
+import { ResultsView } from './RunResults';
+import { asData, loadPictures, previewLink, rivals, siteOf, todos } from './run-results';
+import { whatOf, type RunOrder } from './run-order';
+
+let n = 0;
+const doc = (name: string, body: unknown, kind = 'evidence', storage_path: string | null = null): DocRow => ({ id: 'd' + ++n, kind, name, step: name.split('/')[0]!, body, storage_path, sha256: null });
+const step = (s: string, state: StepState, detail: string | null = null) => ({ step: s, station: 'x', part: null, state, skip_reason: null, detail });
+const data = (docs: DocRow[], steps: ReturnType<typeof step>[] = [], state: RunState = 'running'): RunData => ({ run: { id: 'r', state, waiting_for: null, error: null, created_at: '', started_at: null, finished_at: null }, steps, docs });
+const html = (d: RunData, pictures: Record<string, string> = {}) => renderToStaticMarkup(<ResultsView data={d} pictures={pictures} note={null} onFile={() => {}} />);
+const text = (d: RunData) => html(d).replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+
+const full = () => [
+  doc('intake/business.json', { businessName: 'Harbour Bakery', locations: [{ name: 'Portland, ME', serviceArea: ['Saco, ME'] }], provenance: { businessName: 'site' } }),
+  doc('classify/business.json', { businessName: 'Harbour Bakery', kind: 'neighbourhood bakery', sources: { kind: 'harbour.example/about' }, locations: [{ name: 'Portland, ME', serviceArea: ['Saco, ME'] }], provenance: { businessName: 'site' } }),
+  doc('business-read/business-read.json', { read: { offer: { value: 'bread and cakes', rows: [{ quote: 'we bake', from: 'harbour.example/menu' }] } } }),
+  doc('rivals-check/research/competitors-checked.json', { rows: [{ name: 'Quay Loaves', domain: 'quayloaves.example', note: 'same town, same bread; state shown: page shows Quay Loaves' }] }),
+  doc('audit-writer/writer.json', { plan: [{ fix: 'page-titles', why: 'Your home page has no town in its title', page: 'Home' }] }),
+  doc('client-copy-pdf/client-copy/audit.pdf', null, 'client-copy-pdf', 'ws/a.pdf'),
+  doc('/about', null, 'site-picture', 'ws/about.png'),
+  doc('site.zip', null, 'site-zip', 'ws/site.zip'),
+  doc('site', { url: 'https://harbour.omnikom-app-staging.pages.dev/', pages: 12, note: ['noindex is on'] }, 'site-preview'),
+];
+
+describe('the results of a run', () => {
+  it('shows each part in words, with its source', () => {
+    const t = text(data(full(), [], 'done'));
+    for (const want of ['Who this business is', 'neighbourhood bakery', 'Source: harbour.example/about', 'Harbour Bakery', 'Source: the site', 'Portland, ME; Saco, ME', 'bread and cakes', 'Source: harbour.example/menu',
+      'Its competitors', 'Quay Loaves', 'quayloaves.example', 'same town, same bread', 'Checked: its site shows it', 'What to do', 'Page titles', 'no town in its title', 'Page: Home',
+      'The PDF', 'Get the file', 'The site', '12 pages', 'Get the site files', 'Open the site', 'noindex is on']) expect(t).toContain(want);
+    expect(t).not.toContain('state shown');
+    expect(t).not.toContain('{');
+  });
+  it('says which step each part waits for when nothing has come back', () => {
+    const t = text(data([], [], 'queued'));
+    for (const want of ['Waits for Business read', 'Waits for Rivals check', 'Waits for Audit writer', 'Waits for Audit PDF', 'Waits for the site to be built']) expect(t).toContain(want);
+  });
+  it('draws nothing with no run', () => { expect(html({ run: null, steps: [], docs: [] })).toBe(''); });
+  it('one left out and one stopped say so, and the others show', () => {
+    const t = text(data(full().filter(d => !/competitors|writer/.test(d.name)), [step('rivals-check', 'skipped'), step('audit-writer', 'blocked', 'BLOCKED: the plan was refused twice | unblocks: read it')]));
+    expect(t).toContain('Left out');
+    expect(t).toContain('Stopped: the plan was refused twice');
+    expect(t).not.toContain('unblocks');
+    expect(t).toContain('bread and cakes');
+  });
+  it('bears lists as objects, empty lists, 0 rows and a file of an older run', () => {
+    const t = text(data([
+      doc('intake/business.json', { name: 'Harbour Bakery', locations: { a: { name: 'Saco, ME' } } }),
+      doc('rivals-check/research/competitors-checked.json', { rows: {} }),
+      doc('audit-writer/writer.json', {}),
+      doc('analysis-judge/analysis.json', { plan: [] }),
+    ], [], 'done'));
+    expect(t).toContain('Harbour Bakery');
+    expect(t).toContain('Saco, ME');
+    expect(t).not.toContain('Trade');
+    expect(t).not.toContain('Source:');
+    expect(t).toContain('No competitors were found');
+    expect(t).toContain('The list of things to do is empty');
+    expect(t).toContain('Not made by this run');
+  });
+  it('never shows raw data as a competitor, and never the engine\'s own state words', () => {
+    const wrapped = asData(doc('competitors/research/competitors.json', { text: '{"competitors":[{"name":"Quay Loaves","url":"https://quay.example"}]}' }));
+    expect(rivals([wrapped])).toEqual([{ name: 'Quay Loaves', site: 'https://quay.example', why: null, state: null }]);
+    expect(rivals([doc('competitors/research/competitors.json', { by: 'a model', at: '2026-12-23' })])).toEqual([]);
+    const order: RunOrder = { stations: [], steps: [{ id: 'page-plan', station: 'report', what: 'the page plan (plan/sitemap.json; summary.md); a changed business makes it BLOCKED, never FAILED', dependsOn: [] }], profileStep: 'x' };
+    expect(whatOf(step('page-plan', 'done'), order)).toBe('the page plan (plan/sitemap.json; summary.md)');
+  });
+  it('leaves out a reason that still holds pointers, and keeps 10 rows', () => {
+    const rows = todos([doc('analysis-judge/analysis.json', { plan: Array.from({ length: 12 }, (_, i) => ({ fix: 'fix-' + i, why: 'It has {{a.json#words}} words' })) })])!;
+    expect(rows).toHaveLength(10);
+    expect(rows[0]).toEqual({ what: 'Fix 0', why: null, page: null });
+  });
+  it('links only our staging preview host over https; with no address no word about a link', () => {
+    expect(previewLink('https://a.omnikom-app-staging.pages.dev/x')).toBe(true);
+    for (const bad of ['http://a.omnikom-app-staging.pages.dev', 'https://a.other.pages.dev', 'https://omnikom-app-staging.pages.dev.evil.example', 'https://evil.example/?u=.omnikom-app-staging.pages.dev', 'javascript:alert(1)', '']) expect(previewLink(bad)).toBe(false);
+    const other = html(data([doc('site', { url: 'https://evil.example/', pages: 1, note: '' }, 'site-preview')]));
+    expect(other).not.toContain('href');
+    expect(other).toContain('https://evil.example/');
+    expect(other).toContain('1 page');
+    const none = text(data([doc('/', null, 'site-picture', 'ws/h.png'), doc('site', { url: null, pages: 3, note: [] }, 'site-preview')]));
+    expect(none).toContain('3 pages');
+    expect(none).not.toMatch(/link|Open the site/i);
+  });
+  it('a site that stopped says why', () => {
+    expect(text(data([doc('site', { url: null, pages: 0, note: ['no town is known'] }, 'site-preview')]))).toContain('Stopped: no town is known');
+  });
+  it('shows at most 5 pictures, each with its own link, and leaves a failed one out', async () => {
+    const docs = Array.from({ length: 7 }, (_, i) => doc('/p' + i, null, 'site-picture', 'ws/p' + i));
+    const ids = siteOf(docs).pictures.map(p => p.id);
+    expect(ids).toHaveLength(5);
+    const put = vi.fn();
+    await loadPictures(ids.slice(0, 2), async id => { if (id === ids[1]) throw new Error('x'); return 'https://signed.example/' + id; }, put);
+    expect(put.mock.calls).toEqual([[ids[0], 'https://signed.example/' + ids[0]]]);
+    expect(html(data(docs), { [ids[0]!]: 'https://signed.example/a' })).toContain('<img src="https://signed.example/a" alt="Picture of the page /p0"');
+  });
+});

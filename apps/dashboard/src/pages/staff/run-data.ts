@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../supabase';
 import { isActive, type DocRow, type RunRow, type StepRow } from './run-view';
+import { asData } from './run-results';
 import type { AnswerRow } from './profile-confirm';
 import { AXES, type StepFact } from './client-page-view';
 
@@ -30,7 +31,7 @@ export async function readRun(ws: string, db: Reader = supabase): Promise<RunDat
   if (steps.error) throw steps.error;
   if (docs.error) throw docs.error;
   if (answers.error) throw answers.error;
-  return { run, steps: (steps.data ?? []) as StepRow[], docs: (docs.data ?? []) as DocRow[], answers: (answers.data ?? []) as AnswerRow[] };
+  return { run, steps: (steps.data ?? []) as StepRow[], docs: ((docs.data ?? []) as DocRow[]).map(asData), answers: (answers.data ?? []) as AnswerRow[] };
 }
 
 /** The steps of every run of a client (the newest 20), the newest run first: what each step last met, whatever a later run did. Only the steps asked for. */

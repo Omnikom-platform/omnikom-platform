@@ -1,0 +1,19 @@
+/* The results at the top of the run screen: one column, the staff page's spacing tokens. */
+.results { display: flex; flex-direction: column; gap: var(--s-5, 24px); }
+.results h2, .results p, .results dl, .results dd { margin: 0; }
+.part { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); overflow-wrap: anywhere; }
+.list, .facts { align-self: stretch; margin: 0; padding: 0; list-style: none; }
+.row { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) 0; border-top: 1px solid var(--line); }
+.row dt { font-weight: 600; }
+.row dd { display: flex; flex-direction: column; gap: var(--s-1); }
+.name { font-weight: 600; }
+.muted { color: var(--ink-muted); }
+.open { display: inline-flex; align-items: center; min-height: 44px; }
+.file { composes: primary from '../../styles/controls.module.css'; min-height: 44px; }
+.pictures { align-self: stretch; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--s-4); margin: 0; padding: 0; list-style: none; }
+.pictures li { display: flex; flex-direction: column; gap: var(--s-1); }
+.pictures img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: var(--radius-control); }
+
+@media (max-width: 600px) {
+  .file { width: 100%; }
+}

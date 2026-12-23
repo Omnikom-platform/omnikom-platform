@@ -12,6 +12,7 @@
 }
 
 .state { margin: 0; font-weight: 600; }
+.client { flex: 1 1 100%; margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .muted { color: var(--ink-muted); }
 .wait { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-3); }
 .wait p { margin: 0; }
