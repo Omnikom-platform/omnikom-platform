@@ -484,6 +484,7 @@ export async function runSeo(o) {
     const script = resolveScript(step.script, { skillDir, repoRoot: o.repoRoot });
     let argv = [process.execPath, script, ...step.args];
     const childEnv = { ...env };
+    if (barred('capture-collect')) childEnv.PEWP_NO_REAL_EDGE = '1';   // HEAD 2026-12-23: while the barred readers are off, a refusal is recorded and that is the end; no step knocks a second time through a browser
     if (o.envFile && (step.needsKeys.length || step.optionalKeys.length)) { argv = [process.execPath, withEnv, o.envFile, '--', ...argv]; childEnv.WITH_ENV_TIMEOUT_MIN = '0'; }   // the env file reaches only the steps that name a key; with-env loads the whole file into those (the per-key filter is the follow-up job); the limit is ours
     if (step.heavy) argv = [process.execPath, o.heavyScript, '--wait-min', String(lockWaitMin), '--label', `SEO run ${client}: ${step.id}`, '--', ...argv];
     const lock = step.heavy ? { heldPattern: /^heavy: running /m, maxWaitMs: Math.round(lockWaitMin * 60000) + lockSlackMs } : undefined;   // VE-2: a heavy step's clock starts when heavy.mjs holds the lock
