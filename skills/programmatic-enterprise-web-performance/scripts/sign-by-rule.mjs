@@ -59,7 +59,7 @@ const GONE = {
   plan: ["no plan/sitemap.json", "the page-plan step writing it (node plan-site.mjs <target>)"],
 };
 
-const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const norm = (s) => String(s ?? "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); // a name in Greek or Arabic letters is a name
 const docOf = (file) => (fs.existsSync(file) ? readJson(file).doc ?? null : null);
 const writeDoc = (file, doc) => fs.writeFileSync(file, JSON.stringify(doc, null, 1) + "\n");
 
@@ -98,7 +98,7 @@ export function judgePlan(sm, site, business, maxPages) {
       : !(r.role || pg.role) || addresses.has(addr(pg.path)) ? "it has not one purpose of its own"
       : !main && !few ? "it has no main search"
       : main && searches.has(main) ? "its main search is the one of " + searches.get(main)
-      : (r.town != null && !towns.has(r.town)) || (pg.location && !served.has(norm(String(pg.location).split(",")[0]))) ? "a town the business does not serve"
+      : (r.town != null && !towns.has(r.town)) || (pg.location && pg.path !== "/" && !served.has(norm(String(pg.location).split(",")[0]))) ? "a town the business does not serve"
       : r.service != null && !services.has(r.service) ? "a service the business does not sell"
       : own < need ? own + " facts of its own with a source, " + need + " needed"
       : signed.size >= maxPages ? "over the limit of " + maxPages + " pages" : null;
@@ -121,6 +121,9 @@ export function cutPlan(dir, sm, site, { signed, notSigned }) {
   for (const p of out) if (p.brief) fs.rmSync(path.join(dir, p.brief.replace(/^plan\//, "")), { force: true });
   const goneIds = new Set((site.pages || []).filter((p) => !signed.has(sm.pages.find((x) => addr(x.path) === addr(p.address))?.path)).map((p) => p.id));
   const homeId = (site.pages || []).find((p) => addr(p.address) === "" && !goneIds.has(p.id))?.id ?? null;
+  // a fact whose home goes with its page finds a new one on the first page that names it
+  const lost = new Set((site.pages || []).filter((p) => goneIds.has(p.id)).flatMap((p) => (p.facts || []).filter((f) => f.own).map((f) => f.text)));
+  for (const p of (site.pages || []).filter((x) => !goneIds.has(x.id))) if (p.facts) p.facts = p.facts.map((f) => (f.own === false && lost.delete(f.text) ? { ...f, own: true } : f));
   writeDoc(path.join(dir, "site.json"), { ...site, pages: site.pages.filter((p) => !goneIds.has(p.id)).map((p) => ({ ...p, ...(goneIds.has(p.parent) ? { parent: homeId } : {}), ...(p.links ? { links: p.links.filter((l) => !goneIds.has(l.to)) } : {}) })) });
   const rowsDoc = docOf(path.join(dir, "pages.json"));
   if (Array.isArray(rowsDoc?.rows)) writeDoc(path.join(dir, "pages.json"), { ...rowsDoc, rows: rowsDoc.rows.filter((r) => !gone.has(r.page?.address)) });

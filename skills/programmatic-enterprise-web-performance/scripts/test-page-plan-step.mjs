@@ -67,7 +67,7 @@ async function scenarios(dir, mu = null) {
     const dsm = fs.existsSync(path.join(pewp, "plan", "sitemap.json")) ? J(path.join(pewp, "plan", "sitemap.json")) : { pages: [] };
     const dsum = fs.existsSync(path.join(pewp, "plan", "summary.md")) ? fs.readFileSync(path.join(pewp, "plan", "summary.md"), "utf8") : "";
     const claimed = /^(\d+) pages: /m.exec(dsum);
-    const titles = dsum.split("\n").filter((l) => /^- /.test(l));
+    const titles = (dsum.split("Page titles:\n")[1] || "").split("\n\n")[0].split("\n"); // the block under "Page titles:"; the manifest's --own-facts also lists the pages it leaves out, as lines of their own
     check("S6: the driver run of the manifest's own step ends done with plan/sitemap.json and plan/summary.md, and summary.md states N pages and N titles equal to sitemap.json", drv.status === 0 && doc.outcome === "done" && ev.state === "done" && dsm.pages.length > 0 && claimed !== null && Number(claimed[1]) === dsm.pages.length && titles.length === dsm.pages.length && dsm.pages.every((p, i) => titles[i] === "- " + p.path + ": " + p.title), JSON.stringify({ code: drv.status, outcome: doc.outcome, evidence: ev.state, pages: dsm.pages.length, claimed: claimed && claimed[1], titles: titles.length }));
     check("S6c: with site none the step is ON (needsMet) and only approve-plan depends on page-plan, so the report is never held by it", ps !== null && lib.needsMet(ps, { site: "none" }).met === true && steps.filter((s) => (s.dependsOn || []).includes("page-plan")).map((s) => s.id).join() === "approve-plan", JSON.stringify(lib.needsMet(ps || {}, { site: "none" })));
 

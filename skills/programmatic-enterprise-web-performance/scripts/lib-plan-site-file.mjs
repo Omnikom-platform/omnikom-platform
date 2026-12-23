@@ -6,25 +6,26 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { existingPages } from "./research.mjs";
-import { tokens, overlap, slugify, THRESHOLD } from "./lib-text.mjs";
+import { tokens, overlap, slugify, titleCase, THRESHOLD } from "./lib-text.mjs";
 import { normPath } from "./lib-site.mjs";
 import { servicesOf } from "./lib-phrase-sheet.mjs";
 import { GENERAL, tradeOf } from "./lib-industry.mjs";
 
 export const SITE_FILE = "site.json"; // in plan/
 // HEAD's signing rule of 2026-12-23: a new page has 3 facts of its own (2 for about), a page of the business's own 1; at most 60 pages
-export const NEW_PAGE_FACTS = 3, NEW_ABOUT_FACTS = 2, OWN_PAGE_FACTS = 1, MAX_PAGES = 60, MAX_FACTS = 24, MAX_ALSO = 6;
-const seg = (words) => new RegExp("(?:^|/)(?:" + words + ")(?:-|/|$)");
+// (HEAD, 5:31 AM: a page for a service of the signed record 2, one of them the record's own word for it)
+export const NEW_PAGE_FACTS = 3, NEW_ABOUT_FACTS = 2, NEW_SERVICE_FACTS = 2, OWN_PAGE_FACTS = 1, MAX_PAGES = 60, MAX_FACTS = 24, MAX_ALSO = 6;
+const seg = (words) => new RegExp("(?:^|/)(?:" + words + ")(?:/|$)"), last = (words) => new RegExp("(?:^|/)(?:" + words + ")/?$"); // whole parts of an address: /privacy-fence-installation/ is no legal page, /costume-rental/ no price page
 // what a page is for, by its address: the words its facts use (talk), the kinds of fact it collects, its schema and its length
 export const PURPOSE = {
-  legal: { at: /privacy|terms|cookie|disclaimer|disclosure|accessibility|refund-policy|(?:^|\/)legal\/?$|legal-notice/, schema: ["WebPage"], range: [150, 4000] },
-  contact: { at: seg("contact|contact-us|get-in-touch|book|booking|schedule|apply|quote|request|demo|consultation"), schema: ["ContactPage"], range: [60, 700] },
-  about: { at: seg("about|about-us|our-story|who-we-are|our-team|meet"), schema: ["AboutPage"], range: [250, 1500], talk: "founded founder owner owned family team since started years story company licensed", kinds: ["person", "law"] },
-  pricing: { at: /(?:^|\/)(?:pric|costs?|fees|rates|plans|packages)/, talk: "price pricing cost fee pay paid charge month deposit refund free", kinds: ["price"] },
-  guarantee: { at: /guarantee|warranty/, talk: "guarantee warranty replace replacement refund credit cover free charge return fix month year", kinds: ["proof"] },
-  process: { at: /how-it-works|how-we-work|process/, talk: "step first then next after before day hour book call confirm schedule start", kinds: ["process"] },
-  proof: { at: seg("reviews?|testimonials?|case-stud(?:y|ies)|results|portfolio|gallery|our-work"), talk: "review rated customer result award case", kinds: ["proof"] },
-  questions: { at: /faq|questions/, schema: ["FAQPage"], kinds: [] },
+  legal: { at: last("(?:[\\w-]+-)?privacy-(?:policy|notice|statement)|privacy|(?:[\\w-]+-)?terms-(?:of|and)-[\\w-]+|terms(?:-conditions)?|cookies?(?:-(?:policy|notice|settings))?|disclaimer|disclosures?|accessibility(?:-(?:statement|policy))?|(?:refund|return)-policy|legal(?:-[\\w-]+)?|do-not-sell[\\w-]*"), schema: ["WebPage"], range: [150, 4000] },
+  contact: { at: last("contact(?:-us)?|get-in-touch|book(?:-(?:now|online|an?-[\\w-]+))?|booking|schedule(?:-[\\w-]+)?|apply(?:-(?:now|online))?|(?:(?:get|request)-a-|free-)?quote|request(?:-[\\w-]+)?|demo|(?:free-)?consultation"), schema: ["ContactPage"], range: [60, 700] },
+  about: { at: last("about(?:-[\\w-]+)?|our-story|who-we-are|(?:(?:our|the|meet-the|meet-our)-)?team|meet-[\\w-]+"), schema: ["AboutPage"], range: [250, 1500], talk: "founded founder owner owned family team since started years story company licensed", kinds: ["person", "law"] },
+  pricing: { at: last("(?:[\\w-]+-)?(?:prices?|pricing|fees|rates|costs?)(?:-(?:list|guide|plans|page))?|plans|packages|plans-and-[\\w-]+"), talk: "price pricing cost fee pay paid charge month deposit refund free", kinds: ["price"] },
+  guarantee: { at: last("(?:[\\w-]+-)?(?:guarantees?|warrant(?:y|ies))"), talk: "guarantee warranty replace replacement refund credit cover free charge return fix month year", kinds: ["proof"] },
+  process: { at: last("how-it-works|how-we-work|(?:(?:our|the)-)?process"), talk: "step first then next after before day hour book call confirm schedule start", kinds: ["process"] },
+  proof: { at: seg("reviews?|testimonials?|case-stud(?:y|ies)|results|portfolio|gallery|our-work|projects"), talk: "review rated customer result award case", kinds: ["proof"] },
+  questions: { at: last("(?:[\\w-]+-)?faqs?|questions(?:-[\\w-]+)?|frequently-asked-questions"), schema: ["FAQPage"], kinds: [] },
   guide: { at: seg("blog|news|articles?|guides?|resources?|learn|tips"), schema: ["Article"] },
 };
 const ALWAYS = new Set(["home", "about", "contact", "pricing", "questions", "legal"]); // the business's own page of this kind stays also when no fact is given to it
@@ -32,35 +33,46 @@ const NO_FACTS = new Set(["contact", "legal"]);
 const NOT_A_PAGE = /\.(?:pdf|xml|txt|jpe?g|png|webp|zip)$|\/(?:page|tag|category|author|search|cart|checkout|login|404|thank-you|thanks)(?:\/|$)/i;
 // how a page of the business's own is searched for and named in a link, when no search took it: by what it is for, else by the words of its address
 const CALLED = { about: (b) => ["about " + b, "about us"], pricing: (b) => [b + " pricing", "pricing"], guarantee: (b) => [b + " guarantee", "our guarantee"], process: (b) => ["how " + b + " works", "how it works"], questions: (b) => [b + " questions", "questions and answers"], contact: (b) => ["contact " + b, "contact us"] };
-const lastWords = (p) => p.split("/").filter(Boolean).at(-1)?.replace(/-/g, " ") || "";
+const lastWords = (p) => p.split("/").filter(Boolean).at(-1)?.replace(/-\d{1,2}$/, "").replace(/-/g, " ") || ""; // "chimney-caps-1" is chimney caps
+// what a page of the business is called: its heading, unless that is a greeting or only the business's name; then its title, then the words of its address
+const NAMELESS = /^(?:welcome|home|home ?page|untitled|new page|main|page|hello)\b.{0,12}$/i;
+const onlyName = (t) => t.replace(/\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b/g, "").replace(/\b(?:llc|inc|ltd|corp|co)\b\.?/gi, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(); // "Rock Chimney LLC 555-010-0100" is only the name
+const tells = (t, brand) => !!t && !NAMELESS.test(t) && !!onlyName(t) && onlyName(t) !== onlyName(brand);
+const nameOf = (o, brand) => { const is = (t) => tells(t, brand), h = bare(o.h1 || "", brand), t = bare(o.title || "", brand); return is(h) ? h : is(t) ? t : lastWords(o.path) || o.h1 || o.title; };
 const ASKS = [["pricing", /\b(?:costs?|prices?|pricing|rates|fees|how much)\b/i], ["guarantee", /\b(?:guarantees?|warranty)\b/i], ["proof", /\breviews?\b/i], ["process", /\bhow (?:does|do|it)\b.*\bworks?\b/i]];
+const ASKED = new Set(tokens("cost costs price prices pricing rate rates fee fees how much does do it work works working per average guarantee guarantees warranty review reviews"));
+const LEGAL_WORDS = /\b(?:policy|personal (?:information|data)|consent|terms|liability|browser|govern(?:ed|ing|s)?|opt[- ]out|tracking)\b/i; // a bakery's /cookies/ is no legal page
 const askOf = (phrase) => ASKS.find(([, re]) => re.test(phrase))?.[0] || null;
 export const purposeOf = (p) => (p === "/" ? "home" : Object.keys(PURPOSE).find((k) => PURPOSE[k].at.test(p.toLowerCase())) || "service");
 
 // ---- the business's own pages ----
 const read = (f) => { try { return fs.readFileSync(f, "utf8"); } catch { return ""; } };
 const ENT = { nbsp: " ", amp: "&", quot: '"', ldquo: '"', rdquo: '"', rsquo: "'", lsquo: "'", mdash: "\u2014", ndash: "\u2013", hellip: "...", lt: "<", gt: ">", trade: "", reg: "", copy: "" };
-const plain = (h) => h.replace(/(\d)(?:<[^>]+>)+(?=(?!(?:st|nd|rd|th)\b)[a-z])/gi, "$1 ").replace(/<[^>]+>/g, "").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&([a-z]+);/gi, (_, n) => ENT[n.toLowerCase()] ?? " ")
+const plain = (h) => h.replace(/(\w)(?:<\/(?:span|b|strong|em|i|a)>)+\s*(?:<(?:span|b|strong|em|i|a)\b[^>]*>)+(?=(?!(?:st|nd|rd|th)\b)\w)/gi, "$1 ").replace(/(\d)(?:<[^>]+>)+(?=(?!(?:st|nd|rd|th)\b)[a-z])/gi, "$1 ").replace(/<[^>]+>/g, "").replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16))).replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&([a-z]+);/gi, (_, n) => ENT[n.toLowerCase()] ?? " ")
   .replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\s+/g, " ").trim();
 const BLOCK = /<\/?(?:p|li|ul|ol|div|section|article|header|table|tr|td|th|dt|dd|dl|blockquote|figure|figcaption|summary|details|br|hr|button|label)\b[^>]*>/gi;
-const ENDS = /(?<!\b(?:St|Mt|Ft|Dr|Mr|Mrs|Ms|Jr|Sr|Inc|Co|No|vs)\.)(?<=[.!?])\s+(?=[A-Z0-9"$])/;
+const ENDS = /(?<!\b(?:St|Mt|Ft|Dr|Mr|Mrs|Ms|Jr|Sr|Inc|Co|No|vs|U\.S|[ap]\.m)\.)(?<=[.!?])\s+(?=[A-Z0-9"$])/;
 // the page's own words: [{ text, head }], a heading or one sentence each; the menu, the foot, forms and quoted people are not the page speaking
 export function sentencesOf(html) {
   const main = (html.match(/<main\b[\s\S]*<\/main>/i) || [html.replace(/<header\b[\s\S]*?<\/header>/gi, "\n")])[0];
-  return main.replace(/<(script|style|svg|template|noscript|nav|footer|form|iframe|blockquote)\b[\s\S]*?<\/\1>/gi, "\n").replace(/<(h[1-6]|summary)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, h, x) => "\n\u0001" + (h.toLowerCase() === "h1" ? "\u0002" : "") + plain(x) + "\n").replace(BLOCK, "\n").split("\n")
-    .flatMap((l) => { const head = l.startsWith("\u0001"), top = l.startsWith("\u0001\u0002"), t = plain(l.replace("\u0001", "").replace("\u0002", "")); return head ? [{ text: t, head, top }] : t.split(ENDS).map((text) => ({ text: text.trim(), head })); }).filter((s) => s.text);
+  return main.replace(/<(script|style|svg|template|noscript|nav|footer|form|iframe|blockquote)\b[\s\S]*?<\/\1>/gi, "\n").replace(/<(h[1-6]|summary)\b[^>]*>([\s\S]*?)<\/\1>/gi, (_, h, x) => "\n\u0001" + (h.toLowerCase() === "h1" ? "\u0002" : "") + plain(x) + "\n")
+    .replace(/<tr\b[^>]*>([\s\S]*?)<\/tr>/gi, (_, r) => { const c = [...r.matchAll(/<t([dh])\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)], t = c.map((m) => plain(m[2])).filter(Boolean); return "\n" + (!c.some((m) => m[1].toLowerCase() === "d") ? "" : t.length > 1 ? t[0] + ": " + t.slice(1).join(", ") : t[0] || "") + "\n"; }) // a row of a table is one line
+    .replace(BLOCK, "\n").split("\n")
+    .flatMap((l, b) => { const head = l.startsWith("\u0001"), top = l.startsWith("\u0001\u0002"), t = plain(l.replace("\u0001", "").replace("\u0002", "")); return head ? [{ text: t, head, top, b }] : t.split(ENDS).map((text) => ({ text: text.trim(), head, b })); }).filter((s) => s.text);
 }
 export function livePages(pewp) {
-  const snapshots = path.join(pewp, "..", "snapshots"), out = new Map();
+  const snapshots = path.join(pewp, "..", "snapshots"), out = new Map(), skipped = [];
   for (const x of existingPages({ loc: { snapshots } })) {
-    const at = normPath(x.path); if (out.has(at) || NOT_A_PAGE.test(x.path) || !(x.title || x.h1)) continue;
+    const at = normPath(x.path); if (out.has(at)) continue;
+    if (NOT_A_PAGE.test(x.path) || !(x.title || x.h1)) { skipped.push({ path: at, why: NOT_A_PAGE.test(x.path) ? "a file, an archive or a tool page of the old site" : "a page with no title and no heading, nothing of it could be read" }); continue; }
     const dir = path.join(snapshots, x.snapshot, "pages", x.slug), head = read(path.join(dir, "head.html")), sentences = sentencesOf(read(path.join(dir, "body.html")));
+    const by = purposeOf(at), is = by === "legal" && sentences.length && !sentences.some((s) => LEGAL_WORDS.test(s.text)) ? "service" : by;
     const body = read(path.join(dir, "body.html")), links = (scheme) => [...new Set([...body.matchAll(new RegExp("href=[\"']" + scheme + ":([^\"'?]+)", "gi"))].map((m) => decodeURIComponent(m[1]).trim()).filter(Boolean))];
     const description = plain((head.match(/<meta\b[^>]*name=["']description["'][^>]*>/i) || [""])[0].match(/content=(["'])([\s\S]*?)\1/i)?.[2] || "");
-    out.set(at, { path: at, snapshot: path.join(snapshots, x.snapshot), url: x.url, date: x.snapshot.slice(0, 10), title: plain(x.title), h1: plain(x.h1), description, purpose: purposeOf(at), sentences, contacts: { tel: links("tel"), mail: links("mailto") },
-      headings: sentences.filter((s) => s.head).map((s) => s.text), questions: purposeOf(at) === "legal" ? [] : [...new Set(sentences.filter((s) => s.text.endsWith("?") && s.text.split(" ").length >= 3 && (s.head || purposeOf(at) === "questions")).map((s) => s.text))] });
+    out.set(at, { path: at, snapshot: path.join(snapshots, x.snapshot), url: x.url, date: x.snapshot.slice(0, 10), title: plain(x.title), h1: plain(x.h1), description, purpose: is, sentences, contacts: { tel: links("tel"), mail: links("mailto"), hours: sentences.map((s, i) => s.text.match(/^(?:opening |business )?hours\s*:\s*(.{5,80})$/i)?.[1] || (/^(?:opening |business )?hours$/i.test(sentences[i - 1]?.text || "") && /\d\s*(?:am|pm|:\d\d)/i.test(s.text) ? s.text : null)).filter(Boolean) },
+      headings: sentences.filter((s) => s.head).map((s) => s.text), questions: is === "legal" ? [] : [...new Set(sentences.filter((s) => s.text.endsWith("?") && s.text.split(" ").length >= 3 && (s.head || is === "questions")).map((s) => s.text))] });
   }
-  return [...out.values()];
+  return Object.assign([...out.values()], { skipped });
 }
 
 // ---- the facts ----
@@ -81,42 +93,72 @@ const HANGS = /^(?:this|that|these|those|it|they|then|and|but|so|or|both|also)\b
 // What a page states, in its own order: { text, say (its words on the page), form }. A sentence stands alone; an answer keeps its question, a list its heading, and a short line under a label
 // ("Held appointments") that label: alone they say nothing. Buttons, slogans and lines that lean on the one before are no statements.
 const count = (t) => t.split(" ").length;
-const isItem = (s) => !!s && !s.head && !/[.!?:]$/.test(s.text) && !/\d/.test(s.text) && s.text.length > 3 && count(s.text) <= 8 && !CALL.test(s.text);
+const isItem = (s) => !!s && !s.head && says0(s.text) && !/[.!?:]$/.test(s.text) && !/\d/.test(s.text) && s.text.length > 3 && count(s.text) <= 8 && !CALL.test(s.text);
 const isLabel = (h) => !!h && !h.top && count(h.text) <= 5 && !/[.!?]$/.test(h.text);
 export function statementsOf({ sentences: S }) {
-  const out = []; let head = null;
+  const out = []; let head = null, sub = null; // sub: a short line that names the next one ("Entry offer", then "5 for $750")
+  const isNumber = (s) => !!s && !s.head && says0(s.text) && /\d/.test(s.text) && !/[.!?:]$/.test(s.text) && !/^\d{1,4}[.)]?$/.test(s.text) && count(s.text) <= 8 && !CALL.test(s.text);
+  const put = (say, least = 3) => {
+    const names0 = [isLabel(head) ? head.text : null, sub].filter(Boolean).filter((x) => !tokens(x).every((w) => tokens(say).includes(w))), use = names0.length > 0 && (sub || count(say) < 8) && !/^no\b/i.test(say);
+    if (use || count(say) >= least) out.push({ text: use ? names0.join(", ") + ": " + say : say, say, form: "sentence", label: !use ? 0 : sub ? 2 : 1 });
+    sub = null;
+  };
   for (let i = 0; i < S.length; i++) {
-    const s = S[i];
-    if (s.head) {
-      head = s; if (!s.text.endsWith("?")) continue;
-      const says = []; while (S[i + 1] && !S[i + 1].head && /[.!]$|\d/.test(S[i + 1].text) && count(says.join(" ")) < 45) says.push(S[++i].text);
-      if (count(says.join(" ")) >= 3) out.push({ text: s.text + " " + says.join(" "), say: says.join(" "), form: "answer" });
+    const s = S[i], asks = s.text.endsWith("?") && count(s.text) >= 3;
+    if (s.head || asks) {
+      if (s.head) head = s;
+      sub = null; if (!asks) continue;
+      const says = [], here = !s.head && S[i + 1]?.b === s.b; // asked in the middle of a paragraph: only what follows it there
+      while (S[i + 1] && !S[i + 1].head && !S[i + 1].text.endsWith("?") && says0(S[i + 1].text) && /[.!]$|\d/.test(S[i + 1].text) && count(says.join(" ")) < 45 && (s.head || (here ? S[i + 1].b === s.b && says.length < 2 : !says.length || S[i + 1].b === S[i].b))) says.push(S[++i].text);
+      if (count(says.join(" ")) >= 3) out.push({ text: s.text + " " + says.join(" "), say: says.join(" "), form: "answer", asks: tokens(s.text) });
       continue;
     }
+    if (!says0(s.text) || (head && /^(?:opening |business )?hours$/i.test(head.text) && /\d/.test(s.text))) continue;
     if (isItem(s)) {
       const items = [s.text]; while (isItem(S[i + 1])) items.push(S[++i].text);
+      sub = items.length < 3 && count(items.at(-1)) <= 3 && S[i + 1] && !S[i + 1].head ? items.at(-1) : null;
       if (items.length >= 3 && head && !head.text.endsWith("?")) out.push({ text: head.text.replace(/[.!:]$/, "") + ": " + items.slice(0, 12).join("; ") + ".", say: items.join(" "), form: "list" });
       continue;
     }
+    if (isNumber(s)) { // prices and terms that stand one under the other belong together: "$750/month", "Total annual commitment: $9,000", "60 booked appointments at $150 each."
+      const run = [s.text]; while (isNumber(S[i + 1])) run.push(S[++i].text);
+      if (S[i + 1] && !S[i + 1].head && /\d.*[.]$/.test(S[i + 1].text) && count(S[i + 1].text) <= 8 && run.length > 1) run.push(S[++i].text);
+      put(run.join("; "), run.length > 1 ? 1 : 3); continue;
+    }
     const say = s.text.replace(/^(?:yes|no)[.,]\s+(?=[A-Z0-9$])/, "").replace(/^(?:then|and|but|so|also),?\s+(\w)/i, (_, c) => c.toUpperCase()), n = count(say), num = /\d/.test(say);
-    if (n < 3 || n > 45 || /[?:]$|^"/.test(say) || HANGS.test(say) || /^(?:call|text|e-?mail|phone)\b/i.test(say) || (CALL.test(say) && n < 8 && !num) || (!/[.!]$/.test(say) && !num) || (n < 5 && !num && !/^(?:no|never|all|every|only|free)\b/i.test(say))) continue;
-    out.push({ text: isLabel(head) && n < 8 && !/^no\b/i.test(say) && !tokens(head.text).every((w) => tokens(say).includes(w)) ? head.text + ": " + say : say, say, form: "sentence" });
+    if (n < 3 || n > 45 || /[?:]$|^"/.test(say) || HANGS.test(say) || (/^(?:I|My)\b/.test(say) && !/\b(?:founder|owner|founded|started|own)\b/i.test(say)) || /^(?:call|text|e-?mail|phone)\b/i.test(say) || (CALL.test(say) && n < 8 && !num) || (!/[.!]$/.test(say) && !num) || (n < 5 && !num && !/^(?:no|never|all|every|only|free)\b/i.test(say))) { sub = null; continue; } // "I had my chimney rebuilt" is a customer speaking
+    put(say);
   }
   return out;
 }
+// the site's own furniture and a page maker's sample text say nothing about the business; its phone, address and hours stand in the record, not among the facts
+const FURNITURE = /\bcookies?\b|\ball rights reserved\b|\bcopyright\b|\u00a9|\bpowered by\b|\bprivacy policy\b|\bterms (?:of|and)\b|\benjoy (?:our|this|the) (?:web ?)?site\b|\bdrop us a line\b|\bmuch to see here\b|\blook around\b|\bsign up to (?:hear|receive|get)\b|\bsubscribe\b|\bjavascript\b|\bfeel free to\b/i;
+const CONTACT = /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|[\w.+-]+@[\w-]+\.\w|^\d+ [A-Z][\w. ]*\b(?:road|rd|street|st|avenue|ave|suite|ste|drive|dr|boulevard|blvd|lane|ln|highway|hwy|way|court|ct)\b|^(?:opening |business )?hours\b/i;
+const says0 = (t) => !FURNITURE.test(t) && !CONTACT.test(t);
 const digits = (s) => (s.match(/\d[\d,.]*/g) || []).map((x) => x.replace(/[,.]+$/, "")).sort().join("|");
-const alike = (a, b) => { if ((a.form === "answer") !== (b.form === "answer") || digits(a.text) !== digits(b.text)) return false; let n = 0; for (const w of a.words) if (b.words.has(w)) n++; return n / (a.words.size + b.words.size - n || 1) >= 0.75; };
+const proper = (t) => (t.match(/(?<=[\p{Ll}\d,;:)] )\p{Lu}\p{L}+/gu) || []).sort().join("|"), money = (t) => (t.match(/\$\s?\d[\d,.]*/g) || []).map((x) => x.replace(/\s|[,.]+$/g, "")).sort().join("|");
+// the same fact: the same numbers and names (a town is a name: "all over Springfield" is not "all over Decatur") and nearly the same words; for a price the same subject is enough ("$150 booked", "$150 per booked appointment")
+const alike = (a, b) => {
+  if ((a.form === "answer") !== (b.form === "answer") || digits(a.say) !== digits(b.say) || proper(a.say) !== proper(b.say)) return false;
+  const A = [...a.words], n = A.filter((w) => b.words.has(w)).length; if (n / (a.words.size + b.words.size - n || 1) >= 0.75) return true;
+  if (!money(a.say) || a.form === "answer") return false;
+  const x = A.filter((w) => !/\d/.test(w)), y = [...b.words].filter((w) => !/\d/.test(w)), m = x.filter((w) => y.includes(w)).length;
+  return m / (x.length + y.length - m || 1) >= 0.5 || (m >= 2 && m / Math.min(x.length, y.length) >= 0.66);
+};
 // one row per distinct fact: { text, kind, weak (it does not name the business, its service or a number: true of its own page only), form, words, at (the pages it stands on), town, page (a fact of the record or the run belongs to its page), source }
 export function factsOf(live, { brand, towns = [], services = [], records = {} }) {
   const out = [];
-  for (const p of live) if (p.purpose !== "legal") for (const { text, say, form } of statementsOf(p)) {
+  for (const p of live) if (p.purpose !== "legal") for (const { text, say, form, label = 0, asks = null } of statementsOf(p).slice(0, 80)) {
     const kind = kindOfFact(say, { brand, towns, services });
-    const f = { text, kind: kind || "service", weak: !kind, form, words: new Set(tokens(form === "answer" ? text : say)), at: new Set([p.path]), town: towns.find((t) => names(say, t)) || null, page: null, source: { what: "the client's own page", url: p.url, date: p.date } };
-    const known = out.find((x) => alike(x, f)); if (known) known.at.add(p.path); else out.push(f);
+    const f = { text, say, label, asks, kind: kind || "service", weak: !kind, form, words: new Set(tokens(form === "answer" ? text : say)), at: new Set([p.path]), town: towns.find((t) => names(say, t)) || null, page: null, source: { what: "the client's own page", url: p.url, date: p.date } };
+    const known = out.find((x) => alike(x, f)); if (!known) { out.push(f); continue; }
+    known.at.add(p.path); if (known.say !== say) continue;
+    if (label === 2 && known.label !== 2) Object.assign(known, { text, label }); // "Booked appointments, Attendance: ...": the wording that says what it is about stays
+    else if (known.label === 1 && !label && !tokens(known.text.slice(0, -say.length)).some((w) => known.words.has(w))) Object.assign(known, { text: say, label: 0 }); // a line another page says without that label was not about it
   }
   for (const [at, r] of Object.entries(records)) for (const f of r?.facts || []) {
     const text = [f.label || f.name, f.text || f.value].filter((x) => x !== undefined && x !== null && x !== "").join(": ");
-    if (text && f.source && f.date) out.push({ text, kind: "number", weak: false, form: "record", words: new Set(tokens(text)), at: new Set(), town: null, page: at, source: { what: String(f.source), ...(f.url ? { url: f.url } : { file: "plan/programmatic-data.json" }), date: String(f.date).slice(0, 10) } });
+    if (text && f.source && f.date) out.push({ text, kind: "number", say: text, weak: false, form: "record", words: new Set(tokens(text)), at: new Set(), town: null, page: at, source: { what: String(f.source), ...(f.url ? { url: f.url } : { file: "plan/programmatic-data.json" }), date: String(f.date).slice(0, 10) } });
   }
   return out;
 }
@@ -124,14 +166,16 @@ export function factsOf(live, { brand, towns = [], services = [], records = {} }
 export function recordFacts(business, { places = [], audience = null, date = null } = {}) {
   const b = business.name, stop = (t) => { const x = String(t || "").replace(/\s+/g, " ").trim(); return x && !/[.!?]$/.test(x) ? x + "." : x; };
   const where = places.map((p) => [p.city, p.state].filter(Boolean).join(", ")), sells = (Array.isArray(business.services) ? business.services : []).map((s) => String(s?.name ?? s).trim()).filter(Boolean);
-  return [["What " + b + " does: " + stop(business.offer), "service", business.offer], ["Services of " + b + ": " + sells.slice(0, 20).join("; ") + ".", "service", sells.length > 1],
+  const more = sells.some((s) => !names(String(business.offer || ""), s)); // the offer names them all already: once is enough
+  return [["What " + b + " does: " + stop(business.offer), "service", business.offer], ["Services of " + b + ": " + sells.slice(0, 20).join("; ") + ".", "service", sells.length > 1 && more],
     ["Who " + b + " serves: " + stop(audience), "service", audience], ["Where " + b + " works: " + where.slice(0, 20).join("; ") + ".", "place", where.length]]
-    .filter(([, , held]) => held).map(([text, kind]) => ({ text, kind, weak: false, form: "record", words: new Set(tokens(text)), at: new Set(["/"]), town: null, page: "/", source: RECORD(date) }));
+    .filter(([, , held]) => held).map(([text, kind]) => ({ text, kind, say: text, weak: false, form: "record", words: new Set(tokens(text)), at: new Set(["/"]), town: null, page: "/", source: RECORD(date) }));
 }
 
 // Each fact goes to the page it fits best: shared words count, those of the page's main search three times, a word many pages use counts less. A word only this page is about (crown, liner)
 // decides before the general ones (cost, free, first). What the business says stays on ONE of the pages that say it, or goes to a NEW page on that very subject; the home page keeps what the record
 // says and what it alone says.
+const ANY = new Set(tokens("near me best top local company companies contractor contractors service services professional affordable")); // words that name no subject
 const TALK = new Set(Object.values(PURPOSE).flatMap((p) => tokens(p.talk || "")));
 function give(facts, list) {
   const df = new Map(), mains = new Map(); for (const p of list) { p.facts = []; for (const w of p.words) df.set(w, (df.get(w) || 0) + 1); for (const w of p.main) if (!TALK.has(w)) mains.set(w, (mains.get(w) || 0) + 1); }
@@ -140,12 +184,15 @@ function give(facts, list) {
     if (f.page) return f.page === p.path ? 99 : 0;
     const said = f.at.has(p.path), homes = [...f.at].filter((x) => holds.has(x)).length;
     if (p.purpose === "legal" || (p.purpose === "contact" && !(said && f.at.size === 1)) || (p.path === "/" && homes > 1)) return 0; // a contact page keeps what it alone says and needs no more
-    if (!said && (f.weak || f.form !== "sentence" || (homes > 0 && !p.isNew))) return 0;
+    const answers = p.isNew && f.asks?.length > 0 && f.asks.every((w) => p.main.has(w)); // "What is a held appointment?" may go to the new page on held and booked appointments
+    if (!said && !answers && (f.weak || f.form !== "sentence" || (homes > 0 && !p.isNew))) return 0;
     if (f.town && p.town && f.town !== p.town) return 0;
     let s = [...f.words].some((w) => p.main.has(w) && mains.get(w) === 1) ? 2.5 : 0;
     for (const w of f.words) if (p.words.has(w)) s += (p.main.has(w) && mains.has(w) ? 3 : 1) / Math.sqrt(df.get(w));
     if (PURPOSE[p.purpose]?.kinds?.includes(f.kind)) s += 1.5;
     if (f.form === "answer" && p.purpose === "questions") s += 4;
+    if (p.pg.sells) s += 0.5;
+    if (answers && !said) s += 3;
     if (f.town && f.town === p.town) s += 3;
     if (f.at.has(p.path)) s += f.at.size === 1 ? 1 : 0.5;
     return p.path === "/" ? s - 0.5 : s;
@@ -153,31 +200,47 @@ function give(facts, list) {
   const order = (a, b) => b.s - a.s || a.p.path.localeCompare(b.p.path);
   const fits = facts.map((f) => ({ f, by: list.map((p) => ({ p, s: fit(f, p) })).filter((x) => x.s > 0).sort(order) }));
   for (const x of fits) { x.now = x.by[0]?.p || null; x.now?.facts.push(x.f); }
-  // a page of the business that is left with none takes the one that fits it best from a page that can spare it
-  for (const p of list) if (!p.isNew && !p.facts.length && !NO_FACTS.has(p.purpose)) {
-    const spare = fits.filter((x) => x.now && x.now.facts.length > Math.max(x.now.need, 1)).map((x) => ({ x, p: x.now, s: x.by.find((y) => y.p === p)?.s || 0 })).filter((y) => y.s > 0).sort(order)[0];
-    if (spare) { const { x } = spare; x.now.facts.splice(x.now.facts.indexOf(x.f), 1); x.now = p; p.facts.push(x.f); }
+  // a page of the business that is left with none, then a new page below its need, takes what fits it best from a page that can spare it; a new page only what tells of its own subject
+  const telling = (f, p) => [...f.words].some((w) => p.main.has(w) && !TALK.has(w) && mains.get(w) <= Math.max(1, Math.floor(list.length / 4)));
+  for (const p of [...list.filter((x) => !x.isNew && !x.facts.length && !NO_FACTS.has(x.purpose)), ...list.filter((x) => x.isNew)]) while (p.facts.length < Math.max(p.need, 1)) {
+    const spare = fits.filter((x) => x.now && x.now !== p && x.now.facts.length > Math.max(x.now.need, 1) && (!p.isNew || telling(x.f, p))).map((x) => ({ x, p: x.now, s: x.by.find((y) => y.p === p)?.s || 0 })).filter((y) => y.s > 0).sort(order)[0];
+    if (!spare) break;
+    const { x } = spare; x.now.facts.splice(x.now.facts.indexOf(x.f), 1); x.now = p; p.facts.push(x.f);
   }
 }
 const viewOf = (pg, town) => {
   const c = pg.cluster, o = pg.own || pg.live, said = [...(c ? [c.primaryQuery, ...(c.queries || []), ...(c.secondaryQueries || [])] : []), ...(o ? [o.h1, o.title, ...o.headings] : []), pg.head || ""];
-  const purpose = pg.path === "/" ? "home" : (c && askOf(c.primaryQuery)) || purposeOf(pg.path);
-  const main = new Set(tokens(c ? c.primaryQuery : o ? o.h1 + " " + pg.path.replace(/[/-]+/g, " ") : pg.head || ""));
-  const need = pg.kind === "hub" || purpose === "home" || NO_FACTS.has(purpose) ? 0 : pg.isNew ? (purpose === "about" ? NEW_ABOUT_FACTS : NEW_PAGE_FACTS) : OWN_PAGE_FACTS;
+  const purpose = pg.path === "/" ? "home" : o ? o.purpose : (c && askOf(c.primaryQuery)) || purposeOf(pg.path);
+  const main = new Set(tokens(c ? c.primaryQuery : o ? o.name + " " + pg.path.replace(/[/-]+/g, " ") : pg.head || ""));
+  const need = pg.kind === "hub" || purpose === "home" || NO_FACTS.has(purpose) ? 0 : pg.isNew ? (purpose === "about" ? NEW_ABOUT_FACTS : pg.sells ? NEW_SERVICE_FACTS : NEW_PAGE_FACTS) : OWN_PAGE_FACTS;
   return { pg, path: pg.path, purpose, isNew: !!pg.isNew, need, town, main, words: new Set([...main, ...said.flatMap(tokens), ...tokens(PURPOSE[purpose]?.talk || "")]), facts: [] };
 };
 
 // What plan-site.mjs calls once it has chosen its pages. pages: its own page objects. floor: a page with too few facts of its own leaves (the signing rule); without it nothing leaves.
 // -> { pages, leftOut: [{ id, phrase, kind, reason }], kept (own pages that stay) }; each page now holds facts, purpose and, for the business's own, own
 export function settle({ business, pages, live, chosen, places = [], records = {}, audience = null, day = null, floor = false, rowIdOf = () => undefined, no = () => false }) {
-  const at = new Map(pages.map((p) => [p.path, p])), towns = places.map((p) => p.city), leftOut = [], townOf = (pg) => (pg.cluster?.location ? towns.find((t) => names(pg.cluster.location, t)) || null : null);
+  const at = new Map(pages.map((p) => [p.path, p])), towns = places.map((p) => p.city), leftOut = [], skipped = live.skipped || [];
+  const townOf = (pg) => { const where = pg.cluster?.location || (pg.own ? lastWords(pg.path) + " " + pg.own.name : ""); return where ? towns.find((t) => names(where, t)) || null : null; };
+  live = live.map((l) => ({ ...l, name: nameOf(l, business.name) }));
+  const home = at.get("/"), about = (q) => [...new Set(tokens(q))].filter((w) => !ANY.has(w) && !towns.flatMap(tokens).includes(w)), same = (a, b) => a.length > 0 && a.length === b.length && a.every((w) => b.includes(w));
+  // The trade itself in the main town ("chimney service near chattanooga") is what the home page is for (a trade with a file of its own has its own rules for this)
+  const trade = about(String(tradeOf(business) || "")), isName = (q) => q.toLowerCase().trim() === business.name.toLowerCase().trim(); // a business called as its search
+  for (const whole of home ? pages.filter((p) => p.isNew && p.cluster && (isName(p.cluster.primaryQuery) || (business.industry === GENERAL && trade.length > 0 && [null, towns[0]].includes(townOf(p)) && !askOf(p.cluster.primaryQuery) && same(about(p.cluster.primaryQuery), trade)))) : []) {
+    pages = pages.filter((x) => x !== whole); at.delete(whole.path);
+    if (!home.cluster) home.cluster = whole.cluster;
+    else { home.cluster.secondaryQueries = [...new Set([...(home.cluster.secondaryQueries || []), whole.cluster.primaryQuery])]; for (const m of chosen?.merged || []) if (m.into === whole.cluster.id) m.into = home.cluster.id; chosen?.merged?.push({ id: whole.cluster.id, phrase: whole.cluster.primaryQuery, into: home.cluster.id, reason: "the trade itself in the main town is the home page's search" }); }
+  }
+  const sans = (t) => String(t || "").replace(new RegExp(business.name.replace(/[.*+?^$()|[\]\\{}]/g, "\\$&"), "gi"), " "), wordsOf = (l) => (l.all ||= new Set(tokens([l.name, l.title, l.description, ...l.sentences.map((s) => s.text)].join(" "))));
+  const subject = new Set(tokens([String(tradeOf(business) || ""), business.name, audience, ...live.filter((l) => l.path === "/").flatMap((l) => [l.name, l.title])].join(" "))); // what the whole business is about
   // A search the business has a page for already is that page's search ("sweep cost" is /pricing/, "chimney repair springfield" is /chimney-repair/), never a new page beside it
   for (const pg of [...pages].filter((p) => p.isNew && p.cluster).sort((a, b) => (b.cluster.priority || 0) - (a.cluster.priority || 0))) {
     const c = pg.cluster, main = new Set(tokens(c.primaryQuery)), known = new Set([...towns.flatMap(tokens), ...tokens(business.offer), ...tokens(business.kind)]), asks = askOf(c.primaryQuery);
     const asked = [...main].filter((w) => !towns.flatMap(tokens).includes(w));
-    const its = (l) => { if (asks) return l.purpose === asks; if (l.purpose !== "service") return false; const slug = tokens(lastWords(l.path)), head = new Set(tokens(l.h1 + " " + l.title));
+    const its = (l) => { if (asks) return l.purpose === asks && asked.every((w) => ANY.has(w) || ASKED.has(w) || subject.has(w) || wordsOf(l).has(w)); // "dental implants cost" is not the page of fees that never names an implant
+      if (l.purpose !== "service") return false; const slug = tokens(lastWords(l.path)), head = new Set(tokens(sans(l.name) + " " + sans(l.title)));
       return (slug.length > 0 && slug.every((w) => main.has(w)) && [...main].filter((w) => !slug.includes(w) && !known.has(w)).length <= 1 && !(slug.length === 1 && main.size > 2 && known.has(slug[0]))) || (asked.length > 1 && asked.every((w) => head.has(w))); };
-    const l = live.filter(its).sort((a, b) => tokens(lastWords(b.path)).length - tokens(lastWords(a.path)).length)[0], host = l && at.get(l.path);
+    const rank = (l) => { const slug = tokens(lastWords(l.path)); return (same(slug, about(c.primaryQuery)) ? 100 : 0) + (slug.every((w) => main.has(w)) ? slug.length : 0); }; // the address that says exactly this comes first
+    const l = live.filter(its).sort((a, b) => rank(b) - rank(a))[0], host = l && at.get(l.path);
     if (!l || (host && (host.townOf0 !== townOf(pg) || !host.cluster))) continue;
     at.delete(pg.path);
     if (!host) { pg.path = l.path; pg.isNew = false; pg.townOf0 = townOf(pg); at.set(l.path, pg); continue; }
@@ -185,20 +248,33 @@ export function settle({ business, pages, live, chosen, places = [], records = {
     for (const m of chosen?.merged || []) if (m.into === c.id) m.into = host.cluster.id;
     chosen?.merged?.push({ id: c.id, phrase: c.primaryQuery, into: host.cluster.id, reason: "the business's own page answers both" });
   }
-  for (const l of live) { const pg = at.get(l.path); if (pg) { pg.isNew = false; pg.live = l; } }
+  for (const l of live) { const pg = at.get(l.path); if (pg) { pg.isNew = false; pg.live = l; if (Object.hasOwn(PURPOSE, l.purpose)) pg.kind = "money"; } } // a price page is no town page, whatever its search
+  // A page for a service of the SIGNED record in the main town, one per service, holds the record's own word for it; what the business should still tell us goes into its brief as questions for a person
+  const sold = [...new Set([...(Array.isArray(business.services) ? business.services : []).map((s) => String(s?.name ?? s).trim()), ...servicesOf(business).map((s) => s.value).filter((s) => names(String(business.offer || ""), s))])].filter(Boolean), record = [];
+  for (const pg of pages.filter((p) => p.cluster && p.path !== "/").sort((a, b) => (b.cluster.priority || 0) - (a.cluster.priority || 0))) {
+    const town = townOf(pg), i = askOf(pg.cluster.primaryQuery) || (town && town !== towns[0]) ? -1 : sold.findIndex((s) => same(about(s), about(pg.cluster.primaryQuery))); if (i < 0) continue;
+    const [s] = sold.splice(i, 1), text = business.name + " offers " + s + (town ? " in " + town : "") + "."; pg.sells = s;
+    record.push({ text, kind: "service", say: text, weak: false, form: "record", words: new Set(tokens(text)), at: new Set([pg.path]), town: null, page: pg.path, source: RECORD(day) });
+  }
   const own = live.filter((l) => !at.has(l.path)).map((l) => ({ cluster: null, path: l.path, kind: "money", isNew: false, own: l, rowId: rowIdOf(l.path) })).filter((pg) => !no(pg.rowId)); // a person's No holds here too
-  const facts = [...recordFacts(business, { places, audience, date: day }), ...factsOf(live, { brand: business.name, towns, services: servicesOf(business).map((s) => s.value), records })];
+  const room = MAX_PAGES - pages.length, first = (l) => (ALWAYS.has(l.purpose) ? 2 : l.purpose === "service" ? 1 : 0); // a site of 300 pages: the business's main pages first, what is above the limit leaves at once
+  const over = own.length <= room ? [] : [...own].sort((a, b) => first(b.own) - first(a.own) || b.own.sentences.length - a.own.sentences.length).slice(Math.max(room, 0)), kept0 = live.filter((l) => !over.some((x) => x.path === l.path));
+  const facts = [...recordFacts(business, { places, audience, date: day }), ...record, ...factsOf(kept0, { brand: business.name, towns, services: servicesOf(business).map((s) => s.value), records })];
   let list = [...pages, ...own].map((pg) => viewOf(pg, townOf(pg)));
   const leave = (v, reason) => {
     list = list.filter((x) => x !== v); const c = v.pg.cluster;
     leftOut.push({ id: c ? c.id : (v.pg.own ? "own" : "page") + "-" + (slugify(v.path) || "home"), phrase: c ? c.primaryQuery : v.pg.own?.h1 || v.pg.own?.title || v.pg.head || v.path, kind: v.pg.own ? "own-page" : "no-facts", reason, ...(v.pg.own ? { row: v.pg.rowId } : {}) });
     for (const m of (chosen?.merged || []).filter((m) => c && m.into === c.id)) { chosen.merged.splice(chosen.merged.indexOf(m), 1); leftOut.push({ id: m.id, phrase: m.phrase, kind: "no-facts", reason }); }
   };
+  for (const x of skipped.slice(0, 40)) leftOut.push({ id: "own-" + (slugify(x.path) || "page"), phrase: x.path, kind: "own-page", reason: x.why + ": not built again, send its address to the page nearest to it" });
+  if (skipped.length > 40) leftOut.push({ id: "own-more", phrase: skipped.length - 40 + " more addresses", kind: "own-page", reason: "files, archives and tool pages of the old site: not built again" });
+  for (const pg of over) leave(list.find((v) => v.pg === pg), "above the " + MAX_PAGES + " pages of one plan: the business's main pages go first");
   for (;;) { // the weakest leaves first and its facts go to the pages that stay
     give(facts, list);
     if (!floor) break;
     const weak = list.filter((v) => v.facts.length < v.need && !(!v.isNew && ALWAYS.has(v.purpose)));
-    const v = weak.filter((x) => x.isNew).sort((a, b) => a.facts.length - b.facts.length || b.path.localeCompare(a.path))[0] || weak[0];
+    const v = weak.filter((x) => x.isNew).sort((a, b) => (b.need - b.facts.length) - (a.need - a.facts.length) || a.facts.length - b.facts.length || b.path.localeCompare(a.path))[0] || weak[0]; // the one that lacks most
+    if (v && !v.isNew && !statementsOf(v.pg.own || v.pg.live || { sentences: [] }).length) { leave(v, "the business's own page, but no words of it could be read (pictures, or text a script writes): look at it, then send its address on or build it by hand"); continue; }
     if (v) { leave(v, v.isNew ? "only " + v.facts.length + " fact(s) of its own with a source, a new page needs " + v.need : "the business's own page, but all it says stands on another page of the plan: send its address there"); continue; }
     if (list.length <= MAX_PAGES) break;
     const worth = (x) => (x.path === "/" || (!x.isNew && ALWAYS.has(x.purpose)) ? 1e6 : 0) + (x.pg.cluster ? 1e3 + (x.pg.cluster.priority || 0) : 0) + x.facts.length;
@@ -209,17 +285,48 @@ export function settle({ business, pages, live, chosen, places = [], records = {
     Object.assign(v.pg, { facts: v.facts.slice(0, MAX_FACTS), purpose: v.purpose, townOf: v.town });
     v.pg.also = v.isNew || NO_FACTS.has(v.purpose) ? [] : facts.filter((f) => f.form === "sentence" && f.at.has(v.path) && list.some((x) => x !== v && x.facts.includes(f))).slice(0, MAX_ALSO); // said here today, at home elsewhere: the page may name it and links there
     v.pg.factLinks = [...new Set([...v.pg.also.map((f) => list.find((x) => x.facts.includes(f))), ...list.filter((x) => x !== v && x.facts.some((f) => f.at.has(v.path)))].map((x) => x.path))].slice(0, MAX_ALSO);
-    if (v.pg.own) v.pg.own = { ...v.pg.own, questions: v.pg.own.questions.filter((q) => { const said = facts.filter((f) => f.form === "answer" && f.text.startsWith(q)); return !said.length || said.some((f) => v.facts.includes(f)); }) }; // a question whose answer stands on another page is asked there
+    if (v.pg.sells && v.isNew) v.pg.ask = [v.facts.some((f) => f.kind === "price") ? null : "What does " + v.pg.sells + " cost with you, from and to?", "How long does " + v.pg.sells + " take?", "Tell us one real job of " + v.pg.sells + ": where, what was wrong, what you did."].filter(Boolean);
+    if (v.pg.own) v.pg.own = { ...v.pg.own, questions: v.pg.own.questions.filter((q) => { const said = facts.filter((f) => f.form === "answer" && f.text.startsWith(q)); return said.some((f) => v.facts.includes(f)); }) }; // a question whose answer stands on another page is asked there
     if (v.pg.own) { let up = v.path; do up = up.replace(/[^/]+\/?$/, ""); while (up.length > 1 && !paths.has(up)); v.pg.parentPath = up.length > 1 ? up : "/"; }
   }
   return { pages: list.map((v) => v.pg), leftOut, kept: own.filter((pg) => paths.has(pg.path)) };
 }
 
-// the business's own page keeps its own title, heading, description and outline
-export function dress(pg) {
-  const o = pg.own, P = PURPOSE[pg.purpose] || {}, [min, max] = P.range || [250, 1600];
-  Object.assign(pg, { pretty: CALLED[pg.purpose]?.("")[1] || lastWords(pg.path) || o.h1, title: o.title || o.h1, h1: o.h1 || o.title, metaDescription: o.description || pg.metaDescription, questions: o.questions, outline: o.headings.slice(1, 13).length ? o.headings.slice(1, 13) : pg.outline,
-    schema: P.schema || pg.schema, wordRange: { min, max, source: "the client's own page" } });
+// ---- the words a page is printed with ----
+const lower = (t) => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t), upper = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+const clip = (t, n) => (t.length <= n ? t : t.slice(0, n + 1).replace(/\s+\S*$/, "").replace(/[\s,;:]+(?:and|or|for|of|in|with|the|a|to)?$/i, ""));
+const fitting = (list, n) => list.reduce((all, t) => (all ? (all.length + 1 + t.length <= n ? all + " " + t : all) : t.length <= n ? t : ""), "");
+// what the business does in one line: its offer, a long list of services up to where it still fits
+function offerLine(offer, n = 80) {
+  if (offer.length <= n) return offer;
+  const parts = offer.split(/,\s*(?:and\s+)?/); if (parts.length < 3 || parts.some((p) => p.split(" ").length > 4)) return clip(offer, n);
+  const l = []; for (const p of parts) if ([...l, p].join(", ").length <= n) l.push(p); else break;
+  return l.length > 1 ? l.slice(0, -1).join(", ") + " and " + l.at(-1) : l[0] || clip(offer, n);
+}
+// Title, heading and description as SITES prints them: what a live page has today when it says something (it ranks with it), else the plan's title from its search, and sentences of the page's own facts.
+// No fixed phrase and no offer nobody made (SITES, 2026-12-23 5:37 AM: "Get a free consultation" stood in no record).
+export function dress(pg, { business, places = [] }) {
+  const brand = business.name, o = pg.own || pg.live, q = pg.cluster?.primaryQuery, isHome = pg.path === "/", town = places[0]?.city || "", at = places[0] ? [town, places[0].state].filter(Boolean).join(", ") : "";
+  const offer = String(business.offer || "").replace(/\s+/g, " ").replace(/[.\s]+$/, "").trim(), kind = String(tradeOf(business) || "").replace(/-/g, " "), says = (t) => tells(bare(t || "", brand), brand) && !/\d{3}[\s.-]\d{4}\b/.test(t);
+  if (pg.own) {
+    const P = PURPOSE[pg.purpose] || {}, [min, max] = P.range || [250, 1600];
+    Object.assign(pg, { pretty: CALLED[pg.purpose]?.("")[1] || lastWords(pg.path) || o.name, title: names(o.name, brand) || (o.name + " | " + brand).length > 60 ? o.name : o.name + " | " + brand, h1: o.name, questions: o.questions, outline: o.headings.slice(1, 13).length ? o.headings.slice(1, 13) : pg.outline,
+      schema: P.schema || pg.schema, wordRange: { min, max, source: "the client's own page" } });
+  }
+  if (isHome) {
+    const first = (Array.isArray(business.services) ? business.services : []).map((s) => titleCase(String(s?.name ?? s).trim())), K = titleCase(kind);
+    const more = [titleCase(offer), first.slice(0, 2).join(", "), first[0] && town && first[0] + " in " + town, K && town && K + " in " + town, K && town && K + " " + town, first[0], K, at].filter(Boolean).find((t) => (brand + " | " + t).length <= 60 && !names(t, brand));
+    if (more) pg.title = brand + " | " + more;
+    pg.h1 = upper(offerLine(offer)) + (town && !names(offer, town) ? " in " + at : "");
+  }
+  const kept = !!o && says(o.title) && (!q || isHome || bare(o.title, brand).split(/\s+/).length >= 4 || overlap(q, o.title) >= THRESHOLD);
+  if (kept) pg.title = o.title;
+  if (o && says(o.h1) && (kept || isHome || !q)) pg.h1 = o.h1;
+  const facts = (pg.facts || []).filter((f) => f.form === "sentence" || (f.form === "record" && !isHome)).map((f) => f.text), tel = business.phone || o?.contacts?.tel?.[0];
+  const does = brand + " offers " + lower(offerLine(offer, 100)) + (town && !names(offer, town) ? " in " + at : "") + ".";
+  pg.metaDescription = o && says(o.description) && o.description.length >= 40 ? o.description
+    : isHome ? fitting([does, ...facts], 155) || clip(does, 155) : pg.purpose === "contact" ? "Contact " + brand + (at ? " in " + at : "") + "." + (tel ? " Phone: " + tel + "." : "") : pg.purpose === "legal" ? pg.h1 + ": " + brand + "."
+    : fitting(facts, 155) || (facts[0] ? clip(facts[0], 155) : fitting((pg.facts || []).filter((f) => f.form === "list").map((f) => f.text), 155) || (pg.own ? pg.h1 + ": " + brand + "." : pg.metaDescription));
 }
 
 // ---- the file ----
@@ -230,36 +337,36 @@ const stem = (s) => tokens(s).map((w) => w.replace(/(?:ing|ers?|s)$/, "")).sort(
 export function siteDoc({ business, pages, links = [], places = [], live = [], audience = null, planId = null, madeAt, readAt = null, rowOf = () => null, look = null }) {
   const day = String(readAt || madeAt).slice(0, 10), record = RECORD(day), brand = business.name, idOf = (pg) => pg.rowId || "p-" + pg.slug, ids = new Map(pages.map((pg) => [pg.path, idOf(pg)]));
   const facts = pages.flatMap((pg) => pg.facts || []), said = (name) => facts.filter((f) => f.form !== "record" && overlap(name, f.text) >= THRESHOLD).sort((a, b) => a.text.length - b.text.length)[0] || null;
-  const held = servicesOf(business), own = (held.length ? held : (Array.isArray(business.services) ? business.services : []).map((s) => ({ value: String(s?.name ?? s).trim() })).filter((s) => s.value)).filter((s, i, l) => l.findLastIndex((x) => stem(x.value) === stem(s.value)) === i), seen = (l) => (Array.isArray(l) ? l : []);
+  const held = servicesOf(business), own = (held.length ? held : (Array.isArray(business.services) ? business.services : []).map((s) => ({ value: String(s?.name ?? s).trim() })).filter((s) => s.value)).filter((s, i, l) => l.findLastIndex((x) => stem(x.value) === stem(s.value)) === i).filter((s, i, l) => !l.some((x) => x.value.toLowerCase().endsWith(" " + s.value.toLowerCase()))), seen = (l) => (Array.isArray(l) ? l : []);
   const services = own.length ? own.map((s) => { const f = said(s.value); return { id: "s-" + slugify(s.value), name: s.value, text: f?.text ?? null, source: f?.source ?? record }; })
     : seen(look?.services).filter((s) => s?.name && s.source?.what).map((s) => ({ id: "s-" + slugify(s.name), name: s.name, text: s.text ?? null, source: s.source }));
   const towns = places.map((p) => ({ id: "t-" + slugify(p.city), name: p.city, region: p.state || null }));
   const used = new Set(), search = (pg) => { // the main search; no two pages share one
     const c = pg.cluster, sib = pages.filter((x) => x.parent === pg.path && x.cluster), shared = sib.length ? [...sib[0].cluster.primaryQuery.toLowerCase().split(/\s+/)].filter((w) => sib.every((x) => x.cluster.primaryQuery.toLowerCase().split(/\s+/).includes(w))).join(" ") : "";
-    const h = pg.own ? bare(pg.own.h1 || pg.own.title, brand) : "", about = h && h.split(" ").length <= 5 && !/[.!?,]/.test(h) ? h : pg.own ? lastWords(pg.path) : ""; // a slogan is no search: then the words of its address
+    const h = pg.own?.name || "", about = h && h.split(" ").length <= 5 && !/[.!?,]/.test(h) ? h : pg.own ? lastWords(pg.path) : ""; // a slogan is no search: then the words of its address
     const [phrase, source] = c ? [c.primaryQuery, "searches people make" + (c.support?.length ? " (" + c.support.join(", ") + ")" : "")] : pg.path === "/" ? [brand, "the client's record"]
       : pg.own ? [CALLED[pg.purpose]?.(brand)[0] || (names(about, brand) ? about : brand + " " + about), "the client's own page"] : pg.promptRow ? [pg.head, "a question people ask the assistants"] : [shared ? shared + " areas we serve" : brand + " areas we serve", "the pages below it"];
     let one = phrase.trim(); for (let n = pg.path.split("/").filter(Boolean); used.has(one.toLowerCase()) && n.length; n = n.slice(0, -1)) one = phrase.trim() + " " + n.at(-1).replace(/-/g, " ");
     used.add(one.toLowerCase()); return { phrase: one, source, others: c?.secondaryQueries || [] };
   };
   const P = pages.map((pg) => {
-    const s = search(pg), text = [s.phrase, pg.title, pg.h1].join(" "), row = rowOf(pg), svc = services.find((x) => overlap(x.name, text) >= THRESHOLD), asked = pg.own ? { what: "the client's own page", url: pg.own.url, date: pg.own.date } : { what: "what people ask in this search", url: null, date: day };
-    return { id: idOf(pg), address: pg.path, kept: !pg.isNew, role: pg.role, kind: ["home", "city-landing", "hub", "situation", "comparison"].includes(pg.kind) ? pg.kind : Object.hasOwn(PURPOSE, pg.purpose) ? pg.purpose : !pg.isNew || pg.kind === "money" ? "service" : pg.kind,
-      title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, search: s, audience: pg.audienceUnsure ? null : audience, service: svc?.id ?? null, town: pg.townOf ? "t-" + slugify(pg.townOf) : null, parent: pg.parent ? ids.get(pg.parent) ?? null : null,
+    const s = search(pg), text = [s.phrase, pg.title, pg.h1].join(" "), row = rowOf(pg), svc = services.find((x) => x.name === pg.sells) || services.find((x) => overlap(x.name, text) >= THRESHOLD), asked = pg.own ? { what: "the client's own page", url: pg.own.url, date: pg.own.date } : { what: "what people ask in this search", url: null, date: day };
+    return { id: idOf(pg), address: pg.path, kept: !pg.isNew, role: pg.role, kind: pg.path === "/" ? "home" : pg.kind === "hub" ? "hub" : pg.isNew && ["city-landing", "hub", "situation", "comparison"].includes(pg.kind) ? pg.kind : !pg.isNew && !Object.hasOwn(PURPOSE, pg.purpose) && pg.kind === "city-landing" ? pg.kind : Object.hasOwn(PURPOSE, pg.purpose) ? pg.purpose : !pg.isNew || pg.kind === "money" ? "service" : pg.kind,
+      title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, search: s, audience: pg.audienceUnsure ? null : s.phrase.match(/\bfor (?!sale\b|rent\b|me\b)([\p{L}][\p{L}' -]{3,})$/iu)?.[1] || audience, service: svc?.id ?? null, town: pg.townOf ? "t-" + slugify(pg.townOf) : null, parent: pg.parent ? ids.get(pg.parent) ?? null : null,
       questions: (pg.questions || []).map((q) => ({ text: q, source: asked })), links: links.filter((l) => l.from === pg.path && ids.has(l.to)).map((l) => ({ to: ids.get(l.to), words: l.anchor })),
       facts: [...(pg.facts || []).map((f) => [f, true]), ...(pg.also || []).map((f) => [f, false])].map(([f, own]) => ({ text: f.text, kind: f.kind, own, source: f.source })), green: row?.green ?? false, note: row?.note?.text ?? null };
   });
   const cr = business.credentials || {}, line = (f) => ({ kind: "line", text: f.text, source: f.source }), found = (re) => { const n = new Map(); for (const l of live) for (const m of l.contacts?.[re] || []) n.set(m, (n.get(m) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || null; };
   const B = { name: brand, trade: { file: business.industry || GENERAL, words: String(tradeOf(business) || "").replace(/-/g, " ") || null }, services, towns,
     legal: [...(cr.licenseNumber ? [{ kind: "licence", text: [cr.state, "licence", cr.licenseNumber].filter(Boolean).join(" "), source: record }] : []), ...facts.filter((f) => f.kind === "law").map(line)],
-    brand: { colours: business.brand?.colours || business.brand?.colors || seen(look?.colours), logo: look?.logo?.file && look.logo.source ? look.logo : null, fonts: business.brand?.fonts || seen(look?.fonts) }, phone: business.phone || found("tel"), email: business.email || found("mail"), hours: business.hours || null,
+    brand: { colours: business.brand?.colours || business.brand?.colors || seen(look?.colours), logo: look?.logo?.file && look.logo.source ? look.logo : null, fonts: business.brand?.fonts || seen(look?.fonts) }, phone: business.phone || found("tel"), email: business.email || found("mail"), hours: business.hours || found("hours"),
     address: (business.locations || []).map((l) => l.address).find(Boolean) || null, social: (business.existing?.socials || []).map((url) => ({ name: (String(url).match(/^https?:\/\/(?:www\.)?([^./]+)/i) || [])[1] || String(url), url, source: record })), pictures: [] };
   return { version: 1, planId: planId || "plan-" + crypto.createHash("sha256").update(JSON.stringify(P)).digest("hex").slice(0, 12), madeAt, business: B, pages: P };
 }
 
 // The facts of its own a page of this file needs before a rule signs it (HEAD, 2026-12-23 3:27 AM): sign-by-rule.mjs asks here, so the plan and the signature follow one rule. A new
-// page 3 (about 2), a page of the business's own 1, the home page 1 (the record gives it); a list of pages, contact and legal pages none, nor its own about, pricing and questions pages.
-export const factsNeeded = (p) => (p.kind === "hub" || NO_FACTS.has(p.kind) ? 0 : p.role === "home" ? 1 : p.kept ? (ALWAYS.has(p.kind) ? 0 : OWN_PAGE_FACTS) : p.kind === "about" ? NEW_ABOUT_FACTS : NEW_PAGE_FACTS);
+// page 3 (about 2; a service of the signed record 2, when it holds the record's own word for it), a page of the business's own 1, the home page 1 (the record gives it); a list of pages, contact and legal pages none, nor its own about, pricing and questions pages.
+export const factsNeeded = (p) => (p.kind === "hub" || NO_FACTS.has(p.kind) ? 0 : p.role === "home" ? 1 : p.kept ? (ALWAYS.has(p.kind) ? 0 : OWN_PAGE_FACTS) : p.kind === "about" ? NEW_ABOUT_FACTS : p.service && (p.facts || []).some((f) => f.own && f.source?.file === "business.json") ? NEW_SERVICE_FACTS : NEW_PAGE_FACTS);
 export function pageProblems(p, all = []) {
   const own = (p.facts || []).filter((f) => f.own).length, need = factsNeeded(p), out = [];
   if (!p.search?.phrase || !p.search.source) out.push("no main search with a source");

@@ -1,6 +1,6 @@
 {
  "version": 1,
- "planId": "plan-1282293bfd06",
+ "planId": "plan-1a87a36225cc",
  "madeAt": "2026-10-22T00:00:00Z",
  "business": {
   "name": "Invented Flues",
@@ -67,16 +67,16 @@
    "kept": true,
    "role": "home",
    "kind": "home",
-   "title": "Invented Flues | Chimney Sweeping and Repair",
-   "h1": "Invented Flues",
-   "metaDescription": "Invented Flues helps home owners with Chimney sweeping and repair. Get a free consultation.",
+   "title": "Clean flues, safe fires. | Invented Flues",
+   "h1": "Clean flues, safe fires.",
+   "metaDescription": "Invented Flues offers chimney sweeping and repair in Springfield, IL. Invented Flues sweeps and repairs chimneys in Springfield.",
    "search": {
     "phrase": "Invented Flues",
     "source": "the client's record",
     "others": []
    },
    "audience": "home owners",
-   "service": "s-chimney-sweeping",
+   "service": null,
    "town": null,
    "parent": null,
    "questions": [],
@@ -193,9 +193,9 @@
    "kept": true,
    "role": "hub",
    "kind": "service",
-   "title": "Chimney Repair | Invented Flues",
-   "h1": "Chimney Repair",
-   "metaDescription": "Chimney Repair: how it works, what you get and what to do next with Invented Flues. Get a free consultation.",
+   "title": "Chimney repair | Invented Flues",
+   "h1": "Chimney repair",
+   "metaDescription": "Invented Flues offers chimney repair. We repair brick, mortar and flashing on every chimney.",
    "search": {
     "phrase": "chimney repair",
     "source": "searches people make",
@@ -221,6 +221,16 @@
     }
    ],
    "facts": [
+    {
+     "text": "Invented Flues offers chimney repair.",
+     "kind": "service",
+     "own": true,
+     "source": {
+      "what": "the client's record",
+      "file": "business.json",
+      "date": "2026-10-22"
+     }
+    },
     {
      "text": "We repair brick, mortar and flashing on every chimney.",
      "kind": "service",
@@ -303,7 +313,7 @@
    "kind": "service",
    "title": "Chimney Crown Repair | Invented Flues",
    "h1": "Chimney Crown Repair",
-   "metaDescription": "Chimney Crown Repair: how it works, what you get and what to do next with Invented Flues. Get a free consultation.",
+   "metaDescription": "We rebuild cracked chimney crowns with poured concrete. A crown rebuild takes one day and costs from $650. Our crown repair work is covered for 10 years.",
    "search": {
     "phrase": "chimney crown repair",
     "source": "searches people make",
@@ -376,7 +386,7 @@
    "kind": "service",
    "title": "Chimney Liner Repair | Invented Flues",
    "h1": "Chimney Liner Repair",
-   "metaDescription": "Chimney Liner Repair: how it works, what you get and what to do next with Invented Flues. Get a free consultation.",
+   "metaDescription": "We fit stainless steel chimney liners in 2 sizes. A new liner is cut to your flue within 5 days. Our liner repair work is covered for 15 years.",
    "search": {
     "phrase": "chimney liner repair",
     "source": "searches people make",
@@ -440,7 +450,7 @@
    "kind": "about",
    "title": "About us | Invented Flues",
    "h1": "About us",
-   "metaDescription": "About about us",
+   "metaDescription": "Every sweep ends with a written report and photos of your flue. A standard sweep costs $189 and there is no trip fee.",
    "search": {
     "phrase": "about Invented Flues",
     "source": "the client's own page",
@@ -520,7 +530,7 @@
    "kind": "contact",
    "title": "Contact | Invented Flues",
    "h1": "Contact",
-   "metaDescription": "About contact",
+   "metaDescription": "Contact Invented Flues in Springfield, IL. Phone: +15550100100.",
    "search": {
     "phrase": "contact Invented Flues",
     "source": "the client's own page",

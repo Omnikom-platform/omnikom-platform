@@ -112,6 +112,7 @@ function supportOf(d, ix, keep) {
   return [
     isExisting(g) && "existing page",
     keep.has(g.id) && "signed prompt row",
+    ix.signed.has(g.id) && "signed search", // signed by rule or by a person in approved/targets.json: one rule for both signatures (HEAD, 2026-12-23)
     phrases.some((p) => ix.kept.has(p)) && "kept phrase",
     volumeOf(g) > 0 && "volume",
     phrases.some((p) => { const k = searchKey(p, d.state); return ix.suggestions.some((s) => s.key === k || plain(s.raw).startsWith(p + " ") || (!!d.meaning && s.meaning === d.meaning && s.town === d.town)); }) && "suggestion",
@@ -216,11 +217,11 @@ export function listedGroups(sm) {
 // groups: targets.json clusters. data: {kept, dropped, notMeasured, suggestions, results, searchConsole, readRows, townFacts}, each optional.
 // places: knownPlaces(business). intents: the industry file's "intents" (none: merge on shared results and same words only). rivals: [{domain, name}].
 // audience: the first audience's words. served: every audience of the business read (none: there is no read, nothing is left out for the audience).
-// unsure: the read is unsure of the second audience. keep: the ids of the groups a signed prompt-map row names.
-export function planFromData({ groups, data = {}, places = [], intents: table = {}, rivals = [], audience = "", served = [], unsure = false, keep = [], gate = null }) {
+// unsure: the read is unsure of the second audience. keep: the ids of the groups a signed prompt-map row names. signed: the ids of the groups in the signed targets.
+export function planFromData({ groups, data = {}, places = [], intents: table = {}, rivals = [], audience = "", served = [], unsure = false, keep = [], signed = [], gate = null }) {
   // the industry's table also holds needs only the phrase judgments use ("plan": false, job PHRASE-WORTH): they group, count and drop no page here
   const intents = forPlan(table);
-  const ix = { ...dataIndex(data), suggestions: suggestionsOf(data.suggestions, places, intents) }, kept = new Set(keep), rival = rivalFinder(rivals, places, intents);
+  const ix = { ...dataIndex(data), signed: new Set(signed), suggestions: suggestionsOf(data.suggestions, places, intents) }, kept = new Set(keep), rival = rivalFinder(rivals, places, intents);
   const leftOut = [], merged = [], live = [];
   const read = (served || []).filter(Boolean), byIntent = Object.keys(intents).length > 0;
   const unmatched = byIntent ? [...new Set([audience, ...read].filter((w) => w && !intentsFor(w, intents).length))] : [];

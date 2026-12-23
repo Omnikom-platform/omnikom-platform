@@ -89,7 +89,7 @@ function schemaFor(kind, nQuestions, bizKind) {
   }
 }
 const DEFAULT_WORDS = { home: [600, 1200], "city-landing": [1000, 1800], guide: [900, 2200], money: [700, 1400], hub: [250, 800], situation: [700, 1600], comparison: [800, 1800] };
-const CTA = { leads: "Get a free consultation", calls: "Call us", bookings: "Book a time", sales: "Get a quote" };
+const CTA = { leads: "Contact us", calls: "Call us", bookings: "Book a time", sales: "Get a quote" };
 
 // ---- load and validate ----
 if (!pos[0]) { console.error("usage: node plan-site.mjs <pewp dir> [options]"); process.exit(2); }
@@ -243,10 +243,11 @@ const chosen = planFromData({
   audience: basis.audiences[0]?.value || formAudience, served: basis.audiences.map((x) => x.value), unsure: readDoc?.read?.second?.state === "unsure",
   keep: pages.filter((x) => signed.has(x.path)).map((x) => x.cluster.id),
   gate: worth.gate,
+  signed: (optJson("approved/targets.json")?.clusters || []).filter((c) => clusters.some((x) => x.id === c.id && x.primaryQuery === c.primaryQuery)).map((c) => c.id),
 });
 const unmatched = chosen.unmatched.map((w) => `audience none of the searches matches, so nothing is left out for it: ${w}`);
 // chain-6: the business's own live pages are a plan too. With no new page that data supports, they are written all the same and the step ends PARTIAL with the searches that are missing
-const ownPages = siteFile.livePages(pewp), thin = chosen.blocked && ownPages.length > 1 ? chosen.blocked.message.split("\n") : null;
+const ownPages = siteFile.livePages(pewp), thin = chosen.blocked && ownPages.length ? chosen.blocked.message.split("\n") : null;
 if (thin) chosen.blocked = null;
 if (chosen.blocked) {
   const [why, ...rest] = chosen.blocked.message.replace(/^BLOCKED plan: /, "").split("\n");
@@ -366,7 +367,7 @@ for (const pg of pages) {
   const wr = c?.wordRange?.value;
   pg.wordRange = wr ? { min: wr[0], max: wr[1], source: `${c.wordRange.source} (${c.wordRange.fetchedAt.slice(0, 10)})` } : { min: DEFAULT_WORDS[pg.kind][0], max: DEFAULT_WORDS[pg.kind][1], source: "default for this page kind (no SERP depth data in targets.json); " + (pg.kind === "city-landing" ? "CODE-NEEDS-SEO §6 floor about 1,000 words of non-template text" : "adjust when SERP depth is measured") };
   pg.cta = bizCta(pg.kind) + (business.goals.includes("calls") && pg.kind !== "guide" ? " or call {{PHONE}}" : "");
-  if (pg.own) siteFile.dress(pg);
+  siteFile.dress(pg, { business, places }); // the words it is printed with: live ones, its search, its own facts
   pg.slug = pg.path === "/" ? "home" : capSlug(slugify(pg.path));
 }
 
@@ -446,6 +447,7 @@ function briefMd(pg) {
   if (pg.promptRow) { const r = pg.promptRow; L.push("## What the buyer asked", `- Scenario: ${squash(r.scenario)}`, `- Comparison: ${squash(r.comparison)}`, `- Constraint: ${squash(r.constraint)}`, `- Location: ${squash(r.location) || "none named"}`, ""); }
   if (pg.kind === "comparison") { const fl = factsOf.get(pg.promptRow.id) || []; L.push("## Facts about the other option", ...(fl.length ? fl.map((x) => `- ${factLine(x)}`) : [`- ${NO_FACTS}`]), ""); }
   L.push("## Proof and statistics to include", ...proofFor(pg).map((x) => `- ${x}`), "");
+  if (pg.ask?.length) L.push("## To ask the business (a person asks; never text on the page)", ...pg.ask.map((q) => `- ${q}`), "");
   L.push("## Links out", ...outOf(pg).map((l) => `- ${l.to} | anchor: "${l.anchor}"`), "");
   L.push("## Links in", ...inTo(pg).map((l) => `- ${l.from} | anchor: "${l.anchor}"`), "");
   L.push("## Industry rules that apply", ...(industry ? industry.items.map((i) => `- ${i.id}: ${i.description}`) : ["- (no industry rules selected in business.json)"]), "");
@@ -618,7 +620,8 @@ fs.writeFileSync(path.join(planDir, "summary.md"), [`# Plan summary (${business.
   ...gapLines, ...(aiLeftOut ? [`left out ${aiLeftOut} AI question${aiLeftOut === 1 ? "" : "s"} (not pages)`] : []), "",
   ...planRows.summaryLines(answered),
   ...listed("AI questions left out with their page:", (route?.left || []).map(({ row, reason }) => `- ${squash(row.prompt)}: ${reason}`)),
-  ...listed("Kept, the business's own pages at their own address:", settled.kept.map((x) => `- ${x.path}: ${x.facts.length} fact(s) of its own`)),
+  ...listed("To ask the business (a person asks; an answer becomes a fact of the page, the question is never text on it):", pages.flatMap((x) => (x.ask || []).map((q) => `- for ${x.path}: ${q}`))),
+  ...listed("Kept, the business's own pages at their own address:", settled.kept.map((x) => `- kept ${x.path}: ${x.facts.length} fact(s) of its own`)),
   ...listed("Left out (no page), with the reason:", leftOut.map((x) => `- ${x.phrase} (${x.id}): ${x.reason}`)),
   ...listed("Merged into another page:", merged.map((x) => `- ${x.phrase} -> ${x.intoPath}: ${x.reason}`)),
   ...listed("Not measured (kept as unmeasured, not dropped):", chosen.unmeasured.map((x) => `- ${x.phrase}: ${x.why}`)),
