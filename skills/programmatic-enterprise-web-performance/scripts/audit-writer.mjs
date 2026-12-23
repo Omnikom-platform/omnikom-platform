@@ -64,17 +64,19 @@ const fill = (brief, playbook, pewp, files, topics, fixes, charts, places) => br
   .split("{{MINMAX}}").join(topics.length === 1 ? "1" : "2 to " + WRITER_MAX_SECTIONS).split("{{PAGES}}").join(MIN_REPORT_PAGES + " to " + MAX_REPORT_PAGES);
 
 // The gate's own lines name their places ("$.sections[3].lede: ..."). Every one a sentence, a row or a card: they are taken out and the rest is checked again, at most four times.
-// A line about the whole ("a gathered topic has no section") names nothing to take out: null, and the answer stays refused.
-const REFUSED_AT = /^(?:shape: )?(\$\.(?:verdict|(?:back|plan|have|numbers|charts)\[\d+\][^:\s]*|sections\[\d+\]\.[^:\s]+)): /;
+// "a gathered topic has no section" is met by leaving that topic out: the report says less, it never says what was refused. Any other line about the whole: null, the answer stays refused.
+const REFUSED_AT = /^(?:shape: )?(\$\.(?:verdict|(?:back|plan|have|numbers|charts)\[\d+\][^:\s]*|sections\[\d+\]\.[^:\s]+)): /, NO_SECTION = /^\$\.sections: a gathered topic has no section: (\w+)$/;
+/** check(answer, dropped): the gate, with the topics that were taken out no longer asked for. Returns { answer, checked, dropped } or null. */
 export function cutRefused(answer, lines, places, check) {
-  let cur = answer, left = lines;
-  for (let round = 0; round < 4; round++) {
-    const bad = left.map((x) => x.match(REFUSED_AT)?.[1]);
-    if (bad.some((at) => !at)) return null;
-    let cut; try { cut = takeOut(cur, bad.map((at) => ({ at })), places); } catch { return null; }   // an answer with no usable shape
+  let cur = answer, left = lines; const dropped = [];
+  for (let round = 0; round < 6; round++) {
+    const bad = [];
+    for (const x of left) { const t = NO_SECTION.exec(x), at = x.match(REFUSED_AT)?.[1]; if (t) dropped.push(t[1]); else if (at) bad.push({ at }); else return null; }
+    let cut; try { cut = takeOut(cur, bad, places); } catch { return null; }   // an answer with no usable shape
     if (!cut) return null;
-    const checked = check(cut.answer);
-    if (!checked.lines.length) return { answer: cut.answer, checked };
+    dropped.push(...cut.dropped);
+    const checked = check(cut.answer, dropped);
+    if (!checked.lines.length) return { answer: cut.answer, checked, dropped };
     cur = cut.answer; left = checked.lines;
   }
   return null;
@@ -102,7 +104,7 @@ export async function write(io, argv) {
   if (!isObj(profile)) return blocked("there is no profile (" + norm(path.join(pewp, "profile.json")) + ")", "run client-profile first");
 
   const startedAt = new Date(io.now()).toISOString();
-  const held = reportTopics(pewp, profile), gatheredStations = held.topics;
+  const held = reportTopics(pewp, profile); let gatheredStations = held.topics;
   const topicStations = [...stationsGathered(profile), { id: "reviews", what: "the ratings and review counts of the business and of its rivals" }].filter((s) => gatheredStations.includes(s.id));
   const places = buildPlaces({ pewp, today: profile.generatedAt });
   const chartKinds = Object.keys(CHART_KINDS).filter((k) => gatheredStations.includes(CHART_KINDS[k]) && (k !== "map" || places.rows.some((r) => mapPoints(places, r.id))));   // a map chart only when the list holds its points
@@ -121,7 +123,9 @@ export async function write(io, argv) {
   const failed = (reason) => { outcome = "failed"; finish(); return blocked("the model did not answer (" + reason + ")", 'run it again; if it repeats, run "claude --version" in a terminal'); };
   const failedWith = (what, unblocks) => { outcome = "failed"; finish(); return blocked(what, unblocks); };
   let lastAnswer = "", result = null, answerObj = null;
-  const refusedTxt = () => fs.writeFileSync(path.join(pewp, "writer", "refused.txt"), refusals.map((l, i) => "ask " + (i + 1) + ":\n" + l.join("\n")).join("\n\n") + "\n");
+  const leaveOut = (topics) => { if (!topics.length) return; gatheredStations = gatheredStations.filter((t) => !topics.includes(t)); noteLeft(pewp, [...held.left.map((x) => PLAIN_TOPIC[x.topic] + ": " + x.why), ...topics.map((t) => PLAIN_TOPIC[t] + ": every sentence written about it was refused, so the report has no part on it")]); };
+  const refusedTxt = () => { fs.writeFileSync(path.join(pewp, "writer", "last-answer.txt"), lastAnswer); refusedFile(); };
+  const refusedFile = () => fs.writeFileSync(path.join(pewp, "writer", "refused.txt"), refusals.map((l, i) => "ask " + (i + 1) + ":\n" + l.join("\n")).join("\n\n") + "\n");
   let gateRefused = 0;   // the answers the number gate refused: two of them end the run; the second reader's one return is counted apart
   for (let n = 1; gateRefused < MAX_ASKS; n++) {
     const text = n === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[refusals.length - 1].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nKeep every other part as it was.\nGive the whole answer again and change only what these lines refuse.\n";
@@ -144,8 +148,9 @@ export async function write(io, argv) {
     if (c.lines.length) {
       refusals.push(c.lines); gateRefused++;
       // the last ask: the places the gate refuses are taken out like the second reader's, and what is left meets the same gate again (the untouched run of 2026-12-23: one lede cost a whole report)
-      const cut = gateRefused < MAX_ASKS ? null : cutRefused(l.object, c.lines, places, (answer) => checkWriter({ pewp, profile, answer, fixIds, fixEvidence, fileTopics, gatheredStations }));
+      const cut = gateRefused < MAX_ASKS ? null : cutRefused(l.object, c.lines, places, (answer, dropped) => checkWriter({ pewp, profile, answer, fixIds, fixEvidence, fileTopics, gatheredStations: gatheredStations.filter((t) => !dropped.includes(t)) }));
       if (!cut) continue;
+      leaveOut(cut.dropped);
       l.object = cut.answer; c = cut.checked;
     }
 
@@ -181,6 +186,7 @@ export async function write(io, argv) {
       // nothing flagged is printed: what is left is checked and read once more, and cut again for as long as the reader refuses a sentence
       for (let round = 0; round < 4 && !result; round++) {
         const cut = takeOut(cur, left, places); if (!cut) break;
+        if (cut.dropped.length) { leaveOut(cut.dropped); mine.clear(); }   // the paths moved: every line is read again
         const cc = checkWriter({ pewp, profile, answer: cut.answer, fixIds, fixEvidence, fileTopics, gatheredStations });
         if (cc.lines.length) { refusals.push(cc.lines); break; }
         for (const at of cut.mine) mine.add(at);

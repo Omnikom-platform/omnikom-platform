@@ -1,6 +1,7 @@
 // lib-take-out.mjs: what both model steps (audit-writer.mjs, judge.mjs) do after the model's last return with a sentence that was refused (HEAD 2026-12-23): nothing flagged is
 // printed. An optional one is taken out; a required one (verdict, title, lede) is asked for once more, that sentence alone; still flagged, the program's own plain line stands there.
 import { PLAIN_TOPIC } from "./analysis-shape.mjs";
+import { CHART_KINDS } from "./client-copy-charts.mjs";
 
 export const REQUIRED = /^\$\.(?:verdict|sections\[\d+\]\.(?:title|lede))$/;
 const FIGURE = /\{\{[^{}]+#[^{}]+\}\}|\{place:[^{}]+\}/;
@@ -15,7 +16,7 @@ export const oncePrompt = (at, sentence, why, places, wrote = "You wrote a clien
 /** The answer with no flagged sentence: { answer, mine } (mine: where the program's own line stands), or null when a place must be filled and nothing holds a figure for it.
  *  plain ({ verdict, lede(topic) }): the program's own words for a verdict, a lede or a section's only point when no line with a figure is left to stand there. */
 export function takeOut(answer, bad, places, plain = null) {
-  const a = copyOf(answer), gone = bad.map((b) => b.at), mine = [];
+  const a = copyOf(answer), gone = bad.map((b) => b.at), mine = [], drop = new Set();   // drop: the sections with nothing true left to say
   const hit = (at) => gone.some((g) => g === at || g.startsWith(at + ".") || g.startsWith(at + "["));
   const keep = (l, at) => (Array.isArray(l) ? l.filter((_, i) => !hit(at + "[" + i + "]")) : l);
   const sections = (answer.sections || []).map((s, i) => ({ s, at: "$.sections[" + i + "]" }));
@@ -40,17 +41,25 @@ export function takeOut(answer, bad, places, plain = null) {
     if (t.table && hit(at + ".table.columns")) delete t.table;
     if (t.table && (t.table.columns || []).some((_, j) => hit(at + ".table.columns[" + j + "]"))) delete t.table;   // a refused heading: the table says nothing without it
     if (t.table) { t.table.rows = keep(t.table.rows, at + ".table.rows"); if (!t.table.rows.length) delete t.table; }
-    if (!t.points.length) { const v = stand(1, 200, about) || (local && place) || plain?.lede(s.topic); if (!v) return null; t.points = [own(at + ".points[0]", v)]; }
+    if (!t.points.length) { const v = stand(1, 200, about) || (local && place) || plain?.lede(s.topic); if (!v) { drop.add(i); continue; } t.points = [own(at + ".points[0]", v)]; }
     if (hit(at + ".title")) t.title = own(at + ".title", upper(PLAIN_TOPIC[s.topic]));
     if (hit(at + ".lede")) {
       // a point of its own moves up, so that it is not printed twice; else another line that passed about the same files
       const j = t.points.length > 1 ? t.points.findIndex((v) => FIGURE.test(v) && v.length >= 20 && v.length <= 200) : -1;
       const v = j >= 0 ? t.points.splice(j, 1)[0] : stand(20, 200, about) || (local && place) || plain?.lede(s.topic);
-      if (!v) return null;
+      if (!v) { drop.add(i); continue; }
       t.lede = own(at + ".lede", v);
     }
   }
   if (hit("$.verdict")) { const v = stand(20, 140) || place || plain?.verdict; if (!v) return null; a.verdict = own("$.verdict", v); }
-  return { answer: a, mine };
+  // a section nothing true is left for goes whole, with its charts (no rival read: no word on what rivals do); the paths after it move up
+  const dropped = [...drop].map((i) => sections[i].s.topic);
+  if (drop.size) {
+    a.sections = a.sections.filter((_, i) => !drop.has(i));
+    if (!a.sections.length) return null;
+    if (a.charts) a.charts = a.charts.filter((c) => !dropped.includes(CHART_KINDS[c.kind]));
+  }
+  const moved = mine.flatMap((at) => { const m = /^\$\.sections\[(\d+)\](.*)$/.exec(at); if (!m) return [at]; return drop.has(+m[1]) ? [] : ["$.sections[" + (m[1] - [...drop].filter((i) => i < m[1]).length) + "]" + m[2]]; });
+  return { answer: a, mine: moved, dropped };
 }
 
