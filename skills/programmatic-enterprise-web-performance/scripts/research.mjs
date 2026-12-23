@@ -155,8 +155,9 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
     const localPackSeen = seenHere.length > 0 && seenHere.filter((c) => c.features.includes("local_pack")).length * 2 >= seenHere.length;
     // 9.2 intent: the head capture's SERP (features + organic results) feeds rules 1-4; a cluster without a capture is judged on the query alone.
     const locale = localeOf(b.market);
-    const intent = classifyIntent(head, { places, brand, localPackSeen, serp: headCap ? { features: headCap.features || [], organic: headCap.organic || [] } : null, locale, extraModifiers: b.intentModifiers || null });
-    const location = place ? place.label : intent === "local" ? (b.rankTracking?.locations?.[0] || b.locations?.[0]?.name || null) : null;
+    const read = classifyIntent(head, { places, brand, localPackSeen, serp: headCap ? { features: headCap.features || [], organic: headCap.organic || [] } : null, locale, extraModifiers: b.intentModifiers || null });
+    const location = place ? place.label : read === "local" ? (b.rankTracking?.locations?.[0] || b.locations?.[0]?.name || null) : null;
+    const intent = read === "local" && !location && cl.fromSeed ? "commercial" : read;   // a business that names no town has no local search: its own seed stays a target, for a buyer anywhere
     // serp features
     // the queries of one cluster share their results, so the features seen on any of their captures (same engine and device) belong to the cluster
     const sameSerp = headCap ? memberCaps.filter((c) => c.engine === headCap.engine && c.device === headCap.device && c.use === headCap.use) : [];
@@ -229,6 +230,16 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
 export const NO_VOLUME = "no volume"; // PLAN-NO-VOLUME-FALLBACK: the reason a target carries a null volume when no search in the run has one (a seed needs none)
 // a no-site business gives a bare service ("drain cleaning") the business's own city as location, the same as its city twin ("drain cleaning in tracy ca"); they are two searches: a general one and a city one
 const namesCity = (q, label) => tokens(String(label).split(",")[0]).every((w) => tokens(q).includes(w));
+export const sameTarget = (a, b) => (a.location ?? null) === (b.location ?? null) && (a.location ? namesCity(a.primaryQuery, a.location) === namesCity(b.primaryQuery, a.location) && sameService(a.primaryQuery, b.primaryQuery, a.location) : sameQuery(a.primaryQuery, b.primaryQuery)) && !otherDeal(a.primaryQuery, b.primaryQuery);
+// a search proposed from the client's own page that is the same search as another target joins it: one page, never two (the check below stays as strict as it was)
+export function foldProposed(list, proposed) {
+  const isProposed = (c) => proposed.has(normQuery(c.primaryQuery)), out = [];
+  for (const c of [...list.filter((x) => !isProposed(x)), ...list.filter(isProposed)]) {
+    const home = isProposed(c) ? out.find((x) => sameTarget(x, c)) : null;
+    if (home) home.queries = [...new Set([...home.queries, ...c.queries])]; else out.push(c);
+  }
+  return list.filter((c) => out.includes(c));
+}
 export function checkTargets(t) {
   const errs = [], ids = new Set(), pq = [];
   if (!t.market?.country || !t.market?.language) errs.push("market missing");
@@ -249,7 +260,7 @@ export function checkTargets(t) {
   }
   const prim = (t.clusters || []).map((c) => c.primaryQuery);
   const cls = t.clusters || [];
-  for (let i = 0; i < prim.length; i++) for (let j = i + 1; j < prim.length; j++) if ((cls[i].location ?? null) === (cls[j].location ?? null) && (cls[i].location ? namesCity(prim[i], cls[i].location) === namesCity(prim[j], cls[i].location) && sameService(prim[i], prim[j], cls[i].location) : sameQuery(prim[i], prim[j])) && !otherDeal(prim[i], prim[j])) errs.push(`cannibalisation: "${prim[i]}" and "${prim[j]}" are the same query (>= 80% token overlap)`);
+  for (let i = 0; i < prim.length; i++) for (let j = i + 1; j < prim.length; j++) if (sameTarget(cls[i], cls[j])) errs.push(`cannibalisation: "${prim[i]}" and "${prim[j]}" are the same query (>= 80% token overlap)`);
   return errs;
 }
 
@@ -414,12 +425,14 @@ export async function run(ctx, o = {}) {
   if (S.clusters?.status !== "ok") { const m = "no query universe, so no clusters: give seeds (--service), connect Search Console / Bing, supply a Keyword Planner CSV, or import captures"; W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps }); throw new Blocked(m); }
   const built = buildTargets(ctx, { clusters: S.clusters.clusters, captures: S.serp?.status === "ok" ? demandCaptures(S.serp, b) : [], portals: S.clusters.portals || [], wikiDoc: S.wiki, forumsDoc: S.forums, gscDoc: S.gsc?.status === "ok" ? S.gsc : null, pages: existingPages(ctx), winnersDoc: S.winners?.status === "ok" ? S.winners : null });
   // The contract (T-004) wants a real number in volume: a search no source has measured is listed, never given a made-up number.
-  const noDemand = (c) => c.seed !== true && (c.volume.value == null || c.volume.value === 0); // a measured 0 is no demand: such a NON-SEED search is not a target either (a seed always is: D10)
+  const nowhere = (c) => c.intent === "local" && !c.location;   // a search for a place, and the business names no town: never a target, whatever its number
+  const noDemand = (c) => c.seed !== true && (nowhere(c) || c.volume.value == null || c.volume.value === 0); // a measured 0 is no demand: such a NON-SEED search is not a target either (a seed always is: D10)
   let clusters = built.filter((c) => !noDemand(c)), unmeasured = built.filter(noDemand);
   // PLAN-NO-VOLUME-FALLBACK: when no search has a volume (seeds, which are targets without one, do not count as a volume) the plan is still made: every search stays, ranked by the other signals (built is sorted by priority), each volume null with the reason
   const noVolumeFallback = built.length > 0 && built.every((c) => c.volume?.value == null); // a measured 0 is a volume (no demand), not a gap: it never rides the fallback
-  if (noVolumeFallback) { clusters = built.map((c) => (c.volume?.value == null ? { ...c, volume: { ...c.volume, reason: NO_VOLUME } } : c)); unmeasured = []; }
-  W(path.join(ctx.rdir, "unmeasured.json"), { generatedAt: iso(), why: "no free source gave a volume for these searches (Keyword Planner export, Bing key or Search Console would); they are not in targets.json", searches: unmeasured.map((c) => ({ primaryQuery: c.primaryQuery, queries: c.queries, intent: c.intent, location: c.location, volume: c.volume })) });
+  if (noVolumeFallback) { clusters = built.filter((c) => !nowhere(c)).map((c) => (c.volume?.value == null ? { ...c, volume: { ...c.volume, reason: NO_VOLUME } } : c)); unmeasured = built.filter(nowhere); }
+  clusters = foldProposed(clusters, new Set((readStep(ctx, "seeds")?.queries || []).filter((s) => s.source === "claude").map((s) => normQuery(s.query))));
+  W(path.join(ctx.rdir, "unmeasured.json"), { generatedAt: iso(), why: "no free source gave a volume for these searches (Keyword Planner export, Bing key or Search Console would); they are not in targets.json", searches: unmeasured.map((c) => ({ primaryQuery: c.primaryQuery, queries: c.queries, intent: c.intent, location: c.location, volume: c.volume, ...(nowhere(c) ? { why: "a search for a place, and the business names no town" } : {}) })) });
   if (!clusters.length) { const m = `none of the ${built.length} searches has a sourced volume, so targets.json is not written (a volume is never invented): export Keyword Planner ideas as CSV (--kwp-file), set BING_WEBMASTER_KEY, or connect Search Console`; W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps }); W(path.join(ctx.rdir, "report.md"), reportMd(ctx, S, { clusters: [] }, steps, req, {}, unmeasured)); throw new Blocked(m); }
   const targets = { version: 1, business: b.domain, market: b.market, createdAt: iso(), clusters: clusters.map(({ _why, ...c }) => c) };
   const why = Object.fromEntries(clusters.map((c) => [c.id, c._why]));
@@ -464,10 +477,11 @@ export function captureRequests(ctx, S, o) {
   // PHRASE-WORTH: with judgments held the list follows the sheet's cut: the results pages are the hand list (the sheet's google lines, for a person; none of Bing's),
   // and no seed the client does not sell is typed. A phrase with no judgment counts as "maybe": last.
   const rows = worthOf(ctx.pewp), judged = rows && new Map(rows.map((r) => [normQuery(r.phrase), r])), dropped = {};
-  const hand = rows && fs.existsSync(path.join(ctx.pewp, "phrases.tsv")) ? readSheet(ctx.pewp).filter((l) => l.engine === "google").map((l) => l.phrase) : null;
   const refused = (q) => { const r = judged.get(normQuery(q)); if (!r || r.brand) return null; return r.sells.value.startsWith("no") ? r.sells.value : r.near?.value === "not a client" ? "not a client" : null; };
   const cut = (list) => !judged ? list : list.filter((q) => { const why = refused(q); if (why) dropped[why] = (dropped[why] || 0) + 1; return !why; })
     .sort((a, b) => { const x = judged.get(normQuery(a)), y = judged.get(normQuery(b)); return x && y ? byWorth(x, y) : x ? -1 : y ? 1 : 0; });
+  const sheet = rows && fs.existsSync(path.join(ctx.pewp, "phrases.tsv")) ? readSheet(ctx.pewp) : null, own = sheet && Array.isArray(b.notAsked) ? cut(sheet.filter((l) => l.engine === "claude" && l.kind === "query").map((l) => l.phrase)) : [];
+  const hand = sheet && [...new Map([...sheet.filter((l) => l.engine === "google").map((l) => l.phrase), ...own].map((q) => [normQuery(q), q])).values()];
   const heads = fromSeeds ? universe : (readStep(ctx, "clusters")?.clusters || []).map((c) => c.head);   // what the AI questions and autocomplete seeds are drawn from
   // AUDIT-MINUTES decision 4: ONE results search per cluster (its primary query), not one per seed; the seeds' own asks are the autocomplete list below
   const clusterHeads = (readStep(ctx, "clusters")?.clusters || []).map((c) => c.head).filter(Boolean), resultQs = clusterHeads.length ? clusterHeads : universe;

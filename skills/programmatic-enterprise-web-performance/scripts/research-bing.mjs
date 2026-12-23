@@ -105,6 +105,8 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
     return r;
   };
   const keywords = [], siteQueries = [], skipped = [];
+  // the business's own name brings the whole country's "reviews" with it (94 of 151 rows of one run): its number is asked, its related searches are not
+  const ownName = normQuery(b.name).replace(/\b(llc|inc|corp|co|ltd)\b\.?/g, "").replace(/\s+/g, " ").trim(), namesUs = (q) => ownName.length > 3 && (" " + q + " ").includes(" " + ownName + " ");
   let siteStatsBlocked = null, siteStatsAsked = false;
   const siteStatsNoSite = !!siteStats && noSite(ctx);   // NOSITE-BING: no site, no own statistics to ask for (the domain is not there: Bing answers InvalidUrl)
   try {
@@ -121,7 +123,7 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
       if (!r) { skipped.push(q); continue; }
       const f = factor(`Bing Webmaster API GetKeyword (${country}, ${language})`, r.fetchedAt, r.cacheFile, { location: ctx.market.country });
       keywords.push({ query: q, related: false, ...volume(dRows(r), f) });
-      if (related) {
+      if (related && !namesUs(q)) {
         const rr = await call("GetRelatedKeywords", params);
         if (!rr) continue;
         const f2 = factor(`Bing Webmaster API GetRelatedKeywords for "${q}" (${country}, ${language})`, rr.fetchedAt, rr.cacheFile, { location: ctx.market.country });

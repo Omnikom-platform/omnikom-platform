@@ -28,6 +28,7 @@ const HELD = [
   ["research/clusters.json", (d) => (d.clusters || []).flatMap((c) => c.queries || [])],
   ["research/unmeasured.json", (d) => (d.searches || []).flatMap((c) => [c.primaryQuery, ...(c.queries || [])])],
   ["research/seeds.json", (d) => (d.queries || []).map((q) => q.query)],
+  ["research/phrases-proposed.json", (d) => (d.phrases || []).map((p) => p.phrase)],   // the searches proposed from the client's own page: without a judgment none of them reaches the seed list
   ["research/autocomplete.json", (d) => (d.rows || []).map((r) => r.suggestion)],
   ["research/bing.json", (d) => (d.keywords || []).map((k) => k.query)],
   ["research/gsc.json", (d) => (d.rows || []).map((r) => r.query)],

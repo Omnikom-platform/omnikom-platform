@@ -152,7 +152,7 @@ export function sheetChosenFor(runDir) {
 // the template sides (buy, sell, recruit) an audience of the read stands for. The templates speak of homes and brokerages: a business of another industry has none
 const HOMES = /real.?estate|realt|\bhomes?\b|propert|mortgage/i;
 const plainKind = (b) => clean(clean(b?.kind) + " " + clean(b?.industry)).replace(/[-_]/g, " ");
-const sidesOf = (value, b) => { if (!HOMES.test(plainKind(b))) return []; return [...new Set(partsOf(value).map((p) => (p.head === "buy" ? "buy" : p.head === "sell" ? "sell" : /^(agent|brok|recruit|team)$/.test(p.head) ? "recruit" : "")).filter(Boolean))]; };
+const sidesOf = (value, b) => { if (!HOMES.test(plainKind(b)) || b?.industry === GENERAL) return []; return [...new Set(partsOf(value).map((p) => (p.head === "buy" ? "buy" : p.head === "sell" ? "sell" : /^(agent|brok|recruit|team)$/.test(p.head) ? "recruit" : "")).filter(Boolean))]; };
 const keysOf = (w, b) => (b?.fromRead ? sidesOf(w, b) : [audienceKey(w)]);
 
 export function prepOf(b, templates = loadTemplates()) {
@@ -171,7 +171,7 @@ export function withBusinessRead(pewp, business) {
   if (!business || !words.length) return business;
   const next = { ...business, audience: words.join(" and "), audiences: words, fromRead: true };
   // the form's services, words, description and offer name buyers or sellers only where the read does; the offer is the read's own where it has one
-  const sides = words.flatMap((w) => sidesOf(w, next)), nameOf = (x) => clean(typeof x === "string" ? x : x?.name), homes = HOMES.test(plainKind(next));
+  const sides = words.flatMap((w) => sidesOf(w, next)), nameOf = (x) => clean(typeof x === "string" ? x : x?.name), homes = HOMES.test(plainKind(next)) && next.industry !== GENERAL;   // a firm that serves real estate teams sells no homes: its own words stay
   const fits = (t) => !homes || ((sides.includes("buy") || !/\bbuy|purchas|\b(homes?|houses?|property|properties) for sale\b/i.test(t)) && (sides.includes("sell") || !/\bsell/i.test(t)));
   for (const k of ["services", "vocabulary"]) if (Array.isArray(business[k])) next[k] = business[k].filter((x) => fits(nameOf(x)));
   next.offer = [read.read.offer?.value, business.offer].map(clean).find((t) => t && fits(t)) ?? "";
