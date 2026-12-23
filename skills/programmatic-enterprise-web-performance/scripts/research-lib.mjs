@@ -246,7 +246,7 @@ function namesElsewhere(text, places = []) {
   return ELSEWHERE.some(([n, where]) => !home.has(where) && t.includes(` ${n} `));
 }
 // a US state other than the client's own, by full name anywhere in the text ("ohio homes for sale <town>"). The longest name wins: "new york" is the state, not the town York; "kansas city" is the town.
-function namesOtherState(text, towns) {
+export function namesOtherState(text, towns) {
   const own = new Set(towns.map((p) => String(p.state || "").toLowerCase()).filter(Boolean)), cities = new Set(towns.map((p) => plain(p.city)));
   if (!own.size) return false;
   const names = [...cities, ...Object.keys(US_STATE_CODES)].filter(Boolean).sort((a, b) => b.length - a.length);

@@ -18,7 +18,7 @@ import { context, J, W, UA, runCli, knownPlaces, US_STATE_CODES } from "./resear
 import { run as discover, table } from "./competitors-discover.mjs";
 import { wallOf, realReaders, readBy } from "./lib-snapwall.mjs";   // CLOUDFLARE_LOCAL_EDGE: the laptop-edge reader (lib-snapwall.mjs realReaders().laptopEdge via readBy), the one snapshot-site.mjs uses
 
-import { Blocked } from "./research-lib.mjs"; // its own line: RIVALS-LOCAL edits the import lines above
+import { Blocked, namesOtherState } from "./research-lib.mjs"; // its own line: RIVALS-LOCAL edits the import lines above
 export const STATES = ["shown", "name-missing", "not-found", "http-error", "no-answer", "rate-limited", "not-checked", "town-not-shown"];
 const HEADERS = { "user-agent": UA, accept: "text/html,*/*;q=0.8" };
 const strip = (s) => String(s ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
@@ -61,8 +61,13 @@ function judge(row, url, got, places = []) {
   if (code < 200 || code >= 300) return { state: "http-error", reason: code + " from " + url };
   const page = String(body).toLowerCase();
   const needles = [row.name, strip(row.domain), row.handle].filter(Boolean).map((x) => String(x).toLowerCase());
-  if (needles.some((n) => page.includes(n)) && places.length && !row.ownerNamed && !namesTown(String(body), places)) return { state: "town-not-shown", reason: "town not shown: the page " + url + " names none of the business's towns or its state" };
-  if (needles.some((n) => page.includes(n))) return { state: "shown", reason: "page shows " + (needles.find((n) => page.includes(n))) + (got.edge ? "; read by laptop Edge (CLOUDFLARE_LOCAL_EDGE)" : "") };
+  const named = needles.find((n) => page.includes(n));
+  if (named) {
+    // a national brand's page names no place at all: kept and marked; only a page that names another state and none of ours is left out
+    const noTown = places.length && !row.ownerNamed && !namesTown(String(body), places);
+    if (noTown && namesOtherState(String(body), places)) return { state: "town-not-shown", reason: "town not shown: the page " + url + " names another state and none of the business's towns or its state" };
+    return { state: "shown", reason: "page shows " + named + (noTown ? "; national or town not shown" : "") + (got.edge ? "; read by laptop Edge (CLOUDFLARE_LOCAL_EDGE)" : "") };
+  }
   return { state: "name-missing", reason: "the page " + url + " shows neither the name nor the domain" };
 }
 
@@ -80,24 +85,32 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
     return { counts: {}, limitedHosts: [], file, kept: 0, barred: [], leftOut: out.dropped };
   }
   const limited = new Set(), seen = new Map(), checkedRows = [], states = new Map(), places = knownPlaces(ctx.business || {});
+  const read = async (url) => { const got = await fetchPage(url, timeoutMs, fetchFn); return got.code === 403 ? viaEdge(url, edge) : got; };   // R2: only a 403 takes the Edge path
+  const asked = [];
   for (const row of list) {
     const url = typeof row.evidenceUrl === "string" ? row.evidenceUrl : "";
     let host = null; try { host = new URL(url).host; } catch { /* no usable url */ }
-    let checked;
+    let checked, skipped = false;
     if (!host) checked = { state: "not-checked", reason: row.ownerNamed ? (row.siteReason || "no site found for this name in public data") : "the row has no usable evidence URL" };   // an owner-named rival with no site says why (competitors-discover's siteReason)
     else if (limited.has(host)) {
       checked = { state: "not-checked", reason: "not asked: " + host + " answered 429 earlier in this run" };
-    } else if (!seen.has(url)) {
-      let got = await fetchPage(url, timeoutMs, fetchFn);
-      if (got.code === 403) got = await viaEdge(url, edge);   // R2: only a 403 takes the Edge path; one read per URL (the seen map)
-      seen.set(url, got);
-    }
-    let barred = false;   // the site refused or limited us (CHAIN-3): the step is PARTIAL
-    if (host && !checked) {
+      skipped = true;
+    } else {
+      if (!seen.has(url)) seen.set(url, await read(url));   // one read per URL (the seen map)
       checked = judge(row, url, seen.get(url), places);
       if (checked.state === "rate-limited") limited.add(host);
-      barred = ["http-error", "rate-limited", "no-answer"].includes(checked.state);
-    } else if (host && limited.has(host)) barred = true;
+    }
+    asked.push({ row, url, host, checked, skipped });
+  }
+  // a page that did not answer is asked once more at the end of the step
+  const again = new Map();
+  for (const a of asked.filter((x) => x.checked.state === "no-answer")) {
+    if (!again.has(a.url)) again.set(a.url, await read(a.url));
+    a.checked = judge(a.row, a.url, again.get(a.url), places);
+    if (a.checked.state === "rate-limited") limited.add(a.host);
+  }
+  for (const { row, host, checked, skipped } of asked) {
+    const barred = skipped || (!!host && ["http-error", "rate-limited", "no-answer"].includes(checked.state));   // the site refused or limited us (CHAIN-3): the step is PARTIAL
     const shown = checked.state === "shown";
     const key = strip(row.domain) || String(row.handle || "").toLowerCase() || String(row.name).toLowerCase();
     states.set(key, { ...checked, barred });

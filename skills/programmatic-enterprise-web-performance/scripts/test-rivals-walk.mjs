@@ -49,3 +49,39 @@ test('W4: competitors runs after the signature, reads the signed rivals only and
   assert.equal(r.status, 4, r.stdout + r.stderr);
   assert.match(r.stdout.trim().split(/\r?\n/).pop(), /^SKIPPED: /);
 });
+
+// chain-8 (HEAD 2026-12-23): one bad row, a national brand, a page that did not answer once, the held web results
+const { parseAnswer, buildPrompt, webPack } = await import(pathToFileURL(path.join(here, 'rivals.mjs')).href);
+const good = (name, domain) => ({ ...row(name, domain, 'http://a.test/' + name.length), closeness: 4 });
+
+test('W5: a page that names no place keeps the rival, marked national or town not shown', async () => {
+  const r = await run({ rows: [row('Cedar Dental', 'cedar.test', 'http://a.test/1')] }, { 'http://a.test/1': 'Cedar Dental, care for families' });
+  assert.deepEqual(r.doc.rows.map((x) => x.name), ['Cedar Dental']);
+  assert.match(r.doc.rows[0].stateReason, /national or town not shown/);
+});
+
+test('W6: a page that did not answer is asked once more at the end of the step', async () => {
+  const ctx = ctxOf({ rows: [row('Cedar Dental', 'cedar.test', 'http://a.test/1'), row('Moss Dentistry', 'moss.test', 'http://a.test/2')] }), asked = [];
+  const r = await checkRivals(ctx, { edgeFn: async () => ({ error: 'no edge' }), fetchFn: async (u) => { asked.push(u); if (u.endsWith('/2') || asked.filter((x) => x === u).length === 1) throw new Error('socket hang up'); return new Response('Cedar Dental of Marlow'); } });
+  assert.deepEqual(J(r.file).rows.map((x) => x.name), ['Cedar Dental']);
+  assert.deepEqual(asked, ['http://a.test/1', 'http://a.test/2', 'http://a.test/1', 'http://a.test/2']);
+  assert.match(J(r.file).dropped.find((x) => x.name === 'Moss Dentistry').why, /^no-answer/);
+});
+
+test('W7: one bad row is left out by name; the answer fails only when no row is left', () => {
+  const bad = [{ ...good('Moss Dentistry', null) }, { ...good('Fern Smiles', 'fern.test'), evidenceUrl: 'fern.test/about' }];
+  const a = parseAnswer(JSON.stringify({ rows: [good('Cedar Dental', 'cedar.test'), ...bad] }), business);
+  assert.deepEqual(a.rows?.map((x) => x.name), ['Cedar Dental'], a.reason);
+  assert.deepEqual(a.left.map((x) => x.name), ['Moss Dentistry', 'Fern Smiles']);
+  assert.match(parseAnswer(JSON.stringify({ rows: bad }), business).reason, /Moss Dentistry/);
+});
+
+test('W8: the held web results go to the session by name and domain, never a position; rivals waits for research without depending on it', () => {
+  const pewp = fs.mkdtempSync(path.join(os.tmpdir(), 'sign-web-'));
+  W(path.join(pewp, 'research', 'serp.json'), { captures: [{ organic: [{ position: 1, title: 'Cedar Dental | Home', domain: 'cedar.test' }, { position: 2, title: 'Us', domain: 'alderdental.test' }] }, { organic: [{ position: 7, title: 'Cedar again', domain: 'cedar.test' }] }] });
+  assert.deepEqual(webPack(pewp, business), [{ title: 'Cedar Dental | Home', domain: 'cedar.test' }]);
+  assert.match(buildPrompt('play', business, null, [], webPack(pewp, business)), /"webResults": \[\s*\{\s*"title": "Cedar Dental \| Home"/);
+  const step = J(path.join(here, '..', 'pipeline.json')).steps.find((x) => x.id === 'rivals');
+  assert.deepEqual(step.after, ['research']);
+  assert.ok(!step.dependsOn.includes('research'));
+});

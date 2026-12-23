@@ -119,7 +119,7 @@ function pool(argv) {
       const notApplicable = Boolean(entry) && entry.state === "SKIPPED" && NOT_APPLICABLE_RULES.includes(entry.rule);   // a position rule or the manager's switch: not applicable, never missing
       const bySource = Boolean(entry) && entry.state === "SKIPPED" && entry.rule === SOURCE_RULED;   // skipped because every source was ruled not gathered (AB-11): not gathered, and ruled
       const bucket = gathered ? "gathered" : notApplicable ? "not applicable" : "not gathered";
-      const why = bucket === "not gathered" ? (bySource ? entry.line ?? null : row ? row.detail : null) : partial ? entry.line ?? null : notApplicable ? entry.line ?? entry.reason ?? null : null;
+      const why = bucket === "not gathered" ? (bySource ? entry.line ?? null : row ? row.detail : entry?.line ?? null) : partial ? entry.line ?? null : notApplicable ? entry.line ?? entry.reason ?? null : null;
       let ruling = null;
       if (bySource) ruling = { why: entry.line ?? null, by: "the run: every source of this step was ruled not gathered", at: entry.endedAt ?? null };
       else if (bucket === "not gathered" && row && String(row.ruling).startsWith("not gathered:") && isObj(rulings[id])) { const r = rulings[id]; ruling = { why: r.why, by: r.by, at: r.at }; }
