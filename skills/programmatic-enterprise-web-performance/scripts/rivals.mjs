@@ -10,6 +10,7 @@ import { FENCE_START, FENCE_END, DATA_RULE } from "./phrases-check.mjs";
 import { PLATFORMS, KINDS } from "./competitors-discover.mjs";
 import { placesOf, demandCaptures } from "./research-lib.mjs";
 import { withBusinessRead, chosenForOf } from "./lib-phrase-sheet.mjs";
+import { noRival } from "./lib-growth.mjs";
 
 const jread = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
 const jwrite = (f, o) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o, null, 1) + "\n"); };
@@ -39,7 +40,7 @@ function mapsPack(pewp) {
 // the sites of the held web result pages: a start for the session beside the Maps names (HEAD, rivals.md point 5). Name and domain only, sorted by domain, so no place in a list is said
 export function webResults(serp, business) {
   const own = host(business?.domain), out = new Map();
-  for (const c of demandCaptures(serp, business || {})) for (const o of (c.organic || []).slice(0, 5)) {
+  for (const c of demandCaptures(serp, business || {})) for (const o of (c.organic || []).filter((x) => c.engine !== "web" || !noRival(x.domain)).slice(0, 5)) {
     const d = host(o.domain);
     if (d && d !== own && !out.has(d) && out.size < MAPS_NAMES) out.set(d, { domain: d, name: String(o.title ?? "").trim().slice(0, 80) });
   }
