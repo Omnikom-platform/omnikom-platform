@@ -14,7 +14,7 @@ export async function takeTests({ check, cli }) {
   const POS = { answers: [{ question: 'test.name', item: '', value: 'TEST take', source: 'told' }], parts: [{ part: 'serp', mode: 'on', reason: null }] };
   const RUN = { id: ID, workspace_id: '22222222-2222-4222-8222-222222222222', slug: 'test-take', position: POS };
   const env = { STAGING_DB_URL: 'postgres://u:secret@db.staging.test:5432/postgres', OMNIKOM_TAKE_BEAT_MS: '30', OMNIFRAME_COLLECTOR_HOME: join(root, 'collector-good') };
-  const world = (queue, { failTake = false, failEnd = false, endAnswer = null, wsName = null } = {}) => {
+  const world = (queue, { failTake = false, failEnd = false, endAnswer = null, wsName = null, dropEnd = 0 } = {}) => {
     const sql = [];
     const spawn = (cmd, args, o) => {
       const input = String((o && o.input) || '');
@@ -24,6 +24,7 @@ export async function takeTests({ check, cli }) {
         return { status: 0, stdout: JSON.stringify([{ v: queue.length ? queue.shift() : null }]) + '\n', stderr: '' };
       }
       if (wsName && /from public\.workspaces/.test(input)) return { status: 0, stdout: JSON.stringify([{ name: wsName }]) + '\n', stderr: '' };
+      if (dropEnd > 0 && /service\.run_end\(/.test(input)) { dropEnd--; return { status: 2, stdout: '', stderr: 'psql: error: connection to server was lost', error: undefined }; }
       if (failEnd && /service\.run_end\(/.test(input)) return { status: 1, stdout: '', stderr: 'psql: error: could not end the run', error: undefined };
       if (endAnswer && /service\.run_end\(/.test(input)) return { status: 0, stdout: JSON.stringify([{ v: endAnswer }]) + '\n', stderr: '' };
       return { status: 0, stdout: '', stderr: '' };
@@ -85,6 +86,9 @@ export async function takeTests({ check, cli }) {
     said('the error line of a failed run is cut at 300 characters', r.exit === 1 && m && m[1].length === 300, m ? String(m[1].length) : r.all.slice(0, 200)); }
   { const w = world([RUN], { failEnd: true }), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, runner(0));
     said('a run_end the database refuses is BLOCKED (exit 3), not a quiet success', r.exit === 3 && r.json && r.json.code === 'BLOCKED', r.all.slice(0, 200)); }
+  // HEAD, 2026-12-23 3:36 AM: the line to the database breaks at the end of a run: run_end is tried again after 10, 20, 40, 60 s
+  { const w = world([RUN], { dropEnd: 2 }), waits = []; const r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, runner(0), { sleep: async ms => { waits.push(ms); } });
+    said('a run_end the line drops is tried again and the run ends done', r.exit === 0 && waits.join() === '10000,20000' && w.sql.filter(s => /service\.run_end\(/.test(s)).length === 3, JSON.stringify([r.exit, waits, r.all.slice(0, 200)])); }
   // a run that waits for a person: the database answers waiting_person to the end, and that is the state reported (never done)
   { const w = world([RUN], { endAnswer: 'waiting_person' }), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, runner(0));
     said('a run that waits for a person is reported waiting_person, not done (exit 0)', r.exit === 0 && r.json.data.took.length === 1 && r.json.data.took[0].state === 'waiting_person' && /waiting_person/.test(r.json.data.text) && !/: done/.test(r.json.data.text), r.all.slice(0, 300)); }
