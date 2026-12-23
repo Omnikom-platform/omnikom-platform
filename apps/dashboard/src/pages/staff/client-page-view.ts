@@ -1,11 +1,10 @@
-// The client page of the staff tool (STAFF-SCREENS-BOARD-LAYOUT): the hero and the 14 family tiles as plain functions of what service.client_data answers.
+// The client page of the staff tool (STAFF-SCREENS-BOARD-LAYOUT): the hero and the family tiles as plain functions of what the page reads.
 // Pure: no React, no router. The page has ONE gather button (job 9's makeGatherer, queue_run kind 'missing'); a short tile also carries its own Gather of one family (GATHER-PER-FAMILY), through the same makeGatherer.
 // DP-1.7-25 (hero), DP-1.7-26 (tiles), DP-1.7-28 (the button), DP-1.7-29 (a tile's Gather) in docs/blueprint/16-DESIGN-PARTS.md carry every word below.
 import { t } from '../../plan';
 import { cutPaths, PLAIN, plainReason } from './run-view';
 import { canGather, makeGatherer, type ActiveRun, type BoardPart, type QueueRun } from './parts-view';
 
-export interface ClientScore { pct: number; firstBreak: string | null }
 export interface FamilyRow { family: string; n: number; state: string; have: number | null; of: number | null; fixedBy: string[] | null; short: string | null; detail: string | null; note?: string | null; source?: string | null; missing?: string | null; read_on?: string | null; written_at?: string | null }
 export interface Steps { done: number; skipped: number; of: number }
 
@@ -41,18 +40,18 @@ export function stepCounts(steps: { state: string }[]): Steps | null {
 }
 
 export interface Hero { pct: string | null; bar: number | null; firstBreak: string | null; steps: string }
-/** the hero: the score, its bar, the first break and the steps run. No score is no number, never 0%. */
-export function heroView(client: ClientScore | null, steps: Steps | null): Hero {
+/** the hero: the score, its bar and the first thing missing, read off the tiles the page shows (so they agree with them), and the steps run.
+ *  Left out and not needed are not counted. Nothing gathered and no run is no score, never 0%. */
+export function heroView(tiles: { signal: Signal; words: string }[], steps: Steps | null): Hero {
   const stepsLine = steps ? `${HERO_WORDS.steps}: ${steps.done} ${HERO_WORDS.done}, ${steps.skipped} ${HERO_WORDS.skipped} ${TILE_WORDS.of} ${steps.of}` : HERO_WORDS.noRun;
-  if (!client) return { pct: null, bar: null, firstBreak: null, steps: stepsLine };
-  return { pct: `${client.pct}%`, bar: client.pct, firstBreak: client.firstBreak ? `${HERO_WORDS.firstBreak}: ${breakWords(client.firstBreak)}` : HERO_WORDS.noBreak, steps: stepsLine };
+  const counted = tiles.filter(x => x.signal !== 'left-out' && x.signal !== 'not-needed');
+  const gathered = counted.filter(x => x.signal === 'gathered').length;
+  if (!counted.length || (!gathered && !steps)) return { pct: null, bar: null, firstBreak: null, steps: stepsLine };
+  const pct = Math.floor(gathered / counted.length * 100);
+  const first = counted.find(x => x.signal !== 'gathered');
+  return { pct: `${pct}%`, bar: pct, firstBreak: first ? `${HERO_WORDS.firstBreak}: ${lowerFirst(first.words)}` : HERO_WORDS.noBreak, steps: stepsLine };
 }
-
-/** the family the database names as the first break, in the words of its tile */
-export function breakWords(family: string): string {
-  const words = AXES.find(a => a.family === family)?.words;
-  return words ? words.charAt(0).toLowerCase() + words.slice(1) : family.replace(/-/g, ' ');
-}
+const lowerFirst = (words: string): string => words.charAt(0).toLowerCase() + words.slice(1);
 
 export interface Tile {
   family: string; n: number; state: string; barLabel: string;

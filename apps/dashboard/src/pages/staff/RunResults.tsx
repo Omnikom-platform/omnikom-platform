@@ -56,8 +56,8 @@ export function ResultsView({ data, pictures, note, onFile }: ResultsViewProps) 
       </div>
       <div className={css.part} data-part="todo">
         <h2 data-plan="DP-1.7-30">{WORDS.todo}</h2>
-        {rows?.length ? dated(files.todo) : null}
-        {rows === null ? waiting(STEPS.todo) : rows.length === 0 ? missing(WORDS.noRows) : (
+        {rows.length ? dated(files.todo) : null}
+        {rows.length === 0 ? missing(WORDS.noReport) : (
           <ol className={css.list}>
             {rows.map((r, i) => (
               <li key={i} className={css.row}>

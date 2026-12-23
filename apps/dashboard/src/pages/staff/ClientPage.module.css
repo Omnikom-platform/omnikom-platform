@@ -34,7 +34,6 @@
 .railLink[aria-current='page'] { background: var(--surface-quiet); }
 .railTop { display: flex; justify-content: space-between; gap: var(--s-2); font-weight: 600; }
 .railName { min-width: 0; overflow-wrap: anywhere; }
-.railScore { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .muted { color: var(--ink-muted); font-size: var(--text-sm); }
 
 .picker { display: none; flex-direction: column; gap: var(--s-2); }

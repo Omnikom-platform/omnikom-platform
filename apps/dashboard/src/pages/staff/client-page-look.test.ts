@@ -23,9 +23,6 @@ function withoutMedia(text: string): string {
 
 describe('the client page look, read from its styles', () => {
   const page = css('ClientPage.module.css');
-  it('L1: the rail score never wraps and the name takes the rest, so "No score yet" stays on one line', () => {
-    expect(block(page, /\.railScore\s*\{/)).toMatch(/white-space:\s*nowrap/);
-  });
   it('L2: the tiles section is a group with a gap under its heading, and the record section gives each h3 room above and below', () => {
     expect(block(page, /\.group\s*\{/)).toMatch(/gap:\s*var\(--s-3\)/);
     expect(block(css('Parts.module.css'), /\.board h3\s*\{/)).toMatch(/margin:\s*var\(--s-4\) 0 var\(--s-2\)/);

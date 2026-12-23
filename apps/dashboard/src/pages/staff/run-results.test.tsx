@@ -19,7 +19,7 @@ const full = () => [
   doc('intake/business.json', { businessName: 'Harbour Bakery', locations: [{ name: 'Portland, ME', serviceArea: ['Saco, ME'] }], provenance: { businessName: 'site' } }),
   doc('classify/business.json', { businessName: 'Harbour Bakery', kind: 'neighbourhood bakery', sources: { kind: 'harbour.example/about' }, locations: [{ name: 'Portland, ME', serviceArea: ['Saco, ME'] }], provenance: { businessName: 'site' } }),
   doc('business-read/business-read.json', { read: { offer: { value: 'bread and cakes', rows: [{ quote: 'we bake', from: 'harbour.example/menu' }] } } }),
-  doc('rivals-check/research/competitors-checked.json', { rows: [{ name: 'Quay Loaves', domain: 'quayloaves.example', note: 'same town, same bread; state shown: page shows Quay Loaves' }] }),
+  doc('rivals-check/research/competitors-checked.json', { rows: [{ name: 'Quay Loaves', domain: 'quayloaves.example', note: 'same town, same bread; state shown: page shows Quay Loaves; from competitors-checked.json' }] }),
   doc('audit-writer/writer.json', { plan: [{ fix: 'page-titles', why: 'Your home page has no town in its title', page: 'Home' }] }),
   doc('client-copy-pdf/client-copy/audit.pdf', null, 'client-copy-pdf', 'ws/a.pdf'),
   doc('/about', null, 'site-picture', 'ws/about.png'),
@@ -38,13 +38,13 @@ describe('the results of a run', () => {
   });
   it('says which step each part waits for when nothing has come back', () => {
     const t = text(data([], [], 'queued'));
-    for (const want of ['Waits for Business read', 'Waits for Rivals check', 'Waits for Audit writer', 'Waits for Audit PDF', 'Waits for the site to be built']) expect(t).toContain(want);
+    for (const want of ['Waits for Reading what the business does', 'Waits for Check of the competitors', 'The list comes with the report. The report is not written yet.', 'Waits for Report PDF', 'Waits for the site to be built']) expect(t).toContain(want);
   });
   it('draws nothing with no run', () => { expect(html({ run: null, steps: [], docs: [] })).toBe(''); });
   it('one left out and one stopped say so, and the others show', () => {
     const t = text(data(full().filter(d => !/competitors|writer/.test(d.name)), [step('rivals-check', 'skipped'), step('audit-writer', 'blocked', 'BLOCKED: the plan was refused twice | unblocks: read it')]));
     expect(t).toContain('Left out');
-    expect(t).toContain('This part did not finish.');
+    expect(t).toContain('The list comes with the report. The report is not written yet.');
     expect(t).not.toContain('refused twice');
     expect(t).not.toContain('unblocks');
     expect(t).toContain('bread and cakes');
@@ -61,7 +61,7 @@ describe('the results of a run', () => {
     expect(t).not.toContain('Trade');
     expect(t).not.toContain('Source:');
     expect(t).toContain('No competitors were found');
-    expect(t).toContain('The list of things to do is empty');
+    expect(t).toContain('The list comes with the report. The report is not written yet.');
     expect(t).toContain('Not made by this run');
   });
   it('never shows raw data as a competitor, and never the engine\'s own state words', () => {
@@ -72,9 +72,28 @@ describe('the results of a run', () => {
     expect(whatOf(step('page-plan', 'done'), order)).toBe('the page plan (plan/sitemap.json; summary.md)');
   });
   it('leaves out a reason that still holds pointers, and keeps 10 rows', () => {
-    const rows = todos([doc('analysis-judge/analysis.json', { plan: Array.from({ length: 12 }, (_, i) => ({ fix: 'fix-' + i, why: 'It has {{a.json#words}} words' })) })])!;
+    const rows = todos([doc('analysis-judge/analysis.json', { plan: Array.from({ length: 12 }, (_, i) => ({ fix: 'fix-' + i, why: 'It has {{a.json#words}} words', page: 'Home' })) })]);
     expect(rows).toHaveLength(10);
-    expect(rows[0]).toEqual({ what: 'Fix 0', why: null, page: null });
+    expect(rows[0]).toEqual({ what: 'Fix 0', why: null, page: 'Home' });
+  });
+  it('a row with nothing under its heading is not shown: with no other row the report is not written yet', () => {
+    const docs = [doc('audit-writer/writer.json', {}), doc('analysis-judge/analysis.json', { plan: [{ fix: 'speed', why: 'Phone: {{psi/a.json#lcp}}.' }, { fix: 'picture-text', why: 'It scored {{psi/a.json#alt}}.' }] })];
+    expect(todos(docs)).toEqual([]);
+    const t = text(data(docs, [step('audit-writer', 'blocked', 'BLOCKED: refused')], 'blocked'));
+    expect(t).toContain('The list comes with the report. The report is not written yet.');
+    for (const head of ['Speed', 'Picture text', 'Speed up the phone page']) expect(t).not.toContain(head);
+  });
+  it('a written row shows what to do in the words of the fix list, why, and the page', () => {
+    expect(todos([doc('audit-writer/writer.json', { plan: [{ fix: 'top-page', why: 'Buyers search for bread.', page: 'Home' }] })]))
+      .toEqual([{ what: 'Build a page for what buyers search for most, first.', why: 'Buyers search for bread.', page: 'Home' }]);
+  });
+  it('a competitor says why it counts, never the file it came from', () => {
+    const got = rivals([doc('approve-competitors/approved/competitors.json', { rows: [
+      { name: 'Quay Loaves', domain: 'quayloaves.example', note: 'Sells bread next door.; state shown: page shows quay; from competitors-checked.json' },
+      { name: 'Pier Buns', domain: 'pierbuns.example', note: 'web search, 2026-12-23; state shown: page shows pier; from competitors-checked.json' },
+    ] })])!;
+    expect(got.map(r => [r.name, r.site, r.why])).toEqual([['Quay Loaves', 'quayloaves.example', 'Sells bread next door.'], ['Pier Buns', 'pierbuns.example', null]]);
+    expect(JSON.stringify(got)).not.toContain('.json');
   });
   it('links only our staging preview host over https; with no address no word about a link', () => {
     expect(previewLink('https://a.omnikom-app-staging.pages.dev/x')).toBe(true);
@@ -108,7 +127,7 @@ describe('the faults the owner would see', () => {
     expect(plainReason(RAW)).toBe('No competitor with a web address is listed yet.');
     expect(plainReason('SKIPPED: Maps is not in the beta (owner: later) (engine-parts.json)')).toBe('Left out by our own rule.');
     expect(plainReason('403 from https://www.angi.com')).toBe('The site refused us.');
-    expect(plainReason('BLOCKED: waits for client-profile (WAITING) | unblocks: x')).toBe('Waits for Client profile.');
+    expect(plainReason('BLOCKED: waits for client-profile (WAITING) | unblocks: x')).toBe('Waits for Summary of the facts.');
     expect(plainReason('TypeError: x is not a function')).toBe('This part went wrong on our side.');
     expect(plainReason('exit 0 but evidence missing: E:/a b/c.json')).toBe('This part went wrong on our side.');
     expect(plainReason('zzz')).toBe('This part did not finish.');
@@ -122,7 +141,7 @@ describe('the faults the owner would see', () => {
     expect(t).toContain('No competitor with a web address is listed yet.');
   });
   it('takes each file from the newest run that has it, with its date', () => {
-    const old = { ...doc('audit-writer/writer.json', { plan: [{ what: 'Name the town in the title' }] }), created_at: '2026-12-20T10:00:00Z' };
+    const old = { ...doc('audit-writer/writer.json', { plan: [{ what: 'Name the town in the title', page: 'Home' }] }), created_at: '2026-12-20T10:00:00Z' };
     const t = text({ ...data([], [], 'queued'), held: [old] });
     expect(t).toContain('Name the town in the title');
     expect(t).toContain('From the run of Dec 20, 2026');

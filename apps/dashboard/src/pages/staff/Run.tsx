@@ -92,7 +92,7 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
           {failedLine(run, steps) ? <p role="alert" data-plan="DP-1.7-14">{failedLine(run, steps)}</p> : null}
           {run.error ? <p className={css.muted} data-plan="DP-1.7-14">{runReason(run.error).headline}</p> : null}
           {run.error && runReason(run.error).raw !== null ? (
-            <details className={css.team}><summary data-plan="DP-1.7-14">{PLAIN.details}</summary><p className={css.rawReason} data-raw-reason="">{cutPaths(runReason(run.error).raw!)}</p></details>
+            <details className={css.team} data-plan="DP-1.7-14"><summary data-plan="DP-1.7-14">{PLAIN.details}</summary><p className={css.rawReason} data-raw-reason="">{cutPaths(runReason(run.error).raw!)}</p></details>
           ) : null}
           {c.resume ? (
             <div className={css.wait} data-wait="person">
@@ -125,7 +125,7 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
           {steps.length === 0 ? <p data-plan="DP-1.7-16">{WORDS.noSteps}</p> : (
             <>
               {open.length ? <ul className={css.list} data-open="">{open.map(line)}</ul> : null}
-              <details className={css.team} data-steps="">
+              <details className={css.team} data-steps="" data-plan="DP-1.7-16">
                 <summary data-plan="DP-1.7-16">{PLAIN.show + ' ' + steps.length + ' ' + PLAIN.steps}</summary>
                 <p className={css.muted} data-counts="" data-plan="DP-1.7-16">{countsLine(counts)}</p>
                 {groupByStation(steps.filter(s => !OPEN.includes(s.state)), order).map(g => (
@@ -136,7 +136,7 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
                 ))}
               </details>
               {team.length ? (
-                <details className={css.team} data-team="">
+                <details className={css.team} data-team="" data-plan="DP-1.7-16">
                   <summary data-plan="DP-1.7-16">{PLAIN.details}</summary>
                   <ul className={css.list}>
                     {team.map(x => (
@@ -151,7 +151,7 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
               ) : null}
             </>
           )}
-          <details className={css.team} data-docs="">
+          <details className={css.team} data-docs="" data-plan="DP-1.7-17">
           <summary data-plan="DP-1.7-17">{PLAIN.details}</summary>
           {docs.length > 0 && shown.length === 0 ? null : <h2 data-plan="DP-1.7-17">{WORDS.docsHeading}</h2>}
           {docs.length === 0 ? <p data-plan="DP-1.7-17">{WORDS.noDocs}</p> : groupDocs(shown).map(g => (

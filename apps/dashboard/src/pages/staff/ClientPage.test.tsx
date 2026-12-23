@@ -35,18 +35,37 @@ const TILE_IDS = [...FAMILY_IDS, 'site', 'forums', 'town-facts'];
 const reset = () => { now.docs = { data: [], isLoading: false, isError: false }; now.facts = { data: [], isLoading: false, isError: false }; now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: rows14, golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false }; now.run = { data: { run: { id: 'r1' }, steps: [{ state: 'done' }, { state: 'done' }, { state: 'pending' }] }, isLoading: false, isError: false }; };
 
 describe('the hero of the client page tells the truth (DP-1.7-25)', () => {
+  it('the rail names the clients with no score and no sentence: it holds no tile states of the others', () => {
+    reset();
+    const nav = /<nav[^>]*aria-label="Clients".*?<\/nav>/s.exec(page())![0];
+    expect(nav).toContain('TEST sample client');
+    expect(nav).not.toMatch(/%|First thing missing|No score yet|No break/);
+  });
+  it('a failed read of the tiles shows no score', () => {
+    reset(); now.docs = { data: undefined, isLoading: false, isError: true };
+    const html = page();
+    expect(html).not.toContain(HERO);
+    expect(html).toContain('The score could not be read.');
+  });
   it('full: the score, the first break, the steps run, one gather button and the 14 tiles in n order', () => {
     reset();
     const html = page();
     expect(html).toContain(HERO);
-    expect(html).toContain('37%');
-    expect(html).toContain(HERO_WORDS.firstBreak + ': who Google shows for those searches');
+    // the score and the sentence are read off the tiles (14 rows with something held; the three axes with no row say missing), never off the database's own score
+    expect(html).toContain('82%');
+    expect(html).not.toContain('37%');
+    expect(html).toContain(HERO_WORDS.firstBreak + ': the pages of the site');
     expect(html).toContain('2 done, 0 skipped of 3');
     expect(html).not.toContain('Audit steps run');
     expect(html.split(GATHER_ALL_LABEL).length - 1).toBe(1);
     expect([...html.matchAll(/data-family="([^"]+)"/g)].map(m => m[1])).toEqual(TILE_IDS);
     expect(FAMILY_IDS).toHaveLength(14);
     expect(rows14.map(r => r.family).sort()).toEqual([...FAMILY_IDS].sort());
+  });
+  it('the page hands the editor the competitors the last run approved', () => {
+    reset(); now.run = { data: { run: { id: 'r1' }, steps: [{ state: 'done' }], docs: [], held: [{ id: 'd1', kind: 'evidence', name: 'approve-competitors/approved/competitors.json', step: 'approve-competitors', body: { rows: [{ name: 'Quay Loaves', domain: 'quayloaves.example' }] }, storage_path: null, sha256: null }] }, isLoading: false, isError: false };
+    const editor = walk(ClientPage()).find(e => typeof e.type === 'function' && (e.type as { name: string }).name === 'CompetitorsEditor')!;
+    expect((editor.props as { approved: string[] }).approved).toEqual(['quayloaves.example']);
   });
   it('the competitors editor sits on the page, with its box (HEAD 05:46, F)', () => {
     reset();

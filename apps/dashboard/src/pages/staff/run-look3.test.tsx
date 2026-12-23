@@ -42,8 +42,8 @@ describe('look 3: no empty Documents head (N1)', () => {
 
 describe('look 3: no raw path or file name as a label (N2)', () => {
   it('a document label comes from the label map', () => {
-    expect(docName(adoc('e', 'evidence', { name: 'snapshot/findings.json', step: 'snapshot' }))).toBe('Evidence from Snapshot');
-    expect(docName(adoc('e2', 'evidence', { name: 'findings.json', step: 'snapshot' }))).toBe('Evidence from Snapshot');
+    expect(docName(adoc('e', 'evidence', { name: 'snapshot/findings.json', step: 'snapshot' }))).toBe('Evidence from Copy of the site');
+    expect(docName(adoc('e2', 'evidence', { name: 'findings.json', step: 'snapshot' }))).toBe('Evidence from Copy of the site');
     expect(docName(adoc('p', DOC_KINDS.plan, { name: 'sitemap.json' }))).toBe('Page list');
     expect(docName(adoc('s', DOC_KINDS.plan, { name: 'summary.md' }))).toBe('Page plan summary');
     expect(docName(adoc('x', 'evidence', { name: 'speed' }))).toBe('Evidence: speed');

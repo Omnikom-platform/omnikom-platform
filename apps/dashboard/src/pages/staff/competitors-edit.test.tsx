@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { FormProblem, type Answer, type Api } from './AddClient.model';
-import { competitorsFrom, saveCompetitors, CompetitorsEditorView, COMPETITOR_WORDS } from './competitors-edit';
+import { competitorsFrom, fromRunNote, saveCompetitors, CompetitorsEditorView, COMPETITOR_WORDS } from './competitors-edit';
 import { text, walk } from './tree.test.kit';
 
 vi.mock('../../supabase', () => ({ supabase: {} }));
@@ -21,6 +21,23 @@ describe('the competitors editor of the client page (HEAD 05:46, F)', () => {
     expect(competitorsFrom([ans('competitors', [])])).toEqual({ text: '', none: true });
     expect(competitorsFrom([ans('offer', 'x')])).toEqual({ text: '', none: false });
     expect(competitorsFrom([ans('competitors', 'not a list')])).toEqual({ text: '', none: false });
+  });
+  it('with no answer the box holds the competitors the last run approved, and says they are not saved', () => {
+    const found = ['quayloaves.example', 'pierbuns.example'];
+    expect(competitorsFrom([ans('offer', 'x')], found)).toEqual({ text: 'quayloaves.example\npierbuns.example', none: false });
+    expect(fromRunNote([ans('offer', 'x')], found)).toBe('From the last run, not saved yet');
+    expect(fromRunNote([ans('offer', 'x')], [])).toBeNull();
+  });
+  it('a saved answer stays as it is; a saved None known still says what the last run approved', () => {
+    const found = ['quayloaves.example', 'pierbuns.example'];
+    expect(competitorsFrom([ans('competitors', ['a.example'])], found)).toEqual({ text: 'a.example', none: false });
+    expect(fromRunNote([ans('competitors', ['a.example'])], found)).toBeNull();
+    expect(competitorsFrom([ans('competitors', [])], found)).toEqual({ text: '', none: true });
+    expect(fromRunNote([ans('competitors', [])], found)).toBe('Approved in the last run: quayloaves.example, pierbuns.example');
+  });
+  it('the view shows the line about the last run', () => {
+    const v = CompetitorsEditorView({ text: 'a.example', none: false, fromRun: 'From the last run, not saved yet', note: null, busy: false, onText: () => {}, onNone: () => {}, onSave: () => {} });
+    expect(text(v)).toContain('From the last run, not saved yet');
   });
   it('the view has the box with the current answers, the None known tick and one Save', () => {
     const v = CompetitorsEditorView({ text: 'TEST Rival Realty\ntestrival.example', none: false, note: null, busy: false, onText: () => {}, onNone: () => {}, onSave: () => {} });

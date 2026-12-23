@@ -5,7 +5,7 @@ import { FAMILY_IDS, STEP_IDS } from './engine-names.test.kit';
 
 // STAFF-SCREENS-BOARD-LAYOUT, hand-over A: the client page (hero and the 14 tiles). Invented sample, nothing is a real client.
 // The contract for the code (hand-over B): client-page-view.ts exports
-//   heroView(client | null, steps | null)  client = service.client_data 'client' ({ pct, firstBreak, ... }), steps = { run, of } | null
+//   heroView(tiles, steps | null)         tiles = signalsView's tiles ({ signal, words }), steps = { done, skipped, of } | null
 //                                          -> { pct: string | null, bar: number | null, firstBreak: string | null, steps: string }
 //   tilesView(rows, open = [])             rows = service.client_data 'rows'; -> tiles in n order
 //                                          tile = { family, n, state, barLabel, bar: { have, of, pct }, fixedBy: { text, wrap: 2 }, short: null | { text, href }, open, spanRow }
@@ -41,27 +41,34 @@ describe('the sample rows use names the engine and the database have', () => {
 });
 
 describe('heroView', () => {
-  const client = { pct: 37, value: 0.37, atFloor: 5, of: 14, na: 1, firstBreak: 'serp' };
-  it('shows the score, the bar, the first break and the steps run', () => {
-    const h = real.heroView(client, { done: 27, skipped: 3, of: 47 });
-    expect(h.pct).toBe('37%');
-    expect(h.bar).toBe(37);
-    expect(h.firstBreak).toBe('First thing missing: who Google shows for those searches');
+  const tile = (signal: real.Signal, words: string) => ({ signal, words });
+  const tiles = [tile('gathered', 'What people search'), tile('left-out', 'How searches change over the year'), tile('missing', 'Competitors'), tile('walled', 'Reviews'), tile('not-needed', 'Places on the map'), tile('gathered', 'Site speed')];
+  it('the score and the first thing missing come from the tiles, so the two agree with them', () => {
+    const h = real.heroView(tiles, { done: 27, skipped: 3, of: 47 });
+    expect(h.pct).toBe('50%');
+    expect(h.bar).toBe(50);
+    expect(h.firstBreak).toBe('First thing missing: competitors');
     expect(h.steps).toBe('Steps of the last run: 27 done, 3 skipped of 47');
   });
   it('counts done and skipped apart, of every step of the run (HEAD 06:03, 4b-2)', () => {
     expect(real.stepCounts([{ state: 'done' }, { state: 'skipped' }, { state: 'skipped' }, { state: 'failed' }, { state: 'pending' }])).toEqual({ done: 1, skipped: 2, of: 5 });
     expect(real.stepCounts([])).toBeNull();
   });
-  it('a client with no score has no pct, no bar and no first break, never 0%', () => {
-    const h = real.heroView(null, null);
+  it('nothing gathered and no run is no score, never 0%', () => {
+    const h = real.heroView([tile('missing', 'Competitors')], null);
     expect(h.pct).toBeNull();
     expect(h.bar).toBeNull();
     expect(h.firstBreak).toBeNull();
     expect(JSON.stringify(h)).not.toMatch(/0%/);
   });
-  it('a score with no break says so, and no run says so', () => {
-    const h = real.heroView({ ...client, pct: 62, firstBreak: null }, null);
+  it('after a run that gathered nothing it is 0% and names the first tile that says missing', () => {
+    const h = real.heroView([tile('left-out', 'Reviews'), tile('missing', 'Competitors')], { done: 2, skipped: 0, of: 3 });
+    expect(h.pct).toBe('0%');
+    expect(h.firstBreak).toBe('First thing missing: competitors');
+  });
+  it('with every counted tile gathered there is no break, and no run says so', () => {
+    const h = real.heroView([tile('gathered', 'Site speed'), tile('left-out', 'Reviews')], null);
+    expect(h.pct).toBe('100%');
     expect(h.firstBreak).toBe('No break');
     expect(h.steps).toBe('No audit run yet');
   });

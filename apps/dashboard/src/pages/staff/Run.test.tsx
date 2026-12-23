@@ -249,14 +249,14 @@ describe('Approve on an approve-<kind> wait', () => {
   });
 });
 
-describe('Audit PDF and Page plan by kind', () => {
+describe('Report PDF and Page plan by kind', () => {
   it('a done run names the two by their kind, each with its own Get the file; evidence stays as it is', () => {
     const docs = [adoc('p1', DOC_KINDS.pdf, { storage_path: 'w/r1/a.pdf', sha256: SHA_A }), adoc('p2', DOC_KINDS.plan, { name: 'summary.md', storage_path: 'w/r1/summary.md', sha256: SHA_B }), adoc('p3', DOC_KINDS.plan, { name: 'sitemap.json', body: { pages: ['home'] } }), adoc('e1', 'evidence', { name: 'speed', body: 'x' })];
     const tree = view({ run: run('done'), docs });
     const name = (id: string) => text(walk(tree).find(e => e.props['data-doc'] === id)!);
-    expect(name('p1')).toContain('Audit PDF'); expect(name('p1')).not.toContain('Page plan');
-    expect(name('p2')).toContain('Page plan'); expect(name('p2')).not.toContain('Audit PDF');
-    expect(name('p3')).toContain('Page list'); expect(name('p3')).toContain('"pages"'); expect(name('p3')).not.toContain('Audit PDF');
+    expect(name('p1')).toContain('Report PDF'); expect(name('p1')).not.toContain('Page plan');
+    expect(name('p2')).toContain('Page plan'); expect(name('p2')).not.toContain('Report PDF');
+    expect(name('p3')).toContain('Page list'); expect(name('p3')).toContain('"pages"'); expect(name('p3')).not.toContain('Report PDF');
     expect(name('p2')).toContain('Page plan summary');
     expect(name('e1')).toContain('Evidence: speed');
     expect(buttons(tree).filter(b => text(b) === 'Get the file')).toHaveLength(2);
@@ -271,13 +271,16 @@ describe('the run screen speaks words (RS2-LOOKFIX)', () => {
   it('every step and document name comes from one label map; an unknown id falls back to words', () => {
     const t = text(view({ run: run('done'), steps, docs }));
     for (const raw of RAW) expect(t).not.toContain(raw);
-    for (const w of ['City centres', 'Search console', 'Page plan', 'Audit PDF', 'Business file', 'Evidence from City centres']) expect(t).toContain(w);
+    for (const w of ['Town locations', 'Search Console numbers', 'Page plan', 'Report PDF', 'Business file', 'Evidence from Town locations']) expect(t).toContain(w);
     expect(stepLabel('some-new-step')).toBe('Some new step');
+    // every step of the pipeline has a plain name of its own, none is the engine id in words (Analysis judge, Authority vet)
+    expect(order.steps.map(s => s.id).filter(id => stepLabel(id) === id.replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase()) && id !== 'page-plan')).toEqual([]);
+    expect(['analysis-judge', 'authority-vet', 'audit-writer', 'client-copy-pdf', 'client-copy'].map(stepLabel)).toEqual(['Check of the findings', 'Check of the linking sites', 'Report writing', 'Report PDF', 'Report layout']);
     expect(text(view({ run: run('done'), steps: [step('some-new-step', 'done')] }))).toContain('Some new step'); // unknown id on purpose
   });
   it('a run that failed after a step ran says where it stopped; "did not start" is only for a start error', () => {
     const t = text(view({ run: run('failed'), steps }));
-    expect(t).toContain('The run stopped at Search console'); expect(t).not.toContain('did not start');
+    expect(t).toContain('The run stopped at Search Console numbers'); expect(t).not.toContain('did not start');
     expect(text(view({ run: run('failed'), steps: [step('city-centres', 'pending')] }))).not.toContain('The run stopped at');
   });
   it('a known reason is a plain sentence from one map, and a failed step puts its reason on its own line', () => {

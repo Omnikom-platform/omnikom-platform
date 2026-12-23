@@ -8,6 +8,7 @@ import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { EntriesSection } from './PartsBoard';
 import { CompetitorsEditor } from './competitors-edit';
+import { approvedRivals } from './run-results';
 import { partsCalls } from './parts-calls';
 import { canGather, WORDS } from './parts-view';
 import { readRun, readSignalDocs, readStepFacts } from './run-data';
@@ -17,9 +18,9 @@ import { cutPaths, PLAIN } from './run-view';
 import { RAIL_WORDS, railEntry, railOrder, type RailRow } from './rail-view';
 import css from './ClientPage.module.css';
 
-const railRows = (rows: ClientBoardRow[]): (RailRow & { id: string })[] => rows.map(r => ({ id: r.id, name: r.name, pct: r.pct ?? null, first_break: r.first_break ?? null }));
+const railRows = (rows: ClientBoardRow[]): RailRow[] => rows.map(r => ({ id: r.id, name: r.name }));
 
-/** The rail: every client, lowest score first, no score last (DP-1.7-24). At 390 it is a select. */
+/** The rail: every client by name (DP-1.7-24). At 390 it is a select. */
 export function ClientRail({ rows, current }: { rows: RailRow[]; current: string }) {
   const navigate = useNavigate();
   const entries = railOrder(rows).map(railEntry);
@@ -31,8 +32,7 @@ export function ClientRail({ rows, current }: { rows: RailRow[]; current: string
           {entries.map(e => (
             <li key={e.id}>
               <Link to={e.to} params={e.params} className={css.railLink} data-plan="DP-1.7-24" aria-current={e.id === current ? 'page' : undefined}>
-                <span className={css.railTop}><span className={css.railName}>{e.name}</span><span className={css.railScore} data-plan="DP-1.7-24">{e.score}</span></span>
-                {e.detail ? <span className={css.muted} data-plan="DP-1.7-24">{e.detail}</span> : null}
+                <span className={css.railTop}><span className={css.railName}>{e.name}</span></span>
               </Link>
             </li>
           ))}
@@ -41,7 +41,7 @@ export function ClientRail({ rows, current }: { rows: RailRow[]; current: string
       <div className={css.picker}>
         <label htmlFor="client-pick" className={css.muted} data-plan="DP-1.7-24">{RAIL_WORDS.pick}</label>
         <select id="client-pick" data-plan="DP-1.7-24" value={current} onChange={ev => { void navigate({ to: '/staff/client/$ws', params: { ws: ev.target.value } }); }}>
-          {entries.map(e => <option key={e.id} value={e.id}>{e.name}, {e.score}</option>)}
+          {entries.map(e => <option key={e.id} value={e.id}>{e.name}</option>)}
         </select>
       </div>
     </>
@@ -79,16 +79,17 @@ export function ClientPage() {
   if (one.isLoading || all.isLoading) return <Skeleton />;
   if (!row) return <section className={css.layout}><p data-plan="DP-1.7-25">{t('DP-1.7-25', 'This client was not found.')}</p></section>;
   const steps = run.data && run.data.run ? stepCounts(run.data.steps) : null;
-  // the hero is drawn only from a finished read: while a read loads or after one failed, "No score yet" would be untrue
-  const heroRead = data.isError || run.isError ? 'error' : data.isLoading || run.isLoading ? 'loading' : 'ok';
-  const hero = heroView(data.data?.client ?? null, steps);
-  const g = gatherAllView(row.parts, row.last_run, heroRead);
+  const gatherRead = data.isError || run.isError ? 'error' : data.isLoading || run.isLoading ? 'loading' : 'ok';
+  const g = gatherAllView(row.parts, row.last_run, gatherRead);
   const calls = partsCalls(ws, staffBeta);
   const press = () => { if (g.disabled) return; void pressGatherAll(k => calls.queueRun(k).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
   const pressTile = (family: string) => { void pressGatherTile(k => calls.queueRun(k, family).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), family, row.parts, row.last_run, flight).then(r => setQueued({ family, text: r.notice })); };
   const running = !canGather(row.parts, row.last_run).ok && canGather(row.parts, row.last_run).reason === WORDS.gatherActive;
   const tiles = signalsView(data.data?.rows ?? [], Array.isArray(facts.data) ? facts.data : [], open, Array.isArray(signals.data) ? signals.data : []);
   const readFailed = data.isError || facts.isError || signals.isError;
+  // the hero is read off the tiles, so it is drawn only when every read behind them finished: while one loads or after one failed, a number or "No score yet" would be untrue
+  const heroRead = readFailed || run.isError ? 'error' : data.isLoading || facts.isLoading || signals.isLoading || run.isLoading ? 'loading' : 'ok';
+  const hero = heroView(tiles, steps);
   return (
     <div className={css.layout}>
       <ClientRail rows={railRows(all.data ?? [])} current={ws} />
@@ -134,7 +135,7 @@ export function ClientPage() {
                   {x.noButton ? <p className={css.more} data-plan="DP-1.7-29">{x.noButton}</p> : null}
                   {queued?.family === x.family ? <p role="status" className={css.line} data-plan="DP-1.7-29">{queued.text}</p> : null}
                   {x.open ? (
-                    <details className={css.detail}>
+                    <details className={css.detail} data-plan="DP-1.7-26">
                       <summary data-plan="DP-1.7-26">{PLAIN.details}</summary>
                       {[x.raw, x.short ? cutPaths(x.short.text) : null, ...x.lines.map(cutPaths), x.fixedBy.text].filter(Boolean).map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}
                     </details>
@@ -144,7 +145,7 @@ export function ClientPage() {
             </ul>
           )}
         </section>
-        <CompetitorsEditor ws={ws} />
+        {run.isLoading ? <Skeleton rows={1} /> : <CompetitorsEditor ws={ws} approved={approvedRivals(run.data?.held ?? run.data?.docs ?? [])} />}
         {EntriesSection({ state: { data: data.data, error: data.isError, loading: data.isLoading } })}
       </div>
     </div>

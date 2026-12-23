@@ -1,6 +1,7 @@
 // The results of a run in words, at the top of the run screen (DP-1.7-30): who the business is, its competitors, what to do, the PDF and the site.
 // Plain functions of the run's rows. Nothing is invented: a field that is not there is left out, and a part that is not there yet says why.
 import { t } from '../../plan';
+import FIXES from '../../../../../skills/programmatic-enterprise-web-performance/client-copy/fixes.json';
 import { plainReason, stepLabel, type DocRow, type RunRow, type StepRow } from './run-view';
 
 /** the one table of what each part reads: document names (the run writer's <step>/<path>) and kinds, and the step each part waits for */
@@ -12,7 +13,7 @@ export const FILES = {
   todo: ['audit-writer/writer.json', 'analysis-judge/analysis.checked.json', 'analysis-judge/analysis.json'],   // the first that holds a row
 } as const;
 export const KINDS = { pdf: 'client-copy-pdf', site: 'site-preview', picture: 'site-picture', zip: 'site-zip' } as const;
-export const STEPS = { who: 'business-read', competitors: 'rivals-check', todo: 'audit-writer', pdf: 'client-copy-pdf' } as const;
+export const STEPS = { who: 'business-read', competitors: 'rivals-check', pdf: 'client-copy-pdf' } as const;
 /** the only host a site address is a link on */
 export const PREVIEW_HOST = '.omnikom-app-staging.pages.dev';
 export const MAX_ROWS = 10;
@@ -23,7 +24,7 @@ export const WORDS = {
   who: t('DP-1.7-30', 'Who this business is'), competitors: t('DP-1.7-30', 'Its competitors'), todo: t('DP-1.7-30', 'What to do'), pdf: t('DP-1.7-30', 'The PDF'), site: t('DP-1.7-30', 'The site'),
   trade: t('DP-1.7-30', 'Trade'), name: t('DP-1.7-30', 'Name'), places: t('DP-1.7-30', 'Places'), sells: t('DP-1.7-30', 'What it sells'),
   source: t('DP-1.7-30', 'Source:'), fromSite: t('DP-1.7-30', 'the site'), fromPerson: t('DP-1.7-30', 'typed by a person'), page: t('DP-1.7-30', 'Page:'),
-  noRivals: t('DP-1.7-30', 'No competitors were found'), noRows: t('DP-1.7-30', 'The list of things to do is empty'),
+  noRivals: t('DP-1.7-30', 'No competitors were found'), noReport: t('DP-1.7-30', 'The list comes with the report. The report is not written yet.'),
   leftOut: t('DP-1.7-30', 'Left out'), kept: t('DP-1.7-30', 'Kept from an earlier run and not sent again'), stopped: t('DP-1.7-30', 'Stopped:'),
   noResult: t('DP-1.7-30', 'The step ended and sent no result'), before: t('DP-1.7-30', 'Not made: the run stopped before this step'), notMade: t('DP-1.7-30', 'Not made by this run'),
   waits: t('DP-1.7-30', 'Waits for'), waitsSite: t('DP-1.7-30', 'Waits for the site to be built'),
@@ -104,6 +105,11 @@ const rowsOf = (body: Obj): Obj[] => {
 };
 const keyOf = (r: Obj) => (str(r.domain) || str(r.handle) || str(r.name)).toLowerCase();
 const stateOf = (r: Obj) => str(r.state) || /(?:^|; )state ([a-z-]+):/.exec(str(r.note))?.[1] || '';
+/** a note's own marks, never why a competitor counts: the check's state, the file it was read from, and a bare search with its day */
+const NOTE_MARK = /^(state |from \S+\.(json|md)$|web search, \d{4}-\d{2}-\d{2}$)/;
+const whyOf = (s: string): string => s.split('; ').filter(p => !NOTE_MARK.test(p)).join('; ');
+/** what the last run's signed list holds, as the competitors box takes it: the site, else the name */
+export const approvedRivals = (docs: DocRow[]): string[] => rowsOf(bodies(docs, [FILES.competitors[0]])[0] ?? {}).map(r => str(r.domain) || str(r.name)).filter(Boolean);
 /** null = no competitors file yet; [] = a file with no rows */
 export function rivals(docs: DocRow[]): Rival[] | null {
   const body = bodies(docs, FILES.competitors)[0];
@@ -111,8 +117,7 @@ export function rivals(docs: DocRow[]): Rival[] | null {
   const checked = new Map(rowsOf(bodies(docs, FILES.checked)[0] ?? {}).map(r => [keyOf(r), stateOf(r)]));
   return rowsOf(body).map(r => {
     const state = stateOf(r) || checked.get(keyOf(r)) || '';
-    const note = str(r.note).split('; ').filter(p => !p.startsWith('state ')).join('; ');
-    return { name: str(r.name) || str(r.handle) || str(r.domain), site: str(r.domain) || str(r.site) || str(r.url) || null, why: str(r.why) || note || null, state: state ? STATES[state] ?? idWords(state) : null };
+    return { name: str(r.name) || str(r.handle) || str(r.domain), site: str(r.domain) || str(r.site) || str(r.url) || null, why: whyOf(str(r.why) || str(r.note)) || null, state: state ? STATES[state] ?? idWords(state) : null };
   }).filter(r => r.name);
 }
 
@@ -135,25 +140,25 @@ export function partFiles(docs: DocRow[]) {
   return {
     who: [...docs].reverse().find(d => ([...FILES.business, ...FILES.read] as string[]).includes(d.name)),
     competitors: first(FILES.competitors),
-    todo: FILES.todo.map(n => named(docs, n)).find(d => d && list(obj(d.body).plan).length),
+    todo: FILES.todo.map(n => named(docs, n)).find(d => d && todoRows(obj(d.body)).length),
     site: kindOf(docs, KINDS.site),
   };
 }
 
 export interface Todo { what: string; why: string | null; page: string | null }
-/** null = no plan file yet; [] = a plan with no rows */
-export function todos(docs: DocRow[]): Todo[] | null {
-  const plans = bodies(docs, FILES.todo).filter(b => b.plan !== undefined);
-  if (!plans.length) return null;
-  for (const b of plans) {
-    const rows = list(b.plan).map(obj).map(r => {
-      const why = str(r.why);
-      // the model's own answer still holds pointers to files ({{file#path}}): such a reason is raw data and is left out
-      return { what: str(r.what) || (str(r.fix) ? idWords(str(r.fix)) : ''), why: why && !why.includes('{{') ? why : null, page: str(r.page) || null };
-    }).filter(r => r.what);
-    if (rows.length) return rows.slice(0, MAX_ROWS);
-  }
-  return [];
+/** the fix list's own sentence for each fix id (the report prints the same) */
+const FIX_WORDS = new Map(FIXES.map(f => [f.id, f.fix]));
+/** the rows of one plan file that have something under their heading: a heading alone is not a row */
+function todoRows(body: Obj): Todo[] {
+  return list(body.plan).map(obj).map(r => {
+    const why = str(r.why), fix = str(r.fix);
+    // the model's own answer still holds pointers to files ({{file#path}}): such a reason is raw data and is left out
+    return { what: str(r.what) || (fix ? FIX_WORDS.get(fix) ?? idWords(fix) : ''), why: why && !why.includes('{{') ? why : null, page: str(r.page) || null };
+  }).filter(r => r.what && (r.why || r.page)).slice(0, MAX_ROWS);
+}
+/** [] = no plan file holds a written row yet */
+export function todos(docs: DocRow[]): Todo[] {
+  return bodies(docs, FILES.todo).map(todoRows).find(rows => rows.length) ?? [];
 }
 
 export const pdfOf = (docs: DocRow[]): DocRow | null => [...docs].reverse().find(d => d.kind === KINDS.pdf && d.storage_path) ?? null;
