@@ -40,7 +40,7 @@ describe('the hero of the client page tells the truth (DP-1.7-25)', () => {
     const html = page();
     expect(html).toContain(HERO);
     expect(html).toContain('37%');
-    expect(html).toContain(HERO_WORDS.firstBreak + ': serp');
+    expect(html).toContain(HERO_WORDS.firstBreak + ': who Google shows for those searches');
     expect(html).toContain('2 done, 0 skipped of 3');
     expect(html).not.toContain('Audit steps run');
     expect(html.split(GATHER_ALL_LABEL).length - 1).toBe(1);
@@ -175,7 +175,7 @@ describe('the signals on the client page (AUDIT-7AM)', () => {
   it('a walled axis says by whom', () => {
     reset(); now.data = { data: { client: null, rows: [], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
     now.facts = { data: [{ step: 'capture-maps', state: 'blocked', skip_reason: null, detail: 'BLOCKED: a captcha stopped the read' }], isLoading: false, isError: false };
-    expect(page()).toContain('Walled by Google Maps: a captcha stopped the read');
+    expect(page()).toContain('Walled by Google Maps');
   });
   it('while a run goes every Gather is off and the section says why', () => {
     reset(); board.last_run = { id: 'r9', state: 'running', created_at: '' } as never;

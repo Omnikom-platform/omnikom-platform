@@ -8,7 +8,7 @@ export type StepState = 'pending' | 'running' | 'done' | 'skipped' | 'waiting_pe
 export interface RunRow { id: string; state: RunState; waiting_for: string | null; error: string | null; created_at: string; started_at: string | null; finished_at: string | null }
 export interface StepRow { step: string; station: string; part: string | null; state: StepState; skip_reason: string | null; detail: string | null }
 /** exactly one of body / storage_path is set (the table's own check); step null = a document of the whole run */
-export interface DocRow { id: string; kind: string; name: string; step: string | null; body: unknown; storage_path: string | null; sha256: string | null }
+export interface DocRow { id: string; kind: string; name: string; step: string | null; body: unknown; storage_path: string | null; sha256: string | null; /** when the row was written; the results read it for their date */ created_at?: string | null }
 
 /** the states in which a run is still going: the page re-reads, the Run button waits */
 export const ACTIVE: readonly RunState[] = ['queued', 'running', 'waiting_person', 'waiting_claude'];
@@ -52,6 +52,7 @@ export const WORDS = {
 
 /** ONE label map for every step id and document kind the screen shows; an id not in it shows as words (dashes to spaces, a capital first letter) */
 const LABEL: Record<string, string> = {
+  psi: t('DP-1.7-16', 'Speed test'), crux: t('DP-1.7-16', 'Speed for real visitors'), doctor: t('DP-1.7-16', 'Connected sources'),
   'page-plan': t('DP-1.7-17', 'Page plan'),
   'approve-business': t('DP-1.7-16', 'Business file approval'), 'approve-seeds': t('DP-1.7-16', 'Seeds approval'),
   'approve-competitors': t('DP-1.7-16', 'Competitors approval'), 'approve-cost': t('DP-1.7-16', 'Research cost approval'), 'approve-targets': t('DP-1.7-16', 'Targets approval'),
@@ -61,6 +62,26 @@ const LABEL: Record<string, string> = {
   findings: t('DP-1.7-17', 'Findings'), evidence: t('DP-1.7-17', 'Evidence'),
 };
 export const stepLabel = (id: string): string => LABEL[id] ?? (id.replace(/[-_]+/g, ' ').trim().replace(/^./, c => c.toUpperCase()) || id);
+/** what a stranger reads instead of the engine's own words: one sentence for each cause we know */
+export const PLAIN = {
+  leftOut: t('DP-1.7-16', 'Left out by our own rule.'), refused: t('DP-1.7-16', 'The site refused us.'), nothing: t('DP-1.7-16', 'Nothing was found.'),
+  noRival: t('DP-1.7-16', 'No competitor with a web address is listed yet.'), waits: t('DP-1.7-16', 'Waits for'),
+  ours: t('DP-1.7-16', 'This part went wrong on our side.'), unfinished: t('DP-1.7-16', 'This part did not finish.'), held: t('DP-1.7-16', 'Kept from an earlier run.'),
+  details: t('DP-1.7-16', 'Details for our team'), show: t('DP-1.7-16', 'Show the'), steps: t('DP-1.7-16', 'steps'),
+};
+export function plainReason(raw: string): string {
+  const s = raw.trim();
+  if (/not in the beta|not read by a program|not run by a program|answered No|engine-parts|^left out(?! ?:)|^(beta|source-ruled)$/i.test(s)) return PLAIN.leftOut;
+  const w = /waits for ([a-z0-9][a-z0-9-]*)/i.exec(s);
+  if (w) return PLAIN.waits + ' ' + stepLabel(w[1]!) + '.';
+  if (/no rival|approved competitor list/i.test(s)) return PLAIN.noRival;
+  if (/captcha|robot|unusual traffic|sign[- ]?in|log[- ]?in|consent wall|\b(403|429)\b|rate[- ]?limit|forbidden|access denied|refused us|walled|no US exit/i.test(s)) return PLAIN.refused;
+  if (/nothing (was )?found|holds nothing|no results|none found/i.test(s)) return PLAIN.nothing;
+  if (/Error\b|\bE[A-Z]{4,}\b/.test(s) || /\bexit \d+|exception|failed|timed? ?out/i.test(s)) return PLAIN.ours;
+  return PLAIN.unfinished;
+}
+/** the folders of a laptop are cut from a raw text; the file's own name stays */
+export const cutPaths = (s: string): string => s.replace(/(?:(?<![A-Za-z])[A-Za-z]:[\\/]|site-checks[\\/]|skills[\\/])(?:[^\\/:*?"<>|,;()\n]{1,80}[\\/])*/g, '');
 /** the reasons the worker writes, as a person's words (ONE map); any other reason shows as written */
 const REASON: [RegExp, string][] = [[/^no heartbeat/i, t('DP-1.7-14', 'The run stopped answering')]];
 /** one row per reason prefix the worker writes (the prefix only; the why after it is not matched) */
@@ -121,9 +142,10 @@ export interface StepView { step: string; kind: 'pill' | 'plain'; label: string;
 /** a skipped or blocked step is a pill with its line (skip_reason / detail); every other state is plain words */
 export function stepView(s: StepRow): StepView {
   const label = STEP_WORD[s.state] ?? s.state;
-  if (s.state === 'skipped') return { step: s.step, kind: 'pill', label, note: s.skip_reason };
-  if (s.state === 'blocked') return { step: s.step, kind: 'pill', label, note: s.detail };
-  return { step: s.step, kind: 'plain', label, note: s.state === 'failed' && s.detail ? reasonText(s.detail) : null };
+  const why = s.detail || s.skip_reason;
+  if (s.state === 'skipped') return { step: s.step, kind: 'pill', label, note: s.skip_reason === 'held' ? PLAIN.held : why ? plainReason(why) : null };
+  if (s.state === 'blocked') return { step: s.step, kind: 'pill', label, note: s.detail ? plainReason(s.detail) : null };
+  return { step: s.step, kind: 'plain', label, note: s.state === 'failed' && s.detail ? REASON.find(([re]) => re.test(s.detail!.trim()))?.[1] ?? plainReason(s.detail) : null };
 }
 
 export interface Counts { done: number; skipped: number; blocked: number; failed: number; missing: number }
@@ -143,7 +165,7 @@ export function controls(run: RunRow | null): RunControls {
   const active = isActive(run?.state);
   return {
     runDisabled: active,
-    runReason: active ? t('DP-1.7-14', 'A run is already going') : null,
+    runReason: active && run?.state !== 'waiting_person' ? t('DP-1.7-14', 'A run is already going') : null,
     resume: run?.state === 'waiting_person',
     waitingClaude: run?.state === 'waiting_claude',
   };

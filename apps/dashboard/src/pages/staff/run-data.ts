@@ -3,18 +3,20 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '../../supabase';
 import { isActive, type DocRow, type RunRow, type StepRow } from './run-view';
-import { asData } from './run-results';
+import { asData, FILES, KINDS } from './run-results';
 import type { AnswerRow } from './profile-confirm';
 import { AXES, type SignalDoc, type StepFact } from './client-page-view';
 
 export const POLL_MS = 5000;
-export interface RunData { run: RunRow | null; steps: StepRow[]; docs: DocRow[]; /** the places and the profile answers (business_answers); absent = none */ answers?: AnswerRow[] }
+export interface RunData { run: RunRow | null; steps: StepRow[]; docs: DocRow[]; /** the files of the results, from every run of the client, the oldest first */ held?: DocRow[]; /** the places and the profile answers (business_answers); absent = none */ answers?: AnswerRow[] }
 type Reader = { from: (t: string) => any };   // eslint-disable-line @typescript-eslint/no-explicit-any
 const AXIS_STEPS = [...new Set(AXES.flatMap(a => a.steps))];
 
 const RUN_COLS = 'id,state,waiting_for,error,created_at,started_at,finished_at';
 const STEP_COLS = 'step,station,part,state,skip_reason,detail';
-const DOC_COLS = 'id,kind,name,step,body,storage_path,sha256';
+const DOC_COLS = 'id,kind,name,step,body,storage_path,sha256,created_at';
+const RESULT_NAMES: string[] = Object.values(FILES).flat();
+const RESULT_KINDS: string[] = Object.values(KINDS);
 const ANSWER_COLS = 'id,question,item,value,confirmed_at';
 
 /** the newest run of a client with its steps and documents; the reads are the caller's own, so RLS decides what comes back */
@@ -23,15 +25,22 @@ export async function readRun(ws: string, db: Reader = supabase): Promise<RunDat
   if (runs.error) throw runs.error;
   const run = (runs.data?.[0] ?? null) as RunRow | null;
   if (!run) return { run: null, steps: [], docs: [] };
-  const [steps, docs, answers] = await Promise.all([
+  const ids = await runIds(ws, db);
+  const [steps, docs, answers, byName, byKind] = await Promise.all([
     db.from('audit_run_steps').select(STEP_COLS).eq('run_id', run.id).order('started_at', { ascending: true, nullsFirst: false }).order('step'),
     db.from('audit_documents').select(DOC_COLS).eq('run_id', run.id).order('created_at', { ascending: true }),
     db.from('business_answers').select(ANSWER_COLS).eq('workspace_id', ws).in('question', ['position.place', 'confirm.profile']),
+    db.from('audit_documents').select(DOC_COLS).in('run_id', ids).in('name', RESULT_NAMES),
+    db.from('audit_documents').select(DOC_COLS).in('run_id', ids).in('kind', RESULT_KINDS),
   ]);
+  if (byName.error) throw byName.error;
+  if (byKind.error) throw byKind.error;
+  const all = [...(byName.data ?? []), ...(byKind.data ?? []), ...(docs.data ?? [])] as DocRow[];
+  const held = [...new Map(all.map(d => [d.id, d])).values()].sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''))).map(asData);
   if (steps.error) throw steps.error;
   if (docs.error) throw docs.error;
   if (answers.error) throw answers.error;
-  return { run, steps: (steps.data ?? []) as StepRow[], docs: ((docs.data ?? []) as DocRow[]).map(asData), answers: (answers.data ?? []) as AnswerRow[] };
+  return { run, steps: (steps.data ?? []) as StepRow[], docs: ((docs.data ?? []) as DocRow[]).map(asData), answers: (answers.data ?? []) as AnswerRow[], held };
 }
 
 /** the client's newest 20 runs, the newest first */
@@ -45,7 +54,7 @@ async function runIds(ws: string, db: Reader): Promise<string[]> {
 export async function readStepFacts(ws: string, steps: string[] = AXIS_STEPS, db: Reader = supabase): Promise<(StepFact & { run_id: string })[]> {
   const ids = await runIds(ws, db);
   if (!ids.length) return [];
-  const got = await db.from('audit_run_steps').select('run_id,step,state,skip_reason,detail').in('run_id', ids).in('step', steps);
+  const got = await db.from('audit_run_steps').select('run_id,step,state,skip_reason,detail,finished_at').in('run_id', ids).in('step', steps);
   if (got.error) throw got.error;
   return ((got.data ?? []) as (StepFact & { run_id: string })[]).slice().sort((a, b) => ids.indexOf(a.run_id) - ids.indexOf(b.run_id));
 }

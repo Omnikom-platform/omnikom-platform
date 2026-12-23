@@ -43,7 +43,7 @@ describe('railEntry', () => {
     const e = real.railEntry(row('c1', 'Alpha Test', 1, 'demand'));
     expect(e.name).toBe('Alpha Test');
     expect(e.score).toBe('1%');
-    expect(e.detail).toBe('First break: demand');
+    expect(e.detail).toBe('First thing missing: what people search');
   });
   it('a scored client with no break says so in words', () => {
     const e = real.railEntry(row('c2', 'Bravo Test', 62, null));

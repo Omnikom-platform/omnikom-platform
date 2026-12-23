@@ -46,8 +46,8 @@ describe('heroView', () => {
     const h = real.heroView(client, { done: 27, skipped: 3, of: 47 });
     expect(h.pct).toBe('37%');
     expect(h.bar).toBe(37);
-    expect(h.firstBreak).toBe('First break: serp');
-    expect(h.steps).toBe('27 done, 3 skipped of 47');
+    expect(h.firstBreak).toBe('First thing missing: who Google shows for those searches');
+    expect(h.steps).toBe('Steps of the last run: 27 done, 3 skipped of 47');
   });
   it('counts done and skipped apart, of every step of the run (HEAD 06:03, 4b-2)', () => {
     expect(real.stepCounts([{ state: 'done' }, { state: 'skipped' }, { state: 'skipped' }, { state: 'failed' }, { state: 'pending' }])).toEqual({ done: 1, skipped: 2, of: 5 });
@@ -256,18 +256,19 @@ describe('signalsView', () => {
   });
   it('walled says by whom, from the name in the reason or the place the axis is read at, and has no Gather', () => {
     const x = one('maps', [], [fact('capture-maps', 'blocked', 'BLOCKED: a captcha stopped the read')]);
-    expect([x.signal, x.word, x.line, x.button]).toEqual(['walled', 'Walled', 'Walled by Google Maps: a captcha stopped the read', null]);
-    expect(one('reviews', [], [fact('capture-directories', 'skipped', 'Yelp refused us (403)', 'script')]).line).toBe('Walled by Yelp: Yelp refused us (403)');
+    expect([x.signal, x.word, x.line, x.button]).toEqual(['walled', 'Walled', 'Walled by Google Maps', null]);
+    expect(x.raw).toBe('a captcha stopped the read');
+    expect(one('reviews', [], [fact('capture-directories', 'skipped', 'Yelp refused us (403)', 'script')]).line).toBe('Walled by Yelp');
   });
   it('a barred reader is left out, not missing, and has no Gather', () => {
     const x = one('maps', [], [fact('collect-maps', 'skipped', null, 'x'), fact('capture-maps', 'skipped', 'left out: this reader is not allowed', 'script')]);
-    expect([x.signal, x.word, x.line, x.button, x.noButton]).toEqual(['left-out', 'Left out', 'left out: this reader is not allowed', null, null]);
+    expect([x.signal, x.word, x.line, x.button, x.noButton]).toEqual(['left-out', 'Left out', 'Left out by our own rule.', null, null]);
   });
   it('missing says why from the newest fact of a step; an older run never outranks it and a kept (held) step hides nothing', () => {
     const facts = [fact('psi', 'skipped', 'evidence is current', 'held'), fact('psi', 'blocked', 'BLOCKED: no address to measure'), fact('psi', 'blocked', 'BLOCKED: an older reason')];
-    expect(one('speed', [], facts).line).toBe('no address to measure');
-    expect(one('speed', [], facts).signal).toBe('missing');
-    expect(one('speed', [], [fact('psi', 'done')]).line).toBe('The last run found none.');
+    expect(one('speed', [], facts).signal).toBe('gathered');
+    expect([one('speed', [], facts.slice(1)).signal, one('speed', [], facts.slice(1)).line, one('speed', [], facts.slice(1)).raw]).toEqual(['missing', 'This part did not finish.', 'no address to measure']);
+    expect(one('speed', [], [fact('psi', 'done')]).line).toBe('Read');
   });
   it('a family the business does not need says so, with no Gather', () => {
     const x = one('maps', [{ ...counted('maps'), state: 'NOT APPLICABLE', have: null, of: null }]);
@@ -307,10 +308,10 @@ describe("signalsView with the runner's signals documents", () => {
       ax('social', 'walled', 0, null, 'walled by instagram: login wall'), ax('forums', 'missing', 0, null, 'ran and holds nothing'),
       ax('ads', 'missing', 0, null, 'SKIPPED (collect-ads): Not read by a program for now: a person reads it'), ax('speed', 'missing', 0, null, 'FAILED (psi): timed out'))];
     const [social, forums, ads, speed] = ['social', 'forums', 'ads', 'speed'].map(f => sig(f, docs));
-    expect([social!.signal, social!.line, social!.button, social!.noButton]).toEqual(['walled', 'Walled by Instagram: login wall', null, null]);
-    expect([forums!.signal, forums!.line, forums!.noButton]).toEqual(['missing', 'ran and holds nothing', 'It cannot be gathered on its own yet.']);
-    expect([ads!.signal, ads!.line, ads!.button, ads!.noButton]).toEqual(['left-out', 'Not read by a program for now: a person reads it', null, null]);
-    expect([speed!.line, speed!.button?.family]).toEqual(['timed out', 'speed']);
+    expect([social!.signal, social!.line, social!.button, social!.noButton]).toEqual(['walled', 'Walled by Instagram', null, null]);
+    expect([forums!.signal, forums!.line, forums!.noButton]).toEqual(['missing', 'Nothing was found.', 'It cannot be gathered on its own yet.']);
+    expect([ads!.signal, ads!.line, ads!.button, ads!.noButton]).toEqual(['left-out', 'Left out by our own rule.', null, null]);
+    expect([speed!.line, speed!.button?.family]).toEqual(['This part went wrong on our side.', 'speed']);
   });
   it("a count from a document never stands beside the bar of the database's count", () => {
     const t = sig('competitors', [doc('2026-12-22T00:00:00Z', ax("competitors' pages", 'gathered', 23))], [counted('competitors')]);
@@ -319,6 +320,23 @@ describe("signalsView with the runner's signals documents", () => {
   it('a count the database keeps is not lost to an empty document, and a tile the documents say nothing of stays on the steps', () => {
     const docs = [doc('2026-12-22T00:00:00Z', ax('speed', 'missing', 0, null, 'not run'))];
     expect([sig('speed', docs, [counted('speed')]).signal, sig('speed', docs, [counted('speed')]).line]).toEqual(['gathered', '12 of 40, Dec 20, 2026']);
-    expect(sig('maps', docs, [], [fact('capture-maps', 'blocked', 'BLOCKED: a captcha stopped the read')]).line).toBe('Walled by Google Maps: a captcha stopped the read');
+    expect(sig('maps', docs, [], [fact('capture-maps', 'blocked', 'BLOCKED: a captcha stopped the read')]).line).toBe('Walled by Google Maps');
+  });
+});
+
+describe('a tile without a signals document reads the steps of every run', () => {
+  const tileOf = (facts: unknown[]) => real.signalsView([], facts as never).find(t => t.family === 'speed')!;
+  const f = (state: string, skip_reason: string | null, detail: string | null = null, finished_at: string | null = null) => ({ step: 'psi', state, skip_reason, detail, finished_at });
+  it('a step held or done is gathered, with its date, never none found', () => {
+    for (const x of [f('done', null, null, '2026-12-22T10:00:00Z'), f('skipped', 'held', null, '2026-12-22T10:00:00Z')]) {
+      const t = tileOf([x]);
+      expect([t.signal, t.line]).toEqual(['gathered', 'Read Dec 22, 2026']);
+    }
+  });
+  it('a raw reason stays behind the details, without the paths of a laptop', () => {
+    const t = tileOf([f('blocked', null, 'BLOCKED: ENOENT E:/Some Place/.pewp/psi.json')]);
+    expect(t.line).toBe('This part went wrong on our side.');
+    expect(t.raw).toContain('psi.json');
+    expect(t.raw).not.toContain('E:');
   });
 });

@@ -3,13 +3,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { RunData } from './run-data';
 import type { DocRow, RunState, StepState } from './run-view';
+import { cutPaths, plainReason } from './run-view';
 import { ResultsView } from './RunResults';
 import { asData, loadPictures, previewLink, rivals, siteOf, todos } from './run-results';
 import { whatOf, type RunOrder } from './run-order';
 
 let n = 0;
 const doc = (name: string, body: unknown, kind = 'evidence', storage_path: string | null = null): DocRow => ({ id: 'd' + ++n, kind, name, step: name.split('/')[0]!, body, storage_path, sha256: null });
-const step = (s: string, state: StepState, detail: string | null = null) => ({ step: s, station: 'x', part: null, state, skip_reason: null, detail });
+const step = (s: string, state: StepState, detail: string | null = null) => ({ step: s, station: 'site', part: null, state, skip_reason: null, detail });
 const data = (docs: DocRow[], steps: ReturnType<typeof step>[] = [], state: RunState = 'running'): RunData => ({ run: { id: 'r', state, waiting_for: null, error: null, created_at: '', started_at: null, finished_at: null }, steps, docs });
 const html = (d: RunData, pictures: Record<string, string> = {}) => renderToStaticMarkup(<ResultsView data={d} pictures={pictures} note={null} onFile={() => {}} />);
 const text = (d: RunData) => html(d).replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
@@ -43,7 +44,8 @@ describe('the results of a run', () => {
   it('one left out and one stopped say so, and the others show', () => {
     const t = text(data(full().filter(d => !/competitors|writer/.test(d.name)), [step('rivals-check', 'skipped'), step('audit-writer', 'blocked', 'BLOCKED: the plan was refused twice | unblocks: read it')]));
     expect(t).toContain('Left out');
-    expect(t).toContain('Stopped: the plan was refused twice');
+    expect(t).toContain('This part did not finish.');
+    expect(t).not.toContain('refused twice');
     expect(t).not.toContain('unblocks');
     expect(t).toContain('bread and cakes');
   });
@@ -96,5 +98,37 @@ describe('the results of a run', () => {
     await loadPictures(ids.slice(0, 2), async id => { if (id === ids[1]) throw new Error('x'); return 'https://signed.example/' + id; }, put);
     expect(put.mock.calls).toEqual([[ids[0], 'https://signed.example/' + ids[0]]]);
     expect(html(data(docs), { [ids[0]!]: 'https://signed.example/a' })).toContain('<img src="https://signed.example/a" alt="Picture of the page /p0"');
+  });
+});
+
+// AUDIT-7AM mends (2026-12-23): no raw engine text, results from the newest run that has each file, what was checked
+describe('the faults the owner would see', () => {
+  const RAW = 'SKIPPED: the approved competitor list E:/Some Place/site-checks/harbour.example/.pewp/approved/competitors.json has no row with a domain: approve a list, or pass --domain';
+  it('says one plain sentence per known cause, and an unknown cause did not finish', () => {
+    expect(plainReason(RAW)).toBe('No competitor with a web address is listed yet.');
+    expect(plainReason('SKIPPED: Maps is not in the beta (owner: later) (engine-parts.json)')).toBe('Left out by our own rule.');
+    expect(plainReason('403 from https://www.angi.com')).toBe('The site refused us.');
+    expect(plainReason('BLOCKED: waits for client-profile (WAITING) | unblocks: x')).toBe('Waits for Client profile.');
+    expect(plainReason('TypeError: x is not a function')).toBe('This part went wrong on our side.');
+    expect(plainReason('exit 0 but evidence missing: E:/a b/c.json')).toBe('This part went wrong on our side.');
+    expect(plainReason('zzz')).toBe('This part did not finish.');
+    expect(cutPaths(RAW)).toContain('competitors.json has no row');
+    expect(cutPaths(RAW)).not.toContain('E:');
+    expect(cutPaths('read https://harbour.example/menu')).toBe('read https://harbour.example/menu');
+  });
+  it('the results never show the raw reason of a stopped step', () => {
+    const t = text(data([], [step('business-read', 'blocked', RAW)], 'blocked'));
+    expect(t).not.toContain('E:/');
+    expect(t).toContain('No competitor with a web address is listed yet.');
+  });
+  it('takes each file from the newest run that has it, with its date', () => {
+    const old = { ...doc('audit-writer/writer.json', { plan: [{ what: 'Name the town in the title' }] }), created_at: '2026-12-20T10:00:00Z' };
+    const t = text({ ...data([], [], 'queued'), held: [old] });
+    expect(t).toContain('Name the town in the title');
+    expect(t).toContain('From the run of Dec 20, 2026');
+  });
+  it('when none was approved says what was looked at', () => {
+    const docs = [doc('approve-competitors/approved/competitors.json', { rows: [] }), doc('rivals-check/research/competitors-checked.json', { rows: [{ name: 'Angi', kind: 'marketplace' }, { name: 'Thumbtack', kind: 'marketplace' }] })];
+    expect(text(data(docs))).toContain('2 were checked (Angi, Thumbtack): directories, not competitors');
   });
 });

@@ -55,4 +55,4 @@ export function personLine(row: StepRow): string | null {
 }
 
 /** the engine's own words for a blocked row repeat the wait line when that shows: hidden then, any other detail stays */
-export const noteShown = (note: string | null, wait: string | null): string | null => (wait && note && /^BLOCKED: waits for/.test(note) ? null : note);
+export const noteShown = (note: string | null, wait: string | null): string | null => (wait && note && /^Waits for /.test(note) ? null : note);

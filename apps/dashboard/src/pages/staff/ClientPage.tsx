@@ -13,6 +13,7 @@ import { canGather, WORDS } from './parts-view';
 import { readRun, readSignalDocs, readStepFacts } from './run-data';
 import { clientTabs } from './client-tabs';
 import { gatherAllView, heroView, pressGatherAll, pressGatherTile, signalsView, toggleTile, TILE_WORDS, HERO_WORDS, SIGNAL_LINES, stepCounts } from './client-page-view';
+import { cutPaths, PLAIN } from './run-view';
 import { RAIL_WORDS, railEntry, railOrder, type RailRow } from './rail-view';
 import css from './ClientPage.module.css';
 
@@ -132,7 +133,12 @@ export function ClientPage() {
                   {x.button ? <button type="button" className={css.tileGather} disabled={running} aria-label={x.button.name} data-plan="DP-1.7-29" onClick={() => pressTile(x.button!.family)}>{x.button.label}</button> : null}
                   {x.noButton ? <p className={css.more} data-plan="DP-1.7-29">{x.noButton}</p> : null}
                   {queued?.family === x.family ? <p role="status" className={css.line} data-plan="DP-1.7-29">{queued.text}</p> : null}
-                  {x.open ? <div className={css.detail}>{[...x.lines, x.fixedBy.text].map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}</div> : null}
+                  {x.open ? (
+                    <details className={css.detail}>
+                      <summary data-plan="DP-1.7-26">{PLAIN.details}</summary>
+                      {[x.raw, ...x.lines.map(cutPaths), x.fixedBy.text].filter(Boolean).map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}
+                    </details>
+                  ) : null}
                 </li>
               ))}
             </ul>

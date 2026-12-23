@@ -1,7 +1,7 @@
 // The results of a run in words, at the top of the run screen (DP-1.7-30): who the business is, its competitors, what to do, the PDF and the site.
 // Plain functions of the run's rows. Nothing is invented: a field that is not there is left out, and a part that is not there yet says why.
 import { t } from '../../plan';
-import { stepLabel, type DocRow, type RunRow, type StepRow } from './run-view';
+import { plainReason, stepLabel, type DocRow, type RunRow, type StepRow } from './run-view';
 
 /** the one table of what each part reads: document names (the run writer's <step>/<path>) and kinds, and the step each part waits for */
 export const FILES = {
@@ -27,6 +27,8 @@ export const WORDS = {
   leftOut: t('DP-1.7-30', 'Left out'), kept: t('DP-1.7-30', 'Kept from an earlier run and not sent again'), stopped: t('DP-1.7-30', 'Stopped:'),
   noResult: t('DP-1.7-30', 'The step ended and sent no result'), before: t('DP-1.7-30', 'Not made: the run stopped before this step'), notMade: t('DP-1.7-30', 'Not made by this run'),
   waits: t('DP-1.7-30', 'Waits for'), waitsSite: t('DP-1.7-30', 'Waits for the site to be built'),
+  from: t('DP-1.7-30', 'From the run of'), wasChecked: t('DP-1.7-30', 'was checked'), wereChecked: t('DP-1.7-30', 'were checked'),
+  directories: t('DP-1.7-30', 'directories, not competitors'), noneKept: t('DP-1.7-30', 'none was kept'),
   getPdf: t('DP-1.7-30', 'Get the file'), getSite: t('DP-1.7-30', 'Get the site files'), openSite: t('DP-1.7-30', 'Open the site'),
   onePage: t('DP-1.7-30', 'page'), pages: t('DP-1.7-30', 'pages'), picture: t('DP-1.7-30', 'Picture of the page'), noLink: t('DP-1.7-30', 'The file link could not be made'),
 };
@@ -64,8 +66,7 @@ export function partStatus(step: string, run: RunRow, steps: StepRow[]): string 
   const s = steps.find(x => x.step === step);
   if (s?.state === 'skipped') return s.skip_reason === 'held' ? WORDS.kept : WORDS.leftOut;
   if (s?.state === 'blocked' || s?.state === 'failed') {
-    const why = (s.detail ?? '').replace(/^BLOCKED:\s*/, '').split('|')[0]!.split(';')[0]!.trim();
-    return WORDS.stopped + ' ' + (why || stepLabel(step));
+    return s.detail ? plainReason(s.detail) : WORDS.stopped + ' ' + stepLabel(step);
   }
   if (s?.state === 'done') return WORDS.noResult;
   if (run.state === 'failed' || run.state === 'cancelled' || run.state === 'blocked') return WORDS.before;
@@ -113,6 +114,30 @@ export function rivals(docs: DocRow[]): Rival[] | null {
     const note = str(r.note).split('; ').filter(p => !p.startsWith('state ')).join('; ');
     return { name: str(r.name) || str(r.handle) || str(r.domain), site: str(r.domain) || str(r.site) || str(r.url) || null, why: str(r.why) || note || null, state: state ? STATES[state] ?? idWords(state) : null };
   }).filter(r => r.name);
+}
+
+/** none was approved: how many were looked at, their names and what they were; null when nothing was checked */
+export function lookedAt(docs: DocRow[]): string | null {
+  const rows = rowsOf(bodies(docs, FILES.checked)[0] ?? {});
+  const names = rows.map(r => str(r.name) || str(r.domain)).filter(Boolean);
+  if (!names.length) return null;
+  const all = rows.every(r => /marketplace|director|aggregator/i.test(str(r.kind)));
+  return names.length + ' ' + (names.length === 1 ? WORDS.wasChecked : WORDS.wereChecked) + ' (' + names.slice(0, 6).join(', ') + '): ' + (all ? WORDS.directories : WORDS.noneKept);
+}
+const DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
+/** "From the run of <day>" for the file a part shows; null when the part has no dated file */
+export function fromRun(d: DocRow | null | undefined): string | null {
+  const at = d?.created_at ? new Date(d.created_at) : null;
+  return at && !Number.isNaN(at.getTime()) ? WORDS.from + ' ' + DAY.format(at) : null;
+}
+export function partFiles(docs: DocRow[]) {
+  const first = (names: readonly string[]) => names.map(n => named(docs, n)).find(Boolean);
+  return {
+    who: [...docs].reverse().find(d => ([...FILES.business, ...FILES.read] as string[]).includes(d.name)),
+    competitors: first(FILES.competitors),
+    todo: FILES.todo.map(n => named(docs, n)).find(d => d && list(obj(d.body).plan).length),
+    site: kindOf(docs, KINDS.site),
+  };
 }
 
 export interface Todo { what: string; why: string | null; page: string | null }

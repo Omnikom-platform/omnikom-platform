@@ -9,7 +9,7 @@ import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { useRun, type RunData } from './run-data';
 import { makeApprover, runCalls } from './run-calls';
-import { WORDS, plainFiles, planLinks, approvalFor, approveGate, bodyText, controls, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
+import { WORDS, plainFiles, planLinks, approvalFor, approveGate, bodyText, controls, cutPaths, PLAIN, needOf, openKey, countSteps, countsLine, bodyLines, failedLine, runReason, stepLabel, nothingLine, nothingToRun, docName, groupDocs, runWord, stepView, type DocRow } from './run-view';
 import { ProfileConfirm } from './ProfileConfirm';
 import { RunResults } from './RunResults';
 import order from 'virtual:run-order';
@@ -40,10 +40,10 @@ function doc(d: DocRow, onFile: (id: string) => void) {
       {d.storage_path ? (
         <button type="button" className={css.file} data-plan="DP-1.7-17" onClick={() => onFile(d.id)}>{WORDS.getFile}</button>
       ) : (
-        typeof d.body === 'string' ? <pre className={css.body} data-plan="DP-1.7-17">{d.body}</pre> : (
+        typeof d.body === 'string' ? <pre className={css.body} data-plan="DP-1.7-17">{cutPaths(d.body)}</pre> : (
           <div className={css.body}>
-            {bodyLines(d.body).length ? <ul className={css.lines} data-lines="">{bodyLines(d.body).map((l, i) => <li key={i} data-plan="DP-1.7-17">{l}</li>)}</ul> : null}
-            <details data-plan="DP-1.7-17"><summary data-plan="DP-1.7-17">{WORDS.showData}</summary><pre className={css.raw}>{bodyText(d.body)}</pre></details>
+            {bodyLines(d.body).length ? <ul className={css.lines} data-lines="">{bodyLines(d.body).map((l, i) => <li key={i} data-plan="DP-1.7-17">{cutPaths(l)}</li>)}</ul> : null}
+            <details data-plan="DP-1.7-17"><summary data-plan="DP-1.7-17">{WORDS.showData}</summary><pre className={css.raw}>{cutPaths(bodyText(d.body))}</pre></details>
           </div>
         )
       )}
@@ -61,6 +61,23 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
   const need = needOf(run, steps, places.length > 0 ? places.filter(p => !p.confirmed).length : undefined);
   const planned = approval ? planLinks(approval, docs) : [];
   const shown = docs.filter(d => d.id !== approval?.doc?.id && !planned.includes(d));
+  const OPEN = ['waiting_person', 'waiting_claude', 'failed', 'blocked'];
+  const open = steps.filter(s => OPEN.includes(s.state));
+  const team = steps.map(s => ({ step: s.step, what: whatOf(s, order), raw: /^NEEDS-INPUT/.test(s.detail ?? '') ? null : s.detail ?? s.skip_reason })).filter(x => x.what || x.raw);
+  const line = (s: RunData['steps'][number]) => {
+    const v = stepView(s), wait = waitsFor(s, steps, order), person = personLine(s);
+    return (
+      <li key={s.step} className={css.line} data-step={s.step} data-state={s.state}>
+        <span className={css.name}>{stepLabel(s.step)}</span>
+        {v.kind === 'pill'
+          ? <span className={css.pill} data-pill="" data-plan="DP-1.7-16">{v.label}{noteShown(v.note, wait) ? <span className={css.muted}>{noteShown(v.note, wait)}</span> : null}</span>
+          : <span data-plan="DP-1.7-16">{v.label}</span>}
+        {v.kind === 'plain' && v.note ? <span className={css.reason} data-reason="">{v.note}</span> : null}
+        {wait ? <span className={css.reason} data-waits-for={wait} data-plan="DP-1.7-16">{waitsLine(wait)}</span> : null}
+        {person ? <span className={css.reason} data-person="" data-plan="DP-1.7-16">{person}</span> : null}
+      </li>
+    );
+  };
   return (
     <section className={css.run}>
       <div className={css.bar}>
@@ -74,7 +91,9 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
           {nothingToRun(run, steps) !== null ? <p className={css.muted} data-nothing="" data-plan="DP-1.7-14">{nothingLine(nothingToRun(run, steps)!)}</p> : null}
           {failedLine(run, steps) ? <p role="alert" data-plan="DP-1.7-14">{failedLine(run, steps)}</p> : null}
           {run.error ? <p className={css.muted} data-plan="DP-1.7-14">{runReason(run.error).headline}</p> : null}
-          {run.error && runReason(run.error).raw !== null ? <p className={css.rawReason} data-raw-reason="">{runReason(run.error).raw}</p> : null}
+          {run.error && runReason(run.error).raw !== null ? (
+            <details className={css.team}><summary data-plan="DP-1.7-14">{PLAIN.details}</summary><p className={css.rawReason} data-raw-reason="">{cutPaths(runReason(run.error).raw!)}</p></details>
+          ) : null}
           {c.resume ? (
             <div className={css.wait} data-wait="person">
               {need ? <p data-need="" data-plan="DP-1.7-14">{need}</p> : null}
@@ -105,31 +124,35 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
           <h2 data-plan="DP-1.7-16">{WORDS.stepsHeading}</h2>
           {steps.length === 0 ? <p data-plan="DP-1.7-16">{WORDS.noSteps}</p> : (
             <>
-              <p className={css.muted} data-counts="" data-plan="DP-1.7-16">{countsLine(counts)}</p>
-              {groupByStation(steps, order).map(g => (
-                <div key={g.station} className={css.group} data-station={g.station}>
-                  <h3 className={css.groupHead} data-plan="DP-1.7-16">{(g.what ?? stepLabel(g.station)).replace(/^./, c => c.toUpperCase())}</h3>
+              {open.length ? <ul className={css.list} data-open="">{open.map(line)}</ul> : null}
+              <details className={css.team} data-steps="">
+                <summary data-plan="DP-1.7-16">{PLAIN.show + ' ' + steps.length + ' ' + PLAIN.steps}</summary>
+                <p className={css.muted} data-counts="" data-plan="DP-1.7-16">{countsLine(counts)}</p>
+                {groupByStation(steps.filter(s => !OPEN.includes(s.state)), order).map(g => (
+                  <div key={g.station} className={css.group} data-station={g.station}>
+                    <h3 className={css.groupHead} data-plan="DP-1.7-16">{(g.what ?? stepLabel(g.station)).replace(/^./, c => c.toUpperCase())}</h3>
+                    <ul className={css.list}>{g.rows.map(line)}</ul>
+                  </div>
+                ))}
+              </details>
+              {team.length ? (
+                <details className={css.team} data-team="">
+                  <summary data-plan="DP-1.7-16">{PLAIN.details}</summary>
                   <ul className={css.list}>
-                    {g.rows.map(s => {
-                      const v = stepView(s), what = whatOf(s, order), wait = waitsFor(s, steps, order), person = personLine(s);
-                      return (
-                        <li key={s.step} className={css.line} data-step={s.step} data-state={s.state}>
-                          <span className={css.name}>{stepLabel(s.step)}</span>
-                          {v.kind === 'pill'
-                            ? <span className={css.pill} data-pill="" data-plan="DP-1.7-16">{v.label}{noteShown(v.note, wait) ? <span className={css.muted}>{noteShown(v.note, wait)}</span> : null}</span>
-                            : <span data-plan="DP-1.7-16">{v.label}</span>}
-                          {v.kind === 'plain' && v.note ? <span className={css.reason} data-reason="">{v.note}</span> : null}
-                          {what ? <span className={css.reason} data-what="">{plainFiles(what)}</span> : null}
-                          {wait ? <span className={css.reason} data-waits-for={wait} data-plan="DP-1.7-16">{waitsLine(wait)}</span> : null}
-                          {person ? <span className={css.reason} data-person="" data-plan="DP-1.7-16">{person}</span> : null}
-                        </li>
-                      );
-                    })}
+                    {team.map(x => (
+                      <li key={x.step} className={css.line}>
+                        <span className={css.name}>{stepLabel(x.step)}</span>
+                        {x.what ? <span className={css.reason} data-what="">{cutPaths(plainFiles(x.what))}</span> : null}
+                        {x.raw ? <span className={css.reason} data-raw="">{cutPaths(x.raw)}</span> : null}
+                      </li>
+                    ))}
                   </ul>
-                </div>
-              ))}
+                </details>
+              ) : null}
             </>
           )}
+          <details className={css.team} data-docs="">
+          <summary data-plan="DP-1.7-17">{PLAIN.details}</summary>
           {docs.length > 0 && shown.length === 0 ? null : <h2 data-plan="DP-1.7-17">{WORDS.docsHeading}</h2>}
           {docs.length === 0 ? <p data-plan="DP-1.7-17">{WORDS.noDocs}</p> : groupDocs(shown).map(g => (
             <div key={g.step ?? '(run)'} className={css.group} data-group={g.step ?? ''}>
@@ -137,6 +160,7 @@ export function RunView({ data, note, busy, onRun, onResume, onFile, opened = ne
               <ul className={css.list}>{g.docs.map(d => doc(d, onFile))}</ul>
             </div>
           ))}
+          </details>
         </>
       )}
     </section>

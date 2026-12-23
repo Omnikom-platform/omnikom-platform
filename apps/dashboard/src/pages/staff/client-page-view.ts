@@ -2,6 +2,7 @@
 // Pure: no React, no router. The page has ONE gather button (job 9's makeGatherer, queue_run kind 'missing'); a short tile also carries its own Gather of one family (GATHER-PER-FAMILY), through the same makeGatherer.
 // DP-1.7-25 (hero), DP-1.7-26 (tiles), DP-1.7-28 (the button), DP-1.7-29 (a tile's Gather) in docs/blueprint/16-DESIGN-PARTS.md carry every word below.
 import { t } from '../../plan';
+import { cutPaths, PLAIN, plainReason } from './run-view';
 import { canGather, makeGatherer, type ActiveRun, type BoardPart, type QueueRun } from './parts-view';
 
 export interface ClientScore { pct: number; firstBreak: string | null }
@@ -12,7 +13,8 @@ export const HERO_WORDS = {
   score: t('DP-1.7-25', 'Completion score'),
   noScore: t('DP-1.7-25', 'No score yet'),
   noBreak: t('DP-1.7-25', 'No break'),
-  firstBreak: t('DP-1.7-25', 'First break'),
+  firstBreak: t('DP-1.7-25', 'First thing missing'),
+  steps: t('DP-1.7-25', 'Steps of the last run'),
   noRun: t('DP-1.7-25', 'No audit run yet'),
   done: t('DP-1.7-25', 'done'),
   skipped: t('DP-1.7-25', 'skipped'),
@@ -41,9 +43,15 @@ export function stepCounts(steps: { state: string }[]): Steps | null {
 export interface Hero { pct: string | null; bar: number | null; firstBreak: string | null; steps: string }
 /** the hero: the score, its bar, the first break and the steps run. No score is no number, never 0%. */
 export function heroView(client: ClientScore | null, steps: Steps | null): Hero {
-  const stepsLine = steps ? `${steps.done} ${HERO_WORDS.done}, ${steps.skipped} ${HERO_WORDS.skipped} ${TILE_WORDS.of} ${steps.of}` : HERO_WORDS.noRun;
+  const stepsLine = steps ? `${HERO_WORDS.steps}: ${steps.done} ${HERO_WORDS.done}, ${steps.skipped} ${HERO_WORDS.skipped} ${TILE_WORDS.of} ${steps.of}` : HERO_WORDS.noRun;
   if (!client) return { pct: null, bar: null, firstBreak: null, steps: stepsLine };
-  return { pct: `${client.pct}%`, bar: client.pct, firstBreak: client.firstBreak ? `${HERO_WORDS.firstBreak}: ${client.firstBreak}` : HERO_WORDS.noBreak, steps: stepsLine };
+  return { pct: `${client.pct}%`, bar: client.pct, firstBreak: client.firstBreak ? `${HERO_WORDS.firstBreak}: ${breakWords(client.firstBreak)}` : HERO_WORDS.noBreak, steps: stepsLine };
+}
+
+/** the family the database names as the first break, in the words of its tile */
+export function breakWords(family: string): string {
+  const words = AXES.find(a => a.family === family)?.words;
+  return words ? words.charAt(0).toLowerCase() + words.slice(1) : family.replace(/-/g, ' ');
 }
 
 export interface Tile {
@@ -124,7 +132,7 @@ export const AXES: Axis[] = [
 ];
 
 /** one step of one run, the newest run first (run-data.ts readStepFacts) */
-export interface StepFact { step: string; state: string; skip_reason: string | null; detail: string | null }
+export interface StepFact { step: string; state: string; skip_reason: string | null; detail: string | null; finished_at?: string | null }
 /** one axis of a run's signals document, and the document (run_document kind 'signals', the runner's signals.json) */
 export interface SignalAxis { axis: string; state: 'gathered' | 'walled' | 'missing'; count: number; date: string | null; reason: string | null }
 export interface SignalDoc { at: string; axes: SignalAxis[] }
@@ -154,6 +162,11 @@ function newestOf(steps: string[], facts: StepFact[]): StepFact[] {
   const seen = new Map<string, StepFact>();
   for (const f of facts) if (steps.includes(f.step) && !seen.has(f.step) && SETTLED.includes(f.state) && f.skip_reason !== 'held') seen.set(f.step, f);
   return [...seen.values()];
+}
+/** the newest step of any run that holds this axis: done (not in part), else kept from an earlier run; a plan or an approval holds no data */
+function holding(axis: Axis, facts: StepFact[]): StepFact | undefined {
+  const mine = facts.filter(f => axis.steps.includes(f.step) && !/^approve-|-plan$|^ai-(prompt|lock)$/.test(f.step));
+  return mine.find(f => f.state === 'done' && !/^(PARTIAL|BLOCKED)/.test(f.detail ?? '')) ?? mine.find(f => f.state === 'skipped' && f.skip_reason === 'held');
 }
 const reasonOf = (f: StepFact): string => (f.detail ?? f.skip_reason ?? '').replace(/^(BLOCKED|PARTIAL):\s*/, '');
 const wallName = (reason: string, by: string): string => (/google maps/i.test(reason) ? t('DP-1.7-26', 'Google Maps') : [['Google', /google/i], ['Bing', /bing/i], ['Yelp', /yelp/i], ['Zillow', /zillow/i], ['Facebook', /facebook/i], ['Instagram', /instagram/i]].find(([, re]) => (re as RegExp).test(reason))?.[0] as string | undefined) ?? by;
@@ -189,7 +202,7 @@ function heldSignals(axis: Axis, docs: SignalDoc[]) {
 }
 
 export interface SignalTile extends Tile {
-  words: string; signal: Signal; word: string; line: string; more: string | null;
+  words: string; signal: Signal; word: string; line: string; more: string | null; raw: string | null;
   button: null | { family: string; label: string; name: string }; noButton: string | null;
 }
 
@@ -204,7 +217,8 @@ export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[]
     const barred = trouble.find(r => BARRED.test(r));
     const why = trouble.find(r => !WALL.test(r) && !BARRED.test(r));
     const held = heldSignals(axis, newestFirst);
-    let signal: Signal, line: string, more: string | null = null;
+    const has = held ? undefined : holding(axis, facts);
+    let signal: Signal, line: string, more: string | null = null, raw: string | null = null;
     if (/^NOT.APPLICABLE$/.test(row?.state ?? '')) { signal = 'not-needed'; line = SIGNAL_LINES.notNeeded; }
     else if (held && held.count > 0) {
       signal = 'gathered';
@@ -220,15 +234,20 @@ export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[]
       const by = held?.wallBy ?? (wall ? wallName(wall, axis.by) : null);
       more = by ? `${SIGNAL_LINES.lastWalled} ${by}.` : null;
     }
-    else if (held?.walled) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${held.walled}`; }
-    else if (held?.barred && !held.why) { signal = 'left-out'; line = held.barred; }
-    else if (held) { signal = 'missing'; line = held.why ?? SIGNAL_LINES.none; }
-    else if (wall) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${wallName(wall, axis.by)}: ${wall}`; }
-    else if (barred && !why) { signal = 'left-out'; line = barred; }
-    else { signal = 'missing'; line = why ?? row?.missing ?? (row || newestOf(axis.steps, facts).length ? SIGNAL_LINES.none : SIGNAL_LINES.never); }
+    else if (has) {
+      signal = 'gathered';
+      line = [SIGNAL_LINES.read, day(has.finished_at)].filter(Boolean).join(' ');
+      more = wall ? `${SIGNAL_LINES.lastWalled} ${wallName(wall, axis.by)}.` : null;
+    }
+    else if (held?.walled) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${held.wallBy ?? wallName(held.walled, axis.by)}`; raw = held.walled; }
+    else if (held?.barred && !held.why) { signal = 'left-out'; line = PLAIN.leftOut; raw = held.barred; }
+    else if (held) { signal = 'missing'; raw = held.why; line = raw ? plainReason(raw) : SIGNAL_LINES.none; }
+    else if (wall) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${wallName(wall, axis.by)}`; raw = wall; }
+    else if (barred && !why) { signal = 'left-out'; line = PLAIN.leftOut; raw = barred; }
+    else { raw = why ?? row?.missing ?? null; line = raw ? plainReason(raw) : SIGNAL_LINES.never; signal = line === PLAIN.leftOut ? 'left-out' : 'missing'; }
     const wanted = signal === 'missing' || (signal === 'gathered' && Boolean(row?.short));
     return {
-      ...tile, words: axis.words, signal, word: SIGNAL_WORDS[signal], line, more,
+      ...tile, words: axis.words, signal, word: SIGNAL_WORDS[signal], line, more, raw: raw ? cutPaths(raw) : null,
       button: wanted && axis.alone ? { family: axis.family, label: GATHER_WORD, name: `${GATHER_WORD}: ${axis.words}` } : null,
       noButton: signal === 'missing' && !axis.alone ? SIGNAL_LINES.notAlone : null,
     };

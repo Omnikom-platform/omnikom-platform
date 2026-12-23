@@ -78,3 +78,7 @@
   .primary, .file, .answer { width: 100%; }
   .wait, .approve { align-items: stretch; }
 }
+
+/* AUDIT-7AM: what is closed until asked for; the row that opens it is a full tap target */
+.team summary { cursor: pointer; min-height: 44px; padding: 12px 0; }
+.team { display: flex; flex-direction: column; gap: 12px; min-width: 0; overflow-wrap: anywhere; }

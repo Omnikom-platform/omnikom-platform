@@ -133,3 +133,7 @@
   .gatherButton { width: 100%; text-align: center; }
   .tileGather { align-self: stretch; text-align: center; }
 }
+
+/* AUDIT-7AM: the raw words of a tile stay closed until asked for */
+.detail summary { cursor: pointer; min-height: 44px; padding: 12px 0; }
+.detail { overflow-wrap: anywhere; }

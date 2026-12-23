@@ -24,8 +24,8 @@ describe('step words', () => {
     expect(new Set(labels).size).toBe(8);
   });
   it('skipped and blocked are pills with their line; the others are plain', () => {
-    expect(stepView(step('doctor', 'skipped', { skip_reason: 'no-site' }))).toMatchObject({ kind: 'pill', note: 'no-site' });
-    expect(stepView(step('doctor', 'blocked', { detail: 'the page would not load' }))).toMatchObject({ kind: 'pill', note: 'the page would not load' });
+    expect(stepView(step('doctor', 'skipped', { skip_reason: 'no-site' }))).toMatchObject({ kind: 'pill', note: 'This part did not finish.' });
+    expect(stepView(step('doctor', 'blocked', { detail: 'the page would not load' }))).toMatchObject({ kind: 'pill', note: 'This part did not finish.' });
     for (const s of ['pending', 'running', 'done', 'waiting_person', 'waiting_claude', 'failed'] as StepState[]) expect(stepView(step('doctor', s)).kind).toBe('plain');
   });
   it('seeded fault: blocked shown as failed (own words, own pill)', () => {
@@ -77,7 +77,8 @@ describe('the Run button', () => {
     for (const s of ['queued', 'running', 'waiting_person', 'waiting_claude'] as RunState[]) {
       const tree = view({ run: run(s, { waiting_for: 'the owner of the client' }) });
       expect(labelled(tree, 'Run')!.props.disabled, s).toBe(true);
-      expect(text(tree), s).toContain('A run is already going');
+      // never beside "Waiting for a person": that run is not going, it waits
+      expect(text(tree).includes('A run is already going'), s).toBe(s !== 'waiting_person');
     }
   });
   it('is also disabled while its own press is in flight, and the press calls onRun', () => {
@@ -285,7 +286,7 @@ describe('the run screen speaks words (RS2-LOOKFIX)', () => {
     const t = text(view({ run: run('failed', { error: 'no heartbeat from the worker' }), steps }));
     expect(t).toContain('The run stopped answering'); expect(t).not.toContain('heartbeat');
     const li = walk(view({ run: run('failed'), steps })).find(e => e.props['data-step'] === 'search-console')!;
-    expect(walk(li).some(e => e.props['data-reason'] !== undefined && text(e) === 'Search page did not load')).toBe(true);
+    expect(walk(li).some(e => e.props['data-reason'] !== undefined && text(e) === 'This part did not finish.')).toBe(true);
   });
   it('the page plan shows as a list of page names, never as JSON text', () => {
     const tree = view({ run: run('done'), docs });
@@ -337,22 +338,24 @@ describe('the steps by station (RUNORDER)', () => {
     expect(walk(li).filter(e => e.props['data-waits-for']).length).toBe(1);
     expect(text(li)).not.toContain('BLOCKED: waits for');
     const other = [step(dep, 'running'), step('collect-maps', 'blocked', { detail: 'no key set' })];
-    expect(text(lines(view({ run: run('running'), steps: other })).find(e => e.props['data-step'] === 'collect-maps')!)).toContain('no key set');
+    expect(text(lines(view({ run: run('running'), steps: other })).find(e => e.props['data-step'] === 'collect-maps')!)).toContain('This part did not finish.');
   });
-  it('a blocked step with no Waits for line keeps the engine BLOCKED: waits for detail (RUNORDER-2 review)', () => {
+  it('a blocked step with no Waits for line says in plain words what it waits for (RUNORDER-2 review)', () => {
     const dep = order.steps.find(x => x.id === 'collect-maps')!.dependsOn[0]!;
     const own = [step(dep, 'done'), step('collect-maps', 'blocked', { detail: 'BLOCKED: waits for ' + dep + ' (BLOCKED) | unblocks: x' })];
     const li = lines(view({ run: run('running'), steps: own })).find(e => e.props['data-step'] === 'collect-maps')!;
     expect(walk(li).filter(e => e.props['data-waits-for']).length).toBe(0);
-    expect(text(li)).toContain('BLOCKED: waits for ' + dep);
+    expect(text(li)).toContain('Waits for ');
+    expect(text(li)).not.toContain('BLOCKED');
   });
   it('a person step says what to do and which button', () => {
     const li = lines(tree).find(e => e.props['data-step'] === 'approve-business')!;
     expect(text(li)).toContain('Approve');
     expect(text(lines(tree).find(e => e.props['data-step'] === 'confirm-profile')!)).toContain('Resume');
   });
-  it('a collect-maps row shows its what line', () => {
+  it('what a step reads stands with the team details, not in its row', () => {
     const li = lines(tree).find(e => e.props['data-step'] === 'collect-maps')!;
-    expect(text(li)).toContain('Google Maps grid');
+    expect(text(li)).not.toContain('Google Maps grid');
+    expect(text(walk(tree).find(e => e.props['data-team'] !== undefined)!)).toContain('Google Maps grid');
   });
 });
