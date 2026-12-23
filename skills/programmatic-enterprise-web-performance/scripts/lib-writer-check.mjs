@@ -73,6 +73,42 @@ export const planSection = (row, sections, fixEvidence, fileTopics) => {
   return -1;
 };
 
+// WRITER-TRUTH (HEAD 2026-12-23): only what was counted is said. A "people search for X" needs X's own count, a search holds a word of the business's trade, and no number stands twice in a line or a card.
+const TYPED = /\b(buyers?|people|customers|homeowners|residents|searchers|locals)\s+(who\s+)?(\w+ly\s+|often\s+|also\s+)?(types?|typed|search(es|ed)?\s+for|googles?|look(s|ed|ing)?\s+for|asks?\s+for)\b/i;
+const COUNT_KEY = /search|volume|count|month|times|impression|click|views|asked/i;
+const LOOKED = /\b(checks?|tests?|audit|we) (looked at|looks at|examined|reviewed)\b/i;
+const PHRASE_KEY = /^(phrase|query|search|keyword|term)$/i;
+const NOT_TRADE = new Set(["and", "the", "for", "with", "near", "local", "firm", "business", "company", "service", "services", "repair", "repairs", "cleaning", "install", "installation", "replacement", "inspection", "maintenance", "general", "home", "shop", "your", "other"]);
+const words = (s) => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+export function truthLines({ pewp, answer }) {
+  const out = [], files = new Map();
+  const read = (file) => { if (!files.has(file)) { let j = null; try { j = JSON.parse(fs.readFileSync(path.join(pewp, file), "utf8").replace(/^\uFEFF/, "")); } catch { /* none */ } files.set(file, j); } return files.get(file); };
+  const business = read("approved/business.json") || read("business.json") || {};
+  const trade = new Set([business.offer, business.industry === "general" ? "" : business.industry, business.kind, business.vocabulary].flat().flatMap((x) => words(typeof x === "string" ? x : "")).filter((w) => w.length > 2 && !NOT_TRADE.has(w)).map((w) => w.replace(/s$/, "")));
+  const own = words(business.name).filter((w) => w.length > 2 && !NOT_TRADE.has(w));
+  const pointers = (s) => [...String(s).matchAll(/\{\{([^{}#]+)#([^{}]+)\}\}/g)].map((m) => {
+    const keys = m[2].trim().split(/[.[\]]+/).filter(Boolean), key = keys.pop(), holder = keys.reduce((x, k) => x?.[k], read(m[1].trim()));
+    return { raw: m[0], key, value: holder?.[key], counted: Object.entries(holder || {}).some(([k, v]) => COUNT_KEY.test(k) && Number(v) > 0) };
+  });
+  const offTrade = (p) => trade.size && PHRASE_KEY.test(p.key) && typeof p.value === "string" && words(p.value).length > 1 && !words(p.value).some((w) => trade.has(w.replace(/s$/, "")) || own.includes(w));
+  (function walk(v, at) {
+    if (Array.isArray(v)) return v.forEach((x, i) => walk(x, at + "[" + i + "]"));
+    if (isObj(v)) return Object.entries(v).forEach(([k, x]) => walk(x, at + "." + k));
+    if (typeof v !== "string") return;
+    const ps = pointers(v);
+    if (TYPED.test(v) && ps.length && !ps.some((p) => p.counted)) out.push(at + ': no count in the data for this search, so nobody is said to type or search it: write "a search we would build a page for"');
+    for (const p of ps.filter(offTrade)) out.push(at + ': the search "' + p.value + '" holds no word of the trade of this business: leave it out');
+    if (LOOKED.test(v)) out.push(at + ": this says what was looked at, which is no finding: say what was found, or leave it out");
+    if (new Set(ps.map((p) => p.raw)).size < ps.length) out.push(at + ": the same number or name stands twice in one line: say it once");
+  })(answer, "$");
+  for (const [list, key, text] of [["numbers", "value", "label"], ["have", "value", "text"]]) (Array.isArray(answer?.[list]) ? answer[list] : []).forEach((c, i) => {
+    const a = pointers(c?.[key]).map((p) => p.raw);
+    if (pointers(c?.[text]).some((p) => a.includes(p.raw))) out.push("$." + list + "[" + i + "]: the same number stands twice in one card: say it once");
+  });
+  (Array.isArray(answer?.have) ? answer.have : []).forEach((c, i) => { if (pointers(c?.value).some((p) => p.value === 0)) out.push("$.have[" + i + "]: a zero is nothing the business already has: leave this card out"); });
+  return out;
+}
+
 export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = null, fileTopics = null, gatheredStations = [] }) {
   const lines = [], say = (at, what) => { const l = at + ": " + what; if (!lines.includes(l)) lines.push(l); };
   if (!isObj(answer)) return { lines: ["$: the answer is not a JSON object"], checked: null, rows: [], pages: 0 };
@@ -138,6 +174,8 @@ export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = 
       });
     });
   }
+
+  for (const l of truthLines({ pewp, answer })) if (!lines.includes(l)) lines.push(l);
 
   // T1, T3, T5: every pointer resolves, no digit outside one
   const r = checkAnalysis({ pewp, profile, analysis: answer });

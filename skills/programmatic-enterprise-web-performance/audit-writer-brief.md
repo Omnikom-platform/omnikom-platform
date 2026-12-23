@@ -53,6 +53,14 @@ The places of the business that may be said, each with the words the program pri
 - With no mark in the list, write no rank sentence at all.
 - From a page read outside the client's area, say who shows up and the wording: the other sites, their titles, the questions, the search typed. Never the map list on it and never the client's own line on it. The report adds the line that says where those pages were read; you do not write it.
 
+## Only what was counted (a program refuses or cuts your answer when this is broken)
+- "Buyers type" or "people search for" a search stands only where the data holds a count for that search. With no count, write: a search we would build a page for.
+- Leave out of every sentence, table and chart a search that holds no word of this business's trade.
+- A listing site is never a rival. A name found only in directories is written only as: named by the directory for the search (both as pointers), never as your competitor.
+- Never print the same number twice in one line or one card, and never two numbers for one thing.
+- A part about rivals names each rival it speaks of; with no rival to name, leave the part out.
+- Say what was found, never what was looked at. A zero is never a "have" card.
+
 ## The shape of your answer
 One JSON object with exactly these keys: business, verdict, numbers, have, back, sections, plan, charts. A key outside the list, a wrong type or a count outside the bounds is refused with the JSON path.
 - business: one pointer and nothing else: the name of the business.

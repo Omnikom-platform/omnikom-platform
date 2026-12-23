@@ -21,10 +21,13 @@ export function takeOut(answer, bad, places, plain = null) {
   const keep = (l, at) => (Array.isArray(l) ? l.filter((_, i) => !hit(at + "[" + i + "]")) : l);
   const sections = (answer.sections || []).map((s, i) => ({ s, at: "$.sections[" + i + "]" }));
   // the lines that passed, sentences first (the gate and the reader took them as they stand), then a number card read as one line
-  const passed = [...sections.flatMap(({ s, at }) => s.points.map((v, j) => [at + ".points[" + j + "]", v])), ...(answer.back || []).map((v, i) => ["$.back[" + i + "]", v]), ...(answer.numbers || []).map((n, i) => ["$.numbers[" + i + "]", upper(n.label + ": " + n.value)])]
+  const passed = [...sections.flatMap(({ s, at }) => s.points.map((v, j) => [at + ".points[" + j + "]", v])), ...(answer.back || []).map((v, i) => ["$.back[" + i + "]", v]), ...(answer.numbers || []).map((n, i) => ["$.numbers[" + i + "]", String(n.label).includes(n.value) ? upper(n.label) : upper(n.label + ": " + n.value)])]
     .filter(([at, v]) => !hit(at) && FIGURE.test(v)).map(([, v]) => v);
   const mark = places.rows.find((r) => !r.stale && r.place === null) || places.rows.find((r) => !r.stale), place = mark ? "What we saw: {place:" + mark.id + "}" : null;
-  const stand = (min, max, files = null) => passed.find((v) => v.length >= min && v.length <= max && (!files || filesIn(v).some((f) => files.includes(f)))) || null;
+  const stand = (min, max, files = null, list = passed) => list.find((v) => v.length >= min && v.length <= max && (!files || filesIn(v).some((f) => files.includes(f)))) || null;
+  // WRITER-TRUTH: a verdict or a lede is the strongest fact held: what costs the business most comes first (phone speed, pages missing, reviews), then any other line
+  const rank = (v) => { const i = [/phone|load|seconds|speed|slow|[#.]ms\b/i, /no page|new page|missing|ha(s|ve) no\b/i, /review/i].findIndex((r) => r.test(v)); return i < 0 ? 3 : i; };
+  const strongest = [...passed].sort((x, y) => rank(x) - rank(y));
   const own = (at, v) => { mine.push(at); return v; };
 
   a.have = keep(a.have, "$.have");
@@ -46,12 +49,12 @@ export function takeOut(answer, bad, places, plain = null) {
     if (hit(at + ".lede")) {
       // a point of its own moves up, so that it is not printed twice; else another line that passed about the same files
       const j = t.points.length > 1 ? t.points.findIndex((v) => FIGURE.test(v) && v.length >= 20 && v.length <= 200) : -1;
-      const v = j >= 0 ? t.points.splice(j, 1)[0] : stand(20, 200, about) || (local && place) || plain?.lede(s.topic);
+      const v = j >= 0 ? t.points.splice(j, 1)[0] : stand(20, 200, about, strongest) || (local && place) || plain?.lede(s.topic);
       if (!v) { drop.add(i); continue; }
       t.lede = own(at + ".lede", v);
     }
   }
-  if (hit("$.verdict")) { const v = stand(20, 140) || place || plain?.verdict; if (!v) return null; a.verdict = own("$.verdict", v); }
+  if (hit("$.verdict")) { const v = stand(20, 140, null, strongest) || place || plain?.verdict; if (!v) return null; a.verdict = own("$.verdict", v); }
   // a section nothing true is left for goes whole, with its charts (no rival read: no word on what rivals do); the paths after it move up
   const dropped = [...drop].map((i) => sections[i].s.topic);
   if (drop.size) {
