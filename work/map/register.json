@@ -3707,10 +3707,13 @@
    "run": null,
    "code": [
     "skills/programmatic-enterprise-web-performance/scripts/lib-model.mjs",
-    "skills/programmatic-enterprise-web-performance/schemas/models.json"
+    "skills/programmatic-enterprise-web-performance/schemas/models.json",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-web-read.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/web-read.mjs"
    ],
    "tests": [
-    "skills/programmatic-enterprise-web-performance/scripts/test-lib-model.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/test-lib-model.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-web-read.mjs"
    ],
    "reads": [
     {

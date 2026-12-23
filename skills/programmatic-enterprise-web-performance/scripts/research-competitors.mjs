@@ -246,7 +246,7 @@ export function pickCompetitors(ctx, { max = 12, extra = [], fromBusiness = true
   const add = (d, n) => { d = domainOf(d); if (d && d !== own && !d.endsWith("." + own)) score.set(d, (score.get(d) || 0) + n); };
   if (fromBusiness) (ctx.business?.competitors || []).forEach((d) => add(d, 1e6));
   extra.forEach((d) => add(d, 1e6));
-  for (const c of demandCaptures(readStep(ctx, "serp"), ctx.business)) for (const o of c.organic.slice(0, 5)) add(o.domain, o.position <= 3 ? 2 : 1);
+  for (const c of demandCaptures(readStep(ctx, "serp"), ctx.business)) for (const o of c.organic.slice(0, 5)) add(o.domain, o.position != null && o.position <= 3 ? 2 : 1);
   return [...score].sort((a, b) => b[1] - a[1]).slice(0, max).map(([d]) => d);
 }
 

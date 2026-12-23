@@ -317,7 +317,7 @@ export function otherStateOf(cap, business) {
 export function demandCaptures(serp, business) {
   const own = domainOf(business?.domain || ""), mine = (d) => !!own && (d === own || String(d).endsWith("." + own));
   const towns = knownPlaces(business).filter(isCityPlace);
-  return [...(serp?.captures || []), ...(serp?.forDemand || []).map(({ ourPosition, ...c }) => ({ ...c, use: "demand", location: { ...c.location, localized: false }, organic: (c.organic || []).filter((o) => !mine(o.domain)), paa: (c.paa || []).filter((q) => !namesElsewhere(q, towns) && !namesOtherState(q, towns)), localPack: [], features: [], aiOverview: { present: null, text: null, sources: [] } }))];
+  return [...(serp?.captures || []), ...(serp?.forDemand || []).map(({ ourPosition, ...c }) => ({ ...c, use: "demand", location: { ...c.location, localized: false }, organic: (c.organic || []).filter((o) => !mine(o.domain)).map((o) => (c.engine === "web" ? { ...o, position: null } : o)), paa: (c.paa || []).filter((q) => !namesElsewhere(q, towns) && !namesOtherState(q, towns)), localPack: [], features: [], aiOverview: { present: null, text: null, sources: [] } }))];
 }
 // The service part of a search of one place: the place's own words (city, state code, state name) taken out, so "homes for sale in union city ca" and "home value in union city ca"
 // are compared on "homes for sale" and "home value" (AMRIT-LIST cause i: the place words alone made two services 0.80 alike).

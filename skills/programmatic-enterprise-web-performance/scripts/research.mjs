@@ -161,14 +161,14 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
     // serp features
     // the queries of one cluster share their results, so the features seen on any of their captures (same engine and device) belong to the cluster
     const sameSerp = headCap ? memberCaps.filter((c) => c.engine === headCap.engine && c.device === headCap.device && c.use === headCap.use) : [];
-    const demand = headCap?.use === "demand";
-    const serpFeatures = demand ? fact([], "FEATURES NOT CAPTURED: this results page was read from outside the area and is used for demand only; the empty list means UNKNOWN", `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel, device: headCap.device }) : headCap ? fact([...new Set(sameSerp.flatMap((c) => c.features))].sort(), `${headCap.engine} results captured in the browser (${headCap.browser || "browser"}), ${sameSerp.length} capture(s) of this cluster's queries, head ${headCap.status}`, `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel, device: headCap.device })
+    const demand = headCap?.use === "demand", web = headCap?.engine === "web";
+    const serpFeatures = web ? fact([], `FEATURES NOT CAPTURED: a web search, ${headCap.capturedAt.slice(0, 10)}, gives a list of links only; the empty list means UNKNOWN`, `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel }) : demand ? fact([], "FEATURES NOT CAPTURED: this results page was read from outside the area and is used for demand only; the empty list means UNKNOWN", `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel, device: headCap.device }) : headCap ? fact([...new Set(sameSerp.flatMap((c) => c.features))].sort(), `${headCap.engine} results captured in the browser (${headCap.browser || "browser"}), ${sameSerp.length} capture(s) of this cluster's queries, head ${headCap.status}`, `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { location: headCap.locationLabel, device: headCap.device })
       : fact([], "NOT CAPTURED: no browser capture of this query yet (research/capture-requests.json); the empty list means UNKNOWN, not 'no features'", iso(), null, {});
     const others = headCap ? headCap.organic.filter((o) => o.domain !== own && !o.domain.endsWith("." + own)) : [];
     const top = others.filter((o) => o.url).slice(0, 3); // the contract wants absolute URLs; a capture that holds only domains yields none
     // difficulty: the share of the captured organic slots held by portals (domains that fill many different SERPs); a SIGNAL, labelled
     let difficulty = null;
-    if (headCap && portals.length && headCap.organic.length >= 5) {
+    if (headCap && !web && portals.length && headCap.organic.length >= 5) {
       const n = headCap.organic.filter((o) => portals.includes(o.domain)).length;
       difficulty = fact(Math.round((100 * n) / headCap.organic.length), `computed from the ${headCap.engine} capture: percent of the ${headCap.organic.length} organic results held by portals/aggregators (domains in 25%+ of all ${captures.length} captured SERPs: ${portals.slice(0, 6).join(", ")}); a signal, not a difficulty score`, `${headCap.capturedAt.slice(0, 10)}T00:00:00.000Z`, headCap.file, { estimate: true, location: headCap.locationLabel, device: headCap.device });
     }
@@ -213,7 +213,7 @@ export function buildTargets(ctx, { clusters, captures, portals, wikiDoc, forums
       ...(cl.sharedWith?.length ? { sharedWith: cl.sharedWith } : {}), // the source section also names another business: the owner decides
       requiredEntities: allEntities, questions: [...qs.values()].slice(0, 15), targetPage,
       priority: Math.round(impact * ease * 100) / 100,
-      _why: { targetWhy, basis: cl.queries.map((m) => m.basis), winnersBasis: win?.basis || null, topDomains: others.slice(0, 3).map((o) => o.domain), captureHasUrls: others.some((o) => o.url), ...(demand ? { demand: true } : {}) },
+      _why: { targetWhy, basis: cl.queries.map((m) => m.basis), winnersBasis: win?.basis || null, topDomains: others.slice(0, 3).map((o) => o.domain), captureHasUrls: others.some((o) => o.url), ...(demand ? { demand: true } : {}), ...(web ? { web: headCap.capturedAt.slice(0, 10) } : {}) },
     });
   }
   out.sort((a, c) => c.priority - a.priority || a.primaryQuery.localeCompare(c.primaryQuery));
@@ -271,7 +271,7 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   const vol = (x) => (x?.value == null ? "not measured" : typeof x.value === "string" ? `${x.value}, an estimate` : `${x.estimate ? "about " : ""}${x.value}${x.range ? ` (range ${x.range[0]} to ${x.range[1]})` : ""}`);
   const blocked = steps.filter((s) => s.status === "blocked"), failed = steps.filter((s) => s.status === "failed");
   const caps = S.serp?.captures || [];
-  const aiRows = S.ai?.rows || [], kept = S.serp?.forDemand || [];
+  const aiRows = S.ai?.rows || [], outside = S.serp?.forDemand || [], kept = outside.filter((c) => c.engine !== "web"), webRows = outside.filter((c) => c.engine === "web");
   const L = [];
   L.push(`# Research: ${b.name} (${b.domain}), ${iso().slice(0, 10)}`, "");
   L.push(`**Short answer:** ${cl.length} search topics (clusters) found for ${b.name} in ${b.market?.country || ctx.market.country}; ${cl.filter((c) => !/^NOT CAPTURED/.test(c.serpFeatures.source)).length} have a captured results page, ${cl.filter((c) => typeof c.volume.value === "number").length} have a measured demand number${tier.length ? ` and ${tier.length} rest on a free demand-tier estimate (no count)` : ""}, ${blocked.length} of ${steps.length} research steps are BLOCKED${failed.length ? `, ${failed.length} FAILED` : ""}. ${blocked.length ? "Nothing blocked was filled in from memory." : ""}`, "");
@@ -294,14 +294,19 @@ export function reportMd(ctx, S, targets, steps, req, why = {}, unmeasured = [])
   L.push("", "Priority is computed (demand x intent weight x ease), not measured: transactional and local searches weigh 3, commercial 2, informational 1; ease is 3 when we already rank in the top 20, 2 when a page exists, 1 when it must be built. Use it to order work, not to forecast traffic.", "");
   L.push("## 2. What the results pages look like", "");
   if (kept.length) L.push(`${kept.length} results page(s) were read from outside your area. They are used for search topics, page types, rivals, wording and questions only; they say nothing about where you stand or about the map.`, "");
-  if (!caps.length && !kept.length) L.push("BLOCKED: no captured results pages yet. The main session captures them in the owner's browser (list: research/capture-requests.json).", "");
+  if (webRows.length) {
+    const days = [...new Set(webRows.map((c) => String(c.capturedAt).slice(0, 10)))].sort(), sites = [...new Set(cl.filter((c) => why[c.id]?.web).flatMap((c) => why[c.id]?.topDomains || []))];
+    L.push(`${webRows.length} search(es) with no results page held were read by web search, ${days.join(", ")}. It gives sites to study, in no order, and says nothing about where you stand${sites.length ? `: ${sites.slice(0, 15).join(", ")}` : ""}.`, "");
+  }
+  if (!caps.length && !kept.length && !webRows.length) L.push("BLOCKED: no captured results pages yet. The main session captures them in the owner's browser (list: research/capture-requests.json).", "");
   else {
-    if (caps.some((c) => c.status !== "BLOCKED") || !kept.length) {
+    if (caps.some((c) => c.status !== "BLOCKED") || (!kept.length && !webRows.length)) {
       const g = caps.filter((c) => c.engine === "google");
       L.push(`${caps.length} captures (${g.length} Google, ${caps.length - g.length} Bing); ${caps.filter((c) => !c.location.localized).length} are NOT LOCALIZED (the page footer did not show the searched city, so they show what a searcher at the capture machine sees, not in the city). ${g.filter((c) => c.aiOverview.present).length} of ${g.length} Google captures show an AI Overview; ${g.filter((c) => c.features.includes("local_pack")).length} show a map pack. Portals that fill many results pages: ${S.clusters?.portals?.join(", ") || "none detected (needs 4+ captures)"}.`, "");
     }
-    L.push("| Search | Winning format | Top 3 (competitors) | Features |", "|---|---|---|---|");
-    cl.filter((c) => !/^NOT CAPTURED/.test(c.serpFeatures.source)).slice(0, 25).forEach((c) => L.push(`| ${c.primaryQuery} | ${c.winningFormat} | ${(c.competitorsTop3.length ? c.competitorsTop3.map((x) => x.domain) : why[c.id]?.topDomains || []).join(", ") || "-"} | ${why[c.id]?.demand ? "not used" : f(c.serpFeatures) || "none"} |`));
+    const shown = cl.filter((c) => !/^NOT CAPTURED/.test(c.serpFeatures.source) && !why[c.id]?.web);
+    if (shown.length) L.push("| Search | Winning format | Top 3 (competitors) | Features |", "|---|---|---|---|");
+    shown.slice(0, 25).forEach((c) => L.push(`| ${c.primaryQuery} | ${c.winningFormat} | ${(c.competitorsTop3.length ? c.competitorsTop3.map((x) => x.domain) : why[c.id]?.topDomains || []).join(", ") || "-"} | ${why[c.id]?.demand ? "not used" : f(c.serpFeatures) || "none"} |`));
     L.push("");
   }
   const dm = S.serp?.deviceMismatch;

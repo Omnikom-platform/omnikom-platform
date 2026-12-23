@@ -18,7 +18,7 @@ const PIPE = path.join(path.resolve(here, ".."), "pipeline.json");
 const MAP = [
   ["site", "the site itself: reach, snapshot, speed, the checks", "doctor vantage snapshot psi crux google-crawl checker"],
   ["business", "who the business is, what it sells, the seeds", "intake classify approve-business city-centres business-read phrase-worth seeds phrases approve-seeds"],
-  ["demand", "what people search for", "demand-bing search-console research-plan approve-cost capture-collect collect-demand collect-serp collect-trends collect-social collect-ads collect-index autocomplete-import phrases-check trends-import forums"],
+  ["demand", "what people search for", "demand-bing search-console research-plan approve-cost capture-collect collect-demand collect-serp collect-trends collect-social collect-ads collect-index autocomplete-import phrases-check trends-import web-read forums"],
   ["search", "where the site stands in Google and Bing", "index-import research targets-validate approve-targets"],
   ["assistants", "what the AI assistants answer", "ai-prompt ai-lock ai-ask ai-count ai-import"],
   ["local", "the map, the listing, the directories", "local-grid-plan capture-maps collect-maps confirm-profile local-grid-import local-rank-import capture-directories collect-reviews local"],

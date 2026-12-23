@@ -1438,6 +1438,40 @@
    "maxAgeDays": null
   },
   {
+   "id": "web-read",
+   "station": "demand",
+   "module": "visibility",
+   "what": "for each search the plan asks, who shows in Claude's own web search, with no person and no browser; never a place, a rank or a share; a search with no answer says why and the run goes on",
+   "script": "scripts/web-read.mjs",
+   "args": [
+    "{key}",
+    "--cwd",
+    "{data}"
+   ],
+   "inputs": [
+    "{pewp}/research/capture-requests.json"
+   ],
+   "outputs": [
+    "{pewp}/research/web-read.json"
+   ],
+   "dependsOn": [
+    "research-plan"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:anthropic.com",
+   "pace": null,
+   "timeoutMinutes": 30,
+   "evidence": [
+    "{pewp}/research/web-read.json"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 14
+  },
+  {
    "id": "research",
    "station": "search",
    "module": "visibility",
@@ -1466,6 +1500,9 @@
     "demand-bing",
     "autocomplete-import",
     "approve-cost"
+   ],
+   "after": [
+    "web-read"
    ],
    "needsBrowser": "none",
    "needsAi": false,

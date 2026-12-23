@@ -136,7 +136,7 @@ export function clusterQueries({ universe, captures, engine = "google", shared =
   const capFor = (q, seed) => [capOne(q), seed ? capOne(stateless(q)) : null].filter(Boolean).sort((a, b) => far(a) - far(b))[0] || null; // D2: the capture of "x in city" counts for the seed "x in city st"
   // KEEP-GOOGLE-DATA: two towns' searches never merge on results read from outside (a domain's home page shows for every town); a bare home address is then told apart by its title
   const demandKey = (q, cap, o) => (cap.use !== "demand" ? null : `${placeInQuery(q, places)?.label || ""}|${/^https?:\/\/[^/]+\/?$/.test(o.url || "") ? `${o.domain}|${String(o.title || "").toLowerCase()}` : resultKey(o, portals)}`);
-  const portals = portalDomains(captures.filter((c) => c.engine === engine));
+  const portals = portalDomains(captures.filter((c) => c.engine === engine || c.engine === "web")); // a web row is here only for a query with no held Google page
   const byQuery = new Map(universe.map((u) => [u.query, u]));
   const rows = universe.map((u) => { const cap = capFor(u.query, u.seed && u.location); return { query: u.query, seed: !!u.seed, service: u.service || null, location: u.location || null, volume: score(u.volume), difficulty: typeof u.difficulty?.value === "number" ? u.difficulty.value : null, top10: cap ? cap.organic.slice(0, 10).map((o) => demandKey(u.query, cap, o) ?? resultKey(o, portals)) : null, cap }; });
   const heads = new Map();
@@ -197,7 +197,7 @@ export async function run(ctx, { engine = "google", shared = 4, maxClusters = 80
   const captures = serp?.status === "ok" ? demandCaptures(serp, b) : [];
   const places = allPlaces(ctx, (n) => readStep(ctx, n));
   const clusters = clusterQueries({ universe, captures, engine, shared, maxClusters, places, locale: localeOf(ctx.market) });
-  const portals = portalDomains(captures.filter((c) => c.engine === engine));
+  const portals = portalDomains(captures.filter((c) => c.engine === engine || c.engine === "web")); // a web row is here only for a query with no held Google page
   const cut = universe.length - clusters.reduce((n, c) => n + c.queries.length, 0);
   return writeStep(ctx, "clusters", { engine, shared, universe: universe.length, droppedTemplates: universe.dropped || [], withCapture: clusters.filter((c) => c.captureOfHead).length, droppedByCap: cut, portals, clusters });
 }

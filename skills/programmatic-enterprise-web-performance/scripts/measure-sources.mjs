@@ -229,6 +229,7 @@ export function rankingRowsFromCaptures(caps, { domain, aliases = [], targetQuer
   const tq = targetQueries ? new Set(targetQueries.map(nfkc)) : null;
   for (let c of caps) {
     c = normCapture(c);
+    if (c.engine === "web") continue;   // a web search (web-read.mjs) gives no rank
     if (!c.query || (c.organic == null && c.localPack == null)) { rejected.push({ file: c._file, reason: "capture has no query or no result list" }); continue; }
     if (tq && !tq.has(nfkc(c.query))) continue;
     const requested = c.location || null; let location = requested, localized = true;

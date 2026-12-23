@@ -8,6 +8,8 @@
 //           organic:[{position, url, title}], localPack:[{name, rating, reviews}], paa:[...], aiOverview:{present, text, sources:[domain]},
 //           features:[...], robotCheck:false }
 //   *.google.md / *.bing.md  the text form this project used on 2026-10-17 (icm/work/p0.2/fresh/<ID>.<engine>.md)
+// Engine "web" (web-read.mjs: Claude's own web search) is read too, and is never a place, a rank or a share: it is no captured results page (not in captures or their counts,
+// no ourPosition). The newest one of a query with no held Google page (none, or only pages older than 60 days) joins serp.forDemand; otherwise it leaves no trace.
 // --device fills a missing device (recorded as deviceSource "default"); a capture without query, engine, date, location or device is
 // REJECTED with the reason (a row the next run cannot compare is worse than no row). "Localized" is claimed only when the page footer
 // shows the requested city; otherwise the location reads "NOT LOCALIZED (baseline): <what the footer said>".
@@ -22,6 +24,7 @@ import path from "node:path";
 import { Blocked, J, stripBom, iso, context, needBusiness, runCli, writeStep, writeBlocked, factor, normQuery, domainOf, ageDays, isLocalBusiness, isNationalPlace, footerOutsideUS, demandRefusal, otherStateOf } from "./research-lib.mjs";
 
 export const MAX_AGE_DAYS = 30; // the one home of the age limit; collector/src/held-pages.mjs asks by it too
+const ENGINES = ["google", "bing", "web"], GOOGLE_HELD_DAYS = 60;
 const UNBLOCK = "the main session captures the target queries in the owner's browser (claude-in-chrome): one page at a time, at least 45 s apart, stop at the first robot check, each saved as <pewp>/captures/serp/<id>.<engine>.json (format in stages/research.md); see research/capture-requests.json for the list";
 const ROBOT = /BLOCKED:\s*(Google\s*)?robot|unusual traffic|captcha|are you a robot|verify you are (a )?human|before you continue to google/i;
 
@@ -73,9 +76,10 @@ export function parseMarkdownCapture(text, file) {
 export function finish(cap, { defaultDevice = null, defaultLanguage = null, file, deviceLabel = null, nationalReading = false }) {
   const why = [];
   if (!cap.query) why.push("no query");
-  if (!["google", "bing"].includes(cap.engine)) why.push(`engine "${cap.engine}" is not google|bing`);
+  const web = cap.engine === "web";
+  if (!ENGINES.includes(cap.engine)) why.push(`engine "${cap.engine}" is not google|bing|web`);
   if (!cap.capturedAt || Number.isNaN(Date.parse(cap.capturedAt))) why.push("no capture date");
-  cap.deviceSource = cap.device ? "capture" : null;
+  cap.deviceSource = web && cap.deviceSource ? cap.deviceSource : cap.device ? "capture" : null;
   if (!cap.device && defaultDevice) { cap.device = defaultDevice; cap.deviceSource = deviceLabel || "default (--device)"; }
   if (!["mobile", "desktop"].includes(cap.device)) why.push("no device (mobile|desktop): pass --device or write it in the capture");
   cap.language = cap.language || defaultLanguage;
@@ -93,12 +97,13 @@ export function finish(cap, { defaultDevice = null, defaultLanguage = null, file
   cap.location = { ...rest, ...(national ? { scope: "national" } : {}), localized };
   cap.locationLabel = national ? `NATIONAL (United States requested): ${loc.footer || "no footer recorded"}` : localized ? loc.requested : loc.footer || loc.requested ? `NOT LOCALIZED (baseline): ${loc.footer || "no footer location recorded"}${loc.requested ? ` (asked for ${loc.requested})` : ""}` : null;
   if (!cap.locationLabel && cap.engine === "bing") cap.locationLabel = "NOT LOCALIZED (baseline): Bing has no location setting; the machine's own location applies";
+  if (web) { cap.location.localized = false; cap.locationLabel = "web search: no place setting"; }
   if (!cap.locationLabel) why.push("no location (write location.footer or location.requested; 'NOT LOCALIZED' is a valid, honest label)");
   if (cap.robotCheck || cap.blocked) { cap.status = "BLOCKED"; }
   else cap.status = cap.organic.length >= 1 ? (cap.organic.length >= 5 ? "CAPTURED" : "PARTIAL") : "PARTIAL";
   cap.organic = (cap.organic || []).map((o, i) => ({ position: o.position ?? i + 1, url: o.url || null, domain: o.domain || domainOf(o.url || ""), title: o.title || null }));
   cap.features = [...new Set([...(cap.features || []), ...(cap.aiOverview?.present ? ["ai_overview"] : []), ...(cap.localPack?.length ? ["local_pack"] : []), ...(cap.paa?.length ? ["paa"] : [])])];
-  cap.source = "captured in browser";
+  cap.source = web ? "web search" : "captured in browser";
   return why.length ? { rejected: { file, reason: why.join("; ") } } : { capture: cap };
 }
 
@@ -154,6 +159,8 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
     const r = finish(cap, { defaultDevice: defaultDevice || (legacy ? "desktop" : null), defaultLanguage: ctx.market.language, file, nationalReading: national, deviceLabel: assumed ? "assumed desktop: legacy text capture, device not recorded (read in the owner's Edge / built-in browser)" : null });
     if (r.rejected) rejected.push(r.rejected); else captures.push(r.capture);
   }
+  // web searches leave the list here, before every count, flag and position below: none of those may be made from one
+  const webRead = captures.filter((c) => c.engine === "web"); captures.splice(0, captures.length, ...captures.filter((c) => c.engine !== "web"));
   // the same capture saved in two folders counts once
   const seen = new Set(), unique = [];
   for (const c of captures) { const k = [c.engine, normQuery(c.query), c.device, c.capturedAt, c.locationLabel].join("|"); if (seen.has(k)) continue; seen.add(k); unique.push(c); }
@@ -161,7 +168,7 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
   captures.length = 0; captures.push(...unique);
   for (const c of captures) { c.aiSourcesMissing = c.aiOverview?.present === true && !(c.aiOverview.sources || []).length; }
   for (const c of captures) { c.ourPosition = ourPosition(c, b.domain); c.ageDays = Math.round(ageDays(c.capturedAt) * 10) / 10; c.stale = c.ageDays > maxAgeDays; }
-  const counts = { files: files.length, duplicates, captures: captures.length, rejected: rejected.length, blocked: captures.filter((c) => c.status === "BLOCKED").length, partial: captures.filter((c) => c.status === "PARTIAL").length, stale: captures.filter((c) => c.stale).length, notLocalized: captures.filter((c) => !c.location.localized).length, aiOverviewWithoutSources: captures.filter((c) => c.aiSourcesMissing).length };
+  const counts = { files: files.length - webRead.length, duplicates, captures: captures.length, rejected: rejected.length, blocked: captures.filter((c) => c.status === "BLOCKED").length, partial: captures.filter((c) => c.status === "PARTIAL").length, stale: captures.filter((c) => c.stale).length, notLocalized: captures.filter((c) => !c.location.localized).length, aiOverviewWithoutSources: captures.filter((c) => c.aiSourcesMissing).length };
   // G6 quality flags: device against business.json rankTracking.devices (no list = no check), localization, AI Overview sources
   const wanted = Array.isArray(b.rankTracking?.devices) ? [...new Set(b.rankTracking.devices.filter((d) => ["mobile", "desktop"].includes(d)))] : [];
   const captured = [...new Set(captures.map((c) => c.device))].sort();
@@ -187,6 +194,17 @@ export async function run(ctx, { dir = null, dirs = [], defaultDevice = null, ma
     doc.captures = captures.filter((c) => c.location.localized || c.status === "BLOCKED"); doc.forDemand = forDemand; doc.setAsideNotLocalized = out;
     counts.forDemand = forDemand.length; counts.setAsideReasons = reasons;
   } }
+  const held = new Set(captures.filter((c) => c.engine === "google" && c.status !== "BLOCKED" && c.organic.length && ageDays(c.capturedAt) <= GOOGLE_HELD_DAYS).map((c) => normQuery(c.query)));
+  const newest = new Map();
+  for (const c of webRead.filter((c) => c.status !== "BLOCKED" && c.organic.length).sort((a, b) => Date.parse(a.capturedAt) - Date.parse(b.capturedAt))) if (!held.has(normQuery(c.query))) newest.set(normQuery(c.query), c);
+  const webSet = [];
+  for (const c of newest.values()) {
+    const why = isLocalBusiness(b) ? demandRefusal(c.query, b) : null;
+    if (why) { webSet.push({ query: c.query, reason: why }); continue; }
+    (doc.forDemand ||= []).push({ ...c, ageDays: Math.round(ageDays(c.capturedAt) * 10) / 10, stale: ageDays(c.capturedAt) > maxAgeDays, use: "demand" });
+    counts.web = (counts.web || 0) + 1;
+  }
+  if (webSet.length) doc.webSetAside = webSet;
   return writeStep(ctx, "serp", doc);
 }
 

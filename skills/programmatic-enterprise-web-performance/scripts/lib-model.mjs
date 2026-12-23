@@ -22,8 +22,8 @@ export function modelRow(models, key) {
 const firstLine = (s) => String(s ?? "").split(/\r?\n/).map((x) => x.trim()).find(Boolean)?.slice(0, 200) ?? "";
 const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
-export function argvOf({ model, effort, tools = [], addDirs = [], systemPrompt, jsonSchema, settingSources, maxBudgetUsd, restricted = false }) {
-  const a = ["-p", "--model", model, "--effort", effort, "--output-format", "json", "--no-session-persistence", "--tools", tools.join(","), "--strict-mcp-config", "--disable-slash-commands"];
+export function argvOf({ model, effort, tools = [], addDirs = [], systemPrompt, jsonSchema, settingSources, maxBudgetUsd, restricted = false, stream = false, noChrome = false }) {
+  const a = ["-p", "--model", model, "--effort", effort, "--output-format", stream ? "stream-json" : "json", "--no-session-persistence", "--tools", tools.join(","), "--strict-mcp-config", "--disable-slash-commands"];
   if (restricted) a.splice(a.indexOf("--tools") + 2, 0, "--allowedTools", tools.join(","));
   if (restricted) a.splice(a.indexOf("--strict-mcp-config") + 1, 0, "--restricted", "--permission-mode", "dontAsk");
   for (const d of addDirs) a.push("--add-dir", d);
@@ -31,6 +31,8 @@ export function argvOf({ model, effort, tools = [], addDirs = [], systemPrompt, 
   if (jsonSchema !== undefined) a.push("--json-schema", JSON.stringify(jsonSchema));
   if (settingSources !== undefined) a.push("--setting-sources", settingSources);
   if (maxBudgetUsd !== undefined) a.push("--max-budget-usd", String(maxBudgetUsd));
+  if (stream) a.push("--verbose");
+  if (noChrome) a.push("--no-chrome");
   return a;
 }
 
@@ -51,16 +53,19 @@ function once(opts, n) {
     const structured = cli && cli.structured_output !== undefined && cli.structured_output !== null ? cli.structured_output : null;
     const exitCode = extra.exitCode ?? null, timedOut = !!extra.timedOut;
     return { state, kind, said: extra.said ?? "", cli, answer: cli && typeof cli.result === "string" ? cli.result : null, structured, exitCode, timedOut, seconds, usage, costUsd,
-      record: { n, at: new Date(now()).toISOString(), seconds, exitCode, timedOut, usage, costUsd, structured: structured !== null, outcome: state } };
+      record: { n, at: new Date(now()).toISOString(), seconds, exitCode, timedOut, usage, costUsd, structured: structured !== null, outcome: state },
+      ...(extra.events ? { events: extra.events } : {}) };
   };
   const t0 = now();
   const sort = (r) => {
     const seconds = Math.round((now() - t0) / 1000), base = { seconds, exitCode: r.timedOut ? null : r.code, timedOut: r.timedOut };
     if (r.spawnError) return r.spawnError.code === "ENOENT" ? mk("blocked", "not-found", { ...base, said: "claude command not found" }) : mk("blocked", "spawn", { ...base, said: firstLine(r.spawnError.message) });
-    let cli = null; try { cli = JSON.parse(r.out); } catch { /* not JSON */ }
+    // the stream form (opts.stream): one JSON event a line; the closing "result" event is the answer, the events go back to the caller
+    const events = opts.stream ? r.out.split("\n").flatMap((l) => { try { const e = JSON.parse(l); return e && typeof e === "object" ? [e] : []; } catch { return []; } }) : null;
+    let cli = null; if (events) cli = events.findLast((e) => e.type === "result") ?? null; else try { cli = JSON.parse(r.out); } catch { /* not JSON */ }
     if (cli === null || typeof cli !== "object") cli = null;
     const said = firstLine((cli && typeof cli.result === "string" ? cli.result : "") || r.err || r.out);
-    const b = { ...base, cli, said };
+    const b = { ...base, cli, said, events };
     if (r.timedOut) return mk("timeout", "timeout", b);
     if (cli && (CUT_OFF_SUBTYPES.includes(cli.subtype) || CUT_OFF_REASONS.includes(cli.terminal_reason))) return mk("blocked", "cut-off", b);
     if (cli && cli.stop_reason === REFUSAL_STOP_REASON) return mk("blocked", "refusal", b);

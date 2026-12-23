@@ -8,5 +8,7 @@
 "phrase-worth": "claude-sonnet-5-5",
 "phrase-worth.effort": "medium",
  "rivals": "claude-sonnet-5-5",
- "rivals.effort": "medium"
+ "rivals.effort": "medium",
+ "web-read": "claude-haiku-5-5",
+ "web-read.effort": "low"
 }
