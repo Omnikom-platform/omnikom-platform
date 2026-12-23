@@ -1,6 +1,6 @@
 // Usage: node snapshot-site.mjs <url> <out dir> [--max-pages 16] [--per-group 2] [--include /a,/b]
 //        [--exclude "<regex>"]... [--gap-ms 4000] [--retry-wait-ms 90000] [--ignore-robots] [--no-browser] [--never-browser]
-//        [--desktop] [--runs 3] [--page-cap-s 180] [--max-minutes 90] [--busy-threshold 35] [--note "<text>"]
+//        [--browser-pages 12] [--desktop] [--runs 3] [--page-cap-s 180] [--max-minutes 90] [--busy-threshold 35] [--note "<text>"]
 // Never hangs: every Chrome command has a time limit, one page measurement is capped (--page-cap-s; on failure Chrome
 // is restarted and the run moves on), and the whole run stops at --max-minutes (exit 4, what was saved is kept).
 // Run it while the machine is otherwise idle: lab timings are measured on this CPU (other heavy jobs inflate them).
@@ -9,6 +9,9 @@
 // measured page gets speedTrust: "trusted", or "UNTRUSTED: machine busy (cpu avg N%)" when the average over that page's runs is above the
 // threshold. An UNTRUSTED lab number is not a finding; take the PageSpeed Insights number (psi.mjs) instead. Test hook: PEWP_TEST_CPU_PCT
 // (a number 0..100) replaces the real reading, so a test can say "busy" or "idle" without loading the laptop.
+// A big site (CHAIN-6): every page is fetched, but only --browser-pages of them (default 12; 0 = like --no-browser) are measured in the browser:
+// the home page, then one page of each group, largest groups first, then round again; the others carry no browser data. When the machine's
+// load is above --busy-threshold at the start of the browser pass, each measured page gets one run, not --runs (_site.json runs, runsWhy).
 // Saves a live site to <out dir> in a form the check workers can read like a codebase, so the same
 // checklist runs on a site whose code we do not have. It is a polite, honest crawler:
 //   - GET only; never clicks, types, logs in or submits anything.
@@ -50,13 +53,14 @@ const out = path.resolve(pos[1]);
 // after a 429). To a host this machine does not serve, the gap is at least MIN_GAP_MS and the 429 wait at least MIN_RETRY_WAIT_MS
 // (lib-polite.mjs); a local fixture server may use any value >= 0. A bad value is a usage error (exit 2), nothing fetched.
 const num = (k, def, o = {}) => numArg(k, opt(k), { present: args.includes(k), def, ...o });
-let maxPages, perGroup, gapMs, retryWaitMs, runs, pageCapMs, maxMinutes, busyPct;
+let maxPages, perGroup, gapMs, retryWaitMs, runs, pageCapMs, maxMinutes, busyPct, browserPages;
 try {
   maxPages = num("--max-pages", 16, { min: 1, int: true });
   perGroup = num("--per-group", 2, { min: 1, int: true });
   gapMs = politeMs("--gap-ms", num("--gap-ms", POLITE_GAP_MS), [start.href], MIN_GAP_MS);
   retryWaitMs = politeMs("--retry-wait-ms", num("--retry-wait-ms", RETRY_WAIT_MS), [start.href], MIN_RETRY_WAIT_MS);
   runs = num("--runs", 3, { min: 1, int: true });
+  browserPages = num("--browser-pages", 12, { min: 0, int: true });
   pageCapMs = num("--page-cap-s", 180, { min: 1 }) * 1000;
   maxMinutes = num("--max-minutes", 90, { min: 0 });
   busyPct = num("--busy-threshold", 35, { min: 0 });
@@ -77,7 +81,7 @@ const excludes = excludeSrc.map((r) => new RegExp(r));
 const ignoreRobots = args.includes("--ignore-robots");
 // --never-browser (the monthly run): no lab pass and no Edge read, a wall stays a wall
 const neverBrowser = args.includes("--never-browser");
-const useBrowser = !neverBrowser && !args.includes("--no-browser");
+const useBrowser = !neverBrowser && !args.includes("--no-browser") && browserPages > 0;
 const orderOf = (wall) => pathsFor(country, wall).filter((p) => !(neverBrowser && p.endsWith("-edge")));
 const profiles = args.includes("--desktop") ? ["mobile", "desktop"] : ["mobile"];
 const note = opt("--note", "");
@@ -91,7 +95,7 @@ const LIMIT = 190 * 1024;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // PEWP_SNAPWALL_SEAM (tests only): a module whose `readers` replace every real reader (plain, socks, usEdge, laptopEdge), so no test reaches the network or Edge
 const seamModule = process.env.PEWP_SNAPWALL_SEAM ? await import(process.env.PEWP_SNAPWALL_SEAM) : null;
-const seam = seamModule?.readers || null, launch = seamModule?.launchBrowser || launchBrowser;
+const seam = seamModule?.readers || null, launch = seamModule?.launchBrowser || launchBrowser, measureOne = seamModule?.measurePage || measurePage;
 const readers = seam || realReaders({ ua: UA });
 const origin = start.origin;
 const log = (s) => console.log(s);
@@ -230,6 +234,17 @@ function splitWrite(dir, name, text) {
   }
   return parts;
 }
+// a page's group: its first path segment ("x/*" for the pages under x)
+const groupOf = (u) => { const segs = new URL(u).pathname.split("/").filter(Boolean); return segs.length ? `${segs[0]}${segs.length > 1 ? "/*" : ""}` : "/"; };
+// The pages the browser measures: the home page, then one page of each group, largest groups first, then round again, n in all.
+function browserTargets(pages, sizes, n) {
+  const byGroup = new Map();
+  for (const p of pages) if (p.url !== start.href) { const k = groupOf(p.url); if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(p); }
+  const lists = [...byGroup].sort((a, b) => (sizes[b[0]] ?? 0) - (sizes[a[0]] ?? 0) || a[0].localeCompare(b[0])).map(([, l]) => l);
+  const picked = pages.filter((p) => p.url === start.href);
+  for (let r = 0; lists.some((l) => l.length > r); r++) for (const l of lists) if (l[r]) picked.push(l[r]);
+  return picked.slice(0, n);
+}
 const slugOf = (u) => { const p = new URL(u).pathname.replace(/\/+$/, ""); return (p ? p.slice(1).replace(/[^A-Za-z0-9._-]+/g, "__") : "home").slice(0, 120) || "home"; };
 
 const site = { url: start.href, origin, startedAt: new Date().toISOString(), tool: "programmatic-enterprise-web-performance/snapshot-site.mjs",
@@ -346,8 +361,7 @@ try {
   for (const u of candidates) {
     const p = new URL(u).pathname;
     if (/\.(xml|pdf|jpe?g|png|webp|gif|svg|ico|txt|js|css|json|zip)$/i.test(p)) continue;
-    const segs = p.split("/").filter(Boolean);
-    const key = segs.length ? `${segs[0]}${segs.length > 1 ? "/*" : ""}` : "/";
+    const key = groupOf(u);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(u);
   }
@@ -399,7 +413,7 @@ try {
     const measure = async (url, profile) => {
       let timer;
       try {
-        return await Promise.race([measurePage(browser, url, { profile }),
+        return await Promise.race([measureOne(browser, url, { profile }),
           new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`page cap ${pageCapMs / 1000} s passed`)), pageCapMs); })]);
       } catch (err) {
         site.browserFailures.push({ url, profile, error: String(err.message || err).slice(0, 200) });
@@ -410,7 +424,18 @@ try {
       } finally { clearTimeout(timer); }
     };
     sampler.start();
-    for (const e of site.pages.filter((p) => p.status === 200)) {
+    const readable = site.pages.filter((p) => p.status === 200);
+    const targets = browserTargets(readable, site.groups, browserPages);
+    site.browserPages = { limit: browserPages, measured: 0, of: readable.length };
+    log(`browser: ${targets.length} of ${readable.length} pages are measured (--browser-pages ${browserPages})`);
+    sampler.tick();   // the machine's load since this script started
+    const loadNow = sampler.samples.at(-1)?.pct;
+    if (runs > 1 && loadNow > busyPct) {
+      site.runsWhy = `the machine was busy (CPU ${Math.round(loadNow)}%, above ${busyPct}%): one browser run per page instead of ${runs}`;
+      site.runs = runs = 1;
+      log(site.runsWhy);
+    }
+    for (const e of targets) {
       const pageStart = Date.now();
       for (const profile of profiles) {
         // Lab numbers swing from run to run: measure --runs times and keep the median of each metric.
@@ -462,6 +487,7 @@ try {
     if (v.length) log(`machine load during speed runs: avg ${Math.round(avg)}% max ${Math.round(max)}% -> speed ${avg > busyPct ? "UNTRUSTED" : "trusted"}`);
     else log("machine load during speed runs: not sampled -> speed UNTRUSTED");
   } else { site.machineLoad = null; if (neverBrowser) site.neverBrowser = true, site.browserSkipped = "no browser was opened (--never-browser): no lab speed was taken"; }
+  if (site.browserPages) site.browserPages.measured = site.pages.filter((p) => profiles.some((pr) => p[pr] && !p[pr].failed)).length;
   Object.assign(site, { finishedAt: new Date().toISOString(), requests, rateLimited });
   // REF-013: every service worker any measured page registered, in the shape ref-sw.mjs reads.
   if (useBrowser) {

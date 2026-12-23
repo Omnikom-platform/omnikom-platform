@@ -4,7 +4,9 @@
 // Phrases join on normQuery from research-lib.mjs (lowercase, collapse spaces, trim; no punctuation strip). The department of a gap comes from the contract, never from code.
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { normQuery, classifyIntent, knownPlaces } from "./research-lib.mjs";
+import { decode } from "./lib-site.mjs";
 
 export const DEPTS = ["OMNIFRAME", "AUDIT", "WEBSITES", "PLATFORM", "OWNER DECISION"];
 export const STATUSES = ["HAVE", "INHERITED", "MISSING", "PARTIAL", "BLOCKED", "NOT AVAILABLE FREE", "OWNER DECISION"];
@@ -147,13 +149,17 @@ export function buildPhraseMap({ files, contract, business = null, client = { ho
 
 // ---- the reader: every file the contract names, plus the files the phrases come from, plus the newest speed and snapshot reads
 const rj = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return undefined; } };
+// The title of a saved page the browser did not measure (snapshot-site --browser-pages), from the HTML as sent; null when there is none.
+function savedTitle(dir) {
+  try { const t = zlib.gunzipSync(fs.readFileSync(path.join(dir, "raw.html.gz"))).toString("utf8").match(/<title[^>]*>([\s\S]*?)<\/title>/i); return t ? decode(t[1]).replace(/\s+/g, " ").trim() : null; } catch { return null; }
+}
 export function readPhraseFiles(pewp, contract) {
   const out = {}, rels = new Set(["research/clusters.json", "research/bing.json", "research/autocomplete.json", "research/serp.json", "research/gsc.json", "targets.json", ...contract.items.map((i) => i.file)]);
   for (const rel of rels) { if (rel === "psi/latest.json" || rel === "snapshots/pages.json") continue; const d = rj(path.join(pewp, rel)); if (d !== undefined) out[rel] = d; }
   try { const f = fs.readdirSync(path.join(pewp, "psi")).filter((x) => /^\d{4}-\d{2}-\d{2}\.json$/.test(x)).sort().pop(); if (f) { const d = rj(path.join(pewp, "psi", f)); if (d) out["psi/latest.json"] = { generatedAt: d.generatedAt ?? f.slice(0, 10) + "T00:00:00.000Z", pages: d.pages ?? [] }; } } catch { /* none */ }
   try {
     const base = path.join(pewp, "..", "snapshots"), day = fs.readdirSync(base).filter((x) => /^\d{4}-\d{2}-\d{2}/.test(x)).sort().pop();
-    if (day) { const pagesDir = path.join(base, day, "pages"), pages = {}; for (const slug of fs.readdirSync(pagesDir)) { const d = rj(path.join(pagesDir, slug, "browser-mobile.json")); if (d) pages[d.page?.url ? new URL(d.page.url, "https://x.example").pathname.replace(/\/+$/, "") || "/" : slug === "home" || slug === "index" ? "/" : "/" + slug] = { title: d.page?.title ?? null, words: d.page?.words ?? null }; } out["snapshots/pages.json"] = { capturedAt: day.slice(0, 10) + "T00:00:00.000Z", pages }; }
+    if (day) { const pagesDir = path.join(base, day, "pages"), pages = {}; for (const slug of fs.readdirSync(pagesDir)) { const dir = path.join(pagesDir, slug), d = rj(path.join(dir, "browser-mobile.json")), r = d ? null : rj(path.join(dir, "response.json")), title = d ? d.page?.title ?? null : r?.status === 200 ? savedTitle(dir) : null, at = d ? d.page?.url : r?.finalUrl || r?.url; if (d || title !== null) pages[at ? new URL(at, "https://x.example").pathname.replace(/\/+$/, "") || "/" : slug === "home" || slug === "index" ? "/" : "/" + slug] = { title, words: d?.page?.words ?? null }; } out["snapshots/pages.json"] = { capturedAt: day.slice(0, 10) + "T00:00:00.000Z", pages }; }
   } catch { /* none */ }
   return out;
 }

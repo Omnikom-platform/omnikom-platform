@@ -169,6 +169,7 @@
   { "file": "test-prompt-plan.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 63 },
   { "file": "test-psi.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 227 },
   { "file": "test-snapwall.mjs", "plain": [], "mutants": [], "weight": 40 },
+  { "file": "test-browser-pages.mjs", "plain": [], "mutants": [], "weight": 10 },
   { "file": "test-competitors-named.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-run-writer-faults.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-staff-chain.mjs", "plain": [], "mutants": [], "weight": 3 },

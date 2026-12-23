@@ -41,7 +41,8 @@ export function run(site) {
     const psi = psiFor(site, p);
     if (psi) { judge(out, p, metricsOf(psi), speed, ` (source: PSI ${site.psi.date})`); continue; }
     const m = site.readJson(`pages/${p.slug}/browser-mobile.json`);
-    if (!m) { out.push(f.skip(p.path, "not measured: the snapshot has no browser-mobile.json for this page")); continue; }
+    const some = site.meta?.browserPages;   // snapshot-site --browser-pages: the browser measures only some pages of a big site
+    if (!m) { out.push(f.skip(p.path, some ? `not measured: speed was measured on ${some.measured} of ${some.of} pages of this snapshot, not on this one` : "not measured: the snapshot has no browser-mobile.json for this page")); continue; }
     const entry = ((site.meta && site.meta.pages) || []).find((e) => e && e.slug === p.slug);
     const trust = entry && typeof entry.speedTrust === "string" ? entry.speedTrust : null;
     if (trust !== "trusted") {

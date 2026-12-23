@@ -129,7 +129,9 @@ try {
   check("whitespace collapsed", !/ {2,}/.test(aBody) && !/\n\n/.test(aBody));
   if (browser) {
     const b = fs.existsSync(path.join(o1, "pages/home/browser-mobile.json")) ? J(path.join(o1, "pages/home/browser-mobile.json")) : null;
-    check("browser: 3 runs, median kept", b && b.runs?.length === 3 && b.vitals.lcpMs === [...b.runs.map((r) => r.lcpMs)].sort((x, y) => x - y)[1] || (b && Math.abs(b.vitals.lcpMs - [...b.runs.map((r) => r.lcpMs)].sort((x, y) => x - y)[1]) < 1), b && JSON.stringify(b.runs));
+    // a busy machine gets one run per page (CHAIN-6), and _site.json says why; an idle one gets 3
+    const mid = b?.runs?.length ? [...b.runs.map((r) => r.lcpMs)].sort((x, y) => x - y)[Math.floor((b.runs.length - 1) / 2)] : NaN;
+    check("browser: 3 runs (1 on a busy machine), median kept", b && b.runs?.length === site.runs && (site.runs === 3 || (site.runs === 1 && /busy/.test(site.runsWhy || ""))) && Math.abs(b.vitals.lcpMs - mid) < 1, b && JSON.stringify(b.runs) + " runs " + site.runs);
     check("browser: LCP measured", b && b.vitals.lcpMs > 0, b && JSON.stringify(b.vitals));
     check("browser: page summary", b && b.page.h1Count === 1 && b.page.structuredData[0]?.types.includes("RealEstateAgent") && b.page.images.count === 1);
     check("browser: requests listed", b && b.totals.requests >= 2 && b.document?.status === 200);

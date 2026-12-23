@@ -91,7 +91,8 @@ function metricsOf(side) {
   if (side.kind === "url") {
     const pg = side.pages, measured = pg.filter((p) => p.b?.vitals?.lcpMs != null);
     const runs = side.site.runs || 1;
-    const cond = `${measured.length} pages, real Chrome, phone, slow 4G, 4x CPU, median of ${runs} run${s(runs)} each (snapshot ${path.basename(side.snapDir)})`;
+    const onSome = (n) => (n && n < pg.length ? `measured on ${n} of ${pg.length} pages` : "");   // --browser-pages: the browser measures only some
+    const cond = `${onSome(measured.length) || `${measured.length} pages`}, real Chrome, phone, slow 4G, 4x CPU, median of ${runs} run${s(runs)} each (snapshot ${path.basename(side.snapDir)})`;
     const dir = rel(side.pagesDir);
     const wp = (k) => measured.reduce((w, p) => (!w || (p.b.vitals[k] ?? -1) > (w.b.vitals[k] ?? -1) ? p : w), null);
     m.lcp = measured.length ? fact(Math.round(med(measured.map((p) => p.b.vitals.lcpMs))), cond, at, dir) : NM("no page was measured in the snapshot");
@@ -105,10 +106,10 @@ function metricsOf(side) {
     m.requests = withBytes.length ? fact(Math.round(med(withBytes.map((p) => p.b.totals.requests))), `median requests per page, ${cond}`, at, dir) : NM("no request counts in the snapshot");
     const bp = pg.filter((p) => p.b);
     const withLd = bp.filter((p) => (p.b.page?.structuredData || []).length);
-    m.ldPct = bp.length ? fact(Math.round((withLd.length / bp.length) * 100), `${withLd.length} of ${bp.length} rendered pages carry JSON-LD structured data (snapshot ${path.basename(side.snapDir)})`, at, dir, { counts: { with: withLd.length, of: bp.length } }) : NM("no rendered page in the snapshot");
-    m.ldTypes = bp.length ? fact([...new Set(bp.flatMap((p) => (p.b.page?.structuredData || []).flatMap((x) => x.types || [])))].sort(), `schema types found in the rendered pages (snapshot ${path.basename(side.snapDir)})`, at, dir) : NM("no rendered page in the snapshot");
+    m.ldPct = bp.length ? fact(Math.round((withLd.length / bp.length) * 100), `${withLd.length} of ${bp.length} rendered pages carry JSON-LD structured data${onSome(bp.length) ? `, ${onSome(bp.length)}` : ""} (snapshot ${path.basename(side.snapDir)})`, at, dir, { counts: { with: withLd.length, of: bp.length } }) : NM("no rendered page in the snapshot");
+    m.ldTypes = bp.length ? fact([...new Set(bp.flatMap((p) => (p.b.page?.structuredData || []).flatMap((x) => x.types || [])))].sort(), `schema types found in the rendered pages${onSome(bp.length) ? `, ${onSome(bp.length)}` : ""} (snapshot ${path.basename(side.snapDir)})`, at, dir) : NM("no rendered page in the snapshot");
     const noidx = bp.filter((p) => (p.b.page?.robotsMeta || []).some((x) => /noindex/i.test(x)));
-    m.noindex = bp.length ? fact(noidx.length, `rendered pages carrying a noindex robots tag (snapshot ${path.basename(side.snapDir)})`, at, dir, { byDesign: side.launchState === "preview" }) : NM("no rendered page in the snapshot");
+    m.noindex = bp.length ? fact(noidx.length, `rendered pages carrying a noindex robots tag${onSome(bp.length) ? `, ${onSome(bp.length)}` : ""} (snapshot ${path.basename(side.snapDir)})`, at, dir, { byDesign: side.launchState === "preview" }) : NM("no rendered page in the snapshot");
   } else {
     const nm = "a repo has no running site: audit its preview or live URL for speed and weight";
     for (const k of ["lcp", "lcpWorst", "tbt", "cls", "kb", "kbHeaviest", "requests"]) m[k] = NM(nm);

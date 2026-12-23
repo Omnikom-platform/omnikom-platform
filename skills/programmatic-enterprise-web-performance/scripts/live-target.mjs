@@ -1,4 +1,4 @@
-// Usage: node live-target.mjs <url> [--fresh] [--max-age-days 7] [--cwd DIR] [-- <snapshot-site options>]
+// Usage: node live-target.mjs <url> [--fresh] [--max-age-days 7] [--cwd DIR] [--browser-pages N] [-- <snapshot-site options>]
 // A WALLED snapshot (the site answered 403/429/503 or a wall page, new shape _site.json.walled, old shape a home page with such a status) is never complete: it is skipped here, so no reader gets it and no reuse happens.
 // Returns the snapshot folder to check for a live URL: the newest COMPLETE snapshot under
 // <cwd>/site-checks/<host>/snapshots/<date>/ if it is younger than --max-age-days (default 7: client sites rate-limit,
@@ -35,6 +35,8 @@ if (isMain(import.meta.url)) {
   const a = dd >= 0 ? all.slice(0, dd) : all;
   const pass = dd >= 0 ? all.slice(dd + 1) : [];
   const opt = (k, d) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
+  // --browser-pages before "--" goes to snapshot-site too (how many pages the browser measures)
+  if (a.includes("--browser-pages") && !pass.includes("--browser-pages")) pass.push("--browser-pages", String(opt("--browser-pages")));
   const url = a[0];
   if (!url || !/^https?:\/\//i.test(url)) { console.error("usage: node live-target.mjs <url> [--fresh] [--max-age-days 7] [--cwd DIR] [-- <snapshot-site options>]"); process.exit(2); }
   let loc; try { loc = locate(url, { cwd: opt("--cwd") }); } catch (e) { if (e?.name === "HomeError") { console.error("BLOCKED: " + e.message); process.exit(3); } throw e; }

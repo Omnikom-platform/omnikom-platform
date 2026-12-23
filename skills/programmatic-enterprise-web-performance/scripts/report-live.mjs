@@ -95,9 +95,13 @@ const noOg = pages.filter((p) => p.b && !p.b.page.og?.["og:title"]);
 const measured = pages.filter((p) => p.b?.vitals?.lcpMs != null);
 const med = (xs) => { const v = xs.filter((x) => typeof x === "number").sort((x, y) => x - y); return v.length ? v[Math.floor((v.length - 1) / 2)] : null; };
 const worst = (k) => measured.reduce((w, p) => (!w || (p.b.vitals[k] ?? -1) > (w.b.vitals[k] ?? -1) ? p : w), null);
+// the browser measures only some pages of a big site (snapshot-site --browser-pages): what comes from it says on how many
+const rendered = pages.filter((p) => p.b);
+const partOf = (n) => (n && n < pages.length ? `measured on ${n} of ${pages.length} pages` : "");
+const onSome = partOf(rendered.length) ? ` (${partOf(rendered.length)})` : "";
 const speed = {
   // no page measured = no number (never a 0 that reads as "instant")
-  lcpMedianMs: measured.length ? fact(Math.round(med(measured.map((p) => p.b.vitals.lcpMs))), `${measured.length} pages, real Chrome, phone, slow 4G, 4x CPU, median of ${site.runs || 1} runs each`, snapAt, rel(path.join(snapDir, "pages"))) : fact(null, "NOT MEASURED: no page has a browser measurement in the snapshot (run without --no-browser)", snapAt, rel(path.join(snapDir, "pages"))),
+  lcpMedianMs: measured.length ? fact(Math.round(med(measured.map((p) => p.b.vitals.lcpMs))), `${partOf(measured.length) || `${measured.length} pages`}, real Chrome, phone, slow 4G, 4x CPU, median of ${site.runs || 1} runs each`, snapAt, rel(path.join(snapDir, "pages"))) : fact(null, "NOT MEASURED: no page has a browser measurement in the snapshot (run without --no-browser)", snapAt, rel(path.join(snapDir, "pages"))),
   lcpWorst: measured.length ? fact(Math.round(worst("lcpMs").b.vitals.lcpMs), worst("lcpMs").url, worst("lcpMs").b.measuredAt, rel(path.join(snapDir, "pages", worst("lcpMs").slug, "browser-mobile.json"))) : null,
   tbtMedianMs: measured.length ? fact(med(measured.map((p) => p.b.vitals.tbtMs)), "same pages and runs", snapAt, rel(path.join(snapDir, "pages"))) : fact(null, "NOT MEASURED: no page has a browser measurement in the snapshot", snapAt, rel(path.join(snapDir, "pages"))),
   clsWorst: measured.length ? fact(Number((worst("cls").b.vitals.cls || 0).toFixed(3)), worst("cls").url, worst("cls").b.measuredAt, rel(path.join(snapDir, "pages", worst("cls").slug, "browser-mobile.json"))) : null,
@@ -118,12 +122,12 @@ const q1Facts = {
   aiCrawlersBlocked: fact(blockedBots, src(robotsFile), snapAt, rel(robotsFile)),
   sitemapUrls: fact(sitemaps.urlCount ?? 0, src(path.join(snapDir, "site/sitemaps.json")), snapAt, rel(path.join(snapDir, "site/sitemaps.json"))),
   notFoundStatus: fact(probes.notFound?.finalStatus ?? null, src(path.join(snapDir, "site/probes.json")), snapAt, rel(path.join(snapDir, "site/probes.json"))),
-  pagesNoindex: fact(noindexPages.length, "rendered pages (robots meta + X-Robots-Tag)", snapAt, rel(path.join(snapDir, "pages")), { byDesign: launchState === "preview" }),
-  pagesWithoutCanonical: fact(noCanonical.length, "rendered pages", snapAt, rel(path.join(snapDir, "pages"))),
-  pagesWithoutDescription: fact(noDesc.length, "rendered pages", snapAt, rel(path.join(snapDir, "pages"))),
-  pagesWithoutOneH1: fact(badH1.length, "rendered pages", snapAt, rel(path.join(snapDir, "pages"))),
-  pagesWithoutStructuredData: fact(noLd.length, "rendered pages", snapAt, rel(path.join(snapDir, "pages"))),
-  pagesWithoutSharingTags: fact(noOg.length, "rendered pages", snapAt, rel(path.join(snapDir, "pages"))),
+  pagesNoindex: fact(noindexPages.length, "rendered pages (robots meta + X-Robots-Tag)" + onSome, snapAt, rel(path.join(snapDir, "pages")), { byDesign: launchState === "preview" }),
+  pagesWithoutCanonical: fact(noCanonical.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
+  pagesWithoutDescription: fact(noDesc.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
+  pagesWithoutOneH1: fact(badH1.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
+  pagesWithoutStructuredData: fact(noLd.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
+  pagesWithoutSharingTags: fact(noOg.length, "rendered pages" + onSome, snapAt, rel(path.join(snapDir, "pages"))),
   ...speed,
   rootCauses: causes ? fact({ total: causes.length, critical: count("critical"), high: count("high"), medium: count("medium"), low: count("low") }, `the checker's root causes (${FOUND_BY})`, J(path.join(path.dirname(causesFile), "plan.json"))?.createdAt || snapAt, rel(causesFile)) : null,
 };
@@ -464,8 +468,8 @@ if (robots.status !== 200) problemsQ1.push(`the robots.txt file is missing or br
 if (blockedBots.length) problemsQ1.push(`robots.txt blocks ${blockedBots.join(", ")}`);
 if (!sitemaps.urlCount) problemsQ1.push("no sitemap file (sitemap.xml) was found");
 if (noindexPages.length && launchState !== "preview") problemsQ1.push(`${noindexPages.length} page${s(noindexPages.length)} ask${noindexPages.length === 1 ? "s" : ""} to be left out of search results (noindex)`);
-if (noCanonical.length) problemsQ1.push(`${noCanonical.length} page${s(noCanonical.length)} have no canonical tag`);
-if (noLd.length) problemsQ1.push(`${noLd.length} page${s(noLd.length)} have no structured data`);
+if (noCanonical.length) problemsQ1.push(`${noCanonical.length} page${s(noCanonical.length)} have no canonical tag${onSome}`);
+if (noLd.length) problemsQ1.push(`${noLd.length} page${s(noLd.length)} have no structured data${onSome}`);
 if (labUntrusted) {
   // the busy computer is a note (speedTrustLines, labSpeedTrust), never one of the counted problems of the site
   if (psiMedianLcp != null && psiMedianLcp > 2500) problemsQ1.push(`pages are slow on phones according to PageSpeed Insights (Google's own test): the typical page takes ${sec(psiMedianLcp)} to show its main content (LCP)`);
@@ -677,9 +681,9 @@ const md = [
   `- ${term("robots.txt")}: status ${robots.status ?? "none"}; ${term("AI crawler")}s blocked: ${blockedBots.length ? blockedBots.join(", ") : "none"}`,
   `- ${term("sitemap file")}: ${sitemaps.urlCount ?? 0} addresses listed`,
   `- Pages left out of search (${term("noindex")}): ${noindexPages.length}${launchState === "preview" ? " (by design: preview)" : ""}`,
-  `- Pages without a ${term("canonical")} tag: ${noCanonical.length}; without a description: ${noDesc.length}; without exactly one main heading: ${badH1.length}`,
-  `- Pages without ${term("structured data")}: ${noLd.length}; without sharing tags: ${noOg.length}`,
-  `- Phone speed (lab): typical ${term("LCP")} ${sec(speed.lcpMedianMs.value)} (slowest ${sec(speed.lcpWorst?.value)}, ${speed.lcpWorst?.source || "-"}); typical ${term("TBT")} ${sec(speed.tbtMedianMs.value)}; worst ${term("CLS")} ${speed.clsWorst?.value ?? "n/a"}; heaviest page ${speed.heaviestKb ? `${(speed.heaviestKb.value / 1024).toFixed(1)} MB` : "n/a"}${labUntrusted ? " (UNTRUSTED, see below)" : ""}`,
+  `- Pages without a ${term("canonical")} tag: ${noCanonical.length}; without a description: ${noDesc.length}; without exactly one main heading: ${badH1.length}${onSome}`,
+  `- Pages without ${term("structured data")}: ${noLd.length}; without sharing tags: ${noOg.length}${onSome}`,
+  `- Phone speed (lab)${partOf(measured.length) ? `, ${partOf(measured.length)}` : ""}: typical ${term("LCP")} ${sec(speed.lcpMedianMs.value)} (slowest ${sec(speed.lcpWorst?.value)}, ${speed.lcpWorst?.source || "-"}); typical ${term("TBT")} ${sec(speed.tbtMedianMs.value)}; worst ${term("CLS")} ${speed.clsWorst?.value ?? "n/a"}; heaviest page ${speed.heaviestKb ? `${(speed.heaviestKb.value / 1024).toFixed(1)} MB` : "n/a"}${labUntrusted ? " (UNTRUSTED, see below)" : ""}`,
   ...speedTrustLines,
   causes ? `- The checklist (${FOUND_BY}) found ${causes.length} ${term("root cause")}s: ${count("critical")} critical, ${count("high")} high, ${count("medium")} medium, ${count("low")} low (fix order in section 6)` : `- The shipgate checklist (${RULES}) has not run on this snapshot yet: run the skill's checker on the snapshot folder.`,
   "",
