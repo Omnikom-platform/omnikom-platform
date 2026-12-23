@@ -31,6 +31,8 @@ const WALL = /I-ANSWER|^S-|does not exist|could not find/;
 const sha256 = (b) => crypto.createHash("sha256").update(b).digest("hex");
 const msgOf = (e) => String((e && e.message) || e);   // a sink may throw a string or nothing
 const first = (t) => String(t || "").split("\n")[0].trim();
+// a file's name on the board and in the store: its path from the run folder, without the leading "../" of a file beside it (<client>/work): the store refuses a path with ".." (run-sink.mjs)
+export const docName = (pewp, abs) => path.relative(pewp, abs).split(path.sep).join("/").replace(/^(\.\.\/)+/, "");
 
 // the outbox file is append-only: a call line {seq, run, take, fn, step, state, args}, then {ack: seq} when sent, {closed: seq} when a newer run or take took it over,
 // {refused: seq|null, run, step?, error} when the database refused it (settled: never sent again), {stopped: seq, run, error} when a stop ended the flush (the call is still unsent)
@@ -125,7 +127,7 @@ export function signedInputs(pewp, entry) {
   const found = [], missing = [], seen = new Set();
   for (const p of (entry.waiting && Array.isArray(entry.waiting.inputs) ? entry.waiting.inputs : [])) {
     if (typeof p !== "string" || !p) continue;
-    const abs = path.resolve(pewp, p), name = path.relative(pewp, abs).split(path.sep).join("/");
+    const abs = path.resolve(pewp, p), name = docName(pewp, abs);
     if (seen.has(name)) continue; seen.add(name);
     let ok = false; try { ok = fs.statSync(abs).isFile(); } catch { /* missing */ }
     (ok ? found : missing).push(ok ? { name, abs } : name);
@@ -190,7 +192,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       const abs = path.resolve(p);
       let st; try { st = fs.statSync(abs); } catch { continue; }
       if (!st.isFile()) continue;
-      const name = stepId + "/" + path.relative(pewp, abs).split(path.sep).join("/");
+      const name = stepId + "/" + docName(pewp, abs);
       if (!seen.has(name)) seen.set(name, { name, abs, mtime: st.mtimeMs });
     }
     let all = [...seen.values()].sort((a, b) => b.mtime - a.mtime || (a.name < b.name ? -1 : 1));

@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { LIMITS, toRows } from "./lib-run-writer.mjs";
+import { LIMITS, toRows, docName } from "./lib-run-writer.mjs";
 import { isMain } from "./lib-main.mjs";
 import { familiesOf } from "./lib-family-rows.mjs";
 
@@ -47,7 +47,7 @@ export async function runImport({ argv, sink = null, makeSink = null, pipeline, 
     for (const p of entry.evidence || []) {
       const abs = path.resolve(pewp, p); let st; try { st = fs.statSync(abs); } catch { continue; }
       if (!st.isFile()) continue;
-      const name = id + "/" + path.relative(pewp, abs).split(path.sep).join("/");
+      const name = id + "/" + docName(pewp, abs);
       if (!seen.has(name)) seen.set(name, { name, abs, mtime: st.mtimeMs });
     }
     const all = [...seen.values()].sort((a, b) => b.mtime - a.mtime || (a.name < b.name ? -1 : 1));

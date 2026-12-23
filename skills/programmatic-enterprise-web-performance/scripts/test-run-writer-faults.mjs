@@ -61,5 +61,17 @@ try {
     await w.settle(step, { state: "RUN", evidence: [] });
     const fin = await w.finish();
     ck("the last send is tried again (after 10 s, then 20 s) and the run is complete on the board", fin.exit === 0 && sent.join() === "run_step" && waits.join() === "10000,20000", JSON.stringify([fin, sent, waits])); }
+  // (7) a file one folder above the run folder (verify writes <client>/work/verifier-table.md, the run folder is <client>/.pewp): its name has no ".." part, the store takes it, nothing is left (HEAD, 2026-12-23)
+  { const base = mk("g"), pewp = path.join(base, ".pewp"), up = path.join(base, "work", "verifier-table.md");
+    fs.mkdirSync(pewp); fs.mkdirSync(path.dirname(up)); fs.writeFileSync(up, "# Verifier table, invented");
+    const calls = [], asked = [];
+    const store = async (rel) => { if (rel.split("/").includes("..")) throw new Error("an upload path is relative, with no empty or .. part"); asked.push(rel); return { storage_path: "s/" + rel, sha256: "a".repeat(64) }; };   // as tools/omnikom-cli/lib/run-sink.mjs refuses it
+    const w = createWriter({ sink: { upload: store, call: async (fn, a) => { calls.push({ fn, a }); } }, pewp, run: "run-1", worker: "w1", log: () => {} });
+    await w.settle({ id: "verify" }, { state: "RUN", evidence: [up] });
+    await w.settle({ id: "approve-business" }, { state: "WAITING", waiting: { who: ["a person"], brief: "Sign the table", inputs: [up] } });
+    const fin = await w.finish(), of = (id) => (calls.find((c) => c.fn === "run_step" && c.a.p_step === id) || { a: {} }).a;
+    const signed = calls.filter((c) => c.fn === "run_document" && c.a.p_kind === "signed-input").map((c) => c.a.p_name);
+    ck("a file one folder up is uploaded under a name with no .. part, and nothing is left", fin.exit === 0 && (of("verify").p_documents || []).map((d) => d.name).join() === "verify/work/verifier-table.md" && !/left out/.test(of("verify").p_detail || ""), JSON.stringify([fin, of("verify").p_documents, of("verify").p_detail]));
+    ck("a signed input one folder up is named the same way", signed.join() === "work/verifier-table.md" && asked.includes("work/verifier-table.md"), JSON.stringify([signed, asked])); }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 if (fails.length) { console.log("FAILED " + fails.length); process.exitCode = 1; } else console.log("ALL OK");

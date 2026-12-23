@@ -63,6 +63,13 @@ async function scenarios(dir) {
     ck("import a: a held (adopted) entry goes as skipped held with no documents", a3.args.p_state === "skipped" && a3.args.p_detail === "held" && Array.isArray(a3.args.p_documents) && a3.args.p_documents.length === 0, JSON.stringify(a3.args));
   });
 
+  await safe("import a5: crash", async () => {
+    const p = path.join(tmp, "a5", ".pewp"), up = put(path.join(tmp, "a5"), "work/table.md", "# invented");   // one folder above the run folder, as verify writes it
+    const r = await go(folder("a5", { steps: [{ id: "s1", module: "m", state: "RUN", startedAt: START, endedAt: ENDED, evidence: [up] }] }));
+    const d = (((steps(r.sink)[0] || { args: {} }).args.p_documents) || [])[0] || {};
+    ck("import a: a file one folder up is named with no .. part (the store refuses one)", r.code === 0 && d.name === "s1/work/table.md" && r.sink.uploads.length === 1 && r.sink.uploads[0].rel === "s1/work/table.md", JSON.stringify([r.code, d.name, r.sink.uploads]));
+  });
+
   await safe("import b: crash", async () => {
     const r = await go(folder("b"), ["--dry"]);
     ck("import b: --dry calls nothing and prints the rows", r.sink.attempts.length === 0 && r.sink.uploads.length === 0 && r.code === 0 && /s1: done/.test(r.out) && /s4: blocked/.test(r.out), JSON.stringify([r.sink.attempts, r.sink.uploads.length, r.code, r.out.slice(0, 200)]));
@@ -184,7 +191,7 @@ const MUTANTS = [
   { name: "import: a step's documents sent by run_document", patches: [{ file: "run-import.mjs", from: "for (const x of f.use) documents.push(await docOf(runId, x.name, x.abs));", to: "for (const x of f.use) { const d = await docOf(runId, x.name, x.abs); await sink.call(\"run_document\", { p_run: runId, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: null, p_sha256: null }); }" }], expect: [/^import a: a step carries/, /^import e: rows 1 and 2/] },
   { name: "import: a body over 200000 bytes sent inline", patches: [{ file: "run-import.mjs", from: "if (bytes.length <= LIMITS.body) {", to: "if (bytes.length <= 300000) {" }], expect: [/^import g/] },
   { name: "import: more than 200 documents in one call", patches: [{ file: "run-import.mjs", from: "if (use.length > LIMITS.docs) {", to: "if (use.length > 100000) {" }], expect: [/^import h/] },
-  { name: "import: a document name without its step", patches: [{ file: "run-import.mjs", from: "const name = id + \"/\" + path.relative", to: "const name = path.relative" }], expect: [/^import a: a step carries/] },
+  { name: "import: a document name without its step", patches: [{ file: "run-import.mjs", from: "const name = id + \"/\" + docName(pewp, abs);", to: "const name = docName(pewp, abs);" }], expect: [/^import a: a step carries/] },
   { name: "import: no run_beat between entries", patches: [{ file: "run-import.mjs", from: "      await beat(runId);\n", to: "" }], expect: [/^import i: no gap over 5 minutes between beats/] },
   { name: "import: no run_beat inside one entry's uploads", patches: [{ file: "run-import.mjs", from: "if (clock.now() - lastBeat >= BEAT_AFTER_MS) await beat(run);", to: "" }], expect: [/^import i: no gap over 5 minutes inside/] },
   { name: "import: the exit-4 fallback dropped", patches: [{ file: "lib-run-writer.mjs", from: ' || (!entry.rule && !entry.skippedBy && entry.exit === 4 ? "script" : null)', to: "" }], expect: [/^import a: an old log with a script SKIPPED/] },
