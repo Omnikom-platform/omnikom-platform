@@ -51,6 +51,7 @@ const go = async (ctx, s) => { try { return await V.run(ctx, { now: NOW, run: s.
 const cand = (ctx) => { const f = path.join(ctx.rdir, "competitors-candidates.json"); return fs.existsSync(f) ? J(f).rows : []; };
 
 try {
+  const claudeRow = (name, domain) => ({ name, domain, handle: null, platform: "web", kind: "agency", evidenceUrl: "https://" + (domain || "x.example") + "/", closeness: 4, note: "from the map pack" });
   check("web-rivals.mjs exports run", !!V.run, V.importError);
 
   { const ctx = fixture("a", [...SEVEN, OWN]), s = stand(), r = await go(ctx, s), names = cand(ctx).map((x) => x.name.toLowerCase()).sort();
@@ -123,6 +124,16 @@ try {
     check("an approved rival has its number, also 0; a site in 3 or more that nobody approved is to be judged", JSON.stringify(V.rivalsShowing?.(w, [{ name: "Call House", domain: "callhouse.example" }, { name: "Zed", domain: "www.zed.example" }, { name: "No site", domain: null }])) === JSON.stringify({ rivals: [{ name: "Call House", domain: "callhouse.example", searches: 3 }, { name: "Zed", domain: "www.zed.example", searches: 0 }], toJudge: [] }) && V.rivalsShowing?.(w, []).toJudge[0]?.domain === "callhouse.example" && w.approved?.rivals.length === 2, JSON.stringify(w)); }
 
 
+  { // HEAD, 23 December: a firm whose own site comes up in 3 searches or more is a candidate; the list is ordered by that number, a rival in no search goes to the end
+    const c = fixture("rule", [], { biz: { name: "Alder Leads", domain: "alderleads.example" }, requested: null }), put = (i, links) => W(path.join(c.pewp, "captures", "web", (i ? i : "q") + ".json"), { query: "lead calling " + i, engine: "web", capturedAt: "2026-12-23T09:00:00Z", location: { requested: "United States" }, organic: links.map(([t, h]) => L(t, "https://" + h + "/x")) });
+    put(0, [["Call House | outbound calls", "callhouse.example"], ["Old Geeks", "old.geeks.example"], ["Geeks", "geeks.example"]]); put(1, [["Contact Us", "callhouse.example"], ["Geeks", "geeks.example"]]); put(2, [["Contact Us", "callhouse.example"]]);
+    await go(c, stand()); const web = J(path.join(c.rdir, "web-rivals.json"));
+    check("a site's own subdomain is the same site, once per search; a site in 3 or more stands in often, with its titles", web.showing.sites.find((x) => x.domain === "geeks.example")?.searches === 2 && JSON.stringify(web.showing.often) === JSON.stringify([{ domain: "callhouse.example", searches: 3, titles: ["Contact Us", "Call House | outbound calls"] }]), JSON.stringify(web.showing));
+    const sent = R.buildPrompt("p", BIZ, null, [], [], [], web.showing.often);
+    check("the rivals session is asked to judge each of them", /"oftenShown"/.test(sent) && /callhouse\.example/.test(sent) && /oftenShown/.test(fs.readFileSync(path.join(skill, "playbooks", "rivals.md"), "utf8")), sent.slice(0, 200));
+    const rows = R.bySearches?.([claudeRow("Zed", "zed.example"), claudeRow("Geeks", "www.geeks.example"), claudeRow("Call House", "callhouse.example")], web);
+    check("each candidate carries its number, most first, 0 last; with no count on file nothing changes", JSON.stringify(rows?.map((x) => [x.name, x.searches, x.searchesOf])) === JSON.stringify([["Call House", 3, 3], ["Geeks", 2, 3], ["Zed", 0, 3]]) && JSON.stringify(R.bySearches?.([claudeRow("Zed", "zed.example")], null)) === JSON.stringify([claudeRow("Zed", "zed.example")]), JSON.stringify(rows)); }
+
   { const words = ["Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper", "Larch"];
     const ctx = fixture("b", words.map((w) => L(w + " Plumbing LLC", "https://angi.com/companylist/us/nc/quillford/" + w.toLowerCase() + "-plumbing-llc-reviews-1.htm"))), s = stand(), r = await go(ctx, s);
     check("at most 8 second asks: the ninth name is not asked and not said to have no site", s.asked.length === 8 && !s.asked.some((q) => /^(juniper|larch)/i.test(q)) && cand(ctx).length === 8 && r.leftOut?.length === 2, JSON.stringify([s.asked.length, r.leftOut, r.error])); }
@@ -141,7 +152,6 @@ try {
     check("a web capture over 60 days gives no name", s2.asked.length === 0 && r2.rows.length === 0, JSON.stringify(r2)); }
 
   // ---- one list with the rivals step's
-  const claudeRow = (name, domain) => ({ name, domain, handle: null, platform: "web", kind: "agency", evidenceUrl: "https://" + (domain || "x.example") + "/", closeness: 4, note: "from the map pack" });
   { const ctx = fixture("f", SEVEN);
     W(path.join(ctx.rdir, "competitors-candidates.json"), { by: "claude", model: "m", rows: [claudeRow("Goodman Plumbing LLC", "goodman.example"), claudeRow("Zed Drains", "zed.example")] });
     await go(ctx, stand()); await go(ctx, stand());

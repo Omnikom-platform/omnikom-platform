@@ -11,6 +11,7 @@ If the data block holds "audience", those are the people the business serves, re
 - Local firms that show in the map pack for the business's own places (the names in "mapsPack" are a start, not the whole list).
 - Sites that showed for the business's own searches (the domains in "webResults") are a start too: list one only when it is a rival.
 - Businesses that directories name for those searches (the names in "directoryNames") are a start as well: list one with its own website when you know it, never with a directory page.
+- Judge every site in "oftenShown": each came up in 3 or more of the business's own searches ("searches" says in how many, "titles" what its pages are called). List every one that sells the same thing or service to the same customer, with its own home page as evidenceUrl. Leave out news, blogs, podcasts, portals, communities, and software or tools for another job.
 - National names that sell the same thing.
 - Aggregators and marketplaces where customers compare this kind of business.
 - Social accounts that people follow for this kind of work (instagram, tiktok, youtube, facebook, pinterest, x).

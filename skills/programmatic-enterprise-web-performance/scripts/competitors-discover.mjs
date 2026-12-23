@@ -174,6 +174,13 @@ export function parseCompetitorsMd(md, file = "inputs/competitors.md") {
   return { rows, dropped };
 }
 
+// one site, however its address is written: www. and a site's own subdomain are that site; on a shared host each address is its own
+const SHARED_HOST = /(^|\.)(pages\.dev|github\.io|wordpress\.com|blogspot\.com|wixsite\.com|squarespace\.com|weebly\.com|web\.app|business\.site|vercel\.app|netlify\.app|google\.com)$/;
+export function siteOf(address) {
+  const h = String(address ?? "").toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/[/:?#].*$/, "").replace(/^www\./, "");
+  if (/^[\d.]+$/.test(h) || SHARED_HOST.test(h)) return h;
+  return h.split(".").slice(/\.(com?|org|net|ac|gov)\.[a-z]{2}$/.test(h) ? -3 : -2).join(".");
+}
 // one name, however its company ending and "and" are written
 export const coreName = (s) => String(s ?? "").toLowerCase().replace(/&/g, " and ").split(/[^a-z0-9]+/).filter((w) => w && !/^(llc|inc|co|company|corp|ltd|pllc|llp|the|and)$/.test(w)).join("");
 // the rivals step's rows and the web search's (web-rivals.mjs): a rival named by both, by domain or by name, stands once
@@ -200,7 +207,7 @@ export function normaliseCandidate(c, file = "competitors-candidates.json") {
   const url = typeof c.evidenceUrl === "string" && /^https?:\/\//i.test(c.evidenceUrl.trim()) ? c.evidenceUrl.trim() : null;
   const platform = PLATFORMS.includes(c.platform) ? c.platform : platformOf({ handle, domain, url });
   const kind = KINDS.includes(c.kind) ? c.kind : "other";
-  return { row: { name, domain, handle, platform, kind, evidenceUrl: url, closeness: closeOk ? c.closeness : 3, note: [c.note && String(c.note).slice(0, 200), !KINDS.includes(c.kind) ? `kind "${c.kind ?? ""}" is not one of ${KINDS.join("|")}: set to other` : null, !closeOk ? "closeness defaulted" : null, `from ${file}`].filter(Boolean).join("; ") } };
+  return { row: { name, domain, handle, platform, kind, evidenceUrl: url, closeness: closeOk ? c.closeness : 3, ...(Number.isInteger(c.searches) ? { searches: c.searches, ...(Number.isInteger(c.searchesOf) ? { searchesOf: c.searchesOf } : {}) } : {}), note: [c.note && String(c.note).slice(0, 200), !KINDS.includes(c.kind) ? `kind "${c.kind ?? ""}" is not one of ${KINDS.join("|")}: set to other` : null, !closeOk ? "closeness defaulted" : null, `from ${file}`].filter(Boolean).join("; ") } };
 }
 
 // the same account or site in two files is one row; the first file wins
@@ -287,7 +294,7 @@ export function run(ctx, { candidatesFile = null, named = [] } = {}) {
   const realEstate = /real-estate|realtor|broker/i.test(`${ctx.business?.kind || ""} ${ctx.business?.industry || ""}`);
   const portalRow = (r) => r.kind === "marketplace" || (realEstate && r.domain && isMarketplace(r.domain));
   for (const r of found) if (portalRow(r) && !marketplaces.some((m) => m.domain === r.domain)) marketplaces.push({ name: r.name, domain: r.domain, evidenceUrl: r.evidenceUrl, why: r.kind === "marketplace" ? "kind marketplace: not one of the owner's rivals" : "a portal or large brokerage: not one of the owner's rivals" });
-  const discovered = found.filter((r) => !portalRow(r) && !(r.domain && ownDomains.has(r.domain))).sort((a, b) => b.closeness - a.closeness); // stable: file order within a closeness
+  const discovered = found.filter((r) => !portalRow(r) && !(r.domain && ownDomains.has(r.domain))).sort((a, b) => (b.searches || 0) - (a.searches || 0) || b.closeness - a.closeness); // most of our searches first (rivals.mjs bySearches), then closeness; stable: file order within both
   for (const r of found) if (r.domain && ownDomains.has(r.domain)) { const o = ownRows.find((x) => x.domain === r.domain); if (looksLikeDomain(o.name)) { o.answer = o.name; o.name = r.name; } o.note += `; also found by discovery as "${r.name}" (${r.kind})`; }
   const merged = [...ownRows, ...discovered];
   const unsited = noSite.filter((n) => !isRel(n) && !merged.some((r) => coreName(r.name) === coreName(n.name)));

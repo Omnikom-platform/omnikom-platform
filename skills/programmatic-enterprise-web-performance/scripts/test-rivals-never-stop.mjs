@@ -81,6 +81,37 @@ test('R3: all shown: no PARTIAL; a list with no rows that rivals-check did not e
   } finally { s.close(); }
 });
 
+test('R5: the signed list keeps the order of the searches, holds six and names the rest; an owner-named rival is never cut', async () => {
+  const s = await server(() => 200);
+  try {
+    const f = folder(['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((x, i) => row('Fern Smiles', x + '.test', s.base + '/' + x, { searches: i, closeness: 5 - (i % 3) })).concat([row('Cedar Dental Studio', 'own.test', s.base + '/own', { ownerNamed: true, searches: 0 })]));
+    const r = await check(f), p = J(f.proposed);
+    assert.equal(r.code, 0, r.out);
+    assert.deepEqual(p.rows.filter((x) => !x.ownerNamed).map((x) => [x.domain, x.searches]), [['g.test', 6], ['f.test', 5], ['e.test', 4], ['d.test', 3], ['c.test', 2], ['b.test', 1]].slice(0, p.rows.some((x) => x.ownerNamed) ? 5 : 6), JSON.stringify(p.rows));
+    assert.equal(p.rows.length, 6);
+    assert.match(p.dropped.find((x) => x.name === 'Fern Smiles').why, /the list holds six/);
+    const a = await sign(f);
+    assert.equal(a.code, 0, a.out);
+    assert.equal(J(path.join(f.pewp, 'approved', 'competitors.json')).rows.find((x) => x.domain === 'g.test').searches, 6);
+  } finally { s.close(); }
+});
+
+test('R6: a rival whose own address leads to another host is left out with that reason; www and https are no other host', async () => {
+  const to = http.createServer((q, r) => { r.writeHead(200); r.end('Structure One and Fern Smiles, Marlow'); });
+  await new Promise((r) => to.listen(0, r));
+  const from = http.createServer((q, r) => { if (q.url === '/same') { r.writeHead(301, { location: '/home' }); r.end(); } else if (q.url === '/home') { r.writeHead(200); r.end('Fern Smiles, Marlow'); } else { r.writeHead(301, { location: 'http://localhost:' + to.address().port + '/' }); r.end(); } });
+  await new Promise((r) => from.listen(0, '127.0.0.1', r));
+  try {
+    const base = 'http://127.0.0.1:' + from.address().port;
+    const gone = folder([row('Structure One', '127.0.0.1', base + '/')]), stay = folder([row('Fern Smiles', '127.0.0.1', base + '/same')]);
+    await check(gone); await check(stay);
+    const p = J(gone.proposed);
+    assert.deepEqual(p.rows, []);
+    assert.match(p.dropped[0].why, /^moved: its site now leads to localhost: renamed or gone, a person looks$/);
+    assert.equal(J(stay.proposed).rows.length, 1);
+  } finally { from.close(); to.close(); }
+});
+
 test('A1: an approved list with no web address: authority says SKIPPED "no rival has a web address"', async () => {
   const d = tmp(), list = path.join(d, 'approved', 'competitors.json');
   W(list, { rows: [row('Elm Roofing on video', null, 'http://list.test/a', { handle: '@elm', platform: 'youtube' })] });

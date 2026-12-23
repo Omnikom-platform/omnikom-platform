@@ -9,7 +9,7 @@ import path from "node:path";
 import { J, W, iso, context, runCli, writeStep, domainOf, US_STATE_CODES } from "./research-lib.mjs";
 import { directoryEntry } from "./lib-growth.mjs";
 import { webReadAll, MAX_SEARCHES } from "./lib-web-read.mjs";
-import { addUp, coreName, NOT_OWN_SITE } from "./competitors-discover.mjs";
+import { addUp, coreName, NOT_OWN_SITE, siteOf } from "./competitors-discover.mjs";
 
 export const MAX_NAMES = 8, MAX_AGE_DAYS = 60;
 const DAY = 86_400_000;
@@ -110,7 +110,7 @@ function tidy(name, town) {
 // each site that is no directory, search engine or social network, in how many of ALL searches it came up (a business with no town has only this)
 function sitesOf(caps, own) {
   const n = new Map();
-  for (const c of caps) for (const d of new Set(c.organic.map((l) => ({ h: hostOf(l?.url), d: domainOf(l?.url || "") })).filter((x) => x.h && x.d && x.d !== own && !directoryOf(x.h) && !NOT_OWN_SITE.test(x.d) && !/(^|\.)reddit\.com$/.test(x.h)).map((x) => x.d))) n.set(d, (n.get(d) || 0) + 1);
+  for (const c of caps) for (const d of new Set(c.organic.map((l) => ({ h: hostOf(l?.url), d: domainOf(l?.url || "") })).filter((x) => x.h && x.d && siteOf(x.d) !== siteOf(own) && !directoryOf(x.h) && !NOT_OWN_SITE.test(x.d) && !/(^|\.)reddit\.com$/.test(x.h)).map((x) => siteOf(x.d)))) n.set(d, (n.get(d) || 0) + 1);
   return [...n].map(([domain, searches]) => ({ domain, searches })).sort((a, b) => b.searches - a.searches || a.domain.localeCompare(b.domain));
 }
 export function showingOf(caps, business, names) {
@@ -121,14 +121,14 @@ export function showingOf(caps, business, names) {
     listing: count(local, (l, h) => directoryOf(h) && says(l)), googleListing: count(local, (l, h) => /(^|\.)google\./.test(h) && says(l)),
     firms: names.filter((f) => f.domain).map((f) => ({ name: f.name, domain: f.domain, searches: count(local, (l) => domainOf(l.url) === f.domain) })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
     named: names.filter((f) => !f.domain).map((f) => ({ name: f.name, directories: f.directories, searches: local.filter((c) => { const town = townOf(c.location.requested), t = talk(c.query, town); return has(c, (l, h) => directoryOf(h) && !elsewhere(l.url, town) && coreName(nameInDirectoryLink(l, t) || "") === coreName(f.name)); }).length })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
-    sites: sitesOf(caps, own),
+    ...((sites) => ({ sites, often: sites.filter((s) => s.searches >= 3).map((s) => ({ ...s, titles: [...new Set(caps.flatMap((c) => c.organic).filter((l) => siteOf(l?.url) === s.domain && l.title).map((l) => String(l.title).slice(0, 80)))].slice(0, 3) })) }))(sitesOf(caps, own)),
     directoriesOnly: local.filter((c) => c.organic.length && c.organic.every((l) => directoryOf(hostOf(l?.url)))).length };
 }
 
 // The approved rivals' numbers from "showing" (also 0), and the sites in 3 searches or more that nobody approved: a person or the judge says what they are.
 export function rivalsShowing(showing, approved) {
-  const at = new Map((showing?.sites || []).map((s) => [s.domain, s.searches])), rivals = (approved || []).filter((r) => r.domain).map((r) => ({ name: r.name, domain: r.domain, searches: at.get(domainOf("https://" + String(r.domain).replace(/^https?:\/\//, ""))) || 0 }));
-  const known = new Set(rivals.map((r) => domainOf("https://" + String(r.domain).replace(/^https?:\/\//, ""))));
+  const at = new Map((showing?.sites || []).map((s) => [s.domain, s.searches])), rivals = (approved || []).filter((r) => r.domain).map((r) => ({ name: r.name, domain: r.domain, searches: at.get(siteOf(r.domain)) || 0 }));
+  const known = new Set(rivals.map((r) => siteOf(r.domain)));
   return { rivals, toJudge: (showing?.sites || []).filter((s) => s.searches >= 3 && !known.has(s.domain)) };
 }
 

@@ -15,11 +15,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { context, J, W, UA, runCli, knownPlaces, US_STATE_CODES } from "./research-lib.mjs";
-import { run as discover, table } from "./competitors-discover.mjs";
+import { run as discover, siteOf, table } from "./competitors-discover.mjs";
 import { wallOf, realReaders, readBy } from "./lib-snapwall.mjs";   // CLOUDFLARE_LOCAL_EDGE: the laptop-edge reader (lib-snapwall.mjs realReaders().laptopEdge via readBy), the one snapshot-site.mjs uses
 
 import { Blocked, namesOtherState } from "./research-lib.mjs"; // its own line: RIVALS-LOCAL edits the import lines above
-export const STATES = ["shown", "name-missing", "not-found", "http-error", "no-answer", "rate-limited", "not-checked", "town-not-shown"];
+export const STATES = ["shown", "name-missing", "not-found", "http-error", "no-answer", "rate-limited", "not-checked", "town-not-shown", "moved"];
 const HEADERS = { "user-agent": UA, accept: "text/html,*/*;q=0.8" };
 const strip = (s) => String(s ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
 
@@ -33,7 +33,7 @@ async function fetchPage(url, timeoutMs, fetchFn) {
   } catch (e) {
     return { failed: { state: "no-answer", reason: "no answer from " + url + (e && (e.name === "TimeoutError" || e.name === "AbortError") ? " within " + timeoutMs / 1000 + " s" : " (" + String(e && e.cause?.code || e && e.message || e).slice(0, 60) + ")") } };
   }
-  return { code: res.status, body };
+  return { code: res.status, body, at: res.url || null };
 }
 // a 403 page, read once by the laptop Edge: a page { code, body, edge:true }, or the 403 kept with the Edge's own reason
 async function viaEdge(url, edgeFn) {
@@ -59,6 +59,8 @@ function judge(row, url, got, places = []) {
   if (code === 429) return { state: "rate-limited", reason: "429 from " + url };
   if (code === 404 || code === 410) return { state: "not-found", reason: code + " from " + url };
   if (code < 200 || code >= 300) return { state: "http-error", reason: code + " from " + url };
+  // the rival's own address leads to somebody else's site: what stands there is not this rival (UNIFY 2026-12-23, structurely.com)
+  if (got.at && row.domain && siteOf(url) === siteOf(row.domain) && siteOf(got.at) !== siteOf(url)) return { state: "moved", reason: "its site now leads to " + siteOf(got.at) + ": renamed or gone, a person looks" };
   const page = String(body).toLowerCase();
   const needles = [row.name, strip(row.domain), row.handle].filter(Boolean).map((x) => String(x).toLowerCase());
   const named = needles.find((n) => page.includes(n));
@@ -136,6 +138,10 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
   out.rows = out.rows.filter((y) => !unchecked(y));
   for (const x of out.rows) delete x.barred;
   if (!out.rows.length && !out.dropped.length) for (const m of out.marketplaces || []) out.dropped.push({ name: m.name || m.domain, why: "a marketplace: listed apart, never a rival to compare" });
+  // the list holds six (HEAD 2026-12-23), in the order of our searches; a rival the owner named is never cut
+  const room = Math.max(0, 6 - out.rows.filter((y) => y.ownerNamed).length), over = out.rows.filter((y) => !y.ownerNamed).slice(room);
+  for (const x of over) out.dropped.push({ name: x.name, domain: x.domain, why: "the list holds six: " + (Number.isInteger(x.searches) ? "came up in " + x.searches + " of our searches" : "less close") });
+  out.rows = out.rows.filter((y) => !over.includes(y));
   // a firm only named by directories (WEB-READ 1b): one whose page did not show it is left out with the reason; with no other rival the names stand as left out, so the list can be signed
   const failed = (n) => { const c = states.get(String(n.name).toLowerCase()); return c && ["town-not-shown", "not-found", "name-missing"].includes(c.state) ? c : null; };
   for (const n of out.noSite || []) { const c = failed(n); if (c) out.dropped.push({ name: n.name, why: c.state + ": " + c.reason }); }
