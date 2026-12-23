@@ -17,7 +17,7 @@ async function scenarios(dir) {
   const imp = (f) => import(pathToFileURL(path.join(dir, f)).href);
   const [R, B, PW, LS] = await Promise.all(["research.mjs", "research-bing.mjs", "phrase-worth.mjs", "lib-phrase-sheet.mjs"].map(imp));
   const HOST = "ownpage.test", market = { country: "US", language: "en" }, now = new Date().toISOString();
-  const biz = { name: "Tallwood Callers", domain: HOST, kind: "appointment setting service for real estate teams", industry: "general", offer: "Booked appointments for real estate teams", audience: "real estate teams", services: ["appointment setting"], locations: [], competitors: [], goals: ["leads"], brand: { constraints: [] }, existing: { site: "https://" + HOST + "/", socials: [] }, market, notAsked: ["competitors"], searchConsole: "no" };
+  const biz = { name: "Tallwood Callers", domain: HOST, kind: "appointment setting service for real estate teams", industry: "general", offer: "Booked appointments for real estate teams", audience: "real estate teams", services: ["appointment setting"], locations: [], competitors: [], goals: ["leads"], brand: { constraints: [] }, existing: { site: "https://" + HOST + "/", socials: [] }, launchState: "live", market, notAsked: ["competitors"], searchConsole: "no" };
   const pewp = path.join(tmp, "site-checks", HOST, ".pewp"), rdir = path.join(pewp, "research"), ctx = { pewp, rdir, business: biz, market, domain: HOST, loc: { target: "https://" + HOST + "/" } };
   W(path.join(pewp, "business.json"), biz);
 
