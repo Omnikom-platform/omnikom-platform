@@ -10,7 +10,7 @@ export const GENERAL = 'general';
 export function industryOptions(paths: string[]): { value: string; label: string }[] {
   const last = (v: string) => (v === GENERAL ? 1 : 0);
   return paths.map(p => (p.split('/').pop() ?? '').replace(/\.json$/, '')).filter(Boolean).sort((a, b) => last(a) - last(b) || (a < b ? -1 : 1)).map(value => {
-    const words = value === GENERAL ? t('DP-1.7-13', 'any other trade') : value.replace(/-/g, ' ');
+    const words = value === GENERAL ? t('DP-1.7-13', 'Any other trade') : value.replace(/-/g, ' ');
     return { value, label: words.charAt(0).toUpperCase() + words.slice(1) };
   });
 }
