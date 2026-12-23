@@ -13,6 +13,13 @@ export const LIMITS = { body: 200000, docs: 200, name: 300 };
 export const KIND_STEPS = ["client-copy-pdf", "page-plan"];
 // the kind of a run document that is a file a person signs FROM (an input of an approval step), named by its path in the run folder; "approval-<kind>" stays the signed file itself (run-view.ts docName reads that prefix)
 export const SIGNED_INPUT = "signed-input";
+// the files the run screen reads that are no step's evidence, by the step that writes them: sent with that step's own documents (name <step>/<path>), only when the file is there
+export const ALSO_SENT = {
+  classify: ["business.json"],   // the found trade in words ("kind") is written here; intake's copy is older
+  "rivals-check": ["research/competitors-checked.json"],
+  "analysis-judge": ["analysis.json"],
+  "page-plan": ["plan/pages.json"],   // without it the plan came back only when an approval waited
+};
 const RULE_ID = { manager: "off-manager" };
 const OUTBOX = "db-outbox.jsonl";
 // J1: a lost connection keeps run_families unsent for the next resend, and keeps it out of finish()'s left count
@@ -159,7 +166,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   }
   async function documents(stepId, entry) {
     const seen = new Map();
-    for (const p of entry.evidence || []) {
+    for (const p of [...(entry.evidence || []), ...(ALSO_SENT[stepId] || []).map((rel) => path.join(pewp, rel))]) {
       const abs = path.resolve(p);
       let st; try { st = fs.statSync(abs); } catch { continue; }
       if (!st.isFile()) continue;

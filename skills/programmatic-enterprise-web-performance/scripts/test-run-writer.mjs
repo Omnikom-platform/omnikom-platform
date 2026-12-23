@@ -140,6 +140,40 @@ async function scenarios(dir) {
     ck("writer a: failed carries no documents", Array.isArray(by("s5").p_documents) && by("s5").p_documents.length === 0, JSON.stringify(by("s5")));
   });
 
+  await safe("writer also: crash", async () => {   // RUN-SCREEN: what the run screen reads that is no step's evidence goes with the step that writes it
+    const { p, sink, w } = mk("also");
+    const def = put(p, "business-definition.md", "# Harbour Bakery");
+    put(p, "business.json", '{"kind":"bakery","businessName":"Harbour Bakery"}');
+    await w.settle(step("classify"), E("RUN", { evidence: [def] }));
+    const read = put(p, "business-read.json", '{"audience":"neighbours"}');
+    await w.settle(step("business-read"), E("RUN", { evidence: [read] }));   // this step writes no business.json: no second copy
+    const prop = put(p, "research/competitors-proposed.json", '{"rows":[]}');
+    put(p, "research/competitors-checked.json", '{"rows":[{"name":"Quay Loaves","state":"checked"}]}');
+    await w.settle(step("rivals-check"), E("RUN", { evidence: [prop] }));
+    const chk = put(p, "analysis.checked.json", "{}");
+    put(p, "analysis.json", '{"plan":[]}');
+    await w.settle(step("analysis-judge"), E("RUN", { evidence: [chk] }));
+    const map = put(p, "plan/sitemap.json", "{}");
+    put(p, "plan/pages.json", jsonOfSize(200001));
+    await w.settle(step("page-plan"), E("RUN", { evidence: [map] }));
+    const names = (id) => ((sink.ok.find((c) => c.step === id) || { args: {} }).args.p_documents || []).map((d) => d.kind + " " + d.name).sort();
+    const same = (id, want) => ck("writer also: step " + id + " sends " + want.join(" and "), JSON.stringify(names(id)) === JSON.stringify([...want].sort()), JSON.stringify(names(id)));
+    same("classify", ["evidence classify/business-definition.md", "evidence classify/business.json"]);
+    same("business-read", ["evidence business-read/business-read.json"]);
+    same("rivals-check", ["evidence rivals-check/research/competitors-proposed.json", "evidence rivals-check/research/competitors-checked.json"]);
+    same("analysis-judge", ["evidence analysis-judge/analysis.checked.json", "evidence analysis-judge/analysis.json"]);
+    same("page-plan", ["page-plan page-plan/plan/sitemap.json", "page-plan page-plan/plan/pages.json"]);
+    ck("writer also: a file over the body limit goes by the upload", sink.uploads.filter((u) => u.rel === "page-plan/plan/pages.json" && u.n === 200001).length === 1, JSON.stringify(sink.uploads));
+    const o = mk("also2", { sink: fakeSink() });
+    const d2 = put(o.p, "business-definition.md", "x");
+    await o.w.settle(step("classify"), E("RUN", { evidence: [d2] }));
+    put(o.p, "research/competitors-checked.json", "{}");
+    await o.w.settle(step("rivals-check"), E("SKIPPED", { rule: "not-local" }));
+    ck("writer also: a file that is not there is left out, a skipped step sends none, and nothing is counted as lost", JSON.stringify(o.sink.ok.map((c) => (c.args.p_documents || []).map((d) => d.name))) === JSON.stringify([["classify/business-definition.md"], []]) && o.sink.ok.every((c) => !/left out/.test(c.args.p_detail || "")), JSON.stringify(o.sink.ok.map((c) => [c.args.p_documents, c.args.p_detail])));
+    const ids = JSON.parse(fs.readFileSync(path.join(HERE, "..", "pipeline.json"), "utf8")).steps.map((x) => x.id);
+    ck("writer also: every step in the list is a step of pipeline.json", Object.keys(W.ALSO_SENT || {}).length > 0 && Object.keys(W.ALSO_SENT || {}).every((k) => ids.includes(k)), JSON.stringify(Object.keys(W.ALSO_SENT || {})));
+  });
+
   await safe("writer b: crash", async () => {
     const { sink, w } = mk("b");
     await w.settle(step("p1"), E("WAITING", { waiting: { who: ["a person"], brief: "Check the menu page\nthen the hours", inputs: [], outputs: [], evidence: [] } }));
@@ -646,6 +680,7 @@ const MUTANTS = [
   { name: "writer: this take run_wait closed", patches: [{ file: "lib-run-writer.mjs", from: "if (e.fn === \"run_wait\" && e.take !== take) {", to: "if (e.fn === \"run_wait\") {" }], expect: [/^writer s10/] },
   { name: "writer: the signed inputs not sent", patches: [{ file: "lib-run-writer.mjs", from: "for (const f of ins.found) {", to: "for (const f of []) {" }], expect: [/^writer pd \(1\)/] },
   { name: "writer: signed inputs sent for every person-wait", patches: [{ file: "lib-run-writer.mjs", from: "const ins = row.need && APPROVAL_STEP[step.id] ? signedInputs(pewp, entry)", to: "const ins = row.need ? signedInputs(pewp, entry)" }], expect: [/^writer pd \(5\)/] },
+  { name: "writer: the run screen's files not sent", patches: [{ file: "lib-run-writer.mjs", from: "...(ALSO_SENT[stepId] || []).map(", to: "...[].map(" }], expect: [/^writer also/] },
   { name: "writer: the DETAIL line kept in the error", patches: [{ file: "lib-run-writer.mjs", from: "append({ refused: e.seq, run, error: first(msgOf(err)) });", to: "append({ refused: e.seq, run, error: String(msgOf(err)) });" }], expect: [/^writer s6: \{refused/] },
 ];
 if (isMain(import.meta.url) && process.argv.slice(2).includes("--help")) { console.log("usage: node test-run-writer.mjs [--no-mutants] [--mutant <name part>]"); process.exit(0); }
