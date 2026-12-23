@@ -506,7 +506,7 @@ async function scenarios(dir) {
     {
       const bad = [], a1 = A1(), r = mk("act1", ["site", "local", "rivals"], { ...a1, plan: [...a1.plan, { fix: "other-pages", why: "Rivals give each of your " + S("site.json", "pages") + " products a page of its own" }] });
       const act = (order, id, fix, required, over = {}) => ({ order, id, fix, required, do: null, why: null, who: "Omnikom and you", ...over });
-      writeFile(path.join(r.pewp, "actions.json"), { actions: [act(1, "new-pages", null, true, { do: "Build a page each for drain repair and pipe lining", why: "Your website has no page of its own for them" }),
+      writeFile(path.join(r.pewp, "actions.json"), { actions: [act(1, "new-pages", null, true, { do: "Build a page each for drain repair and pipe lining", why: "They stand on none of the 6 pages we read" }),
         act(2, "details", null, true, { do: "Put your company details on the 5 pages that lack them", why: "5 of 6 pages are without them" }), act(3, "speed", "speed", true, { do: "Load less code when a page opens", why: "In our test on a phone the page is frozen for 3.7 seconds while it loads" }),
         act(4, "site", "site", false), act(5, "reviews", "reviews", false), act(6, "other-pages", "other-pages", false)] });
       const c = copy(r), cells = (c.html.match(/<table class="plan">[\s\S]*?<\/table>/) || [""])[0].split("<tr").slice(2).map((x) => (x.match(/<td>[\s\S]*?<\/td>/g) || []).map((y) => y.slice(4, -5)));
@@ -516,6 +516,7 @@ async function scenarios(dir) {
       const said3 = G.visible(cells[2]?.[2] || "").replace(/\s+/g, " ").trim(); if (said3 !== "3.7 seconds In our test on a phone the page is frozen for 3.7 seconds while it loads.") bad.push("why " + said3);   // the figure of its reason stands large over it
       const row = rowsOf(c.tsv).find((x) => x[1] === "plan row details");
       if (!row || row[3] !== "actions.json") bad.push("sheet " + JSON.stringify(row));
+      const zero = rowsOf(c.tsv).find((x) => x[1] === "plan row new-pages, the figure of its reason"); if (zero?.[2] !== "0 of 6") bad.push("the large figure has no row on the sheet: " + JSON.stringify(zero));   // omnikom.io, 2026-12-23 10:04 AM: no report at all
       check("case 23: with actions.json the plan is the actions in their order, the required ones always, a fix the writer chose only when it is listed, and no build row that names no page", bad.length === 0, bad.join(" | "));
     }
 

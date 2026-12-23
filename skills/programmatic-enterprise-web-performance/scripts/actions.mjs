@@ -8,6 +8,7 @@ import { fileURLToPath } from "node:url";
 import { isMain } from "./lib-main.mjs";
 import { locate } from "./state.mjs";
 import { actionsOf } from "./lib-actions.mjs";
+import { linkPeriod } from "./lib-program-lines.mjs";
 import { writeOwnPages } from "./lib-own-facts.mjs";
 import { writeSiteCauses } from "./lib-site-causes.mjs";
 
@@ -57,7 +58,7 @@ export function main(argv) {
   // signed = the plan that lies there now; one made again after the signature is not
   const signature = J(path.join(pewp, "approved", "plan", "digest.json")), planNow = J(path.join(pewp, "plan", "digest.json"));
   const signed = !!signature && (!planNow || JSON.stringify(signature) === JSON.stringify(planNow));
-  const doc = actionsOf({ report, site: J(path.join(pewp, "plan", "site.json")), signed, google: googleTest(pewp), fixes, causes: J(path.join(pewp, "site-causes.json")) || [], ownPages: J(path.join(pewp, "research", "own-pages.json")), opportunities: J(path.join(pewp, "authority", "opportunities.json")), typed: { notOnPages: J(path.join(pewp, "research", "bing.json"))?.notOnPages, counted0: (J(path.join(pewp, "targets.json"))?.clusters || []).filter((c) => c.volume?.value === 0 && !hasTown(c.primaryQuery)).map((c) => c.primaryQuery) }, spellings: spellingsOf(pewp) });   // no site-causes.json: no cause rows
+  const doc = actionsOf({ report, site: J(path.join(pewp, "plan", "site.json")), signed, google: googleTest(pewp), fixes, causes: J(path.join(pewp, "site-causes.json")) || [], ownPages: J(path.join(pewp, "research", "own-pages.json")), opportunities: J(path.join(pewp, "authority", "opportunities.json")), typed: { notOnPages: J(path.join(pewp, "research", "bing.json"))?.notOnPages, counted0: (J(path.join(pewp, "targets.json"))?.clusters || []).filter((c) => c.volume?.value === 0 && !hasTown(c.primaryQuery)).map((c) => c.primaryQuery) }, spellings: spellingsOf(pewp), linkData: linkPeriod(J(path.join(pewp, "authority.json"))?.release) });   // no site-causes.json: no cause rows
   fs.writeFileSync(outFile, JSON.stringify(doc, null, 1) + "\n");
   console.log("ACTIONS OK: " + doc.actions.filter((a) => a.required).length + " to do, " + doc.actions.filter((a) => !a.required).length + " the writer may choose" + (signed ? "" : " (the plan is not signed: no new page is named)"));
   return 0;

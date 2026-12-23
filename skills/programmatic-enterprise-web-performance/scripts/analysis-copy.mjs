@@ -542,6 +542,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     if (a) {   // an action the program names itself: what, why and who in its own words, the figure of its reason large
       for (const key of ["do", "why"]) add([page, "plan row " + a.id + (key === "why" ? ", why" : ""), a[key], "actions.json", "actions[" + k + "]." + key, a[key], "(not dated)", "RUN"]);
       const m = isText(a.figure) ? [a.figure] : figureOf(a.why), topics = a.id === "links" ? ["standing", "rivals"] : /^local\//.test(String(a.fact)) ? ["local", "site"] : /^(?:plan\/|research\/bing)/.test(String(a.fact)) ? ["demand", "site"] : ["site"], at = topics.map((x) => sections.findIndex((s) => s.topic === x)).find((x) => x >= 0) ?? -1, n = at < 0 ? "" : String(3 + packed.findIndex((pg) => pg.sections.includes(at)));
+      if (i < 3 && m) add([page, "plan row " + a.id + ", the figure of its reason", m[0].replace("your ", ""), "actions.json", "actions[" + k + "].why", a.why, "(not dated)", "RUN"]);   // "none of the 14 pages" is printed as "0 of 14" (omnikom.io, 2026-12-23: no print)
       if (n) add([page, "plan row " + a.id + ", see page", n, "actions.json", "the page of the part this row rests on", n, "(not dated)", "STANDARD COPY"]);
       return row(a.do, (i < 3 && m ? '<b class="n">' + figure(esc(m[0].replace("your ", ""))) + "</b> " : "") + said(esc(a.why) + "."), a.who, n);
     }

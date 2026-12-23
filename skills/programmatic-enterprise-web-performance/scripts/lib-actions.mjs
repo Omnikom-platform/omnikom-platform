@@ -1,7 +1,6 @@
 // What to get done, written by code from the plan and the facts (REPORT-ONE-PASS report-facts, 23 Dec 2026). No model: every action says what, on which page, why (a pointer to the fact) and its order.
 // required: the action stands in the report whatever the writer does. The rest the writer may choose; a fix whose fact is false is on neither list (dropped). No imports.
 const LIMIT_LCP = 2500, LIMIT_TBT = 200, SHORT_WORDS = 150, MAX_NAMES = 5;
-const SEARCH_PAGE = new Set(["service", "situation", "comparison", "guide"]);
 const NOT_A_SERVICE_PAGE = new Set(["home", "hub", "situation", "comparison", "about", "contact", "legal", "pricing", "guarantee", "process", "proof", "questions", "guide"]);
 // the Lighthouse audits behind each thing to do; only these are advised, and only with a saving the phone test measured
 const PARTS = [
@@ -33,7 +32,7 @@ export function servicesWithNoPage(site) {
   return (site?.business?.services || []).filter((x) => x?.name && own(x.id, false).length && !own(x.id, true).length).map((x) => ({ name: x.name, page: own(x.id, false)[0].address, on: taken(x.name) }));
 }
 
-export function actionsOf({ report, site, signed, google = null, fixes = [], causes = [], ownPages = null, opportunities = null, typed = null, spellings = null }) {
+export function actionsOf({ report, site, signed, google = null, fixes = [], causes = [], ownPages = null, opportunities = null, typed = null, spellings = null, linkData = "" }) {
   const f = report?.questions?.[0]?.facts || {}, out = [], dropped = [], facts = {};
   const fix = (id) => fixes.find((x) => x.id === id), at = (key) => "report.json#questions.0.facts." + key;
   const add = (a) => out.push({ fix: null, required: true, who: "Omnikom, in the site we draft", page: "every page named by the fact", ...a });
@@ -42,18 +41,20 @@ export function actionsOf({ report, site, signed, google = null, fixes = [], cau
   const pages = Array.isArray(site?.pages) ? site.pages : [], noSite = !read && !pages.some((p) => p.kept), drafted = (n) => "The website we draft holds a page for " + (n === 1 ? "it" : "each");   // no page was read: nothing is said to be missing on a website
   // the words people type for what he sells that stand on none of his pages (research/bing.json notOnPages): the row that wins the most, first
   const norm = (s) => String(s || "").toLowerCase().trim(), counted0 = new Set((typed?.counted0 || []).map(norm));   // a search Bing was asked about and nobody typed: no page is recommended for it
-  const words = (typed?.notOnPages || []).filter((x) => x?.words && x.pagesRead > 0 && x.words.includes(" ")).sort((a, b) => (b.impressions || 0) - (a.impressions || 0)).slice(0, 3);
+  const words = (typed?.notOnPages || []).filter((x) => x?.words && x.pagesRead > 0 && x.impressions > 0 && x.words.includes(" ")).sort((a, b) => (b.impressions || 0) - (a.impressions || 0)).slice(0, 3);
   if (words.length) {
-    const top = words[0], n = top.impressions > 0 && top.days > 0 && top.area ? ' "' + top.words + '" was typed about ' + Number(top.impressions.toPrecision(2)).toLocaleString("en-US") + " times in " + top.days + " days on Bing in " + String(top.area).replace("the United States", "the US") : "";
+    const top = words[0], n = top.impressions > 0 && top.days > 0 && top.area ? " by Bing's estimate \"" + top.words + '" was typed about ' + Number(top.impressions.toPrecision(2)).toLocaleString("en-US") + " times in " + top.days + " days in " + String(top.area).replace("the United States", "the US") : "";
     add({ id: "typed-words", do: "Say on your pages what people type: " + joined(words.map((x) => '"' + x.words + '"')), why: (words.length === 1 ? "It stands" : "They stand") + " on none of the " + top.pagesRead + " pages we read" + (n ? ";" + n : ""), page: "the home page first", fact: "research/bing.json#notOnPages" });
   }
-  // new pages for searches people make: one row that names them, with how many of the searches have no page
-  const asked = pages.filter((p) => /^searches people make/.test(p.search?.source || "")), want = signed ? asked.filter((p) => !p.kept && SEARCH_PAGE.has(p.kind) && !counted0.has(norm(p.search.phrase))) : [];
+  // the services with no page of their own, out of the services he sells: the trade as a whole ("chimney service") stands on the home page and is none of them
+  const onHome = new Set(pages.filter((p) => p.kept && p.address === "/" && p.service).map((p) => p.service));
+  const found = signed ? servicesWithNoPage(site) : [], missing = found.filter((x) => !x.on), total = (site?.business?.services || []).filter((x) => !onHome.has(x?.id)).length;
+  // new pages for searches people make: EVERY new page of the plan that is not one of the services below, with no count of a part of them (HEAD, 2026-12-23 9:55 AM)
+  const taken = new Set(found.map((x) => x.page)), want = signed ? pages.filter((p) => !p.kept && /^searches people make/.test(p.search?.source || "") && !taken.has(p.address) && !counted0.has(norm(p.search.phrase))) : [];
   if (want.length) {
     const names = want.slice(0, MAX_NAMES).map((p) => "'" + p.search.phrase + "'"), more = want.length - names.length;
-    add({ id: "new-searches", do: (want.length === 1 ? "Build a page for this search: " : "Build a page each for these searches: ") + names.join(", ") + (more > 0 ? " and " + more + " more" : ""), why: noSite ? drafted(want.length) : want.length + " of your " + asked.length + " searches " + (want.length === 1 ? "has" : "have") + " no page on your website", who: "Omnikom and you", page: want.map((p) => p.address).join(" "), fact: "plan/site.json#pages" });
+    add({ id: "new-searches", do: (want.length === 1 ? "Build a page for this search: " : "Build a page each for these searches: ") + names.join(", ") + (more > 0 ? " and " + more + " more" : ""), why: noSite ? drafted(want.length) : "Your website has no page for " + (want.length === 1 ? "it" : "any of them"), who: "Omnikom and you", page: want.map((p) => p.address).join(" "), fact: "plan/site.json#pages" });
   }
-  const found = signed ? servicesWithNoPage(site) : [], missing = found.filter((x) => !x.on && !want.some((p) => p.address === x.page)), total = (site?.business?.services || []).length;
   if (missing.length) add({ id: "new-pages", do: (missing.length === 1 ? "Build a page for " : "Build a page each for ") + joined(missing.map((x) => x.name)), why: noSite ? drafted(missing.length) : missing.length + " of your " + total + " services " + (missing.length === 1 ? "has no page of its own" : "have no page of their own"), who: "Omnikom and you", page: missing.map((x) => x.page).join(" "), fact: "plan/site.json#pages" });
   for (const x of found.filter((y) => y.on)) add({ id: "on-page", do: "Put " + x.name + " on your page " + x.on, why: "That page is there already and does not take it yet", who: "Omnikom and you", page: x.on, fact: "plan/site.json#pages" });
 
@@ -97,9 +98,10 @@ export function actionsOf({ report, site, signed, google = null, fixes = [], cau
 
   const links = report?.questions?.find((q) => q?.n === 4)?.facts;
   if (links && (links.inGraph?.value === false || links.referringDomains?.value === 0)) {
+    const notIn = (links.inGraph?.value === false ? "Your site is not in the public link data" : "No website that links to yours is in the public link data") + linkData;
     const whom = (opportunities?.opportunities || []).filter((o) => o?.domain && o.type && !/^(directory|unclassified)$/.test(o.type) && (o.competitors?.length || 0) >= 3).sort((a, b) => b.competitors.length - a.competitors.length).slice(0, 3);
     add({ id: "links", do: "Get other websites to link to yours" + (whom.length ? ": ask " + joined(whom.map((o) => o.domain)) + " first" : ""), who: "You and Omnikom", page: "the whole website", fact: "report.json#questions.3.facts.inGraph",
-      why: whom.length ? "None was found linking to you; " + whom.map((o, i) => o.domain + (i ? " to " + o.competitors.length : " links to " + o.competitors.length + " of your rivals")).join(", ") : "No website that links to yours was found in the public link data" });
+      why: whom.length ? notIn + "; " + whom.map((o, i) => o.domain + (i ? " to " + o.competitors.length : " links to " + o.competitors.length + " of your rivals")).join(", ") : notIn });
   }
 
   // the site checker's serious causes (site-causes.json: the short list HEAD allows into a client's report); one the lines above already say gets no second row

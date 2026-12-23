@@ -16,6 +16,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { context, J, W, UA, runCli, knownPlaces, US_STATE_CODES } from "./research-lib.mjs";
 import { run as discover, siteOf, table } from "./competitors-discover.mjs";
+import { bySearches } from "./rivals.mjs";
 import { wallOf, realReaders, readBy } from "./lib-snapwall.mjs";   // CLOUDFLARE_LOCAL_EDGE: the laptop-edge reader (lib-snapwall.mjs realReaders().laptopEdge via readBy), the one snapshot-site.mjs uses
 
 import { Blocked, namesOtherState } from "./research-lib.mjs"; // its own line: RIVALS-LOCAL edits the import lines above
@@ -82,6 +83,8 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
   const candFile = path.join(ctx.rdir, "competitors-candidates.json");
   const doc = J(candFile, null), list = Array.isArray(doc) ? doc : Array.isArray(doc?.rows) ? doc.rows : null;
   if (!list) throw new Blocked("competitors-candidates.json is not readable | unblocks: run the rivals step first");
+  // each rival's number of our searches is counted again from today's searches: a held list may carry none (HEAD, 2026-12-23 9:23 AM)
+  const counted = bySearches(list, J(path.join(ctx.rdir, "web-rivals.json"), null)); list.splice(0, list.length, ...counted);
   if (!list.length) {   // the session gave no list: an empty one with the reason, never a stop (CHAIN-3)
     const why = String(doc.failed || "the rivals session proposed none"), out = { step: "competitors-discover", generatedAt: new Date().toISOString(), business: ctx.domain || null, source: [], rows: [], needsEvidence: [], dropped: [{ name: "no rivals list", why }], allLeftOut: true };
     const file = path.join(ctx.rdir, "competitors-proposed.json");
