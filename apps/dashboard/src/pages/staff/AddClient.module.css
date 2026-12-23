@@ -7,7 +7,8 @@
 .field { display: flex; flex-direction: column; gap: var(--s-1); font-size: 1rem; }
 
 .field input,
-.field select {
+.field select,
+.field textarea {
   min-height: 44px;
   padding: 0 var(--s-3);
   font: inherit;
@@ -22,6 +23,9 @@
 .choice { display: flex; align-items: center; gap: var(--s-2); min-height: 44px; }
 
 .error { margin: 0; font-size: 1rem; }
+
+.field textarea { padding: var(--s-2) var(--s-3); }
+.field input[readonly] { color: var(--ink-muted); }
 
 .actions { display: flex; flex-wrap: wrap; gap: var(--s-3); }
 .go { composes: primary from '../../styles/controls.module.css'; }

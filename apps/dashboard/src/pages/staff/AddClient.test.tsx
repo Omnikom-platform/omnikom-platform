@@ -208,7 +208,7 @@ const IND = 'real-estate-agent';
 it('the industry the add-client rows use is a real industry file', () => { expect(INDUSTRY_SLUGS).toContain(IND); });
 vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: (f: () => void) => { ((globalThis as unknown as { __effects?: Array<() => void> }).__effects ??= []).push(f); } }));
 vi.mock('../../supabase', () => ({ supabase: {} }));
-vi.mock('@tanstack/react-router', () => ({ Link: () => null }));
+vi.mock('@tanstack/react-router', () => ({ Link: () => null, useNavigate: () => () => {} }));
 describe('the tab title (STAFF-WORDS)', () => {
   it('the add form is titled Add a client', () => { expect(titleOf(AddClient, { api: {} as never })).toBe('Add a client'); });
 });
