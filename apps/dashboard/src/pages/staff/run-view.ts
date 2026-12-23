@@ -94,6 +94,8 @@ const LABEL: Record<string, string> = {
   'collect-maps': t('DP-1.7-16', 'Sorting the map results'),
   'confirm-profile': t('DP-1.7-16', 'Profile confirmation'),
   competitors: t('DP-1.7-16', 'Reading the competitor sites'),
+  'web-read': t('DP-1.7-16', 'Searches on the web'),
+  'web-rivals': t('DP-1.7-16', 'Competitors found by name'),
   rivals: t('DP-1.7-16', 'Finding competitors'),
   'rivals-check': t('DP-1.7-16', 'Check of the competitors'),
   authority: t('DP-1.7-16', 'Sites that link here'),

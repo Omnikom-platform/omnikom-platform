@@ -32,6 +32,7 @@ const ADV = (name, f) => S(name, 'factory/advisor/' + f, { npm: 'factory/advisor
 // what the dashboard's tests and build read outside apps/dashboard; a last '/' = the folder, a file deleted from it too. test/select.mjs lists the reads from the code and is red
 // when one is not here (CI 51159027351: a step added to pipeline.json turned the dashboard red, and no job of that change had run its tests)
 const DASHBOARD_READS = [
+  'skills/programmatic-enterprise-web-performance/client-copy/fixes.json', 'skills/programmatic-enterprise-web-performance/scripts/client-board-contract.json', 'tools/omnikom-cli/commands/take.mjs',
   ...['pipeline.json', 'rules/industries/', 'schemas/engine-parts.json', 'schemas/profile-inputs.json', 'scripts/confirm-profile.mjs', 'scripts/lib-approval-files.mjs'].map(f => 'skills/programmatic-enterprise-web-performance/' + f),
   'contracts/seo-limits.json', 'docs/blueprint/16-DESIGN-PARTS.md', 'factory/lib/render.mjs', 'factory/test/fixtures/export-test-demo-a.json', 'sites/', 'tools/audit/index.mjs', 'tools/audit/names.json',
   'supabase/tests/tenancy.test.sql', 'supabase/auth-emails/', 'supabase/check-auth-settings.mjs', 'supabase/set-auth-settings.mjs', 'supabase/set-data-api.mjs', 'docs/blueprint/04-DASHBOARD.md',
