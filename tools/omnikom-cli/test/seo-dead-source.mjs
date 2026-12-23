@@ -86,6 +86,15 @@ export async function seoDeadSourceTests({ check, cli, CLI_ROOT }) {
     writeFileSync(join(s.skill, 'pipeline.json'), JSON.stringify({ version: 1, name: 't', what: 't', steps: dead().map(x => (x.id === 'social-import' ? S('social-import', { dependsOn: ['research-plan'] }) : x)) }));
     r = await go(s, 'resume');
     check('seo dead source D6: a later run that gathers the step takes its automatic ruling away [seo-dead-source]', states(r)['social-import'] === 'RUN' && !rulings(s)['social-import'] && Boolean(rulings(s).psi), JSON.stringify([states(r), rulings(s)]));
+
+    // ---- D7: a step that skipped itself asks nobody: it is ruled with its own words, also on the next pass, where its line is kept
+    s = site([S('research-plan'), S('competitors', { script: 'scripts/skipped.mjs', dependsOn: ['research-plan'] }), S('client-copy', { dependsOn: ['research-plan'] })]);
+    r = await go(s, 'run');
+    ru = rulings(s);
+    check('seo dead source D7: a step that skipped itself is ruled "not gathered" in its own words, whatever its kind [seo-dead-source]', states(r).competitors === 'SKIPPED' && ru.competitors && ru.competitors.ruling === 'not gathered' && ru.competitors.state === 'SKIPPED' && ru.competitors.why === row(r, 'competitors').detail, JSON.stringify([states(r), ru]));
+    writeFileSync(join(s.pewp, 'stations', 'rulings.json'), '{}');
+    r = await go(s, 'resume');
+    check('seo dead source D7: on the next pass the kept line is ruled too [seo-dead-source]', Boolean(rulings(s).competitors), JSON.stringify([states(r), rulings(s)]));
   } finally {
     try { rmSync(root, { recursive: true, force: true }); } catch { /* the OS temp cleanup takes it */ }
   }

@@ -113,6 +113,19 @@ async function scenarios(dir) {
     { const m = mk(RUNS({ "s-a1": { state: "BLOCKED", exit: 3, line: BL } }), { sheetOffsetMs: -60000 }), r = await go(m);
       check("3b: an old sheet with an OPEN station: exit 3, BLOCKED (not a need), nothing written", r.code === 3 && /^BLOCKED: the sheet is older than the run log .* \| unblocks: omnikom seo station /.test(r.last) && !/NEEDS-INPUT/.test(r.out) && nothing(m), r.code + " " + r.out); }
 
+    // 3c. a step the profile does not wait for (not in its own "after") that still runs or has not begun keeps no station open; a step it waits for does (HEAD, 2026-12-23 6:15 AM)
+    { const file = path.join(skill, "pipeline.json"), before = fs.readFileSync(file, "utf8");
+      fs.writeFileSync(file, JSON.stringify({ ...MANIFEST, steps: MANIFEST.steps.map((s) => (s.id === "client-profile" ? { ...s, after: ["s-a1", "s-a2", "s-b1"] } : s)) }, null, 1));
+      { const m = mk(RUNS({ "s-g1": { state: "RUNNING", line: "", evidence: [] } })), r = await go(m), g = stepOf(prof(m), "s-g1");
+        check("3c: a step the profile does not wait for still runs: exit 0, the step is not gathered and its why says it still runs", r.code === 0 && g.state === "NOT RUN" && g.bucket === "not gathered" && g.why === "still running when this profile was made", r.out + JSON.stringify(g)); }
+      { const spec = RUNS(); delete spec["s-g1"]; const m = mk(spec), r = await go(m), g = stepOf(prof(m), "s-g1");
+        check("3c: a step the profile does not wait for has not begun: exit 0, not gathered, not run yet", r.code === 0 && g.state === "NOT RUN" && g.why === "not run yet", r.out + JSON.stringify(g)); }
+      { const m = mk(RUNS({ "s-b1": { state: "RUNNING", line: "", evidence: [] } })), r = await go(m);
+        check("3c: a step the profile waits for that has not ended keeps its station open: exit 3, nothing written", r.code === 3 && /^NEEDS-INPUT station beta: /.test(r.last) && nothing(m), r.out); }
+      { const m = mk(RUNS({ "s-g1": { state: "BLOCKED", exit: 3, line: BL } })), r = await go(m);
+        check("3c: a step the profile does not wait for that ended BLOCKED without a ruling is still a need", r.code === 3 && /^NEEDS-INPUT station gamma: 1 to judge/.test(r.last), r.out); }
+      fs.writeFileSync(file, before); }
+
     // 4. the report station (the profile's own) is left out whole, run or not
     { const spec = RUNS(); delete spec["rep-one"]; const m = mk(spec), r = await go(m), p = prof(m), i = intJ(m), md = intMd(m) || "", all = JSON.stringify(p) + JSON.stringify(i) + md;
       check("4: the report station holding a step that was not run does not block and is not counted: exit 0, 4 gathered, 0 not gathered", r.code === 0 && r.last === "PROFILE: 4 gathered, 0 not gathered (0 ruled), 0 not applicable", r.out);

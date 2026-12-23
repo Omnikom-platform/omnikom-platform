@@ -71,7 +71,10 @@ function pool(argv) {
   if (sheetMs + SHEET_SKEW_MS < updatedMs) throw blocked("the sheet is older than the run log (" + new Date(sheetMs).toISOString() + " against " + run.updatedAt + ")", "omnikom seo station " + key);
   const all = stationsOf(manifest), lacking = all.filter((s) => !sheet.stations.some((x) => x.id === s.id));
   if (lacking.length) throw blocked("the sheet lacks the station" + (lacking.length === 1 ? " " : "s ") + lacking.map((s) => s.id).join(", ") + " (it was written with --station)", "omnikom seo station " + key + " without --station");
-  const open = sheet.stations.find((s) => s.id !== ownStation && s.verdict === "OPEN");
+  // a step this profile does not wait for (not in its own "after": a slow, optional reader) may still be running: it keeps no station open, the profile lists it as not run (HEAD, 2026-12-23 6:10 AM)
+  const waited = new Set(own.after || []), stateNow = (id) => (Array.isArray(run.steps) ? run.steps : []).find((x) => x.id === id)?.state;
+  const late = (s) => (own.after ? (all.find((x) => x.id === s.id)?.steps || []).filter((id) => !waited.has(id) && [undefined, "RUNNING"].includes(stateNow(id))).length : 0);
+  const open = sheet.stations.find((s) => s.id !== ownStation && s.verdict === "OPEN" && !(s.toJudge + s.notRun <= late(s)));   // a step in flight stands in the live sheet as "interrupted", to judge
   if (open) throw needs("station " + open.id + ": " + open.toJudge + " to judge, " + open.notRun + " not run", "omnikom seo station " + key + ", then judge what it lists");   // the only need here: every other stop above and below is a fault, so it stays BLOCKED
   const rulings = fs.existsSync(rulingsFile) ? readJson(rulingsFile) : {};
   if (!isObj(rulings)) throw blocked(rulingsFile + " is not an object of step id to ruling", "omnikom seo rule " + key + " (or repair that file)");
@@ -114,12 +117,12 @@ function pool(argv) {
     const ss = sheet.stations.find((x) => x.id === st.id), outSteps = [];
     for (const id of st.steps) {
       const def = steps.get(id), entry = run.steps.find((e) => e.id === id), row = ss.open.find((o) => o.id === id);
-      const state = entry ? entry.state : "NOT RUN";
+      const inFlight = entry?.state === "RUNNING", state = entry && !inFlight ? entry.state : "NOT RUN";
       const gathered = state === "RUN" || state === "PARTIAL", partial = state === "PARTIAL";
       const notApplicable = Boolean(entry) && entry.state === "SKIPPED" && NOT_APPLICABLE_RULES.includes(entry.rule);   // a position rule or the manager's switch: not applicable, never missing
       const bySource = Boolean(entry) && entry.state === "SKIPPED" && entry.rule === SOURCE_RULED;   // skipped because every source was ruled not gathered (AB-11): not gathered, and ruled
       const bucket = gathered ? "gathered" : notApplicable ? "not applicable" : "not gathered";
-      const why = bucket === "not gathered" ? (bySource ? entry.line ?? null : row ? row.detail : entry?.line ?? null) : partial ? entry.line ?? null : notApplicable ? entry.line ?? entry.reason ?? null : null;
+      const why = bucket === "not gathered" ? (inFlight ? "still running when this profile was made" : bySource ? entry.line ?? null : row ? row.detail : entry?.line ?? null) : partial ? entry.line ?? null : notApplicable ? entry.line ?? entry.reason ?? null : null;
       let ruling = null;
       if (bySource) ruling = { why: entry.line ?? null, by: "the run: every source of this step was ruled not gathered", at: entry.endedAt ?? null };
       else if (bucket === "not gathered" && row && String(row.ruling).startsWith("not gathered:") && isObj(rulings[id])) { const r = rulings[id]; ruling = { why: r.why, by: r.by, at: r.at }; }

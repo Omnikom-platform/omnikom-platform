@@ -596,7 +596,9 @@ export async function runSeo(o) {
     const mine = rulingOf(rulings, step.id);
     if (entry.state === 'RUN') { if (mine?.by === AUTO_BY) writeRuling(step.id, null); return; }
     const def = o.manifest.steps.find(x => x.id === step.id);
-    if (entry.lockWait || (entry.state !== 'BLOCKED' && entry.state !== 'FAILED') || NEVER_RULED.has(step.id) || !(def?.kind === 'time-sensitive' || /-import$/.test(step.id)) || planRows.get(step.id)?.mode === 'BLOCKED') return;   // BLOCKED by the plan = a question for a person, not a dead source
+    // a step whose own script said SKIPPED (exit 4: no rival to compare, no property to ask) has nothing to judge either, whatever its kind (HEAD, 2026-12-23 6:00 AM)
+    const bySelf = entry.state === 'SKIPPED' && !entry.rule;
+    if (entry.lockWait || (entry.state !== 'BLOCKED' && entry.state !== 'FAILED' && !bySelf) || NEVER_RULED.has(step.id) || !(bySelf || def?.kind === 'time-sensitive' || /-import$/.test(step.id)) || planRows.get(step.id)?.mode === 'BLOCKED') return;   // BLOCKED by the plan = a question for a person, not a dead source
     const rows = steps.filter(s => settled.has(s.id)).map(s => rowFor(s.id)), row = rows.find(r => r.id === step.id);
     if (rulingCounts(mine, row, def, stateOf)) return;
     try {
