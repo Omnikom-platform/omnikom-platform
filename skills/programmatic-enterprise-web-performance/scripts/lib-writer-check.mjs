@@ -52,6 +52,9 @@ export function reportTopics(pewp, profile) {
   }
   const rated = filesOfSteps(stations.flatMap(doneOf)).includes(RATINGS_FILE) && (read(RATINGS_FILE)?.rows || []).some((r) => r?.listed && Number.isFinite(r.rating) && r.reviewCount > 0);
   if (rated) topics.push("reviews"); else left.push({ topic: "reviews", why: "no ratings were gathered" });
+  // the approved list of rivals is there and empty: nobody to compare with, so the report has no part about rivals (Rock City, 2026-12-23: the writer had to write one, and the gate refused it twice)
+  const signed = read("approved/competitors.json");
+  if (topics.includes("rivals") && Array.isArray(signed?.rows) && !signed.rows.length) { topics.splice(topics.indexOf("rivals"), 1); left.push({ topic: "rivals", why: "no rival was approved" }); }
   return { topics, left };
 }
 

@@ -127,6 +127,7 @@ export async function write(io, argv) {
   const refusedTxt = () => { fs.writeFileSync(path.join(pewp, "writer", "last-answer.txt"), lastAnswer); refusedFile(); };
   const refusedFile = () => fs.writeFileSync(path.join(pewp, "writer", "refused.txt"), refusals.map((l, i) => "ask " + (i + 1) + ":\n" + l.join("\n")).join("\n\n") + "\n");
   let gateRefused = 0;   // the answers the number gate refused: two of them end the run; the second reader's one return is counted apart
+  let lastRead = null;   // the newest answer that could be read as JSON
   for (let n = 1; gateRefused < MAX_ASKS; n++) {
     const text = n === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[refusals.length - 1].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nKeep every other part as it was.\nGive the whole answer again and change only what these lines refuse.\n";
     const r = await io.ask({ ...opts, prompt: text });
@@ -142,8 +143,14 @@ export async function write(io, argv) {
     if (cli.is_error === true) return failed("the CLI reported an error");
     if (typeof cli.result !== "string") return failed("the CLI's JSON has no result text");
     lastAnswer = cli.result; asks[asks.length - 1].answerChars = lastAnswer.length;
-    const l = look(lastAnswer);
-    if (l.lines) { refusals.push(l.lines); gateRefused++; continue; }
+    let l = look(lastAnswer);
+    if (!l.lines) lastRead = l.object;
+    else {
+      refusals.push(l.lines); gateRefused++;
+      // the last ask brought no readable answer: the one before it is taken and cut like any other (a copy of Omnikom's run, 2026-12-23 7:13 AM)
+      if (gateRefused < MAX_ASKS || !lastRead) continue;
+      l = { object: lastRead };
+    }
     let c = checkWriter({ pewp, profile, answer: l.object, fixIds, fixEvidence, fileTopics, gatheredStations });
     if (c.lines.length) {
       refusals.push(c.lines); gateRefused++;
