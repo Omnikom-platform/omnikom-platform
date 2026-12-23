@@ -1,11 +1,13 @@
 // S1 intake: builds <pewp>/business.json (schemas/targets.md) from what the site says about itself plus a JSON answers file,
 // and prints the questions still missing. THIS SCRIPT NEVER PROMPTS: the main session turns each question into a pickable
 // option (AskUserQuestion, recommended option first), appends the picks to <pewp>/intake-answers.json, and re-runs it.
-// Usage: node intake.mjs <url | repo path> [--answers FILE] [--snapshot DIR] [--cwd DIR] [--refresh] [--require-vocabulary]
+// Usage: node intake.mjs <url | repo path> [--answers FILE] [--snapshot DIR] [--cwd DIR] [--refresh] [--require-vocabulary] [--read]
 // Facts come from (1) the newest complete snapshot of a URL target, or the built index.html of a repo target, (2) the answers
 // file (<pewp>/intake-answers.json is read automatically; --answers adds another). Answers win over site facts.
 // Who answered (contract C2): an answer is bare (legacy: provenance "unstated") or {"value": ..., "answeredBy": "owner" | "site" | "default"}.
-// business.json.provenance says, per field, owner | site | default | unstated; approve.mjs business refuses a business whose owner-only fields
+// --read (the run's intake step, job CHAIN-2): a field still empty is filled from the first read of the snapshot (business-read.mjs firstRead: the site's own pages,
+// quoted) and stamped "proposed"; business.sources holds the page and quote; what no site can tell is listed in business.notAsked and stops nothing.
+// business.json.provenance says, per field, owner | site | default | unstated | proposed; approve.mjs business refuses a business whose owner-only fields
 // (kind, offer, audience, goals, competitors, brand.constraints, vocabulary) are not "owner". vocabulary (the words the business and its readers
 // use) is asked as a question and [] is not an answer; it blocks only with --require-vocabulary (overhaul mode), otherwise approve refuses without it.
 // The site's own contact block (work order 41, gap 2): when the owner has not answered phone or the address of the first location, intake reads them from the page
@@ -19,6 +21,7 @@ import fs from "node:fs";
 import { relatedErrors, normalRelated } from "./lib-related.mjs";
 import { delegationOf } from "./lib-provenance.mjs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
 import crypto from "node:crypto";
 import { rulesDir } from "./lib-rules.mjs";
@@ -261,7 +264,8 @@ export function assemble(c, { industries = null, requireVocabulary = false, cont
   if (!b.rankTracking.devices.length) b.rankTracking.devices = ["mobile"];
   const view = (id) => getPath(["market.country", "market.language", "locations", "goals"].includes(id) ? b : c, id); // the normalised value where intake normalises
   const rows = intakeNeed(contract || loadContract()), pos = (id) => { const i = rows.findIndex((r) => r.id === id); return i < 0 ? rows.length : i; };
-  for (const r of rows) if (!CHECKS[r.check](view(r.id), r)) missing.push(r.id);
+  if (nonLocal(c.reach)) b.reach = c.reach;
+  for (const r of rows) if (!CHECKS[r.check](view(r.id), r) && !(r.id === "locations" && nonLocal(c.reach))) missing.push(r.id);
   missing.sort((x, y) => pos(x) - pos(y)); // the list's order is the question order (vocabulary, when required, stays last)
   return { business: b, missing: [...new Set(missing)], invalid };
 }
@@ -310,7 +314,50 @@ export function answersFromPosition(pos) {
 }
 
 // ---------- the step ----------
-export async function run(ctx, { answersFile = null, snapshotDir = null, refresh = false, requireVocabulary = false } = {}) {
+// what nobody can know from a site: written "not asked yet", shown to the client later, never a question that stops the run
+const NOT_ASKED = { topEarner: "the work that earns the most", related: "partners and teammates", notOffer: "what is not offered", phone: "the phone number (the site shows none)" };
+const nonLocal = (reach) => typeof reach === "string" && reach.trim() !== "" && reach !== "local";
+
+// Fills the empty fields of cand from the first read; -> { proposed: { field: source text }, note: why nothing was read, or null }
+async function fromSite(cand, { loc, facts, industries, posDoc, env }) {
+  let kindWords = null;
+  const proposed = {}, empty = (v) => v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);
+  const { firstRead } = await import("./business-read.mjs");
+  const skillDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const reach = posDoc?.position?.reach ?? posDoc?.reach;
+  if (typeof reach === "string" && reach.trim()) cand.reach = reach.trim();
+  const r = await firstRead({ skillDir, pewp: loc.pewp, name: cand.name, domain: cand.domain, trades: (industries || []).filter((x) => x !== "general"), env });
+  if (r.state !== "RUN") return { proposed, kindWords, note: r.line };
+  const f = r.fields, said = (c) => c.rows.slice(0, 2).map((x) => `${x.from || x.file}: "${x.quote}"`).join("; ");
+  const set = (field, value, source) => { const k = field.split("."); let c = cand; for (const x of k.slice(0, -1)) c = c[x] = { ...c[x] }; c[k.at(-1)] = value; proposed[field] = source; };
+  if (empty(cand.name) && f.name) set("name", f.name.value, said(f.name));
+  const kind = f.trade || f.siteType;
+  if (empty(cand.kind) && kind) set("kind", kind.value, said(kind));
+  const words = String(cand.kind || "").trim();
+  if (cand.industry === undefined && words) { // the one map from trade words to a trade file is lib-industry's; the reader's own pick stands where that map is not there
+    const li = await import("./lib-industry.mjs");
+    const file = li.fileForTrade?.(words, { dir: path.join(rulesDir(), "industries") })?.slug || ((industries || []).includes(slug(words)) ? slug(words) : f.trade?.file || "general");
+    if ((industries || []).includes(file)) set("industry", file, `trade: ${words}; file: ${file}${f.trade ? "; " + said(f.trade) : ""}`);
+  }
+  if (words) kindWords = words;
+  if (empty(cand.services) && f.services) set("services", f.services.map((s) => s.value), f.services.map(said).join("; "));
+  if (empty(cand.offer) && f.services) set("offer", f.services.map((s) => s.value).join(", "), proposed.services || f.services.map(said).join("; "));
+  if (empty(cand.offer) && f.offer) set("offer", f.offer.value, said(f.offer));
+  if (empty(cand.audience) && f.audience) set("audience", f.audience.value, said(f.audience));
+  if (empty(cand.goals)) set("goals", f.goals ? [...new Set(f.goals.map((g) => g.value))] : ["leads"], f.goals ? f.goals.map(said).join("; ") : "no call to action was quoted from the site: leads is assumed");
+  if (empty(cand.locations)) {
+    if (f.places) set("locations", [{ name: f.places[0].value, address: null, serviceArea: f.places.map((p) => p.value) }], f.places.map(said).join("; "));
+    else if (!nonLocal(cand.reach) && cand.reach !== "local") { set("locations", [], f.notLocal ? said(f.notLocal) : "the site names no town or area it serves"); set("reach", f.notLocal?.value === "online" ? "online" : "country", proposed.locations); }
+  }
+  if (cand.competitors === undefined) set("competitors", [], "none named yet: the rivals steps find them");
+  if (cand.brand?.constraints === undefined) set("brand.constraints", [], "the trade file holds none");
+  if (cand.existing.searchConsole === undefined) set("existing.searchConsole", false, "no Search Console property is held");
+  if (cand.existing.businessProfile === undefined) set("existing.businessProfile", null, "the site links no business profile");
+  if (empty(cand.market.language)) set("market.language", "en", "the pages name no language: en is assumed");
+  return { proposed, kindWords, note: null };
+}
+
+export async function run(ctx, { answersFile = null, snapshotDir = null, refresh = false, requireVocabulary = false, read = false, env = process.env } = {}) {
   const { loc } = ctx;
   // the staff answers in position.json: a business.json made from an older copy of them is not reused (a changed answer must reach the chain); intake-facts.json holds the fingerprint
   const posDoc = J(path.join(loc.pewp, "position.json"), null), posSha = posDoc == null ? null : crypto.createHash("sha256").update(JSON.stringify(posDoc)).digest("hex");
@@ -385,6 +432,7 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
   const guessed = (f) => ["site", "default"].includes(answerProvOf(answerProv, f));
   if (guessed("topEarner")) delete cand.topEarner;
   else if (cand.topEarner && typeof cand.topEarner === "object" && !Array.isArray(cand.topEarner)) cand.topEarner = Object.fromEntries(Object.entries(cand.topEarner).filter(([k]) => !guessed(`topEarner.${k}`)));
+  const reading = read && loc.kind === "url" && site ? await fromSite(cand, { loc, facts, industries, posDoc, env }) : null;
   const first = assemble(cand, { industries, requireVocabulary });
   // rank tracking defaults: the first three places, mobile (the cost stop for browser capture is 1 page / 45 s)
   const rt = cand.rankTracking || {};
@@ -414,32 +462,43 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
     const same = !!before?.at && words(before) === words({ ...business.topEarner, by }); // the same words keep their time: an approved business.json stays byte for byte
     business.topEarner = { ...business.topEarner, by, at: d?.at || (same ? before.at : iso()) };
   }
-  const optional = [...(cand.vocabulary === undefined ? ["vocabulary"] : []), ...(cand.notOffer === undefined ? ["notOffer"] : []), ...(business.topEarner ? [] : ["topEarner"])]; // asked with the rest; they do not block (vocabulary blocks with requireVocabulary)
+  const optional = reading && !reading.note ? [] : [...(cand.vocabulary === undefined ? ["vocabulary"] : []), ...(cand.notOffer === undefined ? ["notOffer"] : []), ...(business.topEarner ? [] : ["topEarner"])]; // asked with the rest; they do not block (vocabulary blocks with requireVocabulary)
   const questions = questionsFor(missing, invalid, facts, cand, optional);
   business.provenance = provenanceOf(business, answers, answerProv, accepted, defaulted);
+  if (reading && !reading.note) {
+    if (reading.kindWords) business.kind = reading.kindWords; // the trade in words, as found: the file's name stands in industry
+    for (const [field, source] of Object.entries(reading.proposed)) {
+      business.provenance[field] = "proposed";
+      accepted.push({ field, value: getPath(business, field) ?? null, source });
+    }
+    business.sources = Object.fromEntries(accepted.map((x) => [x.field, x.source]));
+    business.notAsked = Object.keys(NOT_ASKED).filter((k) => business[k] === undefined).map((k) => ({ field: k, what: NOT_ASKED[k], state: "not asked yet" }));
+  }
   const delegations = Object.fromEntries(Object.entries(business.provenance).filter(([, v]) => v === "delegated").map(([f]) => [f, answerDelegOf(answerDeleg, f)]).filter(([, d]) => d));
   if (Object.keys(delegations).length) business.delegations = delegations; // who answered for the owner, and when (approve.mjs prints it)
-  const doc = { generatedAt: iso(), ...(posSha ? { positionSha: posSha } : {}), target: loc.target, siteSource: label, facts, accepted, defaulted, missing, invalid, questions, provenance: business.provenance };
+  const doc = { generatedAt: iso(), ...(posSha ? { positionSha: posSha } : {}), ...(reading?.note ? { firstRead: reading.note } : {}), target: loc.target, siteSource: label, facts, accepted, defaulted, missing, invalid, questions, provenance: business.provenance };
   W(path.join(loc.pewp, "intake-facts.json"), doc);
   W(path.join(loc.pewp, "business.draft.json"), business);
   if (!missing.length && !invalid.length) {
     W(path.join(loc.pewp, "business.json"), business);
     markStage(loc, "intake", { "business.json": path.join(loc.pewp, "business.json"), "intake-facts.json": path.join(loc.pewp, "intake-facts.json") });
-    return { status: "complete", businessFile: path.join(loc.pewp, "business.json"), accepted, defaulted, provenance: business.provenance, optional: questions.filter((q) => q.optional) };
+    return { status: "complete", businessFile: path.join(loc.pewp, "business.json"), accepted, defaulted, notAsked: business.notAsked, readNote: reading?.note, provenance: business.provenance, optional: questions.filter((q) => q.optional) };
   }
-  return { status: "questions", questions, accepted, defaulted, invalid, factsFile: path.join(loc.pewp, "intake-facts.json") };
+  return { status: "questions", questions, readNote: reading?.note, accepted, defaulted, invalid, factsFile: path.join(loc.pewp, "intake-facts.json") };
 }
 
 // owner-only fields (approve.mjs OWNER_ONLY) that nobody with the owner's stamp answered: said on every run so the next step is not a surprise
 const OWNER_FIELDS = ["kind", "offer", "audience", "goals", "competitors", "brand.constraints", "vocabulary"]; // related (lib-related.mjs) is owner-only too, but only a run that declares one is asked about it
-await runCli(import.meta.url, "node intake.mjs <url | repo path> [--answers FILE] [--snapshot DIR] [--cwd DIR] [--refresh] [--require-vocabulary]", ["refresh", "require-vocabulary"], async (a) => {
+await runCli(import.meta.url, "node intake.mjs <url | repo path> [--answers FILE] [--snapshot DIR] [--cwd DIR] [--refresh] [--require-vocabulary] [--read]", ["refresh", "require-vocabulary", "read"], async (a) => {
   process.stdout._handle?.setBlocking?.(true); // a pipe on Linux is written without waiting: lines still queued when process.exit(3) runs are dropped
   let home = a.get("cwd");   // --cwd wins; else the run's home for a url or profile target (lib-home.mjs), else the skill's own folder
   if (!home) { try { home = /^https?:\/\/|^profile:/i.test(String(a._[0])) ? runFolderOf(String(a._[0])).data : SKILL_HOME; } catch (e) { if (e?.name === "HomeError") { console.log("BLOCKED: " + e.message); process.exitCode = 3; return; } throw e; } }
   if (!a.get("cwd")) { const note = olderRunNote(a._[0]); if (note) console.log(note); }
   const ctx = context(a._[0], { cwd: home });
-  const r = await run(ctx, { answersFile: a.get("answers"), snapshotDir: a.get("snapshot"), refresh: a.has("refresh"), requireVocabulary: a.has("require-vocabulary") });
+  const r = await run(ctx, { answersFile: a.get("answers"), snapshotDir: a.get("snapshot"), refresh: a.has("refresh"), requireVocabulary: a.has("require-vocabulary"), read: a.has("read") });
+  if (r.readNote) console.log(`  NOTE the site was not read, so intake asks: ${r.readNote}`);
   if (r.status === "complete") {
+    for (const x of r.notAsked || []) console.log(`  not asked yet: ${x.field} (${x.what})`);
     console.log(`COMPLETE ${r.businessFile}${r.reused ? " (already there; --refresh rebuilds)" : ""}`); for (const x of r.accepted || []) console.log(`  accepted ${x.field}: ${JSON.stringify(x.value).slice(0, 100)}  [${x.source}]`); for (const x of r.defaulted || []) console.log(`  default  ${x.field}: ${JSON.stringify(x.value)}  (${x.why})`);
     if (r.provenance) {
       const n = (k) => Object.values(r.provenance).filter((v) => v === k).length, no = OWNER_FIELDS.filter((f) => r.provenance[f] !== "owner" && r.provenance[f] !== "delegated");

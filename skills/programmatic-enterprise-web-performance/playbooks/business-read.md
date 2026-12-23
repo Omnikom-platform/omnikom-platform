@@ -25,3 +25,15 @@ You are one step of a client audit run. Your one job: read the evidence in the d
 Answer with one JSON object and nothing else, no text before or after it:
 
 {"siteType":{"value":"<short phrase>","quotes":[{"file":"<path>","quote":"<exact words>"}]},"audiences":[{"value":"<the people>","quotes":[{"file":"<path>","quote":"<exact words>"}]}],"secondUnsure":[],"offer":{"value":"<what they are offered>","quotes":[]},"goal":{"value":"<what they are asked to do>","quotes":[]}}
+
+## First read (only when the line before the data block says FIRST READ)
+
+Nobody has described this business yet: the evidence is its own pages, and your answer fills its record. All the rules above hold, with these changes and extra keys. Leave out any key the pages do not show: what you cannot quote, you do not say.
+
+- One quote from one file is enough for an audience.
+- "trade": {"value": the trade in ordinary words (2 to 4 words), "file": the one trade file of the FIRST READ line that fits it, or "general" when none does, "quotes": [...]}.
+- "name": {"value": the business's name exactly as a quote holds it, "quotes": [...]}.
+- "services": one {"value","quotes"} for each thing the business sells, the value its plain name (2 to 5 words, no comma), the quote from the menu or a page.
+- "goals": one {"value","quotes"} for each thing the pages ask a reader to do, value one of "leads", "calls", "bookings", "sales".
+- "places": one {"value","quotes"} for each town or area the pages say the business serves; the value is the place's name exactly as its quote holds it. Never a place that is only mentioned.
+- "notLocal": only when the pages say they serve people anywhere: {"value": "online" or "country", "quotes": [...]}.

@@ -28,7 +28,7 @@ const vocabReady = (b) => b.provenance?.vocabulary === "derived" || (b.provenanc
 export function classify(b) {
   const prov = b.provenance || {};
   const missing = OWNER_FIELDS.filter((f) => { const v = get(b, f); return v == null || (Array.isArray(v) && f !== "competitors" && f !== "brand.constraints" && !v.length) || (typeof v === "string" && !v.trim()); });
-  const notOwner = OWNER_FIELDS.filter((f) => !missing.includes(f) && prov[f] !== "owner" && !(f === "vocabulary" && vocabReady(b)));   // STAFF-VOCAB: a derived vocabulary (deriveVocabulary) is ready: it asks nobody; VOCABFIX: so is one a delegate answered with a record of who and when (approve.mjs takes the same)
+  const notOwner = OWNER_FIELDS.filter((f) => !missing.includes(f) && prov[f] !== "owner" && prov[f] !== "proposed" && !(f === "vocabulary" && vocabReady(b)));   // STAFF-VOCAB: a derived vocabulary (deriveVocabulary) is ready: it asks nobody; VOCABFIX: so is one a delegate answered with a record of who and when (approve.mjs takes the same)
   const pack = industryPack(b.industry);
   const places = (b.locations || []).flatMap((l) => [...(l.serviceArea || []), ...(/\band\b|&|;|,.*,/.test(String(l.name || "")) ? [] : [l.name])]).filter(Boolean);
   const lines = [`# What ${b.name || b.domain || "this business"} is (the definition the owner approves)`, "",

@@ -228,7 +228,7 @@ function againstForm(b, read) {
   const data = { kind: read.siteType, audience: { value: read.audiences.map((a) => a.value).join(" and "), rows: read.audiences.flatMap((a) => a.rows) }, offer: read.offer, goal: read.goal };
   const form = { state: "draft" }, fields = [], questions = [];
   for (const name of ["kind", "audience", "offer", "goal"]) {
-    if (!said[name]) continue;
+    if (!said[name] || b.provenance?.[name === "goal" ? "goals" : name] === "proposed" || b.delegations?.[name === "goal" ? "goals" : name]?.from === "proposed") continue; // a field the first read itself proposed is no form answer
     form[name] = { value: said[name], by: b.provenance?.[name === "goal" ? "goals" : name] || "intake" };
     if (!data[name]) continue;
     const agreed = name === "audience" ? sameAudience(read.audiences.map((a) => a.value), said.audience, placeList(b).map((p) => p.city)) : within(data[name].value, said[name]);
@@ -302,6 +302,59 @@ function parseAnswer(text) {
   const t = String(text ?? "");
   for (const c of [t.trim(), (/\u0060\u0060\u0060(?:json)?\s*([\s\S]*?)\u0060\u0060\u0060/.exec(t) || [])[1], t.slice(t.indexOf("{"), t.lastIndexOf("}") + 1)]) { if (!c) continue; try { const j = JSON.parse(c); if (j && typeof j === "object" && !Array.isArray(j)) return j; } catch { /* next */ } }
   return null;
+}
+
+// ---- the first read (job CHAIN-2): the same evidence, prompt, model row and quote check, on the snapshot alone and before anything is approved. intake.mjs
+// fills its empty fields from it; each field rests on quotes that stand on the client's own pages, and what does not hold is not set.
+const GOAL_WORDS = ["leads", "calls", "bookings", "sales"];
+const FIRST_SCHEMA = { type: "object", properties: { ...SCHEMA.properties, name: CLAIM, services: { type: "array", maxItems: 20, items: CLAIM }, trade: { type: "object", properties: { value: { type: "string" }, file: { type: "string" }, quotes: QUOTES }, required: ["value", "file", "quotes"] }, goals: { type: "array", maxItems: 4, items: CLAIM }, places: { type: "array", maxItems: 12, items: CLAIM }, notLocal: CLAIM }, required: ["siteType", "audiences", "trade"] };
+
+// -> { siteType?, name?, trade?, audience?, offer?, goals?, places?, notLocal? }, each { value, rows } (trade also file; goals and places lists)
+export function checkFirst(proposal, sources, trades = []) {
+  const byFile = new Map(sources.map((s) => [s.file, s])), dropped = [], out = {};
+  const value = (c) => (typeof c?.value === "string" ? c.value.replace(/\s+/g, " ").trim() : "");
+  const one = (c, label, inQuote = false) => {
+    const v = value(c);
+    if (!v) return null;
+    const rows = heldRows(c, label, byFile, dropped);
+    if (!rows.length) { dropped.push({ claim: label, why: "no quote of it holds" }); return null; }
+    if (inQuote && !rows.some((r) => norm(r.quote).includes(norm(v)))) { dropped.push({ claim: label, why: "its words stand in none of its quotes" }); return null; }
+    return { value: v, rows };
+  };
+  const list = (x) => (Array.isArray(x) ? x : []);
+  for (const [k, label, inQuote] of [["siteType", "site type"], ["name", "name", true], ["offer", "offer"], ["notLocal", "not local"]]) { const c = one(proposal?.[k], label, inQuote); if (c) out[k] = c; }
+  const trade = one(proposal?.trade, "trade");
+  if (trade) out.trade = { ...trade, file: trades.includes(proposal.trade.file) ? proposal.trade.file : "general" };
+  const who = list(proposal?.audiences).map((a) => (wordCount(value(a)) <= NAME_WORDS ? one(a, "audience: " + value(a)) : null)).find(Boolean);
+  if (who) out.audience = who;
+  const goals = list(proposal?.goals?.length ? proposal.goals : [proposal?.goal]).map((g) => (GOAL_WORDS.includes(value(g)) ? one(g, "goal: " + value(g)) : null)).filter(Boolean);
+  if (goals.length) out.goals = goals;
+  const places = list(proposal?.places).map((p) => one(p, "place: " + value(p), true)).filter(Boolean);
+  if (places.length) out.places = places;
+  const services = list(proposal?.services).map((s) => one(s, "service: " + value(s))).filter(Boolean);
+  if (services.length) out.services = services;
+  return { fields: out, dropped };
+}
+
+// -> { state: "RUN", fields, dropped } | { state: "BLOCKED", line }; the answer for one snapshot is kept in {pewp}/business-read/first.json and not asked twice
+export async function firstRead({ skillDir, pewp, name = "", domain = "", trades = [], env = process.env, timeoutMs = 300000, kill, now = () => Date.now() }) {
+  const dir = path.join(pewp, "business-read"), heldFile = path.join(dir, "first.json");
+  const { sources: all, snapshot } = collectEvidence(pewp);
+  const sources = all.filter((s) => s.kind === "page" || s.kind === "menu");
+  if (!sources.some((s) => s.words >= TELLING_WORDS)) return blocked("the snapshot holds no words of the site to read", "run the snapshot step again");
+  const held = jread(heldFile);
+  let proposal = held && held.snapshot === snapshot ? held.proposal : null;
+  if (!proposal) {
+    const playbook = fs.readFileSync(path.join(skillDir, "playbooks", "business-read.md"), "utf8");
+    const row = modelRow(readModels(skillDir), "business-read");
+    if (!row) return blocked("schemas/models.json has no model and effort for business-read", "add the keys business-read and business-read.effort to schemas/models.json");
+    const prompt = buildPrompt(playbook.trimEnd() + "\n\nFIRST READ. Trade files: " + (trades.join(", ") || "none") + ".", { name, domain }, sources);
+    const r = await ask({ prompt, model: row.model, effort: row.effort, systemPrompt: SYSTEM, jsonSchema: FIRST_SCHEMA, settingSources: "", cwd: dir, env, timeoutMs, kill, now });
+    proposal = r.structured ?? (r.kind === "ok" || r.answer ? parseAnswer(r.answer) : null);
+    if (!proposal) return blocked("the first read gave no usable answer" + (r.said ? " (" + r.said + ")" : ""), "run intake again; claude must be installed and signed in");
+    jwrite(heldFile, { version: 1, snapshot, at: new Date(now()).toISOString(), model: row.model, proposal });
+  }
+  return { state: "RUN", ...checkFirst(proposal, sources, trades) };
 }
 
 // -> { state: "RUN" | "BLOCKED" | "WAITING", line }; every failure is BLOCKED with its line and no business-read.json is left

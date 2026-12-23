@@ -337,7 +337,8 @@
    "args": [
     "{key}",
     "--cwd",
-    "{data}"
+    "{data}",
+    "--read"
    ],
    "inputs": [],
    "outputs": [

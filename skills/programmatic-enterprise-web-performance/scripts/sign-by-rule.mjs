@@ -88,7 +88,8 @@ function run(a) {
       const p = prov[f] || "unstated";
       if (p === "owner") continue;
       if (p === "delegated" && delegationOf(b.delegations?.[f])) continue;
-      if (!hasValue(valueOf(b, f))) { empty.push(f); continue; }
+      const v = valueOf(b, f), noneYet = p === "proposed" && Array.isArray(v) && (f === "competitors" || f === "brand.constraints"); // the first read's "none yet" (intake --read) is an answer
+      if (!noneYet && !hasValue(v)) { empty.push(f); continue; }
       stamp.push([f, p]);
     }
     if (empty.length) stopFor("NEEDS-INPUT business: " + empty.join(", ") + (empty.length > 1 ? " have" : " has") + " no value, so nothing is signed for the business: ask the owner, write the answer as {\"value\":..., \"answeredBy\":\"owner\"} in intake-answers.json, run intake again");

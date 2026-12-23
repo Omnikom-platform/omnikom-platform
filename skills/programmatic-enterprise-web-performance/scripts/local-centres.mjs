@@ -58,6 +58,8 @@ export function pickCentre(answer, candidates) {
 export async function run(ctx, { cities = null, refresh = false, today = todayStr() } = {}) {
   const approved = J(path.join(ctx.pewp, "approved", "business.json"));
   const list = (cities && cities.length ? cities : cityList(approved || ctx.business)).map((c) => String(c).trim()).filter(Boolean);
+  const reach = (approved || ctx.business)?.reach;
+  if (!list.length && typeof reach === "string" && reach && reach !== "local") return { skipped: "SKIPPED: the business is not local and names no service town: no city centre to find" };
   if (!list.length) throw new Blocked("business.json has no locations[].serviceArea cities | unblocks: add the service-area cities to the business definition (intake), e.g. serviceArea: [\"Sacramento, CA\"], or pass --cities \"Sacramento, CA\"");
   const file = path.join(ctx.pewp, "captures", "local", "grid", "cities.json");
   const have = J(file, []) || [];
@@ -92,6 +94,7 @@ if (isMain(import.meta.url)) {
     let r;
     try { r = await run(ctx, { cities: a.all("cities"), refresh: a.has("refresh"), today: t }); }
     catch (e) { if (e.lines) console.log(e.lines.join("\n")); throw e; }
+    if (r.skipped) { process.exitCode = 4; return r.skipped; }
     return `${r.lines.join("\n")}\nOK centres: ${r.found} of ${r.total} cities with a centre${r.blocked.length ? ` (${r.blocked.length} BLOCKED city line(s) above)` : ""} -> ${r.file}`;
   });
 }
