@@ -292,8 +292,9 @@ export function countLine(json, segs) {
   for (let k = segs.length - 1; k > 0; k--) {
     const n = walk(json, segs.slice(0, k)), m = isObj(n) && /^Bing impressions (\d{4})-(\d\d)-(\d\d)\.\.(\d{4})-(\d\d)-(\d\d)/.exec(String(n.unit ?? ""));
     if (!m) continue;
+    if (!/^(value|broad|impressions\w*)$/.test(String(segs[segs.length - 1]?.key ?? ""))) return "";   // the words of a search or a count of the client's own pages are no count of searches
     const day = (y, mo, d) => MONTHS[Number(mo) - 1] + " " + Number(d) + (y ? ", " + y : "");
-    return "Bing's estimate" + (n.location === "US" ? " for the whole US" : typeof n.location === "string" && n.location ? " for " + n.location : "") + ", " + day(m[1] === m[4] ? "" : m[1], m[2], m[3]) + " to " + day(m[4], m[5], m[6]);
+    return "Bing's estimate" + (n.location === "US" || /United States/i.test(String(n.area ?? "")) ? " for the whole US" : typeof n.location === "string" && n.location ? " for " + n.location : "") + ", " + day(m[1] === m[4] ? "" : m[1], m[2], m[3]) + " to " + day(m[4], m[5], m[6]);
   }
   return "";
 }

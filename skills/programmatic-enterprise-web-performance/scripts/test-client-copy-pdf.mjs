@@ -27,6 +27,8 @@ if (args.includes("--mutants")) {
   const MUT = [
     { id: "page-count-unchecked", file: "client-copy-pdf.mjs", from: "if (c.pages !== want) return", to: "if (false) return", red: "case 9:" },
     { id: "blank-unchecked", file: "client-copy-pdf.mjs", from: "if (c.blank.length) return", to: "if (false) return", red: "case 10:" },
+    { id: "too-full-unchecked", file: "client-copy-pdf.mjs", from: "if (full.length) return", to: "if (false) return", red: "case 21:" },
+    { id: "hex-title-unread", file: "client-copy-pdf.mjs", from: "const raw = m[2] !== undefined ?", to: "const raw = false ?", red: "case 21:" },
     { id: "image-only-page-reads-blank", file: "client-copy-pdf.mjs", from: "(?:Tj|TJ|Do)", to: "(?:Tj|TJ)", red: "case 4:" },
     { id: "count-crosscheck-dropped", file: "client-copy-pdf.mjs", from: "if (count !== pageObjs.length) return", to: "if (false) return", red: "case 5:" },
     { id: "old-profile-guard-back", file: "client-copy-pdf.mjs", from: "// no profile guard: spawnBrowser (lib-browser-profile.mjs) seeds \"Local State\" before every browser start, so the run needs no hand seed per machine\n", to: "  if (!fs.existsSync(path.join(profileDir, \"Local State\"))) return done(\"blocked\", \"BLOCKED: the shared print profile has no Local State | unblocks: run node scripts/client-copy-pdf.mjs --seed-profile\");\n", red: "case 8:" },
@@ -163,6 +165,12 @@ try {
   const x10b = world(mkHtml(3), { old: true }), g10b = await go(x10b, Buffer.from("not a pdf at all"));
   check("case 10: a blank page and a file that is not a PDF are each FAILED with the page or the reason named, the old PDF untouched",
     g10.r.line === "FAILED: page 2 of the print is blank" && untouched(x10) && g10b.r.line === "FAILED: the print is not a sound PDF: not a PDF" && untouched(x10b), JSON.stringify([g10.r, g10b.r]));
+
+  // the copy's own script names in the title the pages it could not make fit (analysis-copy.mjs FIT); Chrome writes the title as text or as hex
+  const titled = (t) => Buffer.concat([p7, Buffer.from("\n99 0 obj\n<< /Title " + t + " >>\nendobj\n", "latin1")]), hex = (t) => "<FEFF" + [...t].map((c) => c.charCodeAt(0).toString(16).padStart(4, "0")).join("").toUpperCase() + ">";
+  const x21 = world(mkHtml(3), { old: true }), g21 = await go(x21, titled("(Alder \\(draft\\) TOO-FULL-2-3)")), x21b = world(mkHtml(3), { old: true }), g21b = await go(x21b, titled(hex("Alder & Co (draft) TOO-FULL-3"))), x21c = world(mkHtml(3)), g21c = await go(x21c, titled("(Alder: SEO audit, December 2026 \\(draft\\))"));
+  check("case 21: a page that holds more than a sheet is FAILED with its number and the old PDF untouched; a title without the word is written",
+    g21.r.line === "FAILED: page 2, 3 of the print holds more than a sheet: rows would be lost" && untouched(x21) && g21b.r.line === "FAILED: page 3 of the print holds more than a sheet: rows would be lost" && untouched(x21b) && g21c.r.state === "written", JSON.stringify([g21.r, g21b.r, g21c.r]));
 
   const x11 = world(mkHtml(3), { old: true }), g11 = await go(x11, p7, { none: true });
   const x11b = world(mkHtml(3), { old: true }), g11b = await go(x11b, p7, { none: true, err: true });

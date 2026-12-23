@@ -157,17 +157,17 @@ table.wrong td{font-size:8.6pt;vertical-align:top}
 
 // REPORT_CSS: the print system of the report analysis-copy.mjs builds (PDF-DESIGN, 2026-12-23). The old copy above keeps its own CSS.
 //  1 page     US Letter, one margin of .7in on every side; the running head and foot stand inside it
-//  2 grid     twelve columns, gutter 20pt; a page is set 12, 7+5, 5+7 or 6+6
-//  3 height   .in is a column that is always as high as the page: the figure and the ruled lists take what is left, so no page ends early
-//  4 sizes    five: 9 (captions, heads of tables, furniture), 10.25 (text), 14 (leads), 24 (headlines, figures), 108 (the number of the cover and of a number page; 64 when it is too long for that)
-//  5 faces    Montserrat light for headlines and figures, Open Sans for text; figures are tabular
-//  6 colour   paper is the ground, ink the text, ink-2 the second voice, bar the others in a drawing
-//  7 lime     one meaning: the client's own row, and the first thing to do
-//  8 black    one panel on the cover (the finding) and one on the last page (go ahead)
-//  9 lines    .75pt, dark enough to print; a rule of 1.5pt opens a page and closes the first three of the plan
-// 10 pages    the number page, the comparison, the map or list, the plan, the way we work: one grid, five compositions
+//  2 rows     everything runs across the full width in ruled rows; columns stand only inside a row, so no column is ever left empty beside a full one
+//  3 height   a row is as high as its content; the drawing takes what a page has left, between the least and the greatest height the builder gives it
+//  4 sizes    five: 9 (captions, heads of tables, furniture), 10.25 (text), 14 (first lines, findings, titles of rows), 24 (headlines, figures), 96 (the one hero of a page)
+//  5 kinds    one size for each kind of text on every page of every report; a section that comes second on its page is set one step smaller in every part: 14 for 24, 24 for 96
+//  6 faces    Montserrat light for headlines and figures, Open Sans for text; figures are tabular
+//  7 colour   paper is the ground, ink the text, ink-2 the second voice, bar the others in a drawing
+//  8 lime     one meaning: the client's own row or bar, and the first thing to do; never on a bar where more is worse
+//  9 black    one panel on the cover (the finding and its proof) and one on the last page (go ahead)
+// 10 pages    the number page, the ladder, the dots, the map, the plan, the way we work: one grid, the data picks the composition
 export const REPORT_CSS = `
-:root{--paper:#F4F2EC;--ink:#15161B;--ink-2:#42444B;--ink-3:#63656C;--bar:#8B8D91;--lime:#A8D41A;--hair:#BDBBB3;--t1:9pt;--t2:10.25pt;--t3:14pt;--t4:24pt;--t5:108pt;--m:.7in;--g:20pt}
+:root{--paper:#F4F2EC;--ink:#15161B;--ink-2:#42444B;--ink-3:#63656C;--bar:#8B8D91;--lime:#A8D41A;--hair:#BDBBB3;--t1:9pt;--t2:10.25pt;--t3:14pt;--t4:24pt;--t5:96pt;--m:.7in;--g:20pt}
 @page{size:Letter;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;background:#DAD8D0;color:var(--ink);font:400 var(--t2)/1.45 "Open Sans",Arial,sans-serif;font-variant-numeric:tabular-nums lining-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact;-webkit-text-size-adjust:none;text-size-adjust:none}
@@ -182,163 +182,239 @@ p,li,td{text-wrap:pretty}
 .rh,.rf{position:absolute;left:var(--m);right:var(--m);display:flex;justify-content:space-between;font:400 var(--t1)/1 "Open Sans",sans-serif;color:var(--ink-3)}
 .rh{top:.4in}.rf{bottom:.4in}
 .rh .nm,.rf b{font-weight:600;color:var(--ink)}
-.label,.caps,th,h3.k{font:600 var(--t1)/1.3 "Open Sans",sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.label,.caps,th{font:600 var(--t1)/1.3 "Open Sans",sans-serif;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
 h2{font:300 var(--t4)/1.18 Montserrat,Arial,sans-serif;letter-spacing:-.015em;text-wrap:balance;padding-right:.55in}
 h3{font:500 var(--t3)/1.3 Montserrat,Arial,sans-serif}
-.num b,.rep b,.have b,.fg,.pts .n,.first b.n{font:300 var(--t4)/1.05 Montserrat,sans-serif;letter-spacing:-.02em;color:var(--ink)}
-/* the cover */
+.num>b,.rep>div>b,.have b,.back .i,.opener .i,.n,.key b{font:300 var(--t4)/1.05 Montserrat,sans-serif;letter-spacing:-.02em;color:var(--ink)}
+.n small,.hero small,.num small,.have small,.rep small{font-size:var(--t3);letter-spacing:0;margin-left:.15em}
+.up{display:block}.up::first-letter{text-transform:uppercase}
+/* n of m as marks, one for each: the counted ones filled */
+.marks{display:flex;flex-wrap:wrap;gap:4pt;margin:6pt 0}
+.marks i{width:8pt;height:8pt;border-radius:50%;border:.9pt solid var(--ink-3)}
+.marks i.on{background:var(--ink);border-color:var(--ink)}
+.marks.big{gap:10pt 0;display:grid;grid-template-columns:repeat(20,1fr)}
+.marks.big i{width:16pt;height:16pt;border-width:1pt}
+.track{display:block;height:5pt;background:#DAD7CD;margin:7pt 0}
+.track i{display:block;height:100%;background:var(--ink)}
+/* the client's figure and the strongest rival's */
+.vs i{display:block;height:6pt;background:var(--bar);margin-bottom:3pt}
+.vs i.me{background:var(--lime)}
+.vs p{display:flex;gap:8pt;font-size:var(--t1);color:var(--ink-2);margin-top:5pt}
+.vs p b{font-weight:600;color:var(--ink)}
+/* the cover: the quiet space stands under the logo; the finding and its proof are one block */
 section.cover{background:#fff;padding:0;color:#111214}
-.cover .logo{position:absolute;left:var(--m);top:var(--m);height:.32in;filter:invert(1) grayscale(1) brightness(0)}
-.cover .title{position:absolute;left:var(--m);right:var(--m);bottom:7.95in}
-.cover .caps{display:none}
-.cover .who{font:400 var(--t4)/1.18 Montserrat,sans-serif;letter-spacing:-.015em;text-wrap:balance;margin-bottom:9pt}
+.cv{height:100%;padding:var(--m) var(--m) .62in;display:flex;flex-direction:column}
+.cover .logo{height:.32in;align-self:flex-start;margin-left:-4pt;filter:invert(1) grayscale(1) brightness(0)}
+.cover .title{margin-top:auto;padding-bottom:24pt}
+.cover .who{font:400 var(--t4)/1.18 Montserrat,sans-serif;letter-spacing:-.015em;text-wrap:balance;margin-bottom:7pt}
 .cover h1,.cover .when{font:400 var(--t3)/1.4 Montserrat,sans-serif;color:var(--ink-2)}
-.cover .panel{position:absolute;left:var(--m);right:0;top:3.4in;bottom:2.45in;background:#111214;color:#fff;padding:.42in var(--m) .42in .45in;display:flex;flex-direction:column;justify-content:space-between}
-.cover .panel.solo{bottom:var(--m)}
-.cover .panel .caps{display:block;color:#A9AAAF;margin-bottom:10pt}
+.cover .panel{margin-right:calc(var(--m)*-1);background:#111214;color:#fff;padding:.42in var(--m) .44in .45in}
+.cover .panel .caps{color:#A9AAAF;margin-bottom:10pt}
 .cover .panel .lead{font:300 var(--t4)/1.28 Montserrat,sans-serif;letter-spacing:-.01em;text-wrap:balance}
-.cover .hero{display:grid;grid-template-columns:auto 1fr;gap:14pt 18pt;align-items:end}
-.cover .hero b{font:300 var(--t5)/.8 Montserrat,sans-serif;letter-spacing:-.045em;white-space:nowrap;margin-left:-.05em}
+.cover .hero{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 18pt;margin-top:40pt}
+.cover .hero b{font:300 var(--t5)/.8 Montserrat,sans-serif;letter-spacing:-.045em;white-space:nowrap;margin-left:-.015em}
 .cover .hero b small{font-size:var(--t4);letter-spacing:-.01em;margin-left:.35em}
-.cover .hero.long b{font-size:64pt}
-.cover .hero.word,.cover .hero.stack{grid-template-columns:1fr;gap:16pt}
-.cover .hero.stack span.l{max-width:none}
 .cover .hero.word b{font-size:var(--t4);line-height:1.2;white-space:normal;margin:0}
-.cover .hero span.l{font:400 var(--t3)/1.35 Montserrat,sans-serif;color:#D6D7D9;max-width:15em;text-wrap:balance}
-.cover .dots{grid-column:1/-1;display:grid;grid-template-columns:repeat(20,1fr);gap:8pt 0;margin-top:6pt}
-.cover .dots i{width:15pt;height:15pt;border-radius:50%;border:1pt solid #85878C}
-.cover .dots i.on{background:#fff;border-color:#fff}
-.cover .nums{position:absolute;left:var(--m);right:var(--m);top:8.92in;display:grid;grid-template-columns:1fr 1fr;gap:0 var(--g)}
-.cover .num{border-top:.75pt solid var(--ink);padding-top:11pt}
-.cover .num b,.cover .num span{display:block}
-.cover .num span{color:var(--ink-2);margin-top:4pt;padding-right:.4in}
+.cover .hero span.l{font:400 var(--t3)/1.35 Montserrat,sans-serif;color:#D6D7D9;flex:1 1 200pt;max-width:19em;text-wrap:balance}
+.cover .panel .marks{margin:24pt 0 0}
+.cover .panel .marks i{border-color:#85878C}.cover .panel .marks i.on{background:#fff;border-color:#fff}
+.cover .panel .vs{margin-top:26pt}
+.cover .panel .vs i{height:14pt;margin-bottom:5pt;background:#6D6F75}.cover .panel .vs i.me{background:var(--lime)}
+.cover .panel .vs p{font-size:var(--t2);color:#D6D7D9;margin-top:7pt}.cover .panel .vs p b{color:#fff}
+.cover .nums{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--g);margin-top:26pt}
+.cover .nums.single{grid-template-columns:1fr}.cover .single .num{display:grid;grid-template-columns:1fr 1fr;gap:0 var(--g)}.cover .single .num>b,.cover .single .num>span{grid-column:1}.cover .single .vs{grid-area:1/2/3/3;align-self:center}
+.cover .num{border-top:.75pt solid var(--ink);padding-top:10pt}
+.cover .num>b,.cover .num>span{display:block}
+.cover .num>span{color:var(--ink-2);margin:3pt 0 9pt}
 /* a page */
 .in{height:100%;display:flex;flex-direction:column}
 .shead{border-top:1.5pt solid var(--ink);padding-top:7pt;margin-bottom:9pt}
-.lede{color:var(--ink-2);margin-top:7pt;max-width:50em}
-.in.one>.lede{font:400 var(--t3)/1.4 "Open Sans",sans-serif;max-width:none;text-wrap:balance}
-.pg .in>:not(.shead)+h2{margin-top:20pt}
-.pg .in>:not(.shead)+h2{padding-top:13pt;border-top:.75pt solid var(--ink)}
-.body{flex:1 1 auto;margin-top:14pt;align-content:stretch;display:grid;gap:14pt var(--g)}
-.b12{grid-template-columns:1fr}
-.b57{grid-template-columns:5fr 7fr}
-.b75{grid-template-columns:7fr 5fr}
-.b75>.pts{order:2}
-.b75>.top{order:3}
-.top{grid-column:1/-1}
-.tb{display:flex}
-.fig{position:relative;min-height:var(--h)}
-.dense .fig{min-height:calc(var(--h)*.86)}
-.pg .dense>:not(.shead)+h2{margin-top:12pt;padding-top:9pt}
-.dense .body{margin-top:9pt;gap:9pt var(--g)}
-.dense .pts.lead li{font-size:var(--t2);line-height:1.45;padding:6pt 0 7pt}
-.dense .grid td{padding:3.5pt 12pt 4pt 0}.dense .grid tr.you td:first-child{padding-left:11pt}
-.dense .grid td i.b{height:3pt;margin-top:1.5pt}
-.dense .pts.num li{padding:5pt 0 6pt}
-.fig:empty{display:none}
-.lead1>.fig{grid-column:1/-1}
-.fig svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
+.lede{font:400 var(--t3)/1.4 "Open Sans",sans-serif;color:var(--ink-2);margin-top:6pt;text-wrap:balance}
+.shead.also{margin-top:26pt}
+.shead.next{border-top-width:.75pt;margin:20pt 0 5pt}
+.shead.next+h2{font:500 var(--t3)/1.3 Montserrat,Arial,sans-serif;letter-spacing:0}
+.shead.next+h2+.lede{font-size:var(--t2);line-height:1.45;margin-top:4pt}
+/* the parts of a section are rows of the page itself: each wants its greatest height (--x) and gives it up, down to its content, when the page is full */
+.body:not(.map){display:contents}
+.body>*,.body.map{margin-top:15pt}
+.map>*{margin-top:0}
+.readat{margin-top:8pt;font-size:var(--t1);color:var(--ink-3)}
+/* the hero of a page: the client's own figure */
+.body.lead .hero{flex:0 1 206pt;min-height:min-content}.body.lead .hero.bare{flex-basis:116pt}.hero:has(.lede){grid-template-columns:auto 1fr;gap:0 30pt;align-items:last baseline}.hero .lede{margin:0;max-width:22em}
+.body .hero{border-top:.75pt solid var(--ink);padding:14pt 0 0;display:grid;align-content:center;gap:10pt var(--g)}
+.body .hero.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.body .hero>div>b{display:block;font:300 var(--t4)/1 Montserrat,sans-serif;letter-spacing:-.02em;white-space:nowrap}
+.body.lead .hero>div>b{font-size:var(--t5);line-height:.86;letter-spacing:-.045em;margin-left:-.02em}
+.body .hero .vs{margin-top:14pt}
+.body:not(.lead) .hero{border:0;padding:0;grid-template-columns:auto 1fr;align-items:center}
+.body:not(.lead) .hero .marks{grid-column:2;margin:0;justify-content:space-between}
+.body:not(.lead) .hero .marks i{width:11pt;height:11pt}
+.body.lead .hero>div small{font-size:var(--t4);letter-spacing:-.01em;margin-left:.3em}
+.body .hero .marks{grid-column:1/-1;margin:0}
+/* the drawings */
+.fig{position:relative;flex:0 1 var(--x);min-height:var(--h);container-type:size}
+.fig.still{flex:none;height:var(--h);container-type:normal}
+.fig svg{position:absolute;left:0;top:0;overflow:visible}
+.chart .bar{height:var(--b)}
+.chart rect.bar{height:var(--b)}
+.chart .up{transform:translateY(calc(var(--b)/-2))}
 .chart text{fill:var(--ink);font:400 10.25pt "Open Sans",sans-serif;font-variant-numeric:tabular-nums}
-.chart .ct{font-weight:600}
-.chart .cs{font-size:9pt;fill:var(--ink-3)}
+.chart .ct{font:500 10.25pt Montserrat,sans-serif}
+.chart .cs{font-size:9pt;fill:var(--ink-2)}
+.chart .ch{font-size:9pt;font-weight:600;fill:var(--ink-3)}
 .chart .cb{font-weight:600}
 .chart .cn{font:300 24pt Montserrat,sans-serif;letter-spacing:-.02em}
 .chart .cm{font:400 14pt Montserrat,sans-serif}
-.pts{display:grid;align-content:start}
-.pts.lead li{font-size:var(--t3);line-height:1.4;padding:9pt 0 13pt}
-.pts.tall{grid-auto-rows:minmax(min-content,1fr);align-content:stretch}
-.pts.c2{grid-template-columns:1fr 1fr;gap:0 var(--g)}
-.pts.c3{grid-template-columns:repeat(3,1fr);gap:0 var(--g)}
-.pts li{border-top:.75pt solid var(--hair);padding:8pt 0 6pt}
-.pts.num li{border-top-color:var(--ink);padding-bottom:14pt;display:flex;flex-direction:column}
-.pts.num .n{order:-2}.pts.num .track{order:-1}
-.pts .n{display:block;margin:2pt 0 6pt}
-.pts .n small{font-size:var(--t3);letter-spacing:0}
-.track{display:block;height:5pt;background:#DAD7CD;margin:0 0 8pt}
-.track i{display:block;height:100%;background:var(--ink)}
-.pts.rows li{display:grid;grid-template-columns:5fr 7fr;gap:0 var(--g);align-content:start;padding:12pt 0}
-.pts.rows .n{grid-area:1/1/3/2;margin:0}
+.chart .cy{font-weight:600}
+.map{display:grid;grid-template-columns:282pt 1fr;gap:15pt var(--g)}
+.map>*{grid-column:1/-1}
+.map>.fig.field{grid-area:1/1}
+.map>.key{grid-area:1/2;margin-top:46pt;align-self:start}.body.map{flex:none}
+.map>.corner{grid-area:1/2;align-self:end}
+.key li{display:grid;grid-template-columns:20pt 1fr auto;align-items:center;border-top:.75pt solid var(--hair);height:27pt}
+.key i{width:10pt;height:10pt;background:var(--ink)}.key i.s1{background:var(--hair)}.key i.s2{border:.9pt solid var(--bar);background:linear-gradient(to top right,transparent 45%,var(--bar) 45% 55%,transparent 55%),linear-gradient(to bottom right,transparent 45%,var(--bar) 45% 55%,transparent 55%)}
+.key b{font:400 var(--t3)/1 Montserrat,sans-serif;letter-spacing:0}
+/* the points: facts under their figure, or text */
+.pts{display:grid;gap:0 var(--g)}
+.pts.c2{grid-template-columns:1fr 1fr}.pts.c3{grid-template-columns:repeat(3,1fr)}
+.pts li{border-top:.75pt solid var(--hair);padding:7pt 0 8pt}
+:is(.fig,.tb)+.c1 li:first-child,:is(.fig,.tb)+.c2 li:nth-child(-n+2),:is(.fig,.tb)+.c3 li:nth-child(-n+3){border-top:0;padding-top:0}
+.pts .n{display:block;margin:1pt 0 3pt}
+.body:not(.lead) .pts .n{font:400 var(--t3)/1.2 Montserrat,sans-serif;letter-spacing:0}
+.body:not(.lead) .pts .n small{font-size:var(--t2)}
+.pts.rows{flex:1 1 calc(var(--n)*48pt);max-height:calc(var(--n)*90pt);min-height:min-content;align-content:stretch;border-bottom:.75pt solid var(--hair)}
+.pts.rows:not(.facts){max-height:calc(var(--n)*66pt)}
+.body:has(+.shead.next) .pts.rows{border-bottom:0}
+.pts.large{font-size:var(--t3);line-height:1.38}
+.pts.rows li{display:grid;grid-template-columns:128pt 1fr;gap:0 var(--g);align-content:center;align-items:center;padding:9pt 0}
+.pts.rows .n{grid-area:1/1;margin:0}
 .pts.rows li>span{grid-column:2}
-.pts.rows .track{order:2;margin:11pt 0 0}
-.pts.huge li{align-content:center;font-size:var(--t3);line-height:1.4}
-.pts.huge .n{font-size:var(--t5);line-height:.85;letter-spacing:-.045em;margin-left:-.04em;white-space:nowrap;align-self:center}
-.pts.huge .n small{font-size:var(--t4);letter-spacing:-.01em;margin-left:.3em}
-.pts.huge .track{height:12pt}
-.pts.huge li>span:first-child:nth-last-child(2){grid-row:1/3;align-self:center}
-.up::first-letter{text-transform:uppercase}
-.pts span.up,.plan span.up,ol.back span.up{display:block}
-.sum li:last-child{border-bottom:0}
-.roomy .have span{font-size:var(--t3);line-height:1.4}
-.roomy ol.back li{font:300 var(--t4)/1.3 Montserrat,sans-serif;letter-spacing:-.01em;padding:16pt 0 18pt}
-.roomy ol.back li::before{line-height:1.3}
-.roomy .have b{font-size:var(--t5);line-height:.9;letter-spacing:-.045em;margin:6pt 0 0 -.04em}
-.roomy .have b small{font-size:var(--t4);letter-spacing:-.01em;margin-left:.3em}
-.roomy .toc li{font-size:var(--t3)}
-table{width:100%;height:100%;border-collapse:collapse}
-th{text-align:left;vertical-align:bottom;padding:0 12pt 5pt 0;border-bottom:1.5pt solid var(--ink);height:1pt}
-td{padding:6pt 12pt 6pt 0;border-bottom:.75pt solid var(--hair);vertical-align:top}
+.pts.rows .marks,.pts.rows .track{grid-area:2/2;margin:8pt 0 2pt}
+.pts.rows .marks{gap:5pt}.pts.rows .marks i{width:14pt;height:14pt}.pts.rows .track{height:14pt}
+.pts.rows li.t>span,.pts.rows:not(.facts) li>span{grid-column:1/-1}
+.pts.rows .vs{grid-area:2/2;margin-top:8pt}
+:is(.fig,.tb)+.rows li:first-child{border-top:0}
+.corner .pts{grid-template-columns:1fr}
+.corner .pts li{display:grid;grid-template-columns:1fr auto;align-items:center;height:27pt;padding:0}
+.corner .pts .n{order:2;margin:0}
+/* the tables */
+table{width:100%;border-collapse:collapse}
+th{text-align:left;vertical-align:bottom;padding:0 12pt 5pt 0;border-bottom:1.5pt solid var(--ink)}
+td{padding:5pt 12pt 5pt 0;border-bottom:.75pt solid var(--hair);vertical-align:top}
 th:last-child,td:last-child{padding-right:0}
-.grid td b.v{display:block;font:400 var(--t3)/1.2 Montserrat,sans-serif}
-.grid td i.b{display:block;height:4pt;margin-top:3pt;background:var(--bar)}
-.grid td .dt{display:flex;gap:3pt;margin-top:5pt}.grid td .dt i{width:7pt;height:7pt;border-radius:50%;border:.9pt solid var(--ink-3)}.grid td .dt i.on{background:var(--ink);border-color:var(--ink)}
-.grid tr.you td{font-weight:600}.grid tr.you td i.b{background:var(--lime)}
-.grid tr.you td:first-child{box-shadow:inset 4pt 0 0 var(--lime);padding-left:11pt}
-.readat{margin-top:9pt;font-size:var(--t1);color:var(--ink-3)}
+.tb{flex:0 1 var(--x);min-height:min-content;display:flex}
+.tb table{height:100%}
+.tb th{height:1pt}
+.grid td{vertical-align:middle}
+.grid .r{text-align:right}
+.grid b.v{font:400 var(--t3)/1.2 Montserrat,sans-serif}
+.grid tr.you td{font-weight:600}.grid tr.you b.v{font-weight:600}
+.ladder td:first-child{width:31%}
+.ladder .bar{display:flex;align-items:center;gap:8pt;height:100%}
+.ladder .bar{--v:42pt}.ladder .bar i{height:11pt;background:var(--bar);flex:0 0 auto;width:calc((100% - var(--v) - 8pt)*var(--w))}
+.ladder .you .bar i,.ladder .yours .bar i{background:var(--lime)}
+.lead .ladder .bar{--v:80pt}.lead .ladder .bar i{height:20pt}
+.lead .ladder .bar b.v{font:300 var(--t4)/1 Montserrat,sans-serif;letter-spacing:-.02em}
+.ladder td:has(.bar),.ladder .b{width:46%}
 /* the summary */
-.sum{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:7fr 5fr;gap:0 28pt;margin-top:20pt}
-.sum.only{grid-template-columns:1fr}
-.sum{grid-template-rows:auto 1fr;padding-bottom:18pt}
-.sum>div{display:grid;grid-template-rows:subgrid;grid-row:1/3}
-.sum h3{align-self:end;padding-bottom:8pt;border-bottom:1.5pt solid var(--ink)}
-.sum .side{order:2}
-.toc{margin-top:auto;border-top:1.5pt solid var(--ink)}
-.toc li{display:flex;justify-content:space-between;gap:var(--g);padding:7pt 0 6pt;border-bottom:.75pt solid var(--hair)}
-.toc li b{font-weight:600}
-ol.back,ul.have{display:grid;align-content:start}
-ol.back{grid-auto-rows:minmax(min-content,1fr);align-content:stretch}
-ol.back{counter-reset:b}
-ol.back li{counter-increment:b;display:grid;grid-template-columns:.5in 1fr;padding:13pt 0 14pt;border-bottom:.75pt solid var(--hair);font-size:var(--t3);line-height:1.4;align-content:start}
-ol.back li::before{content:counter(b);font:300 var(--t4)/1 Montserrat,sans-serif;color:var(--ink-3)}
-ul.have li{padding:13pt 0 14pt;border-bottom:.75pt solid var(--hair)}
-ul.have b,ul.have span{display:block}
-ul.have span{margin-top:5pt;color:var(--ink-2)}
-/* the plan */
-.planw{flex:1 1 auto;min-height:0;margin-top:16pt;display:flex}
-.plan td:first-child{font:300 var(--t3)/1.3 Montserrat,sans-serif;color:var(--ink-3);width:.46in}
-.plan td:nth-child(2){width:38%;font-weight:600}
+.opener,ol.back li,ul.have li{display:grid;grid-template-columns:1.25in 1fr auto;gap:0 12pt;align-items:center}
+.opener{margin-top:14pt;min-height:32pt}
+.roomy .opener{min-height:58pt}.roomy .opener .vs i{height:18pt}.roomy .opener .marks.big i{width:15pt;height:15pt}.roomy>h3{margin-top:28pt}
+.opener .marks.big{margin:0}.opener .marks.big i{width:13pt;height:13pt}
+.opener .vs i{height:10pt}
+.opener .vs p{font-size:var(--t2)}
+.see{color:var(--ink-3);font-size:var(--t2);white-space:nowrap}
+.in>h3{margin-top:22pt;padding-bottom:7pt;border-bottom:1.5pt solid var(--ink)}
+ol.back,ul.have{flex:var(--n) 1 calc(var(--n)*34pt);max-height:calc(var(--n)*68pt);min-height:min-content;display:grid;grid-auto-rows:minmax(min-content,1fr)}
+ol.back li,ul.have li{padding:7pt 0;border-bottom:.75pt solid var(--hair);font-size:var(--t3);line-height:1.38}
+.back .i,.opener .i{color:var(--ink-3)}
+.toc{flex:var(--n) 1 calc(var(--n)*26.5pt);max-height:calc(var(--n)*30pt);min-height:min-content;display:grid;grid-auto-rows:minmax(min-content,1fr)}
+.toc li{display:flex;justify-content:space-between;align-items:center;gap:var(--g);padding:5pt 0;border-bottom:.75pt solid var(--hair)}
+ul.have li.w{grid-template-columns:1fr}
+ul.have li.w b{margin-bottom:3pt}
+.roomy ol.back,.roomy ul.have{max-height:calc(var(--n)*84pt)}
+ol.back.own{flex:0 1 auto;max-height:none;grid-auto-rows:auto}ol.back.own li{padding:10pt 0}.dense ol.back.own li{padding:7pt 0}
+.cover .hero{row-gap:16pt}.cover .hero b small:first-child,.num b small:first-child,.rep b small:first-child{margin-left:0;margin-right:.22em}
+.roomy .toc{max-height:calc(var(--n)*40pt)}
+/* the plan: the number of the first fix has its lime bar in the margin, so the numbers stand in one line */
+.planw{flex:0 1 calc(20pt + 3*126pt + (var(--n) - 3)*62pt);min-height:min-content;margin-top:16pt;display:flex}
+.plan{height:100%}.plan th{height:1pt}
+.plan td:first-child{font:300 var(--t3)/1.3 Montserrat,sans-serif;color:var(--ink-3);width:.4in;position:relative}
+.plan td:nth-child(2){width:36%;font-weight:600}
 .plan td:nth-child(3){color:var(--ink-2)}
-.plan td:nth-child(4){width:17%;color:var(--ink-2)}
-.plan th:last-child,.plan td:last-child{width:.8in;text-align:right;white-space:nowrap}
-.plan tr:nth-child(-n+4) td{padding-top:12pt;padding-bottom:12pt}
+.plan td:nth-child(4){width:19.5%;color:var(--ink-2)}
+.plan th:last-child,.plan td:last-child{width:.62in;text-align:right;white-space:nowrap}
+.plan .n{display:block;margin-bottom:3pt}
+.plan tr:nth-child(-n+4) td{padding-top:11pt;padding-bottom:12pt}
 .plan tr:nth-child(-n+4) td:first-child{font-size:var(--t4);line-height:1;color:var(--ink)}
 .plan tr:nth-child(-n+4) td:nth-child(2){font:500 var(--t3)/1.32 Montserrat,sans-serif;padding-right:18pt}
 .plan tr:nth-child(-n+4) td:nth-child(3){color:var(--ink)}
 .plan tr:nth-child(4):not(:last-child) td{border-bottom:1.5pt solid var(--ink)}
-.plan tr.first td:first-child{box-shadow:inset 4pt 0 0 var(--lime);padding-left:12pt}
-.tight .plan td{padding-top:5pt;padding-bottom:4pt}
-.tight .plan tr:nth-child(-n+4) td{padding-top:8pt;padding-bottom:7pt}
-.big3 .plan tr:nth-child(-n+4) td{padding-top:18pt}
-.big3 .plan tr:nth-child(-n+4) td:first-child{width:1.1in;font-size:var(--t5);line-height:.8;letter-spacing:-.045em}
-.big3 .plan tr:nth-child(-n+4) td:nth-child(2){width:42%;font:300 var(--t4)/1.25 Montserrat,sans-serif;letter-spacing:-.01em}
-.big3 .plan td:nth-child(4){width:15%}
+.plan tr.first td:first-child::before{content:"";position:absolute;left:-13pt;top:0;bottom:0;width:4pt;background:var(--lime)}
+/* a plan of nine or ten: less air, the same sizes of text */
+.long .plan td{padding-top:4pt;padding-bottom:4pt}.long .plan tr:nth-child(-n+4) td{padding-top:8pt;padding-bottom:9pt}
+/* a short plan: each fix a tall row, the figure that pays for it as the hero */
+.planw.tall{flex:1 1 auto;display:flex}
+.tall .plan{display:flex}.tall .plan tbody{display:flex;flex-direction:column;width:100%}
+.tall .plan tr:nth-child(-n+4){flex:1 0 auto}
+.tall .plan tr:nth-child(-n+4):not(:has(.n)){flex:0 1 auto;min-height:0}
+.tall .plan .vs,.tall .plan .marks{margin:9pt 0 0}.tall .plan .marks{gap:3pt 2.9pt}.tall .plan .marks i{width:7.6pt;height:7.6pt}
+.tall .plan tr:nth-child(4):not(:last-child){border-bottom:1.5pt solid var(--ink)}
+.tall .plan tr{display:grid;grid-template-columns:.46in 1fr 262pt;gap:0 var(--g);border-bottom:.75pt solid var(--hair);position:relative}
+.tall .plan tr:first-child{display:none}
+.tall .plan tr:nth-child(2){border-top:1.5pt solid var(--ink)}
+.tall .plan tr td,.tall .plan tr:nth-child(4):not(:last-child) td{border:0;padding:0;width:auto}
+.tall .plan td:first-child{grid-area:1/1/3/2}
+.tall .plan td:nth-child(2){grid-area:1/2;width:auto;padding-right:0}
+.tall .plan td:nth-child(3){grid-area:1/3/3/4}
+.tall .plan td:nth-child(4){grid-area:2/2;width:auto}
+.tall .plan td:last-child{position:absolute;right:0;bottom:15pt;width:auto;color:var(--ink-3)}
+.tall .plan td:last-child:not(.nil)::before{content:"Page "}
+.tall .plan tr:nth-child(-n+4){padding:16pt 0 15pt;min-height:142pt;grid-template-rows:auto 1fr}
+.tall .plan tr:nth-child(-n+4) td{padding:0}
+.tall .plan tr:nth-child(-n+4) td:nth-child(4){margin-top:5pt}
+.tall .plan tr:nth-child(-n+4) td:last-child{right:auto;left:calc(.46in + var(--g))}
+.tall .plan tr:nth-child(n+5) td:nth-child(4),.tall .plan tr:nth-child(n+5) td:last-child{color:var(--ink-3)}
+.tall .plan tr:nth-child(-n+4) td:nth-child(3){padding-right:0}
+.tall .plan tr:nth-child(-n+4) .n{font-size:var(--t5);line-height:.84;letter-spacing:-.045em;margin:0 0 9pt -.02em;white-space:nowrap}
+.tall .plan tr:nth-child(-n+4) .n small{font-size:var(--t4);letter-spacing:-.01em;margin-left:.3em}
+.tall .plan tr:nth-child(n+5){padding:10pt 0}
+.tall .plan tr:nth-child(n+5) td:nth-child(3){padding-right:52pt}
+.tall .plan tr.first td:first-child::before{top:-16pt;bottom:-15pt}
+.tall .plan tr:nth-child(-n+4):not(:has(.n)) td:last-child{position:static;grid-area:3/2;text-align:left;margin-top:3pt}
+.close.tall .plan tr:nth-child(-n+4){padding:9pt 0 8pt;min-height:0;max-height:none}.close.tall .plan tr:nth-child(-n+4) .n{font-size:var(--t4);line-height:1.05;letter-spacing:-.02em;margin-bottom:4pt}.close.tall .plan tr:nth-child(-n+4) .n small{font-size:var(--t3);letter-spacing:0}.close.tall .plan tr:nth-child(n+5){padding:7pt 0}.close.tall .plan tr:nth-child(-n+4) td:last-child{bottom:8pt}.close.tall .plan tr.first td:first-child::before{top:-9pt;bottom:-8pt}
+/* a plan of one or two fixes: the numbers we report against stand under it, a row each, drawn beside the strongest rival's */
+.planw.short{flex:0 1 auto}
+.in .short~.rep{flex:1 1 calc(var(--n)*70pt);max-height:calc(var(--n)*126pt);min-height:min-content;grid-template-columns:1fr;grid-auto-rows:minmax(min-content,1fr);gap:0}
+.short~.rep>div{display:grid;grid-template-columns:calc(.46in + 128pt) 1fr;gap:6pt var(--g);align-content:center;align-items:baseline;padding:9pt 0;border:0;border-bottom:.75pt solid var(--hair)}
+.short~.rep>div>span{margin:0;font-size:var(--t3);line-height:1.38;color:var(--ink)}
+.short~.rep .vs{grid-column:2;margin:0}.short~.rep .vs i{height:12pt}
 /* the last page */
-ol.steps{flex:1 1 auto;margin-top:16pt;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:auto auto 1fr;gap:0 28pt}
-ol.steps>li{border-top:1.5pt solid var(--ink);padding:9pt 0 8pt;display:grid;grid-template-columns:.4in 1fr;align-content:start}
-ol.steps>li:first-child{grid-row:1/4}
+ol.steps{margin-top:14pt;flex:0 1 430pt;min-height:min-content;display:grid;align-content:stretch}
+ol.steps>li{border-top:.75pt solid var(--hair);padding:6pt 0 7pt;display:grid;grid-template-columns:.46in 122pt 1fr;gap:0 12pt}
+ol.steps>li:first-child{border-top:1.5pt solid var(--ink)}
 ol.steps .sn{font:300 var(--t4)/1 Montserrat,sans-serif;color:var(--ink-3)}
-ol.steps b{display:block;font:500 var(--t3)/1.4 Montserrat,sans-serif}
-ol.steps p{margin-top:4pt;color:var(--ink-2)}
-ul.draft li{margin-top:7pt;padding-top:6pt;border-top:.75pt solid var(--hair)}
-.own{font:500 var(--t3)/1.3 Montserrat,sans-serif;margin-top:4pt}.own b{font-weight:500}
-.in>h3{margin-top:12pt}
-.rep{display:grid;grid-template-columns:repeat(3,1fr);gap:0 var(--g);margin-top:8pt;border-top:.75pt solid var(--ink);padding-top:10pt}
-.rep span{display:block;margin-top:5pt;color:var(--ink-2)}
-.goahead{margin-top:16pt;background:#111214;color:#fff;padding:18pt 24pt}
+ol.steps b{font:500 var(--t3)/1.4 Montserrat,sans-serif}
+ol.steps p{margin-top:2pt}
+ul.draft li{margin-top:3pt;color:var(--ink-2)}
+.rep{display:grid;grid-template-columns:repeat(3,1fr);gap:0 var(--g);padding-top:11pt}
+.rep.r2{grid-template-columns:1fr 1fr}.rep.r1{grid-template-columns:1fr}
+.rep>div>span{display:block;margin-top:4pt;color:var(--ink-2)}
+.goahead{margin-top:auto;background:#111214;color:#fff;padding:15pt 24pt 16pt}
+.steps~.rep{margin-bottom:10pt}
+.steps~h3{margin-top:9pt}
 .goahead .label{color:#A9AAAF;margin-bottom:6pt}
-.goahead .note2{margin-top:6pt}
 .goahead .big{font:300 var(--t4)/1.2 Montserrat,sans-serif;letter-spacing:-.01em}
-.goahead .write{margin-top:7pt;font:500 var(--t3)/1.3 Montserrat,sans-serif}
-.goahead .note2{color:#D6D7D9}
+.goahead .write{font:300 var(--t4)/1.2 Montserrat,sans-serif;letter-spacing:-.01em;margin-top:2pt}
+.goahead .note2{margin-top:8pt;color:#D6D7D9}
+.goahead .note2 b{font-weight:600;color:#fff}
+/* a page fuller than a sheet: less air, the same sizes of text */
+.dense .body>*,.dense .body.map{margin-top:10pt}.dense .map>:not(.key){margin-top:0}.dense .shead.next{margin-top:13pt}
+.dense .fig:not(.still){min-height:calc(var(--h)*.96)}
+.dense .body.lead .hero{padding-top:7pt}.dense .hero .vs{margin-top:9pt}.dense .marks{margin:4pt 0}
+.dense td{padding-top:3pt;padding-bottom:3pt}
+.dense .pts li{padding:5pt 0}
+.dense .body .hero{padding-top:9pt}
 `;
 
 export function buildPages(ctx) {

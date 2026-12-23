@@ -60,6 +60,13 @@ export function checkPdf(buf) {
   return { ok: true, pages: pageObjs.length, blank, why: "" };
 }
 
+/** The pages the copy itself found too full for a sheet (analysis-copy.mjs FIT writes them into the title of the document): ["3", "4"]. */
+export function tooFull(buf) {
+  const s = buf.toString("latin1"), m = /\/Title\s*(?:\(((?:\\[\s\S]|[^\\)])*)\)|<([0-9A-Fa-f\s]*)>)/.exec(s); if (!m) return [];
+  const raw = m[2] !== undefined ? Buffer.from(m[2].replace(/\s/g, ""), "hex").toString("latin1") : m[1], t = raw.replace(/\0/g, "").replace(/\\(\d{3})/g, (_, o) => (o === "000" ? "" : String.fromCharCode(parseInt(o, 8))));
+  const f = /TOO-FULL-([\d-]+)/.exec(t); return f ? f[1].split("-").filter(Boolean) : [];
+}
+
 /** Prints the copy with the browser on the shared profile and puts the PDF at outPath only when it passed its checks. io: spawn, now, nap (tests). */
 export async function printCopy({ htmlPath, outPath, exe, profileDir, waitMs = 300000, stepMs = 1000 }, io = {}) {
   const now = io.now || Date.now, nap = io.nap || ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -92,6 +99,8 @@ export async function printCopy({ htmlPath, outPath, exe, profileDir, waitMs = 3
   if (!c.ok) return fail(`the print is not a sound PDF: ${c.why}`);
   if (c.pages !== want) return fail(`the print has ${c.pages} pages, the copy has ${want} sections`);
   if (c.blank.length) return fail(`page ${c.blank[0]} of the print is blank`); // names the first blank page only
+  const full = tooFull(buf);
+  if (full.length) return fail(`page ${full.join(", ")} of the print holds more than a sheet: rows would be lost`);
   try { fs.renameSync(part, outPath); } catch (e) { return fail(`the PDF could not be put at ${path.basename(outPath)} (${e.code || e.message}); is it open elsewhere?`); }
   return done("written", `wrote ${path.basename(outPath)} ${buf.length} bytes, pages: ${c.pages} (from ${path.basename(htmlPath)})`, { pages: c.pages, bytes: buf.length });
 }

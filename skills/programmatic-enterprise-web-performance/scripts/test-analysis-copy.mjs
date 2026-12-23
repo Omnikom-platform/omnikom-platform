@@ -3,6 +3,7 @@
 // copy's look, with its numbers sheet, every gate passed before anything is written. Run on INVENTED run folders (a profile with gathered stations and small
 // invented files, an invented analysis), the REAL analysis-check.mjs makes the checked file and the sheet, the real analysis-copy.mjs runs as a child
 // process with the real words and assets folders and the real product book. No network, no model, no browser.
+// PDF-DESIGN: each section stands under its own label and heading, the summary is headed by the first finding, every figure points to the page that prints it (cases 24 to 28).
 // AB-8c: the sections are packed onto pages by their size in lines (analysis-shape.mjs), the floor is counted on analysis pages at least half full, a page with little on it is set larger (roomy).
 // Pinned: the pages and their order, the sheet (the month row, one row per pointer on the page that prints it, plan rows, step titles), every STOP with its own
 // words and nothing written, the gates, the escaping of every value, the number format, the plan from fixes.json, the last page and the WORKS rule against the
@@ -25,7 +26,7 @@ const BT = String.fromCharCode(96);
 const S = (f, p) => "{{" + f + "#" + p + "}}";
 const EVIL = "<img src=x onerror=alert(1)>", AMP = 'Tom & "Jerry" <b>bold</b>';
 const DATA = {
-  site: { name: "Birchwood Plumbing", pages: 12, words: 1234567, route: "Route 66 Diner", evil: EVIL, amp: AMP, term: "drain repair" },
+  site: { name: "Birchwood Plumbing", pages: 12, words: 1234567, route: "Route 66 Diner", paths: ["/", "/how-it-works", "/chimney-caps-1"], evil: EVIL, amp: AMP, term: "drain repair" },
   search: { share: 5, tier: 2, clicks: 40 },
   assistants: { named: 4, asked: 10, first: "Hilltop" },
   local: { name: "Acme Heating", photos: 3, n: 9, reviews: 41 },
@@ -123,7 +124,7 @@ async function scenarios(dir) {
       const plan = ["site", "words", "speed"].map((id) => FIX.find((f) => f.id === id)).map((f) => ["6", "plan row " + f.id, f.fix, "client-copy/fixes.json", "id=" + f.id, f.fix, "(not dated)", "STANDARD COPY"].join("|"));
       for (const p of plan) if (!rows.some((r) => r.join("|") === p)) bad.push("plan row missing " + p.slice(0, 60));
       HW.nextSteps.forEach((st, i) => { const w = ["7", "step " + (i + 1) + " title", st[1], "client-copy/how-we-work.json", "nextSteps[" + i + "]", st[1], "(not dated)", "STANDARD COPY"].join("|"); if (!rows.some((r) => r.join("|") === w)) bad.push("step row missing " + i); });
-      if (!/What you already have going for you/.test(s[1] || "") || !/What works for you today, and what holds you back/.test(s[1] || "")) bad.push("summary words");
+      if (!/What you already have going for you/.test(s[1] || "") || !/<h2>Searches for drain repair show other firms<\/h2>/.test(s[1] || "") || !/<h3>What else holds you back<\/h3>/.test(s[1] || "")) bad.push("summary words: the first finding is the headline, the others stand under What else holds you back");
       check("case 1: three sections (one with a table), two have, two back, three numbers, three plan rows: exit 0, 7 sections, sections: 7, the two files, the gates pass again, the sheet has the month row, one row per pointer on the page that prints it, the plan rows and the step titles", bad.length === 0, bad.join(" | "));
     }
 
@@ -135,14 +136,17 @@ async function scenarios(dir) {
       const c2 = copy(r2), s2 = secs(c2.html);
       if (c2.code !== 0 || c2.lines[c2.lines.length - 1] !== "sections: 6" || s2.length !== 6) bad.push("two sections: exit " + c2.code + " " + c2.err.slice(0, 200) + " " + s2.length);
       if (c2.files.join() !== "acme-audit-2031-03-01-draft.html,numbers-2031-03-01.tsv") bad.push("files " + c2.files.join());
-      if (/already have/.test(c2.html) || /What works for you today/.test(c2.html) || !/What holds you back today/.test(s2[1] || "") || !/What holds you back/.test(s2[1] || "")) bad.push("summary of an empty have");
+      if (/already have/.test(c2.html) || !/<h2>Your phone page is slow<\/h2>/.test(s2[1] || "") || /What else holds you back/.test(s2[1] || "")) bad.push("summary of an empty have and one finding");
+      // a first finding too long for a headline stands in the list under a fixed one
+      const long = copy(mk("long", ["site", "local", "rivals"], { ...A1(), back: ["Your phone page is slow and holds little to read, so the buyers who come to it from a search leave it again before they have seen one word about the work you do", "Your phone page is thin"] })), sl = secs(long.html)[1] || "";
+      if (long.code !== 0 || !/<h2>What holds you back today<\/h2>/.test(sl) || (sl.match(/<ol class="back"[\s\S]*?<\/ol>/)?.[0].match(/<li>/g) || []).length !== 2) bad.push("a first finding of over 130 characters: exit " + long.code + " " + long.err.slice(0, 160));
       const a4 = { ...A1(), sections: [sec("site"), sec("search"), sec("local"), sec("rivals")] };
       const r4 = mk("four", ["site", "search", "local", "rivals"], a4);
       const c4 = copy(r4);
       if (c4.code !== 0 || c4.lines[c4.lines.length - 1] !== "sections: 8" || secs(c4.html).length !== 8) bad.push("four sections: exit " + c4.code + " " + c4.err.slice(0, 200));
       const last = secs(c4.html);
       if (last.length === 8 && (!/id="p7"/.test(last[6]) || !/<table class="plan">/.test(last[6]) || !/<ol class="steps"/.test(last[7]))) bad.push("plan and last page are not p7 and p8");
-      check("case 2: a business with no site (two sections, have empty): 6 sections and the summary has no already-have block; four sections: 8", bad.length === 0, bad.join(" | "));
+      check("case 2: a business with no site (two sections, have empty): 6 sections, the one finding is the headline of the summary, which has no already-have block and no list; a finding too long for a headline stands in the list; four sections: 8", bad.length === 0, bad.join(" | "));
     }
 
     // ---- 3: STOPs with nothing written
@@ -202,12 +206,13 @@ async function scenarios(dir) {
     // ---- 7: the plan
     {
       const bad = [], s = secs(c1.html)[5] || "", t = (s.match(/<table class="plan">[\s\S]*?<\/table>/) || [""])[0];
-      const rows = [...t.matchAll(/<tr\b[^>]*>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>/g)].map((m) => m.slice(1, 5).map((x) => x.replace(/<[^>]+>/g, "").trim()));
+      const rows = [...t.matchAll(/<tr\b[^>]*>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>\s*<td>([\s\S]*?)<\/td>/g)].map((m) => m.slice(1, 5).map((x) => x.replace(/<b class="n">[\s\S]*?<\/b>/, "").replace(/<[^>]+>/g, "").trim())), figures = [...t.matchAll(/<b class="n">([\s\S]*?)<\/b>/g)].map((m) => m[1].replace(/<[^>]+>/g, "").trim());
       const ids = ["site", "words", "speed"], whys = ["Your map listing shows 41 reviews", "Search engines read 12 of your pages", "Buyers wait on each of your 12 pages"];
       if (rows.length !== 3) bad.push("plan rows " + rows.length);
       rows.forEach((r, i) => { const f = FIX.find((x) => x.id === ids[i]); if (r[0] !== String(i + 1) || r[1] !== f.fix || r[2] !== whys[i] || r[3] !== f.who) bad.push("row " + (i + 1) + " " + JSON.stringify(r)); });
-      if (!/Action plan/.test(s) || !/What to fix, in this order/.test(s) || !/What to do/.test(t) || !/>Why</.test(t) || !/>Who</.test(t)) bad.push("plan words");
-      check("case 7: the plan: the fix and the who come from fixes.json (never from the analysis), the why from the analysis, the row numbers run 1 to 3", bad.length === 0, bad.join(" | "));
+      if (!/Action plan/.test(s) || !/<h2>3 fixes, in this order<\/h2>/.test(s) || !/What to do/.test(t) || !/>Why</.test(t) || !/>Who</.test(t)) bad.push("plan words");
+      if (figures.join() !== "41 reviews,12,12 pages") bad.push("the figure over each reason: " + figures.join());
+      check("case 7: the plan: the fix and the who come from fixes.json (never from the analysis), the why from the analysis with its figure over it, the headline counts the fixes, the row numbers run 1 to 3", bad.length === 0, bad.join(" | "));
     }
 
     // ---- 8: the last page
@@ -280,7 +285,7 @@ async function scenarios(dir) {
     const searchRich = () => sec("search", { points: ["Here are " + S("search.json", "share") + " and " + S("search.json", "tier"), "And " + S("search.json", "clicks") + " too"] });
     const bakery = () => ({ ...A1(), sections: [sec("site", { table: table3("site") }), searchRich(), sec("local", { table: table3("local") })] });
     // the rule that puts space before a shared page's next title (roomy sets the text of a page with little on it one size larger; the heading and the label are never touched, and nothing is zoomed)
-    const SPACE_RULE = ".pg .in>:not(.shead)+h2{margin-top:20pt}";
+    const SPACE_RULE = ".shead.next{border-top-width:.75pt;margin:20pt 0 5pt}";
     // the direct children of a page's inner div, as { tag, cls, html } (a small tag walk: the report's html is regular)
     const kids = (page) => {
       const m = /<div class="in(?: (?:one|dense|roomy))*">/.exec(page); if (!m) return [];
@@ -295,6 +300,7 @@ async function scenarios(dir) {
       }
       return out;
     };
+    const labelsOf = (s) => [...s.matchAll(/<div class="label">([^<]*)<\/div>/g)].map((m) => m[1]).join(" / ");   // every section has its own label
     const labelOf = (s) => ((s.match(/<div class="label">([^<]*)<\/div>/) || [])[1] || "");
     const MAIL = "hello@omnikom.ai", OURS = /first response|words sent|sends its words/i;
 
@@ -343,7 +349,7 @@ async function scenarios(dir) {
       const ca = withSizes("ta", [["site", 22], ["search", 8], ["local", 22]]), sa = secs(ca.html);
       if (ca.code !== 0 || sa.length !== 6) P("a", "exit " + ca.code + " " + ca.err.slice(0, 200) + " " + sa.length);
       else {
-        if (labelOf(sa[2]) !== "Your website and found in search" || labelOf(sa[3]) !== "Seen on the map") P("a", "the labels", [2, 3].map((i) => labelOf(sa[i])).join(" / "));
+        if (labelsOf(sa[2]) !== "Your website / Found in search" || labelsOf(sa[3]) !== "Seen on the map") P("a", "the labels", [2, 3].map((i) => labelsOf(sa[i])).join(" | "));
         if (!/<h2>What we read about site<\/h2>[\s\S]*<h2>What we read about search<\/h2>/.test(sa[2]) || /<h3[^>]*>What we read about/.test(sa[2]) || !/<h2>What we read about local<\/h2>/.test(sa[3])) P("a", "the titles are not h2 headings in order on the shared page, and the page of one section has its h2");
         if (!sa[2].includes("A plain sentence about search in your market today.")) P("a", "the lede of the second section");
         if (!rowsOf(ca.tsv).some((x) => x[0] === "3" && x[1] === "$.sections[1].points[0]") || !rowsOf(ca.tsv).some((x) => x[0] === "4" && x[1] === "$.sections[2].points[0]")) P("a", "the sheet rows follow the pages");
@@ -352,15 +358,15 @@ async function scenarios(dir) {
       // (b) 10, 10, 10, 22: three sections on the first page, the label of three
       const cb = withSizes("tb", [["site", 10], ["search", 10], ["local", 10], ["rivals", 22]]), sb = secs(cb.html);
       if (cb.code !== 0 || sb.length !== 6) P("b", "exit " + cb.code + " " + cb.err.slice(0, 200) + " " + sb.length);
-      else if (labelOf(sb[2]) !== "Your website, found in search and seen on the map" || labelOf(sb[3]) !== "What rivals do") P("b", "the labels", [2, 3].map((i) => labelOf(sb[i])).join(" / "));
+      else if (labelsOf(sb[2]) !== "Your website / Found in search / Seen on the map" || labelsOf(sb[3]) !== "What rivals do") P("b", "the labels", [2, 3].map((i) => labelsOf(sb[i])).join(" | "));
       // (c) four sections of 22 lines: a page each, 8 pages
       const cc = withSizes("tc", [["site", 22], ["search", 22], ["local", 22], ["rivals", 22]]);
       if (cc.code !== 0 || cc.lines[cc.lines.length - 1] !== "sections: 8") P("c", "four sections: exit " + cc.code + " " + cc.err.slice(0, 200));
       // (d) 22, 12, 8: the last page is under half and the page before holds two sections, so the balancing step moves the 12 over: two pages of 22
       const cd = withSizes("td", [["site", 22], ["search", 12], ["local", 8]]), sd = secs(cd.html);
       if (cd.code !== 0 || sd.length !== 6) P("d", "exit " + cd.code + " " + cd.err.slice(0, 200) + " " + sd.length);
-      else if (labelOf(sd[2]) !== "Your website" || labelOf(sd[3]) !== "Found in search and seen on the map") P("d", "the labels after balancing", [2, 3].map((i) => labelOf(sd[i])).join(" / "));
-      check("case 14: the pack rule: (a) sizes 22, 8, 22: the small section shares the first page, the labels are joined (the second in lower case), both titles are headings (h2) in order, the sheet rows follow the pages; (b) 10, 10, 10, 22: the label of three; (c) four sections of 22: 8 pages; (d) 22, 12, 8: balanced once into two pages of 22", bad.length === 0, bad.join(" | "));
+      else if (labelsOf(sd[2]) !== "Your website" || labelsOf(sd[3]) !== "Found in search / Seen on the map") P("d", "the labels after balancing", [2, 3].map((i) => labelsOf(sd[i])).join(" | "));
+      check("case 14: the pack rule: (a) sizes 22, 8, 22: the small section shares the first page, each section under its own label, both titles are headings (h2) in order, the sheet rows follow the pages; (b) 10, 10, 10, 22: three on the first page, a label each; (c) four sections of 22: 8 pages; (d) 22, 12, 8: balanced once into two pages of 22", bad.length === 0, bad.join(" | "));
     }
 
     // ---- 15: the last page holds one address, ours
@@ -386,23 +392,23 @@ async function scenarios(dir) {
 
     // ---- 16: the second analysis page holds two sections
     {
-      const bad = [], list = [sized("site", 20), sized("search", 23), sized("local", 15)];
+      const bad = [], list = [sized("site", 20), sized("search", 18), sized("local", 12)];   // 18 and 12 lines: what one sheet holds with every part across the page
       const r = mk("p16", ["site", "search", "local"], { ...A1(), sections: list }), c = copy(r), s = secs(c.html);
       if (c.code !== 0) bad.push("exit " + c.code + " " + c.err.slice(0, 300));
       if (s.length !== 6 || c.lines[c.lines.length - 1] !== "sections: 6") bad.push("pages " + s.length + " " + c.lines[c.lines.length - 1]);
       else {
-        if (labelOf(s[2]) !== "Your website" || labelOf(s[3]) !== "Found in search and seen on the map") bad.push("labels " + [2, 3].map((i) => labelOf(s[i])).join(" / "));
+        if (labelsOf(s[2]) !== "Your website" || labelsOf(s[3]) !== "Found in search / Seen on the map") bad.push("labels " + [2, 3].map((i) => labelsOf(s[i])).join(" | "));
         // the title of each section is the same element, class and size as the heading of a single page: a bare h2 (the style has no rule for h2 on one page only), the first right under the label, and the page of one section is the model
         const heads = (page) => [...page.matchAll(/<(h[1-6])([^>]*)>([^<]*)<\/\1>/g)].map((m) => m[1] + "|" + m[2].trim() + "|" + m[3]);
         const single = heads(s[2]).filter((h) => h.startsWith("h2|")), shared = heads(s[3]);
         if (single.length !== 1 || single[0] !== "h2||What we read about site") bad.push("the heading of a single page is not a bare h2: " + JSON.stringify(heads(s[2])));
         if (shared.join() !== "h2||What we read about search,h2||What we read about local") bad.push("the titles of the shared page are not bare h2 headings in order: " + JSON.stringify(shared));
-        if (!/<div class="label">[^<]*<\/div>\s*<\/div>\s*<h2>What we read about search<\/h2>/.test(s[3])) bad.push("the first title is not right under the label");
+        for (const t of ["search", "local"]) if (!new RegExp('<div class="label">[^<]*</div>\\s*</div>\\s*<h2>What we read about ' + t + "</h2>").test(s[3])) bad.push("the title of " + t + " is not right under its label");
         if (!c.html.includes(SPACE_RULE)) bad.push("the style has no space before the next section's title: " + SPACE_RULE);
         if (!/<table class="plan">/.test(s[4]) || !/<ol class="steps"/.test(s[5])) bad.push("the plan and the last page are not the pages after");
       }
       try { G.gates({ html: c.html, tsv: c.tsv, pages: 6, logoUrl: LOGO, internal: [], title: "SEO and local audit", topics: ["site", "search", "local"] }); } catch (e) { bad.push("gates again: " + e.message); }
-      check("case 16: sections of 20, 23 and 15 lines: 6 pages (cover, summary, two analysis pages, plan, last page); the second analysis page is labelled with the two labels joined, the second in lower case, both titles are bare h2 headings in order (the element and class of a single page's heading), the first right under the label, with space before the next, the gates pass", bad.length === 0, bad.join(" | "));
+      check("case 16: sections of 20, 18 and 12 lines: 6 pages (cover, summary, two analysis pages, plan, last page); on the second analysis page each section has its own label, both titles are bare h2 headings in order (the element and class of a single page's heading), each right under its label, with a rule and space before the next, the gates pass", bad.length === 0, bad.join(" | "));
     }
 
     // ---- 17: the floor is counted on pages at least half full
@@ -507,7 +513,7 @@ async function scenarios(dir) {
       if (c.code !== 0) bad.push("exit " + c.code + " " + c.err.slice(0, 300));
       const what = cells.map((x) => x[1]), want = ["Build a page each for drain repair and pipe lining", "Put your company details on the 5 pages that lack them", "Load less code when a page opens", FIX.find((f) => f.id === "site").fix];
       if (JSON.stringify(what) !== JSON.stringify(want)) bad.push("rows " + JSON.stringify(what));
-      if (cells[2]?.[2] !== "In our test on a phone the page is frozen for 3.7 seconds while it loads") bad.push("why " + cells[2]?.[2]);
+      const said3 = G.visible(cells[2]?.[2] || "").replace(/\s+/g, " ").trim(); if (said3 !== "3.7 seconds In our test on a phone the page is frozen for 3.7 seconds while it loads.") bad.push("why " + said3);   // the figure of its reason stands large over it
       const row = rowsOf(c.tsv).find((x) => x[1] === "plan row details");
       if (!row || row[3] !== "actions.json") bad.push("sheet " + JSON.stringify(row));
       check("case 23: with actions.json the plan is the actions in their order, the required ones always, a fix the writer chose only when it is listed, and no build row that names no page", bad.length === 0, bad.join(" | "));
@@ -547,10 +553,10 @@ async function scenarios(dir) {
         if (c.code !== 0) { bad.push(name + ": exit " + c.code + " " + c.err.slice(0, 160)); continue; }
         const see = [...(s[s.length - 2].match(/<table class="plan">[\s\S]*?<\/table>/) || [""])[0].matchAll(/<td>(\d+)<\/td>\s*<\/tr>/g)].map((m) => m[1]);
         if (see.join() !== [pageOf("local"), pageOf("site")].join()) bad.push(name + ": the plan points to " + see.join() + ", the sections stand on " + [pageOf("local"), pageOf("site")].join());
-        const toc = [...(s[1].match(/<ul class="toc">[\s\S]*?<\/ul>/) || [""])[0].matchAll(/<b>(\d+)<\/b>/g)].map((m) => m[1]);
-        if (toc.join() !== topics.map(pageOf).join()) bad.push(name + ": the list of the summary says " + toc.join() + ", printed " + topics.map(pageOf).join());
+        const toc = [...(s[1].match(/<ul class="toc"[\s\S]*?<\/ul>/) || [""])[0].matchAll(/Page (\d+)<\/span>/g)].map((m) => m[1]), want = [...topics.map(pageOf), String(s.length - 1), String(s.length)];
+        if (toc.join() !== want.join()) bad.push(name + ": the list of the summary says " + toc.join() + ", printed " + want.join());
       }
-      check("case 24: the plan and the list on the summary name the page a section is printed on, with the assistants' section and without it", bad.length === 0, bad.join(" | "));
+      check("case 24: the plan and the list on the summary (every section, then the plan and the last page) name the page a part is printed on, with the assistants' section and without it", bad.length === 0, bad.join(" | "));
     }
 
     // ---- 25 (PDF-DESIGN): the drawings count when the sections are set on their pages
@@ -561,8 +567,83 @@ async function scenarios(dir) {
       const none = M.layOut(list, []), with3 = M.layOut(list, ["demand", "ai", "rivals"].map(chart));
       if (none.length !== 2) bad.push("with no drawing: " + ids(none));
       if (with3.length < 3 || with3.length > 4 || with3.flatMap((p) => p.sections).join() !== "0,1,2,3") bad.push("with three drawings: " + ids(with3));
-      if (with3.some((p) => p.least > 650)) bad.push("a page runs off the sheet: " + with3.map((p) => Math.round(p.least)).join());
+      if (with3.some((p) => !(p.high <= 720))) bad.push("a page runs off the sheet: " + with3.map((p) => p.high).join());   // 720 points: a page set closer
       check("case 25: four short sections fill two pages; with three drawings of six bars they are set on more pages, at most four, in their order, and none runs off the sheet", bad.length === 0, bad.join(" | "));
+    }
+
+    // ---- 26 (PDF-DESIGN): the page a fix or a finding names prints the figure it rests on, also when the figure stands in a section of another kind
+    {
+      const bad = [], reviews = S("local.json", "reviews"), photos = S("local.json", "photos");
+      const local = sec("local", { points: ["A plain point about local", "Your listing holds " + photos + " photos"] }), rivals = sec("rivals", { points: ["The other firm is " + S("rivals.json", "top"), "The map shows " + reviews + " reviews of your work"] });
+      const c = copy(mk("ev26", ["site", "local", "rivals"], { ...A1(), back: ["Your listing shows " + reviews + " reviews", "Your listing holds " + photos + " photos"], sections: [sec("site"), local, rivals], plan: [{ fix: "reviews", why: "Your map listing shows " + reviews + " reviews" }, { fix: "listings", why: "Your listing holds " + photos + " photos" }, { fix: "words", why: "Search engines read " + S("site.json", "pages") + " of your pages" }] })), s = secs(c.html);
+      if (c.code !== 0) bad.push("exit " + c.code + " " + c.err.slice(0, 200));
+      else {
+        const see = [...(s[5].match(/<table class="plan">[\s\S]*?<\/table>/) || [""])[0].matchAll(/<td>(\d+)<\/td>\s*<\/tr>/g)].map((m) => m[1]), found = [...s[1].split('<ul class="have"')[0].matchAll(/<span class="see">Page (\d+)<\/span>/g)].map((m) => m[1]), prints = (p, v) => new RegExp("(?<![\\d,.])" + v + "(?!\\d|[.,]\\d)").test(G.visible(s[Number(p) - 1] || ""));
+        if (see.join() !== "5,4,3") bad.push("the plan names " + see.join() + ", the figures stand on 5,4,3");
+        if (found.join() !== "5,4") bad.push("the findings name " + found.join() + ", the figures stand on 5,4");
+        for (const [p, v] of [[see[0], "41"], [see[1], "3"], [see[2], "12"], [found[0], "41"], [found[1], "3"]]) if (!prints(p, v)) bad.push("page " + p + " does not print " + v);
+      }
+      check("case 26: every row of the plan and every finding names the page that prints its own figure (the reviews stand in the rivals' section, not in the map's)", bad.length === 0, bad.join(" | "));
+    }
+
+    // ---- 27 (PDF-DESIGN): a bar says more is better: none for a time or a rating
+    {
+      const bad = [], table = (head, values) => ({ columns: ["Business", head], rows: values.map((v, i) => [S("rivals.json", ["top", "second", "third"][i]), v]) }), W3 = [S("site.json", "pages"), S("local.json", "n"), S("local.json", "photos")];
+      const bars = (name, head) => { const list = A1().sections; list[2] = { ...list[2], points: list[2].points.slice(0, 2), table: table(head, W3) }; const c = copy(mk(name, ["site", "local", "rivals"], { ...A1(), sections: list })); if (c.code !== 0) bad.push(head + ": exit " + c.code + " " + c.err.slice(0, 200)); return c.html.match(/<div class="bar">\s*<i style="--w:([\d.]+)">/g) || []; };
+      const words = bars("bar1", "Pages of the site").map((x) => Math.round(Number(/--w:([\d.]+)/.exec(x)[1]) * 100));   // the share of the room beside the figure (the style), so the longest bar is never cut by its own figure
+      if (words.join() !== "100,75,25") bad.push("a count: the bars are " + words.join() + ", the counts 12, 9 and 3");
+      for (const [name, head] of [["bar2", "Seconds to show on a phone"], ["bar3", "Rating on Google"]]) { const b = bars(name, head); if (b.length) bad.push(head + ": " + b.length + " bars"); }
+      check("case 27: a table of counts is drawn as bars in proportion, the longest first; a time and a rating stay figures", bad.length === 0, bad.join(" | "));
+    }
+
+    // ---- 28 (PDF-DESIGN): a figure that stands large beside its words is not said again in them
+    {
+      const bad = [], P = S("site.json", "pages"), a = { ...A1(), have: [{ value: P, text: P + " pages are listed for search engines" }, { value: S("local.json", "photos"), text: "Photos on your listing: " + S("local.json", "photos") }] };
+      const c = copy(mk("once", ["site", "local", "rivals"], a)), li = [...((secs(c.html)[1] || "").match(/<ul class="have"[\s\S]*?<\/ul>/) || [""])[0].matchAll(/<li>([\s\S]*?)<\/li>/g)].map((m) => G.visible(m[1]).replace(/\s+/g, " ").trim());
+      if (c.code !== 0 || li.join("|") !== "12 pages are listed for search engines.|3 Photos on your listing.") bad.push("exit " + c.code + " " + JSON.stringify(li));
+      check("case 28: what works for you: the figure stands once, also when its sentence begins or ends with it", bad.length === 0, bad.join(" | "));
+    }
+
+    // ---- 29 (PROGRAM TABLES): who comes up and what people type are the program's own tables, in place of the writer's part about the same thing; a part the writer left out is added; page 1 opens with the program's facts
+    {
+      const bad = [], r = mk("own1", ["site", "search", "local"], { ...A1(), sections: [sec("site"), sec("search"), sec("local")] });
+      writeFile(path.join(r.pewp, "approved", "business.json"), { name: "Birchwood Plumbing", kind: "plumbing company", market: { country: "US" }, locations: [{ name: "Quillford, NC" }] });
+      writeFile(path.join(r.pewp, "research", "web-rivals.json"), { showing: { date: "2031-03-01", searches: 14, townSearches: 12, ownSite: 0, ownSiteTown: 0, listing: 9, googleListing: 9, directoriesOnly: 2, firms: [{ name: "Valley Pipes", domain: "valleypipes.example", searches: 5 }], named: [] } });
+      const typed = (phrase, impressions, pagesWithPhrase) => ({ query: phrase + " near me", phrase, impressions, pagesWithPhrase, pagesRead: 7, days: 90, area: "the United States", unit: "Bing impressions 2030-12-01..2031-02-28 (an estimate)" });
+      writeFile(path.join(r.pewp, "research", "bing.json"), { national: [typed("drain repair", 900, 3), typed("pipe lining", 4000, 0), typed("leak repair", 640, 2)], notOnPages: [{ words: "pipe lining", inSearches: 1, ofSearches: 9, examples: ["pipe lining quillford"], impressions: 4000, engine: "Bing", area: "the United States", from: "2030-12-01", to: "2031-02-28", days: 90, pagesRead: 7, pagesWithWords: 0 }], missingWords: [] });
+      const c = copy(r), s = secs(c.html), say = (x) => G.visible(x || "").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim(), part = (t) => { const x = s.find((y) => y.includes("<h2>" + t + "</h2>")) || ""; return x.slice(x.indexOf("<h2>" + t)); };
+      if (c.code !== 0) bad.push("exit " + c.code + " " + c.err.slice(0, 300));
+      const who = part("Who comes up when people search"), typ = part("What people type, and what your pages say"), rows = (x) => [...((x.match(/<table class="grid ladder">[\s\S]*?<\/table>/) || [""])[0]).matchAll(/<tr( class="you")?>([\s\S]*?)<\/tr>/g)].slice(1).map((m) => (m[1] ? "*" : "") + (m[2].match(/<td[\s\S]*?<\/td>/g) || []).map(say).join("|")).join("; ");
+      if (rows(who) !== "*Your Google listing|9|a page of Google; Valley Pipes|5|its own website; *Your own website|0|in none of them") bad.push("who " + rows(who));
+      if (rows(typ) !== '"pipe lining"|4,000|0 of 7; "drain repair"|900|3 of 7; "leak repair"|640|2 of 7') bad.push("typed " + rows(typ));
+      if (c.html.includes("A plain sentence about search")) bad.push("the writer's part stands beside the program's");
+      if (!who.includes("From a web search, not from Google")) bad.push("the table of who comes up names no source");
+      if (!typ.includes("Bing's estimate for the whole US, December 1, 2030 to February 28, 2031") && !say(typ).includes("Bing's estimate for the whole US, December 1, 2030 to February 28, 2031")) bad.push("the counts name no days: " + say(typ).slice(-160));
+      if (!/pipe lining/.test(say(s[0])) || !/4,000/.test(say(s[0])) || !/0 of 14/.test(say(s[0]))) bad.push("page 1 " + say(s[0]).slice(0, 300));
+      if (!/things? holds? you back/.test(say(s[1]))) bad.push("page 2 " + say(s[1]).slice(0, 200));
+      const sheet = rowsOf(c.tsv), five = sheet.find((x) => x[3] === "research/web-rivals.json" && x[4] === "showing.firms[0].searches" && x[2] === "5"), sum = sheet.find((x) => x[3] === "research/bing.json" && x[4] === "notOnPages[0].impressions" && x[2] === "4,000");
+      if (!five || !sum) bad.push("the sheet has no row for a cell: " + JSON.stringify([five, sum]));
+      check("case 29: the program's own tables of who comes up and what people type stand in place of the writer's part (its own part is added when the writer left it out), the client's rows marked, each with its source, every cell on the sheet; page 1 opens with the program's strongest fact", bad.length === 0, bad.join(" | "));
+    }
+
+    // ---- 30: a page is named by its name, never by its address; a line under a table that only says two of its numbers again is left out
+    {
+      const bad = [], list = A1().sections, W = [S("site.json", "pages"), S("local.json", "n"), S("local.json", "photos")];
+      list[2] = { ...list[2], table: { columns: ["Page on your site", "Pages of text"], rows: W.map((v, i) => [S("site.json", "paths[" + i + "]"), v]) }, points: ["Your home page has " + W[0] + " and the page on how it works " + W[1], "The page on chimney caps has " + W[2] + " and buyers like it", "A page with few words is shown for few searches."] };
+      const c = copy(mk("names", ["site", "local", "rivals"], { ...A1(), sections: list })), x = G.visible(secs(c.html).find((y) => y.includes("Page on your site")) || "").replace(/\s+/g, " ");
+      if (c.code !== 0) bad.push("exit " + c.code + " " + c.err.slice(0, 300));
+      for (const w of ["Home 12", "How it works 9", "Chimney caps 3", "The page on chimney caps has 3 and buyers like it"]) if (!x.includes(w)) bad.push("not there: " + w);
+      if (x.includes("Your home page has 12")) bad.push("the table is said again");
+      if (/\/how-it-works|\/chimney-caps/.test(x)) bad.push("an address is printed");
+      check("case 30: a page stands under its name, never its address, and a line that only repeats two numbers of its table is left out while one with a word of its own stays", bad.length === 0, bad.join(" | "));
+    }
+
+    // ---- 31: the figure of a reason the program says itself
+    {
+      const F = (await import(pathToFileURL(path.join(dir, "analysis-copy.mjs")).href)).figureOf, one = (w) => F(w)?.[0] ?? null;
+      const got = ['They stand on none of the 6 pages we read; "pipe lining" was typed about 13,000 times in 90 days on Bing in the US', "They stand on none of the 14 pages we read", "The page is frozen for 0.3 seconds while it loads and its main part shows after 4.9 seconds", "They hold 90, 81, 75 and 118 words", 'It stands as "1450 Mill Road" and as "1450 N Mill Road"', "No website that links to yours was found in the 5 lists", "6 of 6 pages have no description"].map(one);
+      const want = ["13,000 times", "0 of 14", "4.9 seconds", "75 to 118 words", null, null, "6 of 6"];
+      check("case 31: the figure beside a reason is the one that makes the point: how often typed, none of so many pages, the longest wait, the least to the most, never a number of a street and never a rival's", JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got));
     }
   } finally { rmTmp(tmp); }
   return results;
@@ -571,17 +652,26 @@ async function scenarios(dir) {
 const AC = "analysis-copy.mjs";
 const GATE_CALL = "gates({ html, tsv, pages, logoUrl, internal, title, topics: sections.map((s) => s.topic) });";
 const MUTANTS = [
-  { name: "the title is fixed again", patches: [{ file: AC, from: "const title = titleOf(sections.map((s) => s.topic));", to: 'const title = "SEO, AI search and local audit";' }], expect: [/^case 11:/] },
+  { name: "the title is fixed again", patches: [{ file: AC, from: "const title = titleOf(sections.map((s) => s.topic)),", to: 'const title = "SEO, AI search and local audit",' }], expect: [/^case 11:/] },
+  { name: "the writer's part stays beside the program's", patches: [{ file: AC, from: "const m = made[topic]; if (!m ||", to: "const m = null; if (!m ||" }], expect: [/^case 29:/] },
+  { name: "a part the writer left out is not added", patches: [{ file: AC, from: "if (i < 0) i = analysis.sections.push({ topic }) - 1;", to: "if (i < 0) continue;" }], expect: [/^case 29:/] },
+  { name: "a page is named by its address", patches: [{ file: AC, from: "k === 0 && IS_PATH.test(v[j][k]) ? pageLabel : null", to: "null" }], expect: [/^case 30:/] },
+  { name: "a line says two numbers of its table again", patches: [{ file: AC, from: "return !(n.length > 1 && n.every((x) => held.has(x)));", to: "return true;" }], expect: [/^case 30:/] },
+  { name: "the first number is the figure of every reason", patches: [{ file: AC, from: "return slow.length ? slow.sort(", to: "return false ? slow.sort(" }], expect: [/^case 31:/] },
   { name: "the our words gate is not called", patches: [{ file: AC, from: "ourWords(html);", to: "" }], expect: [/^case 13:/] },
   { name: "every section is put on one page", patches: [{ file: "analysis-shape.mjs", from: "if (cur && cur.lines + GAP_LINES + n <= PAGE_LINES) {", to: "if (cur) {" }], expect: [/^case 14:/, /^case 16:/] },
   { name: "a section always starts a new page", patches: [{ file: "analysis-shape.mjs", from: "if (cur && cur.lines + GAP_LINES + n <= PAGE_LINES) {", to: "if (false) {" }], expect: [/^case 14:/, /^case 16:/] },
   { name: "the balancing step is removed", patches: [{ file: "analysis-shape.mjs", from: "if (last && prev && last.lines < HALF_LINES && prev.sections.length > 1) {", to: "if (false) {" }], expect: [/^case 14:/] },
   { name: "the floor counts a page under half", patches: [{ file: "analysis-shape.mjs", from: "p.lines >= HALF_LINES).length", to: "p.lines > 0).length" }], expect: [/^case 17:/] },
-  { name: "roomy scales the heading too", patches: [{ file: "client-copy-design.mjs", from: ".roomy .toc li{", to: ".roomy h2{font-size:30pt}\n.roomy .toc li{" }], expect: [/^case 18:/] },
+  { name: "roomy scales the heading too", patches: [{ file: "client-copy-design.mjs", from: ".roomy .toc{", to: ".roomy h2{font-size:30pt}\n.roomy .toc{" }], expect: [/^case 18:/] },
   { name: "a label has no full stop", patches: [{ file: AC, from: 'return /[\\w)"\']$/.test(t) ? t + "." : t; };', to: "return t; };" }], expect: [/^case 23:/] },
   { name: "the plan's page is a fixed number", patches: [{ file: AC, from: 'si < 0 ? "" : String(3 + packed.findIndex((pg) => pg.sections.includes(si)))', to: 'si < 0 ? "" : "4"' }], expect: [/^case 24:/] },
-  { name: "the drawings are not counted", patches: [{ file: AC, from: "if (over(best, true) > ROOM && best.length < MAX_ANALYSIS_PAGES) {", to: "if (false) {" }], expect: [/^case 25:/] },
-  { name: "a shared page's titles are smaller headings", patches: [{ file: AC, from: 'return "<h2>" + F(s.title, at + ".title") + "</h2>"', to: 'return "<h3" + (k ? "" : \' class="m0"\') + ">" + F(s.title, at + ".title") + "</h3>"' }], expect: [/^case 14:/, /^case 16:/] },
+  { name: "the drawings are not counted", patches: [{ file: AC, from: "if (!fits(best) && best.length < MAX_ANALYSIS_PAGES) {", to: "if (false) {" }], expect: [/^case 25:/] },
+  { name: "a fix points to the page of its kind of source", patches: [{ file: AC, from: "return top > 0 && !(by >= 0 && points[by] === top) ? points.indexOf(top) : by;", to: "return by;" }], expect: [/^case 26:/] },
+  { name: "a time is drawn as a bar", patches: [{ file: AC, from: "!NOT_A_COUNT.test(h) && !SLOW.test(h) && ", to: "!NOT_A_COUNT.test(h) && " }], expect: [/^case 27:/] },
+  { name: "a rating is drawn as a bar", patches: [{ file: AC, from: "!NOT_A_COUNT.test(h) && !SLOW.test(h) && ", to: "!SLOW.test(h) && " }], expect: [/^case 27:/] },
+  { name: "a figure is said twice", patches: [{ file: AC, from: "twice = Boolean(front) && ", to: "twice = false && " }], expect: [/^case 28:/] },
+  { name: "a shared page's titles are smaller headings", patches: [{ file: AC, from: '"</div><h2>" + F(s.title, at + ".title") + "</h2>"', to: '"</div><h3>" + F(s.title, at + ".title") + "</h3>"' }], expect: [/^case 14:/, /^case 16:/] },
   { name: "roomy is never set", patches: [{ file: AC, from: "(lines !== undefined && lines < HALF_LINES ? \" roomy\" : \"\")", to: '""' }], expect: [/^case 18:/] },
   { name: "the contact box is back", patches: [{ file: AC, from: 'const box = \'<div class="goahead">', to: 'const box = \'<p class="note2"><a href="mailto:a@b.test">a@b.test</a></p><div class="goahead">' }], expect: [/^case 15:/] },
   { name: "a value is printed without escaping", patches: [{ file: AC, from: "return esc(printed); // @value", to: "return printed;" }], expect: [/^case 5:/] },

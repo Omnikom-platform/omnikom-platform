@@ -23,7 +23,9 @@ if (args.includes("--mutants")) {
     { id: "value-row-dropped", file: C, from: "const cell = (src, printed, stands, what) => rows.push(", to: 'const cell = (src, printed, stands, what) => what !== "chart value" && rows.push(', red: "case 1:" },
     { id: "label-row-dropped", file: C, from: "const cell = (src, printed, stands, what) => rows.push(", to: 'const cell = (src, printed, stands, what) => what !== "chart label" && rows.push(', red: "case 1:" },
     { id: "kind-not-marked", file: C, from: 'data-chart="${spec.kind}"', to: 'data-chart="map"', red: "case 1:" },
-    { id: "bar-length-fixed", file: C, from: "const w = Math.round((n / max) * 120);", to: "const w = 60;", red: "case 5:" },
+    { id: "bar-length-fixed", file: C, from: "w = r2((num(it.value) / most) * room)", to: "w = 60", red: "case 5:" },
+    { id: "map-count-fixed", file: C, from: "items.filter((it) => STATE(it.value) === s).length", to: "3", red: "case 6:" },
+    { id: "map-tile-moved", file: C, from: "return cells.map(([x, y]) => [x + 1, y + 1]);", to: "return cells.map(([x, y]) => [y + 1, x + 1]);", red: "case 6:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "charts-mut-"));
   let ok = 0;
@@ -110,10 +112,23 @@ run("case 4: THE GATES: each chart in a page with its own rows passes every gate
   }
   return [bad.length === 0, bad.join(" | ")];
 });
-run("case 5: BARS ARE TO SCALE: the longest value is the longest bar, a bar is in proportion, a zero has no bar", () => {
-  const r = drawChart(SPECS.rivals, { page: 4 }), w = (r?.html.match(/<rect[^>]*class="bar"[^>]*>/g) || []).map((t) => Number(/width="(\d+)"/.exec(t)?.[1]));
-  const z = drawChart({ ...SPECS.demand, items: [item("a", 10), item("b", 0)] }, { page: 4 }), zw = (z?.html.match(/<rect[^>]*class="bar"[^>]*>/g) || []).map((t) => Number(/width="(\d+)"/.exec(t)?.[1]));
-  return [w.length === 3 && w[1] === Math.max(...w) && Math.abs(w[0] / w[1] - 212 / 640) < 0.02 && zw.length === 1, JSON.stringify({ w, zw })];
+run("case 5: BARS ARE TO SCALE: the longest value is the longest bar and stands first, a bar is in proportion, a zero has no bar", () => {
+  const r = drawChart(SPECS.rivals, { page: 4 }), w = (r?.html.match(/<rect[^>]*class="bar"[^>]*>/g) || []).map((t) => Number(/width="([\d.]+)%"/.exec(t)?.[1]));
+  const z = drawChart({ ...SPECS.demand, items: [item("a", 10), item("b", 0)] }, { page: 4 }), zw = (z?.html.match(/<rect[^>]*class="bar"[^>]*>/g) || []).map((t) => Number(/width="([\d.]+)%"/.exec(t)?.[1]));
+  return [w.length === 3 && w[0] === Math.max(...w) && Math.abs(w[2] / w[0] - 212 / 640) < 0.02 && Math.abs(w[1] / w[0] - 455 / 640) < 0.02 && zw.length === 1, JSON.stringify({ w, zw })];
+});
+run("case 6: THE MAP IS A FIELD: nine spots named by their way from the town stand as three by three with the town in the middle, each with its state in words, the states counted; spots whose names hold no way stand as a list, with no key", () => {
+  const spots = [["Middle of town", 1], ["2 miles north", 2], ["2 miles east", 7], ["2 miles south", 0], ["2 miles west", 0], ["2.5 miles north-east", 0], ["2.5 miles south-west", 9]], r = drawChart({ ...SPECS.map, items: spots.map(([l, v]) => item(l, v)) }, { page: 4 }), bad = [];
+  if (!r?.field) return [false, "no field"];
+  const tiles = (r.html.match(/<rect class="spot"[^>]*>/g) || []).map((t) => [Number(/ x="([\d.]+)"/.exec(t)[1]), Number(/ y="([\d.]+)"/.exec(t)[1])]), xs = [...new Set(tiles.map((t) => t[0]))].sort((a, b) => a - b), ys = [...new Set(tiles.map((t) => t[1]))].sort((a, b) => a - b), at = tiles.map(([x, y]) => xs.indexOf(x) + "," + ys.indexOf(y)).join(" ");
+  if (at !== "1,1 1,0 2,1 1,2 0,1 2,0 0,2") bad.push("the tiles stand at " + at);
+  const counts = [...r.key.matchAll(/<span>([^<]*)<\/span><b>(\d+)<\/b>/g)].map((m) => m[1] + " " + m[2]).join(", ");
+  if (counts !== "In the first three 2, Listed lower down 2, Not shown 3") bad.push("the key says " + counts);
+  if (r.rows.filter((x) => x[7] === "chart count").length !== 3) bad.push("the counts have no sheet rows");
+  if ((r.html.match(/>Not shown<\/text>/g) || []).length !== 3) bad.push("a tile does not say its state");
+  const list = drawChart(SPECS.map, { page: 4 });
+  if (list.field || list.key || (list.html.match(/<rect class="spot"/g) || []).length !== 4) bad.push("spots with no way in their names are not a list");
+  return [bad.length === 0, bad.join(" | ")];
 });
 
 const failed = results.filter((r) => !r.ok);

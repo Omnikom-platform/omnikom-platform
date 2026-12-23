@@ -28,7 +28,7 @@ if (A.includes("--mutants")) {
     { id: "page-count-unchecked", file: L, from: "if (pages < MIN_REPORT_PAGES || pages > MAX_REPORT_PAGES)", to: "if (false)", red: "case 7:" },
     { id: "pointer-check-skipped", file: L, from: "const r = checkAnalysis({ pewp, profile, analysis: answer });", to: "const r = { ...checkAnalysis({ pewp, profile, analysis: answer }), problems: [] };", red: "case 8:" },
     { id: "copy-ignores-writer", file: "analysis-copy.mjs", from: "const fromWriter = isObj(writerRaw) && Array.isArray(writerRaw.sections);", to: "const fromWriter = false;", red: "case 12:" },
-    { id: "charts-not-placed", file: "analysis-copy.mjs", from: "  withCharts(all, packed, sections, chartSpecs, checked, byAt, add, now.list);", to: "", red: "case 12:" },
+    { id: "charts-not-placed", file: "analysis-copy.mjs", from: "  withCharts(all, packed, sections, chartSpecs, checked, byAt, add, now.list, { us: inTheUS(pewp), pewp, cells: cellsFor, heads: (si, n) => cellsFor(si, -1, n) });", to: "", red: "case 12:" },
     { id: "chart-rows-not-added", file: "analysis-copy.mjs", from: "    for (const row of d.rows) add(row);", to: "", red: "case 12:" },
     { id: "summary-page-unset", file: "analysis-copy.mjs", from: "  page = 2;   // the rows of the summary page are page 2 also when no line of \"have\" sets it\n", to: "", red: "case 12:" },
     { id: "answer-file-not-written", file: "audit-writer.mjs", from: "  fs.writeFileSync(outputs[2], JSON.stringify(answerObj, null, 1) + \"\\n\");", to: "  void 0;", red: "case 12:" },
@@ -82,7 +82,7 @@ if (A.includes("--mutants")) {
     { id: "r4-a-rivals-rating-is-yours", file: "lib-read-area.mjs", from: "if (wrong) return {", to: "if (false) return {", red: "case V2:" },
     { id: "r4-an-unproven-listing-is-yours", file: "lib-read-area.mjs", from: 'if (file === "captures/local/profile.json" && !(', to: "if (false && !(", red: "case V2:" },
     { id: "rp-c-reader-asked-the-raw-value", file: "lib-second-reader.mjs", from: "String(r.shown ?? r.value)", to: "String(r.value)", red: "case D1:" },
-    { id: "rp-b-outside-page-not-named", file: "analysis-copy.mjs", from: '"</table></div>" : "") + readAt(at + ".");', to: '"</table></div>" : "");', red: "case O1:" },
+    { id: "rp-b-outside-page-not-named", file: "analysis-copy.mjs", from: '"</div>" + readAt(at + ".");', to: '"</div>";', red: "case O1:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "writer-mut-"));
   let ok = 0;
@@ -697,7 +697,7 @@ await run("case O1: only outside Google pages: written and printed with a search
   if (r.code !== 0) return [false, "exit " + r.code + " " + JSON.stringify(rd(out(m).run)?.refusals)];
   const c = copyHtml(m);
   if (c.code !== 0) return [false, "copy exit " + c.code + " " + c.said.slice(0, 300)];
-  const page = c.html.split(/(?=<section )/).find((s) => s.includes("Who shows up when buyers search")) || "";
+  const page = c.html.split(/(?=<section )/).find((s) => s.includes("<h2>Who shows up when buyers search</h2>")) || "";
   if (!/Found in search|found in search/.test(page) || !page.includes("Harbor Bread Quillford")) bad.push("no search page with who shows up");
   if (!page.includes("Google, read in the US")) bad.push("the search page does not say where the page was read");
   if (/\bplace \d/.test(c.html)) bad.push("a place is printed");
@@ -760,7 +760,7 @@ await run("case V1: ratings of the client and a rival give a section labelled Re
   if (r.code !== 0) return [false, bad.concat("exit " + r.code + " " + JSON.stringify(rd(out(m).run)?.refusals)).join(" | ")];
   const c = copyHtml(m);
   if (c.code !== 0) return [false, "copy exit " + c.code + " " + c.said.slice(0, 300)];
-  const pages = c.html.split(/(?=<section )/), at = pages.findIndex((s) => s.includes("What buyers read about you"));
+  const pages = c.html.split(/(?=<section )/), at = pages.findIndex((s) => s.includes("<h2>What buyers read about you</h2>"));
   if (at < 0 || !/<div class="label">[^<]*[Rr]eviews/.test(pages[at])) bad.push("no page labelled Reviews");
   const see = /<tr class="first">\s*(?:<td>[\s\S]*?<\/td>\s*){4}<td>(\d+)<\/td>/.exec(c.html)?.[1], id = /id="p(\d+)"/.exec(pages[at] || "")?.[1];
   if (!see || see !== id) bad.push("the review row says page " + see + ", the reviews are on page " + id);
@@ -785,7 +785,7 @@ await run("case D1: milliseconds are printed as seconds and an address as the si
   if (c.code !== 0) return [false, bad.concat("copy exit " + c.code + " " + c.said.slice(0, 300)).join(" | ")];
   if (!c.html.includes("4.2 s") || c.html.includes("4,194") || c.html.includes("www.harborbread")) bad.push("the copy does not print the readable form");
   const tsv = fs.readdirSync(path.join(m.pewp, "client-copy")).find((x) => x.endsWith(".tsv"));
-  if (!fs.readFileSync(path.join(m.pewp, "client-copy", tsv), "utf8").split("\n").some((l) => { const x = l.split("\t"); return x[2] === "4.2 s" && x[5] === "4194"; })) bad.push("the sheet does not hold the printed form beside the measured value");
+  if (!fs.readFileSync(path.join(m.pewp, "client-copy", tsv), "utf8").split("\n").some((l) => { const x = l.split("\t"); return x[2] === "4.2 seconds" && x[5] === "4194"; })) bad.push("the sheet does not hold the printed form beside the measured value");
   return [bad.length === 0, bad.join(" | ")];
 });
 
