@@ -55,6 +55,9 @@ export function reportTopics(pewp, profile) {
   // the approved list of rivals is there and empty: nobody to compare with, so the report has no part about rivals (Rock City, 2026-12-23: the writer had to write one, and the gate refused it twice)
   const signed = read("approved/competitors.json");
   if (topics.includes("rivals") && Array.isArray(signed?.rows) && !signed.rows.length) { topics.splice(topics.indexOf("rivals"), 1); left.push({ topic: "rivals", why: "no rival was approved" }); }
+  // a business that names no town (reach: the whole country) has no local part: a check of the name and phone on its own pages says nothing about a place (Omnikom, 2026-12-23)
+  const biz = read("business.json");
+  if (topics.includes("local") && Array.isArray(biz?.locations) && !biz.locations.length && ![].concat(biz.serviceArea ?? []).length) { topics.splice(topics.indexOf("local"), 1); left.push({ topic: "local", why: "the business names no town" }); }
   return { topics, left };
 }
 

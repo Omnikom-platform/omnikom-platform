@@ -1,6 +1,8 @@
 {
  "analysis-judge": "claude-sonnet-5-5",
  "analysis-judge.effort": "high",
+ "audit-writer": "claude-opus-5-6",
+ "audit-writer.effort": "high",
  "business-read": "claude-sonnet-5-5",
  "business-read.effort": "medium",
  "phrases": "claude-sonnet-5-5",

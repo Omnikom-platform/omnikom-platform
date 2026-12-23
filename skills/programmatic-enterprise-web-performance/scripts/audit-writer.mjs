@@ -55,7 +55,11 @@ function look(answer) {
   let t = String(answer).trim();
   const fence = /^```json[ \t]*\r?\n([\s\S]*?)\r?\n?```$/i.exec(t);
   if (fence) t = fence[1].trim();
-  let o; try { o = JSON.parse(t); } catch { return { lines: ["the answer is not JSON (it must be the JSON object and nothing else)"] }; }
+  let o; try { o = JSON.parse(t); } catch {
+    // words or a fence around the object: the object alone is read; it meets the same gate and the same second reader as any other
+    const a = t.indexOf("{"), b = t.lastIndexOf("}");
+    try { o = JSON.parse(a >= 0 && b > a ? t.slice(a, b + 1) : ""); } catch { return { lines: ["the answer is not JSON (it must be the JSON object and nothing else)"] }; }
+  }
   return isObj(o) ? { object: o } : { lines: ["the answer is not a JSON object"] };
 }
 const fill = (brief, playbook, pewp, files, topics, fixes, charts, places) => brief.split("{{PLACES}}").join(places).split("{{PLAYBOOK}}").join(playbook).split("{{PEWP}}").join(norm(pewp)).split("{{FILES}}").join(files.length ? files.join("\n") : "(none: no gathered step left a .json file)")
@@ -127,7 +131,7 @@ export async function write(io, argv) {
   const refusedTxt = () => { fs.writeFileSync(path.join(pewp, "writer", "last-answer.txt"), lastAnswer); refusedFile(); };
   const refusedFile = () => fs.writeFileSync(path.join(pewp, "writer", "refused.txt"), refusals.map((l, i) => "ask " + (i + 1) + ":\n" + l.join("\n")).join("\n\n") + "\n");
   let gateRefused = 0;   // the answers the number gate refused: two of them end the run; the second reader's one return is counted apart
-  let lastRead = null;   // the newest answer that could be read as JSON
+  let lastRead = null, unreadable = 0;   // the newest answer that could be read as JSON; how many could not
   for (let n = 1; gateRefused < MAX_ASKS; n++) {
     const text = n === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[refusals.length - 1].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nKeep every other part as it was.\nGive the whole answer again and change only what these lines refuse.\n";
     const r = await io.ask({ ...opts, prompt: text });
@@ -146,7 +150,10 @@ export async function write(io, argv) {
     let l = look(lastAnswer);
     if (!l.lines) lastRead = l.object;
     else {
-      refusals.push(l.lines); gateRefused++;
+      refusals.push(l.lines);
+      // the first answer nobody can read is asked for again without costing the gate one of its two asks (Omnikom, 2026-12-23 7:21 AM: one gated ask was left, and the report was lost)
+      if (!unreadable++) continue;
+      gateRefused++;
       // the last ask brought no readable answer: the one before it is taken and cut like any other (a copy of Omnikom's run, 2026-12-23 7:13 AM)
       if (gateRefused < MAX_ASKS || !lastRead) continue;
       l = { object: lastRead };

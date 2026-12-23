@@ -21,4 +21,14 @@ test("an empty approved list: no part about rivals, and the internal sheet says 
 test("one approved rival, also one without a site: the part stays", () => {
   for (const rows of [[{ name: "Real Firm", domain: "real.test" }], [{ name: "Real Firm" }]]) assert.ok(run({ rows }).topics.includes("rivals"));
 });
+const place = (business) => {
+  const pewp = fs.mkdtempSync(path.join(os.tmpdir(), "writer-topics-")); fs.mkdirSync(path.join(pewp, "local"), { recursive: true });
+  fs.writeFileSync(path.join(pewp, "local", "nap.json"), JSON.stringify({ site: { pages: 6, pagesWithNap: 2 } })); fs.writeFileSync(path.join(pewp, "business.json"), JSON.stringify(business));
+  return reportTopics(pewp, { stations: [{ id: "local", steps: [{ id: "local", bucket: "gathered", jsonFiles: ["local/nap.json"] }] }] });
+};
+test("a business that names no town: no local part; one that names a town, or a file that says nothing about places: as before", () => {
+  const r = place({ name: "A", reach: "country", locations: [] });
+  assert.ok(!r.topics.includes("local")); assert.equal(r.left.find((x) => x.topic === "local")?.why, "the business names no town");
+  for (const b of [{ name: "A", locations: [{ name: "Quillford, OR" }] }, { name: "A", locations: [], serviceArea: ["Quillford"] }, { name: "A" }]) assert.ok(place(b).topics.includes("local"), JSON.stringify(b));
+});
 test("no approved list at all (an older run): as before", () => { assert.ok(run(undefined).topics.includes("rivals")); });
