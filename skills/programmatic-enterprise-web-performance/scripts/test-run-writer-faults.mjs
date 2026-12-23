@@ -47,5 +47,12 @@ try {
     await w.settle({ id: "harbour-kept", maxAgeDays: 30 }, { state: "RUN", kept: true, evidence: [pdf] });
     const fin = await w.finish(), of = (id) => (calls.find((c) => c.a.p_step === id) || { a: {} }).a;
     ck("a kept PDF step goes out done with its document; another kept step stays held", fin.exit === 0 && of("client-copy-pdf").p_state === "done" && of("client-copy-pdf").p_documents.length === 1 && of("harbour-kept").p_state === "skipped" && of("harbour-kept").p_documents.length === 0, JSON.stringify([fin, calls.map((c) => [c.a.p_step, c.a.p_state, c.a.p_documents && c.a.p_documents.length])])); }
+  // (5) a short break of the line during the PDF upload: the upload is tried again, the PDF is not lost (HEAD, 2026-12-23 4:02 AM)
+  { const pewp = mk("f"), pdf = path.join(pewp, "audit.pdf"); fs.writeFileSync(pdf, "%PDF invented");
+    const calls = [], waits = []; let down = 2;
+    const w = createWriter({ sink: { upload: async () => { if (down-- > 0) throw new Error("fetch failed"); return { storage_path: "s/audit.pdf", sha256: "a".repeat(64) }; }, call: async (fn, a) => { calls.push({ fn, a }); } }, pewp, run: "run-1", worker: "w1", log: () => {}, sleep: async (ms) => { waits.push(ms); } });
+    await w.settle({ id: "client-copy-pdf" }, { state: "RUN", evidence: [pdf] });
+    const fin = await w.finish(), st = calls.find((c) => c.fn === "run_step");
+    ck("a broken upload is tried again (10 s, 20 s) and the PDF goes with its step", fin.exit === 0 && !!st && st.a.p_documents.length === 1 && waits.join() === "10000,20000", JSON.stringify([fin, waits, st && st.a.p_documents])); }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 if (fails.length) { console.log("FAILED " + fails.length); process.exitCode = 1; } else console.log("ALL OK");

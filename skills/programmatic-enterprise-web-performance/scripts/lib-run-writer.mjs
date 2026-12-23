@@ -20,6 +20,9 @@ export const ALSO_SENT = {
   "analysis-judge": ["analysis.json"],
   "page-plan": ["plan/pages.json"],   // without it the plan came back only when an approval waited
 };
+// HEAD, 2026-12-23: the line to the database and the store breaks for a moment; the same waits for an upload and for the last send
+export const RETRY_MS = [10000, 20000, 40000, 60000];
+const BROKEN_LINE = /fetch failed|ECONN|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timed? ?out|aborted|socket|network|could not connect|HTTP (429|5\d\d)/i;   // a refusal is not tried again
 const RULE_ID = { manager: "off-manager" };
 const OUTBOX = "db-outbox.jsonl";
 // J1: a lost connection keeps run_families unsent for the next resend, and keeps it out of finish()'s left count
@@ -130,7 +133,7 @@ export function signedInputs(pewp, entry) {
   return { found, missing };
 }
 
-export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], log = () => {}, now = () => new Date().toISOString() }) {
+export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], log = () => {}, now = () => new Date().toISOString(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const file = path.join(pewp, OUTBOX);
   const keys = [...secrets, ...Object.entries(env).filter(([k, v]) => /KEY|SECRET|TOKEN|PASSWORD|DB_URL/i.test(k) && typeof v === "string" && v.length >= 8).map(([, v]) => v)];
   const scrub = (s) => keys.reduce((a, v) => a.split(v).join("[key]"), String(s));
@@ -143,18 +146,23 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
   const enqueue = (fn) => (queue = queue.then(fn, fn));
 
   // one file as one document (fileDoc below); null = left out
-  const docOf = (name, abs, kind = "evidence") => fileDoc(name, abs, kind, sink.upload);
+  const upload = sink.upload && (async (name, bytes) => {
+    for (let i = 0; ; i++) {
+      try { return await sink.upload(name, bytes); } catch (e) { if (i >= RETRY_MS.length || !(e?.kind === "stop" || BROKEN_LINE.test(msgOf(e)))) throw e; await sleep(RETRY_MS[i]); }
+    }
+  });
+  const docOf = (name, abs, kind = "evidence") => fileDoc(name, abs, kind, upload);
   // the phrase sheet a person reads at the seeds wait; enqueued before the one run_wait like an approval file
   async function sheetDocument() {
     try {
-      const d = await sheetDocOf(pewp, sink.upload);
+      const d = await sheetDocOf(pewp, upload);
       if (d) enqueueCall("run_document", "sheet/" + d.name, null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
     } catch (e) { say("DB: phrase sheet not written: " + e.message); }
   }
   // the file a person reads at approve-<kind>, as a run document of kind approval-<kind>, named by its path in the run folder; enqueued before the one run_wait (58:166 refuses every later call)
   async function approvalDocument(stepId, ins = { found: [] }) {
     try {
-      const d = await approvalDocOf(pewp, stepId, sink.upload);
+      const d = await approvalDocOf(pewp, stepId, upload);
       if (d) enqueueCall("run_document", "approval/" + d.name, null, { p_run: run, p_worker: worker, p_kind: d.kind, p_name: d.name, p_body: d.body ?? null, p_storage_path: d.storage_path ?? null, p_sha256: d.sha256 ?? null });
     } catch (e) { say("DB: approval file for " + stepId + " not written: " + e.message); }
     for (const f of ins.found) {   // every input the person signs from, with the sha256 of its raw bytes; LIMITS.docs does not apply
