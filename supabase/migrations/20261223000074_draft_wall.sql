@@ -1,4 +1,4 @@
--- DRAFT-WALL, migration 77: a site whose active contract carries a draft mark is not published (S-DRAFT-PLAN). Tests: T77, "draft77: ...".
+-- DRAFT-WALL, migration 74: a site whose active contract carries a draft mark is not published (S-DRAFT-PLAN). Tests: T74, "draft74: ...".
 -- One rule, private.plan_is_draft, asked at two doors: service.start_publish (the press) and service.export_bundle (the build fetches what it ships; not a preview job).
 -- Both are their newest text (migrations 45 and 47) copied whole, plus that one question. A preview, a take-off and a put-back are not changed.
 set lock_timeout = '5s';
@@ -20,7 +20,7 @@ begin
   if not staff and role is null then raise exception 'S-NOT-FOUND: not found'; end if;
   if coalesce(array_length(p_rows, 1), 0) = 0 and not (cardinality(leaving) > 0 and coalesce(staff or role = 'owner', false)) then raise exception 'S-NOT-FOUND: no rows'; end if;
   if wst not in ('trial', 'active') then raise exception 'S-WORKSPACE-STATE: a % workspace publishes nothing', wst; end if;
-  -- migration 77: a plan no person has signed is not published
+  -- migration 74: a plan no person has signed is not published
   if private.plan_is_draft(ws) then raise exception 'S-DRAFT-PLAN: This site''s plan is not signed by a person yet. Sign the plan first.'; end if;
   select count(*) into bad from unnest(p_rows) x(id) where not exists (select 1 from public.content_rows c where c.id = x.id and c.workspace_id = ws and c.deleted_at is null);
   if bad > 0 then raise exception 'S-NOT-FOUND: % row(s) not in this site''s workspace', bad; end if;
@@ -58,7 +58,7 @@ begin
   if j.snapshot is null then raise exception 'S-JOB-STATE: snapshot not frozen'; end if;
   select * into s from public.sites where public.sites.id = j.site_id;
   select * into w from public.workspaces where public.workspaces.id = j.workspace_id;
-  -- migration 77: the contract may have become a draft after the press. A stable function reads one snapshot, so the rule and the contract below see the same row
+  -- migration 74: the contract may have become a draft after the press. A stable function reads one snapshot, so the rule and the contract below see the same row
   if not j.preview and private.plan_is_draft(j.workspace_id) then raise exception 'S-DRAFT-PLAN: This site''s plan is not signed by a person yet. Sign the plan first.'; end if;
   return jsonb_build_object(
     'schema', 'omnikom-export/1',

@@ -500,7 +500,7 @@ const other409 = await runPublish({ cfg: { exportStatus: 409 }, env: { RUNNER_BU
 await check('a 409 that is not S-JOB-BUSY on the export: failed at once with the status, one call, no wait printed, exit 1', () =>
   other409.code === 1 && same(other409.states, ['failed']) && /HTTP 409/.test(other409.last.body.error) && other409.log.exportCalls.length === 1 && !/site busy|waiting/.test(other409.out)
   || `${other409.code} ${JSON.stringify(other409.states)} calls ${other409.log.exportCalls.length}\n${other409.out.slice(0, 400)}`);
-// DRAFT-WALL (migration 77): the plan became a draft after the press
+// DRAFT-WALL (migration 74): the plan became a draft after the press
 const DRAFT_WORDS = "This site's plan is not signed by a person yet. Sign the plan first.";
 const draftPlan = await runPublish({ cfg: { exportStatus: 409, exportProblem: { code: 'S-DRAFT-PLAN', message: DRAFT_WORDS } }, env: { RUNNER_BUSY_BACKOFF_MS: '30', RUNNER_BUSY_WAIT_MS: '200' } });
 await check('a draft plan (409 S-DRAFT-PLAN) on the export: failed at once with the platform\'s sentence, one call, no wait, exit 1', () =>

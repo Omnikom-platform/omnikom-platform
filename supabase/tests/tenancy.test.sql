@@ -5964,19 +5964,19 @@ do $$ declare s jsonb := test.cl('00000000-0000-0000-0000-00000000005f', 'aal2')
   assert x ->> 'next_question' = 'position.reach', 'T69e the whole board names position.reach for A: ' || coalesce(x ->> 'next_question', 'null');
 end $$;
 
--- ===== T77 DRAFT-WALL (migration 77): a site whose active contract carries a draft mark is not published, at the press or at the build; a preview, a take-off and a put-back still work =====
+-- ===== T74 DRAFT-WALL (migration 74): a site whose active contract carries a draft mark is not published, at the press or at the build; a preview, a take-off and a put-back still work =====
 reset role;
-insert into workspaces (id, slug, name, industry, state) values ('77777777-0000-0000-0000-000000000000', 'te' || 'st-t77', 'TEST T77', 'test', 'active');
-insert into members (workspace_id, user_id, role) values ('77777777-0000-0000-0000-000000000000', '00000000-0000-0000-0000-00000000000a', 'owner');
-insert into sites (id, workspace_id, deploy_target, preview_host) values ('77777777-0000-0000-0000-00000000517e', '77777777-0000-0000-0000-000000000000', 'test-site-t77', 't77.preview.test');
+insert into workspaces (id, slug, name, industry, state) values ('74747474-0000-0000-0000-000000000000', 'te' || 'st-t74', 'TEST T74', 'test', 'active');
+insert into members (workspace_id, user_id, role) values ('74747474-0000-0000-0000-000000000000', '00000000-0000-0000-0000-00000000000a', 'owner');
+insert into sites (id, workspace_id, deploy_target, preview_host) values ('74747474-0000-0000-0000-00000000517e', '74747474-0000-0000-0000-000000000000', 'test-site-t74', 't74.preview.test');
 -- version 1 is an older contract with the mark, version 2 the active one without it: only the active one counts
 insert into site_contracts (workspace_id, version, contract, resolved, active)
-  select '77777777-0000-0000-0000-000000000000', x.v, x.c::jsonb, (select resolved from site_contracts where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000000' and active), x.a
+  select '74747474-0000-0000-0000-000000000000', x.v, x.c::jsonb, (select resolved from site_contracts where workspace_id = 'aaaaaaaa-0000-0000-0000-000000000000' and active), x.a
     from (values (1, '{"site":{"generatedFrom":{"plan":"p","draft":"targets, plan"}}}', false), (2, '{"site":{"generatedFrom":{"plan":"p"}}}', true)) x(v, c, a);
-insert into test.ids select 'd77a', row_id from service.save_as(test.cl('00000000-0000-0000-0000-00000000000a'), '77777777-0000-0000-0000-000000000000', 'listings', null, '{"street":"77 Draft Rd","status":"for-sale"}', null);
+insert into test.ids select 'd74a', row_id from service.save_as(test.cl('00000000-0000-0000-0000-00000000000a'), '74747474-0000-0000-0000-000000000000', 'listings', null, '{"street":"74 Draft Rd","status":"for-sale"}', null);
 do $$ declare
-  ws uuid := '77777777-0000-0000-0000-000000000000'; s uuid := '77777777-0000-0000-0000-00000000517e'; o jsonb := test.cl('00000000-0000-0000-0000-00000000000a');
-  a uuid := test.id('d77a'); mark text; publish text; removal text; job uuid; prev uuid; bundle text; role text;
+  ws uuid := '74747474-0000-0000-0000-000000000000'; s uuid := '74747474-0000-0000-0000-00000000517e'; o jsonb := test.cl('00000000-0000-0000-0000-00000000000a');
+  a uuid := test.id('d74a'); mark text; publish text; removal text; job uuid; prev uuid; bundle text; role text;
   no text := 'S-DRAFT-PLAN: This site''s plan is not signed by a person yet. Sign the plan first.';
 begin
   publish := format($q$select service.start_publish(%L::jsonb, %L::uuid, array[%L]::uuid[], array[1])$q$, o, s, a);
@@ -5988,22 +5988,22 @@ begin
     update site_contracts set contract = jsonb_set(contract, '{site,generatedFrom,draft}', mark::jsonb) where workspace_id = ws and active;
     perform test.expect_error(publish, no);
   end loop;
-  assert (select count(*) = 1 from publish_jobs where site_id = s), 'T77b a refused publish makes no job';
+  assert (select count(*) = 1 from publish_jobs where site_id = s), 'T74b a refused publish makes no job';
   -- (c) a stranger learns nothing about the plan
   perform test.expect_error(format($q$select service.start_publish(%L::jsonb, %L::uuid, array[%L]::uuid[], array[1])$q$, test.cl('00000000-0000-0000-0000-00000000000b'), s, a), 'S-NOT-FOUND');
   -- (d) the preview of a draft still works
   prev := (service.start_preview(o, s) ->> 'job')::uuid;
-  assert prev is not null, 'T77d a draft is previewed';
+  assert prev is not null, 'T74d a draft is previewed';
   perform service.freeze_snapshot(prev);
-  assert (service.export_bundle(prev) -> 'job' ->> 'preview')::boolean, 'T77d the build of a draft preview gets its bundle';
+  assert (service.export_bundle(prev) -> 'job' ->> 'preview')::boolean, 'T74d the build of a draft preview gets its bundle';
   perform service.set_job_state(prev, 'failed');
   -- (e) a site already live: take off and put back still work; publishing the removal is publishing, so it is refused
   update content_rows set published_version = 1 where id = a;
   perform service.unpublish(o, a);
-  assert (select off_site_at is not null from content_rows where id = a), 'T77e taken off';
+  assert (select off_site_at is not null from content_rows where id = a), 'T74e taken off';
   perform test.expect_error(removal, no);
   perform service.put_back(o, a);
-  assert (select off_site_at is null from content_rows where id = a), 'T77e put back';
+  assert (select off_site_at is null from content_rows where id = a), 'T74e put back';
   -- (f) the plan signed (no mark), then an old contract with no site block at all: both publish
   update site_contracts set contract = contract #- '{site,generatedFrom,draft}' where workspace_id = ws and active;
   perform service.set_job_state(service.start_publish(o, s, array[a], array[1]), 'failed');
@@ -6020,15 +6020,15 @@ begin
   perform service.freeze_snapshot(job);
   perform test.expect_error(bundle, no);
   perform service.set_job_state(job, 'failed', '{"reason":"draft"}');
-  assert (select state = 'failed' from publish_jobs where id = job), 'T77g the job ends failed';
+  assert (select state = 'failed' from publish_jobs where id = job), 'T74g the job ends failed';
   perform test.expect_error(bundle, no);
   -- the plan signed again: the same call gives the bundle
   update site_contracts set contract = contract #- '{site,generatedFrom,draft}' where workspace_id = ws and active;
-  assert service.export_bundle(job) ->> 'schema' = 'omnikom-export/1', 'T77g a signed plan is built';
+  assert service.export_bundle(job) ->> 'schema' = 'omnikom-export/1', 'T74g a signed plan is built';
   -- (h) the rule and the bundle read one snapshot (both stable), and nobody outside calls the rule
-  assert (select count(*) = 2 and bool_and(p.provolatile = 's' and p.prosecdef) from pg_proc p where p.oid in ('private.plan_is_draft(uuid)'::regprocedure, 'service.export_bundle(uuid)'::regprocedure)), 'T77h one snapshot';
+  assert (select count(*) = 2 and bool_and(p.provolatile = 's' and p.prosecdef) from pg_proc p where p.oid in ('private.plan_is_draft(uuid)'::regprocedure, 'service.export_bundle(uuid)'::regprocedure)), 'T74h one snapshot';
   foreach role in array array['anon', 'authenticated', 'service_role', 'omnikom_fn'] loop
-    assert not has_function_privilege(role, 'private.plan_is_draft(uuid)', 'execute'), 'T77h ' || role || ' cannot call the rule';
+    assert not has_function_privilege(role, 'private.plan_is_draft(uuid)', 'execute'), 'T74h ' || role || ' cannot call the rule';
   end loop;
 end $$;
 

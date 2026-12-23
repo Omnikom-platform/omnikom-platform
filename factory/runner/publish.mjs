@@ -140,7 +140,7 @@ async function run() {
     waited += wait;
     ex = await platform.call('GET', `/export-published?job=${JOB_ID}`);
   }
-  // S-DRAFT-PLAN (409, migration 77): the plan became a draft after the press. The job fails at once with the platform's own sentence, which the publish sheet shows
+  // S-DRAFT-PLAN (409, migration 74): the plan became a draft after the press. The job fails at once with the platform's own sentence, which the publish sheet shows
   if (ex.status === 409) {
     let no = null;
     try { no = JSON.parse(ex.text); } catch { /* reported below by its status */ }
