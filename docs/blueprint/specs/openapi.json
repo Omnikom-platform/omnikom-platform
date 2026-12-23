@@ -2542,7 +2542,7 @@
       "$ref": "#/components/responses/NotFound"
      },
      "409": {
-      "description": "S-JOB-BUSY: another build of this site is running; the runner's queue retries later",
+      "description": "S-JOB-BUSY: another build of this site is running; the runner's queue retries later; or S-DRAFT-PLAN: the site's plan became a draft after the press, the runner fails the job (not for a preview job)",
       "content": {
        "application/json": {
         "schema": {

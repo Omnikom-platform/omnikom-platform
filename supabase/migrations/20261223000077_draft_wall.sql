@@ -1,6 +1,14 @@
--- DRAFT-WALL, migration 77: the database refuses to publish a site whose active contract carries a draft mark (S-DRAFT-PLAN). Tests: T77, "draft77: ...".
--- service.start_publish is its newest text (migration 45) copied whole, plus that one check. A preview (service.start_preview), a take-off and a put-back are not changed.
+-- DRAFT-WALL, migration 77: a site whose active contract carries a draft mark is not published (S-DRAFT-PLAN). Tests: T77, "draft77: ...".
+-- One rule, private.plan_is_draft, asked at two doors: service.start_publish (the press) and service.export_bundle (the build fetches what it ships; not a preview job).
+-- Both are their newest text (migrations 45 and 47) copied whole, plus that one question. A preview, a take-off and a put-back are not changed.
 set lock_timeout = '5s';
+-- contracts/from-plan.mjs writes site.generatedFrom.draft; the key itself is the mark, whatever its value
+create function private.plan_is_draft(p_workspace uuid) returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.site_contracts sc where sc.workspace_id = p_workspace and sc.active and (sc.contract -> 'site' -> 'generatedFrom') ? 'draft')
+$$;
+revoke all on function private.plan_is_draft(uuid) from public, anon, authenticated, service_role, omnikom_fn;
+
+-- service.start_publish (migration 45)
 create or replace function service.start_publish(p_claims jsonb, p_site uuid, p_rows uuid[], p_versions int[]) returns uuid language plpgsql security definer set search_path = '' as $$
 declare ws uuid; wst public.workspace_state; me uuid; req jsonb; job uuid; bad int; r record; def jsonb; role public.member_role; staff boolean; leaving uuid[];
 begin
@@ -12,9 +20,8 @@ begin
   if not staff and role is null then raise exception 'S-NOT-FOUND: not found'; end if;
   if coalesce(array_length(p_rows, 1), 0) = 0 and not (cardinality(leaving) > 0 and coalesce(staff or role = 'owner', false)) then raise exception 'S-NOT-FOUND: no rows'; end if;
   if wst not in ('trial', 'active') then raise exception 'S-WORKSPACE-STATE: a % workspace publishes nothing', wst; end if;
-  -- migration 77: a plan no person has signed is not published. contracts/from-plan.mjs writes site.generatedFrom.draft; the key itself is the mark, whatever its value
-  if exists (select 1 from public.site_contracts sc where sc.workspace_id = ws and sc.active and (sc.contract -> 'site' -> 'generatedFrom') ? 'draft')
-    then raise exception 'S-DRAFT-PLAN: This site''s plan is not signed by a person yet. Sign the plan first.'; end if;
+  -- migration 77: a plan no person has signed is not published
+  if private.plan_is_draft(ws) then raise exception 'S-DRAFT-PLAN: This site''s plan is not signed by a person yet. Sign the plan first.'; end if;
   select count(*) into bad from unnest(p_rows) x(id) where not exists (select 1 from public.content_rows c where c.id = x.id and c.workspace_id = ws and c.deleted_at is null);
   if bad > 0 then raise exception 'S-NOT-FOUND: % row(s) not in this site''s workspace', bad; end if;
   for r in select c.* from public.content_rows c where c.id = any(p_rows) loop
@@ -40,4 +47,30 @@ begin
   insert into public.publish_job_events (job_id, state) values (job, 'queued');
   insert into public.audit_log (workspace_id, actor, action, target, detail) values (ws, me, 'publish-start', job::text, jsonb_build_object('rows', p_rows));
   return job;
+end $$;
+
+-- service.export_bundle (migration 47)
+create or replace function service.export_bundle(p_job uuid) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare j public.publish_jobs; s public.sites; w public.workspaces;
+begin
+  select * into j from public.publish_jobs where public.publish_jobs.id = p_job;
+  if not found then raise exception 'S-NOT-FOUND: no job'; end if;
+  if j.snapshot is null then raise exception 'S-JOB-STATE: snapshot not frozen'; end if;
+  select * into s from public.sites where public.sites.id = j.site_id;
+  select * into w from public.workspaces where public.workspaces.id = j.workspace_id;
+  -- migration 77: the contract may have become a draft after the press. A stable function reads one snapshot, so the rule and the contract below see the same row
+  if not j.preview and private.plan_is_draft(j.workspace_id) then raise exception 'S-DRAFT-PLAN: This site''s plan is not signed by a person yet. Sign the plan first.'; end if;
+  return jsonb_build_object(
+    'schema', 'omnikom-export/1',
+    'job', jsonb_build_object('id', j.id, 'site_id', j.site_id, 'workspace_id', j.workspace_id, 'snapshot', j.snapshot, 'created_at', j.created_at, 'preview', j.preview),
+    'site', jsonb_build_object('id', s.id, 'deploy_target', s.deploy_target, 'preview_host', s.preview_host, 'domain', s.domain, 'state', s.state),
+    'workspace', jsonb_build_object('id', w.id, 'slug', w.slug, 'name', w.name, 'industry', w.industry),
+    'contract', (select sc.resolved from public.site_contracts sc where sc.workspace_id = j.workspace_id and sc.active),
+    'rows', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'collection', r.collection, 'version', r.version, 'data', r.data, 'at', v.at) order by r.collection, r.id)
+                      from service.published_rows(p_job) r join public.content_versions v on v.row_id = r.id and v.n = r.version), '[]'::jsonb),
+    'media', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'path', m.path, 'width', m.width, 'height', m.height, 'processed', m.processed,
+                      'exif_stripped', m.exif_stripped, 'rights_confirmed', m.rights_confirmed) order by m.created_at, m.id)
+                      from public.media m where m.workspace_id = j.workspace_id), '[]'::jsonb),
+    'removed', coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'collection', g.collection, 'version', g.version, 'data', g.data, 'left_at', g.left_at) order by g.collection, g.id)
+                      from service.gone_rows(p_job) g), '[]'::jsonb));
 end $$;

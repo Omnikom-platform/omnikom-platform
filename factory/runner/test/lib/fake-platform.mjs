@@ -45,7 +45,7 @@ export async function startFake({ runnerKey, verify, cfg }) {
           if (cfg.exportHang) return;                                  // never answers: the runner's timeout has to end the call
           if (!sigOk) return send(401, { code: 'SIGNATURE' });
           if (cfg.exportBusy && log.exportCalls.filter((c) => c.sigOk).length <= cfg.exportBusy) return send(409, { code: 'S-JOB-BUSY', msg: 'Another build of this site is running.' });   // the first cfg.exportBusy signed calls (Infinity = always)
-          if (cfg.exportStatus && cfg.exportStatus !== 200) return send(cfg.exportStatus, { code: 'X', msg: 'refused by the fake' });
+          if (cfg.exportStatus && cfg.exportStatus !== 200) return send(cfg.exportStatus, cfg.exportProblem ?? { code: 'X', msg: 'refused by the fake' });
           return send(200, cfg.exportBody());
         }
         if (fn === '/job-callback') {

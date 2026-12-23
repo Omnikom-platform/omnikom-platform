@@ -125,6 +125,23 @@ t('export-published: a job whose site has another running build is 409 S-JOB-BUS
   await failJob(second);
 });
 
+t('export-published: a plan that became a draft after the press is 409 S-DRAFT-PLAN in plain words, a rerun too, and the job can end failed; no file is signed', async () => {
+  const team = await teamRows(), job = await startJob([team.two], [1]);
+  const contract = await withSql(async sql => (await sql`select contract from public.site_contracts where workspace_id = ${WS_A}::uuid and active`)[0].contract);
+  const put = (c: unknown) => withSql(async sql => { await sql`update public.site_contracts set contract = ${sql.json(c as never)} where workspace_id = ${WS_A}::uuid and active`; });
+  await put({ ...(contract as object), site: { generatedFrom: { draft: 'targets, plan' } } });
+  try {
+    const signed = (await storageLog()).signed.length;
+    for (const turn of ['the first call', 'a rerun']) {
+      const r = await exportOf(job);
+      eq(r.status, 409, turn + ': ' + r.text); eq(r.json?.code, 'S-DRAFT-PLAN', turn + ': code');
+      eq(r.json?.message, "This site's plan is not signed by a person yet. Sign the plan first.", turn + ': the words');
+    }
+    eq((await storageLog()).signed.length, signed, 'nothing was signed');
+  } finally { await put(contract); await failJob(job); }
+  eq((await jobState(job)).state, 'failed', 'the job ended failed');
+});
+
 t('export-published: a signing failure for one file gives that file url null and error "sign failed"; the others still carry a URL; the call is 200', async () => {
   await fake.reset();
   const team = await teamRows();

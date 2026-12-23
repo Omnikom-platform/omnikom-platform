@@ -34,6 +34,7 @@ const ALL_MUTANTS = [
   // publish.mjs: a busy site is waited for (work order 13, H0-1)
   ['publish: a busy site (S-JOB-BUSY) is not waited for', `${R}publish.mjs`, 'for (let tries = 0, waited = 0; isBusy(ex); tries++) {', 'for (let tries = 0, waited = 0; false; tries++) {', 'refusals'],
   ['publish: every 409 on the export counts as busy', `${R}publish.mjs`, "try { return JSON.parse(r.text).code === 'S-JOB-BUSY'; }", 'try { return true; }', 'refusals'],
+  ['publish: a draft plan fails without its sentence', `${R}publish.mjs`, "no.code === 'S-DRAFT-PLAN'", 'false', 'refusals'],
   // publish.mjs: build, gate, deploy
   ['VE-P5a publish: the WARN of the build is not in the run log', `${R}publish.mjs`, '  for (const l of warn) out(l);\n', '', 'nap'],
   ['VE-P5a publish: the WARN of the build is not in the job record', `${R}publish.mjs`, '...(warn.length ? { warn } : {}), ', '', 'nap'],
