@@ -1470,7 +1470,42 @@
    ],
    "kind": "time-sensitive",
    "maxAgeDays": 14
+  },  {
+   "id": "web-rivals",
+   "station": "demand",
+   "module": "visibility",
+   "what": "a local business's rivals by name, from the titles and addresses of the links web-read found, each asked once more with its town for its own site; a directory link is never a rival; the names join the rivals step's list",
+   "script": "scripts/web-rivals.mjs",
+   "args": [
+    "{key}",
+    "--cwd",
+    "{data}"
+   ],
+   "inputs": [
+    "{pewp}/research/web-read.json",
+    "{pewp}/approved/business.json"
+   ],
+   "outputs": [
+    "{pewp}/research/web-rivals.json"
+   ],
+   "dependsOn": [
+    "web-read"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "third-party:anthropic.com",
+   "pace": null,
+   "timeoutMinutes": 15,
+   "evidence": [
+    "{pewp}/research/web-rivals.json"
+   ],
+   "kind": "time-sensitive",
+   "maxAgeDays": 14
   },
+
   {
    "id": "research",
    "station": "search",
@@ -1835,7 +1870,8 @@
     "business-read"
    ],
    "after": [
-    "research"
+    "research",
+    "web-rivals"
    ],
    "needsBrowser": "none",
    "needsAi": true,
@@ -2492,6 +2528,8 @@
     "phrases-check",
     "trends-import",
     "forums",
+    "web-read",
+    "web-rivals",
     "index-import",
     "research",
     "targets-validate",

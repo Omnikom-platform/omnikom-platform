@@ -3711,11 +3711,13 @@
     "skills/programmatic-enterprise-web-performance/scripts/lib-model.mjs",
     "skills/programmatic-enterprise-web-performance/schemas/models.json",
     "skills/programmatic-enterprise-web-performance/scripts/lib-web-read.mjs",
-    "skills/programmatic-enterprise-web-performance/scripts/web-read.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/web-read.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/web-rivals.mjs"
    ],
    "tests": [
     "skills/programmatic-enterprise-web-performance/scripts/test-lib-model.mjs",
-    "skills/programmatic-enterprise-web-performance/scripts/test-web-read.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/test-web-read.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-web-rivals.mjs"
    ],
    "reads": [
     {

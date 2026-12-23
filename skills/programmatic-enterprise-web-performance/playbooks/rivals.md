@@ -10,6 +10,7 @@ If the data block holds "audience", those are the people the business serves, re
 - When the data block names towns, local firms come first: list 10 to 15 firms of the same trade in those towns and the towns around them, small ones too, each with its own website as evidenceUrl. The program opens that page once and keeps a firm only when the page shows its name and the town or the state, so a name you are fairly sure of is worth listing; one whose site you do not know is not.
 - Local firms that show in the map pack for the business's own places (the names in "mapsPack" are a start, not the whole list).
 - Sites that showed for the business's own searches (the domains in "webResults") are a start too: list one only when it is a rival.
+- Businesses that directories name for those searches (the names in "directoryNames") are a start as well: list one with its own website when you know it, never with a directory page.
 - National names that sell the same thing.
 - Aggregators and marketplaces where customers compare this kind of business.
 - Social accounts that people follow for this kind of work (instagram, tiktok, youtube, facebook, pinterest, x).

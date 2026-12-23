@@ -7,7 +7,7 @@ import path from "node:path";
 import { ask, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { FENCE_START, FENCE_END, DATA_RULE } from "./phrases-check.mjs";
-import { PLATFORMS, KINDS } from "./competitors-discover.mjs";
+import { PLATFORMS, KINDS, addUp } from "./competitors-discover.mjs";
 import { placesOf, demandCaptures } from "./research-lib.mjs";
 import { withBusinessRead, chosenForOf } from "./lib-phrase-sheet.mjs";
 import { noRival } from "./lib-growth.mjs";
@@ -47,9 +47,13 @@ export function webResults(serp, business) {
   return [...out.values()].sort((a, b) => a.domain.localeCompare(b.domain));
 }
 
-export function buildPrompt(playbook, business, position, pack, web = []) {
+// the businesses the web search's directory links name (web-rivals.mjs): names only, the client left out there
+export const webNames = (pewp) => (jread(path.join(pewp, "research", "web-rivals.json"))?.rows || []).map((r) => String(r.name).slice(0, 80)).slice(0, MAPS_NAMES);
+
+export function buildPrompt(playbook, business, position, pack, web = [], names = []) {
   const data = { name: business.name ?? null, domain: business.domain ?? null, offer: business.offer ?? null, description: business.description ?? null, serviceArea: placesOf(business), locations: business.rankTracking?.locations ?? [], market: business.market ?? null, position: position ?? null, mapsPack: pack };
   if (web.length) data.webResults = web;
+  if (names.length) data.directoryNames = names;
   if (business.fromRead) data.audience = business.audiences;
   return playbook.trimEnd() + "\n\n" + FENCE_START + "\n" + escapeFence(JSON.stringify(data, null, 1)) + "\n" + FENCE_END + "\n";
 }
@@ -103,7 +107,7 @@ async function once({ mark, skillDir, pewp, env = process.env, timeoutMs, kill, 
     const tried = (what, unblocks) => ({ ...blocked(what, unblocks), asked: true });   // a session was tried: it is tried once more
     const notFound = () => tried("claude command not found", "install Claude Code and make sure \"claude\" runs in a terminal");
     const asked = withBusinessRead(pewp, business), made = chosenForOf(asked, new Date(now()).toISOString());   // AUDIENCE-CONFIRM: the list records whom it was asked for
-    const r = await ask({ prompt: buildPrompt(playbook, asked, jread(path.join(pewp, "position.json")), mapsPack(pewp), webResults(jread(path.join(pewp, "research", "serp.json")), business)), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
+    const r = await ask({ prompt: buildPrompt(playbook, asked, jread(path.join(pewp, "position.json")), mapsPack(pewp), webResults(jread(path.join(pewp, "research", "serp.json")), business), webNames(pewp)), model, effort, systemPrompt: SYSTEM, jsonSchema: SCHEMA, settingSources: "", cwd: pdir, env, timeoutMs, kill, now, onSpawn: (pid) => jwrite(lockFile, { pid, startedAt: new Date(now()).toISOString() }) });
     if (r.kind === "not-found") return notFound();
     if (r.kind === "spawn") return tried("claude could not be started (" + r.said + ")", "check that \"claude\" runs in a terminal");
     const via = r.structured !== null && r.structured !== undefined;
@@ -116,7 +120,7 @@ async function once({ mark, skillDir, pewp, env = process.env, timeoutMs, kill, 
     if (r.kind === "no-result") return tried("answer not usable: the CLI printed no result text", "run the step again");
     const a = parseAnswer(via ? JSON.stringify(r.structured) : r.answer, business);
     if (a.reason) return tried("answer not usable: " + a.reason, "run the step again; approve-competitors stays blocked until a list exists");
-    jwrite(path.join(rdir, "competitors-candidates.json"), { by: "claude", model, playbook: path.basename(mark.playbook), at: new Date(now()).toISOString(), ...(made ? { chosenFor: made } : {}), rows: a.rows, ...(a.left.length ? { leftOut: a.left } : {}) });
+    jwrite(path.join(rdir, "competitors-candidates.json"), { by: "claude", model, playbook: path.basename(mark.playbook), at: new Date(now()).toISOString(), ...(made ? { chosenFor: made } : {}), rows: addUp(a.rows, jread(path.join(rdir, "web-rivals.json"))?.rows || []), ...(a.left.length ? { leftOut: a.left } : {}) });
     return { state: "RUN", line: "RIVALS OK: " + a.rows.length + " rivals proposed by claude (" + model + "); rivals-check checks each against its page" + (a.left.length ? "; left out: " + a.left.map((x) => x.name + " (" + x.why + ")").join("; ") : "") };
   } finally { release(); }
 }

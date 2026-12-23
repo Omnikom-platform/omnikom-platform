@@ -1,0 +1,146 @@
+#!/usr/bin/env node
+// web-rivals.mjs: a local business's rivals by name, from the titles and addresses of the links the web search found (WEB-READ 5b). Never from a model's words.
+// Reads captures/web/*.json and approved/business.json; asks "name town" once per name with no own site (at most 8 a run, inside the run's 60);
+// writes research/web-rivals.json and adds its rows to research/competitors-candidates.json (the rivals step's rows stay; a rival named by both stands once).
+// A directory link is never a rival, only its title or address may hold one's name. Unsure whether it is a name, or whose site it is: left out.
+// Usage: node web-rivals.mjs <url> [--cwd DIR]. Exit 0 also when nothing is found or answered (research/web-rivals.json says why); 3 with no approved business name.
+import fs from "node:fs";
+import path from "node:path";
+import { J, W, iso, context, runCli, writeStep, domainOf } from "./research-lib.mjs";
+import { directoryEntry } from "./lib-growth.mjs";
+import { webReadAll, MAX_SEARCHES } from "./lib-web-read.mjs";
+import { addUp, coreName, NOT_OWN_SITE } from "./competitors-discover.mjs";
+
+export const MAX_NAMES = 8, MAX_AGE_DAYS = 60;
+const DAY = 86_400_000;
+const squash = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
+const wordsOf = (s) => String(s ?? "").toLowerCase().replace(/&/g, " and ").split(/[^a-z0-9]+/).filter(Boolean);
+const SUFFIX = /^(llc|inc|co|company|corp|ltd|pllc|llp|the|and)$/;
+const stem = (w) => (w.length > 4 ? w.replace(/(ings?|ers?|s)$/, "") : w);
+const GENERIC = new Set(["company", "companies", "service", "services", "pro", "pros", "expert", "experts", "solutions", "home", "near", "me", "in", "of", "a", "for", "full", "local", "professional", "professionals", "contractor", "contractors", "repair", "installation", "cleaning", "agent", "agents", "realtor", "real", "estate"].map(stem));
+// words a list, a search or a button has and a business name is taken not to have
+const NOT_A_NAME = /\b(best|top|rated|near|find|compare|quotes?|showing|results?|reviews?|write|get|your|how|costs?|hire|cheap|list|directory|app)\b|^\d|~|\?|!|\S\.(com|net|org|co|io|us|biz|uk)\b/i;
+
+const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } };
+// a listed directory or a search engine's own host, also in a country form (houzz.co.uk)
+function directoryOf(host) {
+  if (directoryEntry(host) || /(^|\.)(google|bing|duckduckgo|yahoo)\.[a-z.]+$/.test(host)) return true;
+  const m = /([a-z0-9-]+)\.(co\.uk|com\.au|co\.nz|ca)$/.exec(host);
+  return !!m && !!directoryEntry(m[1] + ".com");
+}
+
+// town: { city, state } | null. The words of one search that name no one: its own words, its place, the usual trade words.
+function talk(query, town) {
+  const generic = new Set([...wordsOf(query).map(stem), ...GENERIC]), place = new Set(town ? [...wordsOf(town.city), ...wordsOf(town.state)] : []);
+  const core = (s) => wordsOf(s).filter((w) => !SUFFIX.test(w));
+  const distinct = (s) => core(s).filter((w) => w.length > 1 && !place.has(w) && !generic.has(stem(w)) && !/^\d+$/.test(w));
+  const isName = (s) => { const w = core(s); return !!s && !NOT_A_NAME.test(s) && w.length > 0 && w.length <= 7 && !w.some((x) => /\d{3}|[a-z]\d/.test(x)) && distinct(s).length > 0; };
+  // the domain holds the words that are the business's own, and a trade word of its name when it has one (four seasons plumbing is not fourseasons)
+  const carries = (domain, name) => {
+    const label = squash(String(domain).split(".")[0]), own = distinct(name).join(""), all = core(name).join(""), trade = core(name).filter((w) => generic.has(stem(w)));
+    if (label.length < 4 || !own) return false;
+    return label.includes(all) || (own.length >= 4 && label.includes(own) && (!trade.length || trade.some((w) => label.includes(stem(w)))));
+  };
+  return { core, isName, carries, place };
+}
+
+const titleParts = (t) => String(t ?? "").split(/\s+[-\u2013\u2014:]\s+|\s*[|\u00b7]\s*/).map((x) => x.replace(/\s+reviews?(\s+\d+)?$/i, "").replace(/\s+logo$/i, "").trim()).filter(Boolean);
+
+// the name a directory link holds: its title when the last part of the address says the same, else the name part of a business page's address
+export function nameInDirectoryLink(link, t) {
+  let p; try { p = decodeURIComponent(new URL(link.url).pathname); } catch { return null; }
+  if (/\/(tloc|category|professionals|search|companylist\/[a-z]{2}\/[a-z]{2}\/[^/]+\/[^/]+\.htm$)/i.test(p) && !/-reviews(-\d+)?(\.htm)?$/i.test(p)) return null;
+  const last = p.split("/").filter((x) => x && x !== "_").pop() || "", title = titleParts(link.title)[0];
+  if (title && t.isName(title) && t.core(last).join("").includes(t.core(title).join(""))) return title;
+  const m = /\/([a-z0-9'-]+?)-reviews(?:-\d+)?(?:\.html?)?$/i.exec(p) || /\/([a-z0-9-]+)\/service\/\d+/i.exec(p) || /^\/v\/([a-z0-9-]+)\//i.exec(p) || /\/biz\/([a-z0-9-]+)/i.exec(p) || /\/profile\/[^/]+\/([a-z0-9-]+?)-\d{4}-\d+/i.exec(p) || /\/mip\/([a-z0-9-]+?)-\d+$/i.exec(p);
+  if (!m) return null;
+  const w = m[1].split("-").filter(Boolean);
+  while (w.length && (t.place.has(w.at(-1).toLowerCase()) || /^\d+$/.test(w.at(-1)))) w.pop();
+  const slug = w.join(" ");
+  return t.isName(slug) ? slug : null;
+}
+
+const townOf = (requested) => { const m = /^(.+?),\s*([A-Za-z .]+)$/.exec(String(requested || "")); return m ? { city: m[1].trim(), state: m[2].trim() } : null; };
+
+function captures(pewp, now) {
+  const dir = path.join(pewp, "captures", "web");
+  let files = []; try { files = fs.readdirSync(dir).filter((f) => f.endsWith(".json")).sort(); } catch { /* none yet */ }
+  return files.map((f) => J(path.join(dir, f), null)).filter((c) => c && Array.isArray(c.organic) && now - Date.parse(c.capturedAt) <= MAX_AGE_DAYS * DAY);
+}
+
+// every name the searches' links hold -> one entry each; the client's own is never one
+export function namesFrom(caps, business) {
+  const found = new Map(), own = domainOf(business.domain || "") || null, me = coreName(business.name);
+  const isClient = (name, domain) => { const k = coreName(name); return (own && domain === own) || k === me || (Math.min(k.length, me.length) >= 8 && (k.startsWith(me) || me.startsWith(k))); };
+  const directories = [], sites = [];
+  const add = (name, t, c, link, domain) => {
+    if (isClient(name, domain)) return;
+    const k = coreName(name);
+    let f = found.get(k);
+    if (!f) found.set(k, (f = { name, domain: null, evidenceUrl: link.url, fromDirectory: false, date: c.capturedAt.slice(0, 10), town: townOf(c.location?.requested), t, directories: [] }));
+    if (domain) f.domain ||= domain;
+    else { const h = hostOf(link.url); if (!f.fromDirectory) { f.evidenceUrl = link.url; f.fromDirectory = true; } if (!f.directories.includes(h)) f.directories.push(h); directories.push({ directory: h, url: link.url, rival: f.name, query: c.query }); }
+  };
+  for (const c of caps) {
+    const t = talk(c.query, townOf(c.location?.requested));
+    for (const link of c.organic) {
+      const host = hostOf(link?.url); if (!host) continue;
+      if (directoryOf(host)) { const name = nameInDirectoryLink(link, t); if (name) add(name, t, c, link, null); continue; }
+      const domain = domainOf(link.url);
+      if (NOT_OWN_SITE.test(domain) || (own && domain === own)) continue;
+      sites.push(domain);
+      const name = titleParts(link.title).find((x) => t.isName(x) && t.carries(domain, x));
+      if (name) add(name, t, c, link, domain);
+    }
+  }
+  for (const f of found.values()) f.domain ||= sites.find((d) => f.t.carries(d, f.name)) || null;
+  return { names: [...found.values()], directories };
+}
+
+// the first link on a domain that carries the name AND says the town: a namesake of another town is not this rival
+function ownSite(links, f, own) {
+  for (const l of links) {
+    const host = hostOf(l.url); if (!host || directoryOf(host)) continue;
+    const domain = domainOf(l.url), said = l.title + " " + l.url, state = /,\s*([A-Z]{2})\b/.exec(l.title);
+    if (NOT_OWN_SITE.test(domain) || domain === own || !f.t.carries(domain, f.name)) continue;
+    if (!squash(said).includes(squash(f.town.city)) || (state && f.town.state.length === 2 && state[1] !== f.town.state.toUpperCase())) continue;
+    return domain;
+  }
+  return null;
+}
+
+export async function run(ctx, { now = Date.now(), run: command } = {}) {
+  const done = (doc) => { const out = { asked: 0, rows: [], leftOut: [], directories: [], why: null, ...doc }; writeStep(ctx, "web-rivals", out); return out; };
+  const business = J(path.join(ctx.pewp, "approved", "business.json"), null);
+  if (!business?.name) return done({ why: "approved/business.json holds no name: no rival name is taken (the business itself could not be told apart)" });
+  const { names, directories } = namesFrom(captures(ctx.pewp, now), business);
+
+  const used = (J(path.join(ctx.rdir, "web-read.json"), null)?.rows || []).filter((r) => !r.fromCache).length;
+  const room = Math.max(0, Math.min(MAX_NAMES, MAX_SEARCHES - used)), open = names.filter((f) => !f.domain && f.town), ask = open.slice(0, room), left = new Set(open.slice(room));
+  const answers = await webReadAll(ask.map((f) => f.name + " " + f.town.city + " " + f.town.state), { cacheDir: path.join(ctx.rdir, "web-read-cache"), now, run: command, max: Math.max(0, MAX_SEARCHES - used) });
+  const own = domainOf(business.domain || "") || null;
+  ask.forEach((f, i) => { const a = answers[i]; if (a.status === "ok") f.domain = ownSite(a.links, f, own); else f.why = "no own site found: the second search gave no answer (" + a.why + ")"; });
+
+  const rows = names.filter((f) => !left.has(f)).map((f) => {
+    const siteReason = f.domain ? null : f.why || (f.town ? "no own site found" : "no own site found: the search named no town, so none was looked up");
+    return { name: f.name, domain: f.domain, handle: null, platform: "web", kind: "other", evidenceUrl: f.evidenceUrl, closeness: 3,
+      note: ["web search, " + f.date, f.directories.length ? "named by " + f.directories.join(", ") : null, siteReason].filter(Boolean).join("; "), foundBy: "web search", ...(siteReason ? { siteReason } : {}) };
+  });
+
+  const file = path.join(ctx.rdir, "competitors-candidates.json"), had = fs.existsSync(file), doc = had ? J(file, null) : null;
+  const old = Array.isArray(doc) ? doc : doc?.rows;
+  let why = null;
+  if (had && !Array.isArray(old)) why = "competitors-candidates.json is not a list of rows: left as it is";
+  else {
+    const others = (old || []).filter((r) => r.foundBy !== "web search");
+    if (rows.length || others.length !== (old || []).length) W(file, { ...(doc && !Array.isArray(doc) ? doc : { by: "web-search", at: iso() }), rows: addUp(others, rows) });
+  }
+  return done({ asked: ask.length, rows, leftOut: [...left].map((f) => f.name), directories, why });
+}
+
+await runCli(import.meta.url, "node web-rivals.mjs <url> [--cwd DIR]", [], async (a) => {
+  const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
+  const r = await run(ctx);
+  if (!J(path.join(ctx.pewp, "approved", "business.json"), null)?.name) { console.log("BLOCKED: approved/business.json holds no name, so no rival name is taken | unblocks: approve the business, then run this step again"); process.exitCode = 3; return; }
+  return "OK web-rivals: " + r.rows.length + " rivals named by web search (" + r.rows.filter((x) => x.domain).length + " with their own site), " + r.asked + " asked a second time" + (r.leftOut.length ? ", " + r.leftOut.length + " names left out over the cut" : "") + (r.why ? "; " + r.why : "");
+});
