@@ -47,6 +47,7 @@ if (args.includes("--mutants")) {
     { id: "phone-not-checked", file: GATES, from: "EMAIL.exec(t) || PHONE.exec(t)", to: "EMAIL.exec(t)", red: "case 7:" },
     { id: "long-digits-allowed", file: GATES, from: "|\\b\\d{10,}\\b/;", to: "/;", red: "case 7:" },
     { id: "plain-phone-allowed", file: GATES, from: "|\\b\\d{3}[.-]\\d{4}\\b", to: "", red: "case 7:" },
+    { id: "our-address-on-any-page", file: GATES, from: "const rest = i === text.length - 1 ? t.replace(OURS", to: "const rest = i >= 0 ? t.replace(OURS", red: "case 16:" },
     { id: "mailto-allowed", file: GATES, from: '/mailto:|tel:|class="contact"/i', to: '/class="contact"/i', red: "case 7:" },
     { id: "words-unchecked", file: GATES, from: LIST, to: "[UPPER, BROKEN, FILE, CODE, STEP]", red: "case 8:" },
     { id: "status-words-unchecked", file: GATES, from: LIST, to: "[WORD, BROKEN, FILE, CODE, STEP]", red: "case 8:" },
@@ -260,11 +261,17 @@ run("case 15: THE TITLE SAYS ONLY WHAT WAS READ: a title with AI search and no a
   for (const [t, tp] of [["SEO and local audit", ["site", "local"]], ["Local audit", ["local"]], ["AI search audit", ["assistants"]], ["SEO audit", ["demand"]], ["SEO, AI search and local audit", ["standing", "assistants", "local"]], ["SEO, AI search and local audit", undefined], ["Local audit", undefined]]) { const g = T(t, tp); if (g !== "") bad.push(`green half ${t} with ${tp}: ${g}`); }
   return [bad.length === 0, bad.join(" | ")];
 });
-run("case 16: NO CONTACT IN THE CALL: the report has no contact line; an address handed to gates() is not read, and the last page holding it once as text and once as a mailto link is refused", () => {
+run("case 16: ONE CONTACT LINE: our own address passes as plain text, once, on the last page; twice, on another page, inside a longer address, as a mail link, or any other address there is refused; an address handed to gates() is not read", () => {
   const bad = [], MAIL = "hello@omnikom.ai", link = `<a href="mailto:${MAIL}">${MAIL}</a>`;
   const last = (x) => setPage(BASE, 6, W(6, 6, `<h2>How we work</h2>${STEPS}${x}`));
   const g = stopOf(() => gates({ html: last(`<p>${link}</p>`), tsv: TSV, pages: 6, logoUrl: LOGO, contact: MAIL }));
-  if (!/^STOP: gate contact line: page 6 prints "hello@omnikom\.ai"$/.test(g)) bad.push("address text and link on the last page: " + JSON.stringify(g));
+  if (!/^STOP: gate contact line: the html holds mailto:$/.test(g)) bad.push("our address as a link on the last page: " + JSON.stringify(g));
+  const say = (html) => stopOf(() => gates({ html, tsv: TSV, pages: 6, logoUrl: LOGO, contact: "boss@example.com" }));
+  if (gate("contact line").test(say(last(`<p>${MAIL}</p>`)))) bad.push("our address once as text on the last page is refused: " + say(last(`<p>${MAIL}</p>`)));
+  for (const [what, html, printed] of [["twice on the last page", last(`<p>${MAIL}</p><p>${MAIL}</p>`), MAIL], ["on page 2", on2(MAIL), MAIL], ["inside a longer address", last(`<p>say.${MAIL}</p>`), "say." + MAIL], ["with a longer end", last(`<p>${MAIL}.test</p>`), MAIL + ".test"], ["another address on the last page", last("<p>boss@example.com</p>"), "boss@example.com"]]) {
+    const page = what === "on page 2" ? 2 : 6, got = say(html);
+    if (got !== `STOP: gate contact line: page ${page} prints "${printed}"`) bad.push(what + ": " + JSON.stringify(got));
+  }
   const g2 = stopOf(() => gates({ html: last('<a href="mailto:x">write</a>'), tsv: TSV, pages: 6, logoUrl: LOGO, contact: MAIL }));
   if (!/^STOP: gate contact line: the html holds mailto:$/.test(g2)) bad.push("mailto only on the last page: " + JSON.stringify(g2));
   return [bad.length === 0, bad.join(" | ")];

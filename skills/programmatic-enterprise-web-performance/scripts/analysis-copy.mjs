@@ -21,7 +21,7 @@ import { writeFacts } from "./domain-facts.mjs";
 import { draftRefusal } from "./approve.mjs";
 import { drawChart, CHART_KINDS } from "./client-copy-charts.mjs";
 import { checkAnalysis } from "./analysis-check.mjs";
-import { mapPoints, printPlace } from "./lib-read-area.mjs";
+import { mapPoints, printPlace, WEB_READ } from "./lib-read-area.mjs";
 import { planSection, reportTopics } from "./lib-writer-check.mjs";
 import { checkShape, pagesOf, fullPages, HALF_LINES, writerTopicsOf, fixesProblem, WRITER_MAX_SECTIONS, WRITER_MAX_PLAN, WRITER_TOPICS, minSectionsFor, minPagesFor } from "./analysis-shape.mjs";
 
@@ -234,7 +234,15 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   if (area) stop("STOP: " + area.at + ": " + area.what + ": " + area.reason);
   for (const r of now.rows) if (r.pointer.startsWith("place:") && byAt.get(r.at + "\u0001" + r.pointer)?.value !== r.value) stop("STOP: " + r.at + ": the sheet's place differs from the list of places; run the writer again");
   // where the pages behind a part of the report were read, when not in the client's area (the sheet row says it)
-  const readAt = (...parts) => { const r = [...new Set(sheetFile.rows.filter((x) => x && typeof x.read === "string" && parts.some((p) => String(x.at).startsWith(p))).map((x) => x.read))]; return r.length ? '<p class="readat">' + esc(r.join("; ")) + "</p>" : ""; };
+  const readAt = (...parts) => { const r = [...new Set(now.rows.filter((x) => x && typeof x.read === "string" && parts.some((p) => String(x.at).startsWith(p))).map((x) => x.read))]; return r.length ? '<p class="readat">' + esc(r.join("; ")) + "</p>" : ""; };
+  // a part is named for what was read for it: no value of "local" from a map or a listing = no map was read, and a web search by program is no results page (the first real report of 2026-12-23 said both)
+  const MAP_FILE = /^(?:captures\/local\/|local\/(?:[^/]+\/)?(?:map|maps|grid|rank|pack|profile)\b)/i;
+  const labelAt = (i) => {
+    const topic = analysis.sections[i].topic, r = now.rows.filter((x) => x && String(x.at).startsWith("$.sections[" + i + "]"));
+    if (topic === "local" && r.length && !r.some((x) => String(x.pointer).startsWith("place:") || MAP_FILE.test(String(x.file)))) return "Your name, address and phone";
+    if (topic === "search" && r.some((x) => x.read === WEB_READ) && !r.some((x) => typeof x.read === "string" && x.read !== WEB_READ)) return "Searches we read";
+    return TOPIC_LABEL[topic];
+  };
   const gen = profile.generatedAt, when = new Date(gen);
   if (!isText(gen) || Number.isNaN(when.getTime())) stop("STOP: profile.json has no generatedAt");
   const MONTH = MONTHS[when.getUTCMonth()] + " " + when.getUTCFullYear(), date = when.toISOString().slice(0, 10);
@@ -284,7 +292,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   // under the two columns stands what the pages that follow are about, each with the page it is printed on, when the two columns leave the room for them
   const columnsAt = (large) => Math.max(checked.back.reduce((n, b) => n + (large ? linesAt(b, 240, 24, 0.55) * 31.2 + 34 : linesAt(b, 240, 14) * 19.6 + 28), 0), checked.have.reduce((n, h) => n + (large ? 142 : 58) + linesAt(h.text, 190, 14) * 19.6, 0));
   const where = packed.flatMap((pg, n) => pg.sections.map((i) => [i, 3 + n]));
-  const large = 140 + columnsAt(true) + where.length * 34 <= ROOM, tocHtml = 140 + columnsAt(false) + where.length * 29 > ROOM ? "" : '<ul class="toc">' + where.map(([i, n]) => { add([2, "contents, page of section " + (i + 1), String(n), "writer.answer.json", "the page the section is printed on", String(n), "(not dated)", "STANDARD COPY"]); return "<li><span>" + TOPIC_LABEL[sections[i].topic] + "</span><b>" + n + "</b></li>"; }).join("") + "</ul>";
+  const large = 140 + columnsAt(true) + where.length * 34 <= ROOM, tocHtml = 140 + columnsAt(false) + where.length * 29 > ROOM ? "" : '<ul class="toc">' + where.map(([i, n]) => { add([2, "contents, page of section " + (i + 1), String(n), "writer.answer.json", "the page the section is printed on", String(n), "(not dated)", "STANDARD COPY"]); return "<li><span>" + labelAt(i) + "</span><b>" + n + "</b></li>"; }).join("") + "</ul>";
   all.push(sheetPage(2, head("Summary", have.length ? "What works for you today, and what holds you back" : "What holds you back today", "") + '<div class="sum' + (have.length ? "" : " only") + '">' + haveHtml +
     '<div><h3>What holds you back</h3><ol class="back">' + back.map((b, i) => "<li><span>" + F(b, "$.back[" + i + "]") + "</span></li>").join("") + "</ol></div></div>" + tocHtml + readAt("$.back", "$.have"), large ? 3 + 3 * have.length + 2 * back.length : undefined));
 
@@ -328,9 +336,9 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     const tight = pg.high > ROOM ? " dense" : "";   // a page fuller than a sheet is set closer: less air in the tables and drawings, the same sizes of text
     if (pg.sections.length === 1) {
       const i = pg.sections[0], s = sections[i], at = "$.sections[" + i + "]";
-      all.push(sheetPage(page, head(TOPIC_LABEL[s.topic], F(s.title, at + ".title"), F(s.lede, at + ".lede")) + bodyOf(s, at, true, n, i), pg.lines, "one" + tight));
+      all.push(sheetPage(page, head(labelAt(i), F(s.title, at + ".title"), F(s.lede, at + ".lede")) + bodyOf(s, at, true, n, i), pg.lines, "one" + tight));
     } else {
-      const label = joinAnd(pg.sections.map((i, k) => (k ? TOPIC_LABEL[sections[i].topic].replace(/^./, (ch) => ch.toLowerCase()) : TOPIC_LABEL[sections[i].topic])));
+      const label = joinAnd(pg.sections.map((i, k) => (k ? labelAt(i).replace(/^./, (ch) => ch.toLowerCase()) : labelAt(i))));
       all.push(sheetPage(page, '<div class="shead"><div class="label">' + label + "</div></div>" + pg.sections.map((i, k) => {
         const s = sections[i], at = "$.sections[" + i + "]";
         return "<h2>" + F(s.title, at + ".title") + "</h2>" + (s.lede ? '<p class="lede">' + F(s.lede, at + ".lede") + "</p>" : "") + bodyOf(s, at, false, n + k, i, !pg.sections.some((x) => sections[x].table || specFor(sections[x])));
@@ -365,9 +373,9 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   std.nextSteps.forEach((s, i) => add([page, "step " + (i + 1) + " title", s[1], "client-copy/how-we-work.json", "nextSteps[" + i + "]", s[1], "(not dated)", "STANDARD COPY"]));
   const steps = std.nextSteps.map((s, i) => '<li><span class="sn">' + (i + 1) + "</span><div><b>" + esc(s[1]) + "</b><p>" + esc(s[2]) + "</p>" + (i === 0 && stands.some(Boolean) ? '<ul class="draft">' + std.draftContainsPlain.filter((_, j) => stands[j]).map((t) => "<li>" + esc(t) + "</li>").join("") + "</ul>" : "") + "</div></li>").join("");
   const rep = '<div class="rep">' + numbers.map((x, i) => "<div><b>" + F(x.value, "$.numbers[" + i + "].value") + "</b><span>" + line(x.label, "$.numbers[" + i + "].label") + "</span></div>").join("") + "</div>";
-  // the box "To go ahead" holds the go-ahead line and the promise; the report prints no address and no mail link (owner rule: no contact line)
+  // the box "To go ahead" holds the go-ahead line and the promise; the one address of the report is ours, as text (how-we-work.json writeTo; owner 2026-11-22, M251): no mail link, no phone, no name
   const promise = esc(std.promise.replace("{outcome}", "customers"));
-  const box = '<div class="goahead"><div><p class="label">To go ahead</p><p class="big">' + esc(std.goAhead) + '</p></div><div><p class="note2">' + promise + "</p></div></div>";
+  const box = '<div class="goahead"><div><p class="label">To go ahead</p><p class="big">' + esc(std.goAhead) + '</p>' + (isText(std.writeTo) ? '<p class="write">' + esc(std.writeTo) + '</p>' : "") + '</div><div><p class="note2">' + promise + "</p></div></div>";
   all.push(sheetPage(page, head("How Omnikom works", "We draft your whole website, you look at it, it goes live, and for " + esc(std.nextSteps[3][1]) + " we keep it in place and report the numbers.", "") +
     '<ol class="steps">' + steps + '</ol><p class="own"><b>Your leads are yours.</b></p><h3>The numbers we report against, as they are today</h3>' + rep +
     box));

@@ -337,6 +337,7 @@ ul.draft li{margin-top:7pt;padding-top:6pt;border-top:.75pt solid var(--hair)}
 .goahead .label{color:#A9AAAF;margin-bottom:6pt}
 .goahead .note2{margin-top:6pt}
 .goahead .big{font:300 var(--t4)/1.2 Montserrat,sans-serif;letter-spacing:-.01em}
+.goahead .write{margin-top:7pt;font:500 var(--t3)/1.3 Montserrat,sans-serif}
 .goahead .note2{color:#D6D7D9}
 `;
 

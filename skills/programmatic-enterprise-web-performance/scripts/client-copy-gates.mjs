@@ -2,7 +2,7 @@
 // before anything is written; the first gate that fails is a STOP of one line: STOP: gate <name>: <what was found>. Reads nothing, writes nothing.
 import { stop } from "./client-copy-data.mjs";
 
-export const STEP_IDS = ["approve-business", "business-read", "phrase-worth", "audit-writer", "local-rank-import", "approve-seeds", "demand-bing", "research-plan", "approve-cost", "capture-collect", "collect-demand", "collect-serp", "collect-trends", "collect-social", "collect-ads", "collect-index", "index-import", "autocomplete-import", "phrases-check", "trends-import", "ai-prompt", "ai-lock", "ai-ask", "ai-count", "ai-import", "targets-validate", "approve-targets", "google-crawl", "local-grid-plan", "capture-maps", "collect-maps", "confirm-profile", "rivals-check", "approve-competitors", "authority-anchors", "authority-classify", "authority-vet", "local-grid-import", "capture-directories", "collect-reviews", "reputation-import", "social-import", "ads-import", "client-profile", "analysis-judge", "report-live", "verify-ai", "client-copy", "client-copy-pdf", "page-plan", "approve-plan"];
+export const STEP_IDS = ["approve-business", "business-read", "phrase-worth", "audit-writer", "local-rank-import", "approve-seeds", "demand-bing", "research-plan", "approve-cost", "capture-collect", "collect-demand", "collect-serp", "collect-trends", "collect-social", "collect-ads", "collect-index", "index-import", "autocomplete-import", "phrases-check", "trends-import", "ai-prompt", "ai-lock", "ai-ask", "ai-count", "ai-import", "targets-validate", "approve-targets", "google-crawl", "local-grid-plan", "capture-maps", "collect-maps", "confirm-profile", "rivals-check", "approve-competitors", "authority-anchors", "authority-classify", "authority-vet", "local-grid-import", "capture-directories", "collect-reviews", "reputation-import", "social-import", "ads-import", "client-profile", "analysis-judge", "report-live", "verify-ai", "client-copy", "client-copy-pdf", "page-plan", "approve-plan", "web-read", "web-rivals"];
 const WORD = /\b(?:pending|not run|not read in this review|could not read|not in this review)\b/i;
 const UPPER = /\b(?:BLOCKED|UNPROVEN|PARTIAL|PARTLY|MISSING|WORKS|TODO|TBD)\b/;
 const BROKEN = /\bundefined\b|\bNaN\b|\bnull\b|\[object |[{}]|@@/;
@@ -11,6 +11,8 @@ const CODE = /\b[a-z]{4,}[A-Z]\w*\b|\b[a-z0-9]+_[a-z0-9_]+\b|\bD\.[a-z]\w*|\w\[[
 const STEP = new RegExp(`(?<![\\w-])(?:${STEP_IDS.join("|")})(?![\\w-])`);
 const DASH = /[\u2013\u2014]|&(?:mdash|ndash);|&#(?:8212|8211|x2014|x2013);/i;
 const EMAIL = /[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+/;
+// the one address a report may print: ours, as plain text, once, on its last page (owner 2026-11-22, M251; HEAD 2026-12-22 and 2026-12-23)
+const OURS = /(?<![\w.%+-])hello@omnikom\.ai(?![\w-]|\.\w)/;
 const PHONE = /\+\d[\d\s().-]{8,}\d|\(\d{3}\)\s?\d{3}[\s.-]?\d{4}|\b\d{3}[.-]\d{3}[.-]\d{4}\b|\b\d{3}[.-]\d{4}\b|\b\d{10,}\b/;
 const NUM = /\d+(?:[.,]\d+)*/g;
 
@@ -54,8 +56,8 @@ export function gates({ html, tsv, pages, logoUrl, branches, approvedWords, inte
   const dm = DASH.exec(html) || DASH.exec(tsv);
   if (dm) fail("dashes", `the ${DASH.exec(html) ? "html" : "sheet"} holds a dash (${dm[0]})`);
   const text = secs.map((s) => visible(s) + " " + chartText(s));
-  // g: no contact line: an e-mail address, a phone number, mailto:, tel:, an element of class contact; on every page, the last included
-  text.forEach((t, i) => { const m = EMAIL.exec(t) || PHONE.exec(t); if (m) fail("contact line", `page ${i + 1} prints "${m[0]}"`); });
+  // g: no contact line but OURS once on the last page: any other e-mail address, a phone number, mailto:, tel:, an element of class contact is refused on every page, the last included
+  text.forEach((t, i) => { const rest = i === text.length - 1 ? t.replace(OURS, " ") : t, m = EMAIL.exec(rest) || PHONE.exec(rest); if (m) fail("contact line", `page ${i + 1} prints "${m[0]}"`); });
   const ct = /mailto:|tel:|class="contact"/i.exec(html);
   if (ct) fail("contact line", `the html holds ${ct[0]}`);
   // d: no word of the report rule and no internal name in the visible text

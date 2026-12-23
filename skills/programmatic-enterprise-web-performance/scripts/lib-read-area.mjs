@@ -275,10 +275,14 @@ function recordSays(file, segs, json, business) {
   return { seen: false, inArea: false };
 }
 
+/** The source line of a page that came from a web search by program: it is no results page of Google or Bing, and never said to be one (the first real report of 2026-12-23 said "Google, read in the US"). */
+export const WEB_READ = "From a web search, not from Google's own results page";
+
 /** Where a page read outside the area was read, for the source line of the report. */
 export function readLine(json, segs) {
   let footer = null, engine = null;
   for (let k = segs.length - 1; k >= 0; k--) { const n = walk(json, segs.slice(0, k)); if (!isObj(n)) continue; footer ??= n.location?.footer ?? null; engine ??= typeof n.engine === "string" ? n.engine : null; }
+  if (/^web$/i.test(engine || "")) return WEB_READ;
   return (/^bing$/i.test(engine || "") ? "Bing" : "Google") + ", read " + (footerOutsideUS(footer) ? "outside the US" : "in the US");
 }
 

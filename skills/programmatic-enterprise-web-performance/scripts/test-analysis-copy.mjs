@@ -362,12 +362,12 @@ async function scenarios(dir) {
       check("case 14: the pack rule: (a) sizes 22, 8, 22: the small section shares the first page, the labels are joined (the second in lower case), both titles are headings (h2) in order, the sheet rows follow the pages; (b) 10, 10, 10, 22: the label of three; (c) four sections of 22: 8 pages; (d) 22, 12, 8: balanced once into two pages of 22", bad.length === 0, bad.join(" | "));
     }
 
-    // ---- 15: the last page holds no address
+    // ---- 15: the last page holds one address, ours
     {
       const bad = [], s = secs(c1.html), last = s[6] || "", count = (t, x) => t.split(x).length - 1;
       const noStyle = c1.html.replace(/<style>[\s\S]*?<\/style>/g, ""), pr = HW.promise.replace("{outcome}", "customers");
       if ("contact" in HW) bad.push("how-we-work.json still has a contact key: " + JSON.stringify(HW.contact));
-      if (c1.html.includes("mailto:") || noStyle.includes("@")) bad.push("the html holds mailto: or an @");
+      if (c1.html.includes("mailto:") || count(noStyle, "@") !== 1 || count(last, '<p class="write">' + MAIL + "</p>") !== 1) bad.push("the html holds mailto:, or another @ than our address once on the last page");
       if (/contact address/.test(c1.tsv)) bad.push("the sheet still has a contact address row");
       if (!last.includes('<div class="goahead">') || !last.includes(HW.goAhead) || count(c1.html, pr) !== 1 || !last.includes(pr)) bad.push("the last page lacks the go-ahead box or the promise once");
       if (c1.code !== 0) bad.push("exit " + c1.code);
@@ -380,7 +380,7 @@ async function scenarios(dir) {
       // the address in the analysis is on the cover: refused
       const a = A1(); a.numbers[0].label = "Write to " + MAIL;
       bad.push(...stopped(copy(mk("ct1", ["site", "local", "rivals"], a)), /^STOP: gate contact line: page 1 prints "hello@omnikom\.ai"$/, "the address on the cover"));
-      check("case 15: the last page has the go-ahead box and the promise and no address: no mailto:, no @, no contact row on the sheet, no contact key in how-we-work.json, an address put in the words file is not read; an address typed into the analysis is refused", bad.length === 0, bad.join(" | "));
+      check("case 15: the last page has the go-ahead box, the promise and our one address as text: no mailto:, no other @, no contact row on the sheet, no contact key in how-we-work.json, an address put in the words file under contact is not read; an address typed into the analysis is refused", bad.length === 0, bad.join(" | "));
     }
 
     // ---- 16: the second analysis page holds two sections
