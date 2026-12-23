@@ -83,6 +83,6 @@ test('W8: the held web results go to the session by name and domain, never a pos
   assert.deepEqual(web, [{ domain: 'cedar.test', name: 'Cedar Dental | Home' }]);
   assert.match(buildPrompt('play', business, null, [], web), /"webResults": \[\s*\{\s*"domain": "cedar.test"/);
   const step = J(path.join(here, '..', 'pipeline.json')).steps.find((x) => x.id === 'rivals');
-  assert.deepEqual(step.after, ['research']);
+  assert.deepEqual(step.after, ['research', 'web-rivals']);
   assert.ok(!step.dependsOn.includes('research'));
 });

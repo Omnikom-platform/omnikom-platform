@@ -343,7 +343,7 @@ async function scenarios(dir) {
 const RC = "rivals-check.mjs", RV = "rivals.mjs";
 const MUTANTS = [
   { name: "rivals ignores the effort of its row", patches: [{ file: RV, from: "model, effort, systemPrompt", to: 'model, effort: "medium", systemPrompt' }], expect: [/^S4: the rivals ask/] },
-  { name: "the check is skipped, every row is shown", patches: [{ file: RC, from: "checked = judge(", to: "checked = { state: \"shown\", reason: \"\" }; void judge(" }], expect: [/^b:/] },
+  { name: "the check is skipped, every row is shown", patches: [{ file: RC, from: "      checked = judge(row, url,", to: "      checked = { state: \"shown\", reason: \"\" }; void judge(row, url," }], expect: [/^b:/] },
   { name: "a 404 page is shown", patches: [{ file: RC, from: "if (code === 404 || code === 410) return", to: "if (code === 404 || code === 410) return { state: \"shown\", reason: \"\" }; return" }], expect: [/^b:/] },
   { name: "a 429 host is asked again", patches: [{ file: RC, from: "if (limited.has(host)) {", to: "if (false) {" }], expect: [/^b:/] },
   { name: "the business itself is accepted as a rival", patches: [{ file: RV, from: "if (isSelf(", to: "if (false && isSelf(" }], expect: [/^c:/] },
