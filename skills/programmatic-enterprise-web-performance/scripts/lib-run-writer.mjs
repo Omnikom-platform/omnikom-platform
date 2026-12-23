@@ -217,7 +217,8 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
       if ((entry.adopted || entry.kept) && old.length) { row.state = old[old.length - 1].state; row.detail = old[old.length - 1].args.p_detail; row.docs = true; }
       const sentHere = readOutbox(pewp);   // a resumed run (same run id): a done or blocked call for this step already sent is not sent again as held
       if (entry.kept && sentHere.entries.some((e) => e.run === run && e.step === step.id && e.fn === "run_step" && ["done", "blocked"].includes(e.state) && !sentHere.unsent.includes(e))) return;
-      const held = (entry.adopted || entry.kept) && !new Set(unsentSteps(pewp)).has(step.id);   // job 9: current evidence is held, not sent again; a step with an unsent done or blocked call goes out with its documents (5a rule k)
+      // HEAD, 2026-12-23 4:02 AM: an end document (the audit PDF, the page plan) is never held: it goes out done WITH its documents, because the Run page reads only the newest run
+      const held = !END_STEPS.includes(step.id) && (entry.adopted || entry.kept) && !new Set(unsentSteps(pewp)).has(step.id);   // job 9: current evidence is held, not sent again; a step with an unsent done or blocked call goes out with its documents (5a rule k)
       if (held) { row.state = "skipped"; row.skipReason = "held"; row.docs = false; }
       const base = Date.parse(entry.evidenceAt ?? entry.endedAt ?? now());
       const freshUntil = (row.state === "done" || held) && typeof step.maxAgeDays === "number" && Number.isFinite(base) ? new Date(base + step.maxAgeDays * 86400000).toISOString() : null;

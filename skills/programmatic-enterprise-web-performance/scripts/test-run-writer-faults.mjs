@@ -39,5 +39,13 @@ try {
     ck("a refused run_families with an unlisted text does not stop the later calls (run_wait is sent)", calls.includes("run_families") && calls.includes("run_wait") && calls.indexOf("run_wait") > calls.indexOf("run_families"), JSON.stringify(calls));
     ck("that family call is marked refused, never silently kept or dropped", /"refused":\d+[^\n]*"step":"families"/.test(box) || /"step":"families"[^\n]*"refused"/.test(box), box.split("\n").filter((x) => /refused/.test(x)).join("|"));
     ck("it is logged and the exit line names it so the run row shows it", logs.some((l) => /families/i.test(l) && /refused/i.test(l)) && fin.exit === 1 && /families/.test(fin.line || ""), JSON.stringify([logs, fin])); }
+  // (4) a second run of kind "missing" keeps the finished PDF and plan: a kept end document goes out done WITH its documents, the Run page reads only the newest run (HEAD, 2026-12-23 4:02 AM)
+  { const pewp = mk("e"), pdf = path.join(pewp, "audit.pdf"); fs.writeFileSync(pdf, "%PDF invented");
+    const calls = [];
+    const w = createWriter({ sink: { upload: async () => ({ storage_path: "s/audit.pdf", sha256: "a".repeat(64) }), call: async (fn, a) => { calls.push({ fn, a }); } }, pewp, run: "run-2", worker: "w1", log: () => {} });
+    await w.settle({ id: "client-copy-pdf", maxAgeDays: 30 }, { state: "RUN", kept: true, evidence: [pdf] });
+    await w.settle({ id: "harbour-kept", maxAgeDays: 30 }, { state: "RUN", kept: true, evidence: [pdf] });
+    const fin = await w.finish(), of = (id) => (calls.find((c) => c.a.p_step === id) || { a: {} }).a;
+    ck("a kept PDF step goes out done with its document; another kept step stays held", fin.exit === 0 && of("client-copy-pdf").p_state === "done" && of("client-copy-pdf").p_documents.length === 1 && of("harbour-kept").p_state === "skipped" && of("harbour-kept").p_documents.length === 0, JSON.stringify([fin, calls.map((c) => [c.a.p_step, c.a.p_state, c.a.p_documents && c.a.p_documents.length])])); }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 if (fails.length) { console.log("FAILED " + fails.length); process.exitCode = 1; } else console.log("ALL OK");
