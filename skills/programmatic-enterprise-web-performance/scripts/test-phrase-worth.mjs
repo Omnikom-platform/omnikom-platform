@@ -229,10 +229,11 @@ async function scenarios(dir) {
     "research/clusters.json": { clusters: [{ queries: ["home values fresno"] }] },
     "research/gsc.json": { rows: [{ query: "realtor fresno" }] },
   });
-  const quiet = await CMD.judgeRun(run1.p, { skillDir, noModel: true, ask: async () => { throw new Error("no model may run"); } });
+  let quietAsked = 0; // a model call that throws is no answer (E11), so the throw alone shows nothing: the calls are counted
+  const quiet = await CMD.judgeRun(run1.p, { skillDir, noModel: true, ask: async () => { quietAsked++; throw new Error("no model may run"); } });
   const d0 = run1.out(), ALL = ["homes for sale fresno", "tiny cabins fresno", "tiny cabins elmford", "new restaurants fresno", "sell my house fresno", "the village elmford", "home values fresno", "realtor fresno"];
   check("E1: the command judges every phrase of the run folder, with town, sells and near, each with its reason and source", ALL.every((q) => d0.phrases.some((r) => r.phrase === q && r.sells.reason && r.sells.source && "town" in r)) , JSON.stringify(d0.phrases.map((r) => r.phrase))); // slice 2: the sheet's own search lines are judged in the same file
-  check("E2: with no model it says how many needs wait for an answer, and keeps them", quiet.line.includes(d0.waiting.length + " needs wait for an answer") && ["new restaurants", "the village", "tiny cabins"].every((n) => d0.waiting.includes(n)), quiet.line + " " + JSON.stringify(d0.waiting));
+  check("E2: with no model no model is asked; it says how many needs wait for an answer, and keeps them", quietAsked === 0 && quiet.line.includes(d0.waiting.length + " needs wait for an answer") && ["new restaurants", "the village", "tiny cabins"].every((n) => d0.waiting.includes(n)), quiet.line + " asked " + quietAsked + " " + JSON.stringify(d0.waiting));
   const calls = [];
   const rec = async (a) => { calls.push(a); return { kind: "ok", structured: { needs: [{ need: "new restaurants", sells: "no", near: "not a client", reason: "local news" }, { need: "tiny cabins", sells: "yes", near: "choosing", reason: "small homes" }] } }; };
   const r1 = await CMD.judgeRun(run1.p, { skillDir, ask: rec });

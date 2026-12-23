@@ -29,6 +29,6 @@ const place = (business) => {
 test("a business that names no town: no local part; one that names a town, or a file that says nothing about places: as before", () => {
   const r = place({ name: "A", reach: "country", locations: [] });
   assert.ok(!r.topics.includes("local")); assert.equal(r.left.find((x) => x.topic === "local")?.why, "the business names no town");
-  for (const b of [{ name: "A", locations: [{ name: "Quillford, OR" }] }, { name: "A", locations: [], serviceArea: ["Quillford"] }, { name: "A" }]) assert.ok(place(b).topics.includes("local"), JSON.stringify(b));
+  for (const b of [{ name: "A", locations: [{ name: "Quillford, OR" }] }, { name: "A", locations: [{ serviceArea: ["Quillford"] }] }, { name: "A" }]) assert.ok(place(b).topics.includes("local"), JSON.stringify(b));
 });
 test("no approved list at all (an older run): as before", () => { assert.ok(run(undefined).topics.includes("rivals")); });

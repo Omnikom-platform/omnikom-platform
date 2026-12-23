@@ -281,6 +281,7 @@ console.log("stand-in crawl done");
         "approve-business": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders", "approve-seeds": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders",
         "approve-competitors": "the head's sign-off written by rule through approve.mjs; test-sign-by-rule.mjs runs it with these args on fixture folders", "approve-targets": "the written rule signs a draft of the targets through approve.mjs; test-sign-draft.mjs runs it on fixture folders", "approve-plan": "the written rule signs a draft of the page plan through approve.mjs; test-sign-draft.mjs runs it on fixture folders", "approve-cost": "the head's sign-off of a research plan up to 150 requests, written by rule; test-sign-by-rule.mjs runs it with these args on fixture folders",
         "web-read": "it asks Claude's own web search (a model call); test-web-read.mjs runs it with a stand-in on fixture folders",
+        "web-rivals": "it asks Claude's own web search (a model call); test-web-rivals.mjs runs it with a stand-in on fixture folders",
         actions: "it reads a finished report and a signed plan; test-actions.mjs runs it on fixture folders",
         "audit-writer": "it asks a headless model to write the client copy (an AI call); test-audit-writer.mjs runs it with a stand-in model on fixture folders",
       };

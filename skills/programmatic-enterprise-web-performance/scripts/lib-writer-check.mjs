@@ -59,7 +59,7 @@ export function reportTopics(pewp, profile) {
   if (topics.includes("rivals") && Array.isArray(signed?.rows) && !signed.rows.length) { topics.splice(topics.indexOf("rivals"), 1); left.push({ topic: "rivals", why: "no rival was approved" }); }
   // a business that names no town (reach: the whole country) has no local part: a check of the name and phone on its own pages says nothing about a place (Omnikom, 2026-12-23)
   const biz = read("business.json");
-  if (topics.includes("local") && Array.isArray(biz?.locations) && !biz.locations.length && ![].concat(biz.serviceArea ?? []).length) { topics.splice(topics.indexOf("local"), 1); left.push({ topic: "local", why: "the business names no town" }); }
+  if (topics.includes("local") && Array.isArray(biz?.locations) && !biz.locations.length) { topics.splice(topics.indexOf("local"), 1); left.push({ topic: "local", why: "the business names no town" }); }
   return { topics, left };
 }
 

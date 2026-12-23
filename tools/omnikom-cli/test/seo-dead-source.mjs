@@ -7,7 +7,9 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync, cpSync, m
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { buildSheet } from '../../../skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs';
+import { importRepo, repoPath } from '../lib/repo.mjs';
+
+const { buildSheet } = await importRepo('skills/programmatic-enterprise-web-performance/scripts/lib-stations.mjs');   // never a relative path out of tools/omnikom-cli: a mutant copy lives elsewhere
 
 export const BARRED_LINE = 'Not read by a program for now: Google, maps, assistants and directories are read by a person or not at all (HEAD, 23 December 2026).';
 export const BARRED_STEPS = ['vantage', 'google-crawl', 'capture-collect', 'collect-demand', 'collect-serp', 'collect-trends', 'collect-social', 'collect-ads', 'collect-index', 'ai-ask', 'capture-maps', 'collect-maps', 'capture-directories', 'collect-reviews'];
@@ -100,7 +102,7 @@ export async function seoDeadSourceTests({ check, cli, CLI_ROOT }) {
     check('seo dead source D9: on the next pass the kept line is ruled too [seo-dead-source]', Boolean(rulings(s).competitors), JSON.stringify([states(r), rulings(s)]));
 
     // ---- D7 and D8 (HEAD 2026-12-23 4:02 AM). The keys partialSettles, skipPassesOn, dependsOn and after come from the REAL pipeline.json, so a change there is seen here
-    const real = JSON.parse(readFileSync(join(CLI_ROOT, '..', '..', 'skills', 'programmatic-enterprise-web-performance', 'pipeline.json'), 'utf8')).steps;
+    const real = JSON.parse(readFileSync(repoPath('skills', 'programmatic-enterprise-web-performance', 'pipeline.json'), 'utf8')).steps;
     const R = (id, ids, over = {}) => { const d = real.find(x => x.id === id), keep = l => (l || []).filter(x => ids.includes(x)), after = keep(d.after); return S(id, { station: d.station, kind: d.kind, maxAgeDays: d.maxAgeDays, dependsOn: keep(d.dependsOn), ...(after.length ? { after } : {}), ...(d.partialSettles ? { partialSettles: true } : {}), ...(d.skipPassesOn ? { skipPassesOn: true } : {}), ...over }); };
     const world = (ids, over = {}) => { const st = [...new Set(ids.map(id => real.find(x => x.id === id).station))]; return site(ids.map(id => R(id, ids, over[id])), st.map(id => ({ id, what: 'station ' + id }))); };
     const openOf = (s, r) => buildSheet(JSON.parse(readFileSync(join(s.skill, 'pipeline.json'), 'utf8')), rowsOf(r), rulings(s)).stations.filter(x => x.verdict !== 'CLOSED').map(x => x.id + ': ' + x.open.map(o => o.id + ' ' + o.state + ' ' + o.ruling).join(', '));

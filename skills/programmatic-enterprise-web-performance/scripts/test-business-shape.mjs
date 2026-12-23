@@ -17,7 +17,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const scriptsDir = path.resolve(A.includes("--scripts") ? A[A.indexOf("--scripts") + 1] : here);
 const REPO = path.resolve(here, "..", "..", "..");
 const SELF = "test-business-shape.mjs";
-const COUNT = 166;
+const COUNT = 172;
 const ALLOW = [
   ["intake.mjs",349,"63327812"],
   ["test-first-read.mjs",84,"45f5cfa1"],
@@ -185,6 +185,13 @@ const ALLOW = [
   ["sign-by-rule.mjs",134,"e2417098"],
   ["test-chain8.mjs",39,"cf6d1894"],
   ["test-web-read.mjs",78,"37f062fd"],
+  // chain-13: readers of locations[].serviceArea (the right shape) and test fixtures that were not listed
+  ["actions.mjs",31,"58d700c1"],
+  ["lib-program-lines.mjs",26,"aea3ced6"],
+  ["test-program-lines.mjs",12,"54f33796"],
+  ["test-program-lines.mjs",85,"6d4b7435"],
+  ["test-research-own-page.mjs",79,"2ab89e98"],
+  ["test-writer-topics.mjs",32,"2e7a3f95"],
 ];
 
 const walk = (d) => (fs.existsSync(d) ? fs.readdirSync(d, { withFileTypes: true }).flatMap((x) => (x.name === "node_modules" ? [] : x.isDirectory() ? walk(path.join(d, x.name)) : x.name.endsWith(".mjs") ? [path.join(d, x.name)] : [])) : []);
