@@ -286,6 +286,18 @@ export function readLine(json, segs) {
   return (/^bing$/i.test(engine || "") ? "Bing" : "Google") + ", read " + (footerOutsideUS(footer) ? "outside the US" : "in the US");
 }
 
+/** The source line of a count of searches, from the record that holds it (research/bing.json: location "US", unit "Bing impressions 2026-09-24..2026-12-23 (...)"): whose count, where, which days. "" when the record
+ * does not say its days (Omnikom's own report of 2026-12-23 said "by estimate, in recent months", and under it "from a web search"). */
+export function countLine(json, segs) {
+  for (let k = segs.length - 1; k > 0; k--) {
+    const n = walk(json, segs.slice(0, k)), m = isObj(n) && /^Bing impressions (\d{4})-(\d\d)-(\d\d)\.\.(\d{4})-(\d\d)-(\d\d)/.exec(String(n.unit ?? ""));
+    if (!m) continue;
+    const day = (y, mo, d) => MONTHS[Number(mo) - 1] + " " + Number(d) + (y ? ", " + y : "");
+    return "Bing's estimate" + (n.location === "US" ? " for the whole US" : typeof n.location === "string" && n.location ? " for " + n.location : "") + ", " + day(m[1] === m[4] ? "" : m[1], m[2], m[3]) + " to " + day(m[4], m[5], m[6]);
+  }
+  return "";
+}
+
 const AS_A_PLACE = "a place of the business is written only as {place:<id>} from the list of places";
 /** May this value of a gathered file be said at all: { refuse: "<why>" | "", place: true when the refusal is about a place, outside: the value rests on a page read outside the area }. */
 export function slotProblem({ pewp, client, file, segs, json, value }) {

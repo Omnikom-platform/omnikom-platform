@@ -18,7 +18,7 @@ import { isMain } from "./lib-main.mjs";
 import { locate } from "./state.mjs";
 import { parsePath, walk } from "./client-copy-data.mjs";
 import { SITE_REPORT, SITE_REPORT_PATH, siteGathered } from "./analysis-shape.mjs";
-import { buildPlaces, writePlaces, printPlace, clientOf, slotProblem, saidProblem, slotWord, isPageWording, readLine } from "./lib-read-area.mjs";
+import { buildPlaces, writePlaces, printPlace, clientOf, slotProblem, saidProblem, slotWord, isPageWording, readLine, countLine } from "./lib-read-area.mjs";
 
 const SAFE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 const MAX_TEXT = 200;
@@ -141,7 +141,8 @@ export function checkAnalysis({ pewp, profile, analysis }) {
       if (shown === v.value && v.value > 0 && v.value < 1 && PERCENT.test(s.slice(i))) slotBad("this value is a part of one, not a percentage: write no percent after it");
       if (/( m?s|%)$/.test(shown) && shown !== v.value && UNIT_AGAIN.test(s.slice(i))) slotBad("this value is printed with its unit (" + shown + "): write no unit after it");
       built += shown;
-      rows.push({ at, pointer: file + "#" + p, file, where: p, value: v.value, ...(shown === v.value ? {} : { shown }), measured: v.measured, step: fc.step, ...(area.outside ? { read: readLine(v.json, v.segs) } : {}) });
+      const count = file === "research/bing.json" ? countLine(v.json, v.segs) : "";
+      rows.push({ at, pointer: file + "#" + p, file, where: p, value: v.value, ...(shown === v.value ? {} : { shown }), measured: v.measured, step: fc.step, ...(area.outside ? { read: readLine(v.json, v.segs) } : {}), ...(count ? { count } : {}) });
     }
     if (!CODE.test(at)) told.set(at, { said, written: outside, shape, slots, marks });
     const claim = saidProblem({ client, said, written: outside, shape, slots, marks, list, part: PART.test(at) });

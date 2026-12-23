@@ -79,7 +79,9 @@ export function runStep(guard, argv, { cwd, env, timeout, graceMs, kill, listPro
         finish(null, null, left);
       }, graceMs));
     };
-    const armLimit = () => { timers.push(setTimeout(() => { timedOut = true; stop(); }, timeout)); };
+    // the clock is read late when this process itself was held up (a busy laptop): a step that had ended by then ended in time. One turn of the loop lets its exit in before the step is judged
+    // (2026-12-23 7:43: approve-seeds had signed after 3 s, was called FAILED two minutes later, and the searches, the rivals and the plan behind it were BLOCKED)
+    const armLimit = () => { timers.push(setTimeout(() => setImmediate(() => { if (settled || child.exitCode !== null || child.signalCode !== null) return; timedOut = true; stop(); }), timeout)); };
     child.stdout.on('data', take(out));
     child.stderr.on('data', d => {
       takeErr(d);

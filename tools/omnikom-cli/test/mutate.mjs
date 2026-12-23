@@ -914,7 +914,7 @@ const MUTANTS = [
   ["seo lock wait: a lock that was waited out is reported FAILED [seo-lock-wait]", "lib/seo-run.mjs", "return { ...done, state: 'BLOCKED', exit: r.status, line: null, reason: `BLOCKED: ${what}", "return { ...done, state: 'FAILED', exit: r.status, line: null, reason: `BLOCKED: ${what}", 'unit', ['seoLockWaitTests']],
   ["seo lock wait: heavy.mjs 'refused: RAM' is worded as a lock wait [seo-lock-wait]", "lib/seo-run.mjs", "const ramRefused = r.status === 75 &&", "const ramRefused = false &&", 'unit', ['seoLockWaitTests']],
   ["seo lock wait: a heavy.mjs that never said 'running' is reported as a step that was not run [seo-lock-wait]", "lib/seo-run.mjs", "heavy.mjs never said it held the machine lock within ${lockWaitMin} min, so the step was stopped (it may have started; see its log)", "the step was not run", 'unit', ['seoLockWaitTests']],
-  ["seo lock wait: a heavy step that runs past its limit is not stopped (no limit) [seo-lock-wait]", "lib/seo-run.mjs", "const armLimit = () => { timers.push(setTimeout(() => { timedOut = true; stop(); }, timeout)); };", "const armLimit = () => { /* no limit */ };", 'unit', ['seoLockWaitTests']],
+  ["seo lock wait: a heavy step that runs past its limit is not stopped (no limit) [seo-lock-wait]", "lib/seo-run.mjs", "timedOut = true; stop(); }), timeout)); };", "}), timeout)); };", 'unit', ['seoLockWaitTests']],
   ["seo lock wait: a heavy.mjs that stays silent has no bound on the wait [seo-lock-wait]", "lib/seo-run.mjs", "}, lock.maxWaitMs); timers.push(gate);", "}, 86400000); timers.push(gate);", 'unit', ['seoLockWaitTests']],
   ["seo lock wait: the help line 'do not wrap seo run in heavy.mjs' is gone [seo-lock-wait]", "omnikom.mjs", "; no target; do not wrap seo run in heavy.mjs: it takes the machine lock itself, once per heavy step)'", "; no target)'", 'unit'],
   // ---- VE-3a: the run writes the stations sheet itself; every input has a writer; the table shows adopted and the age (lib/seo-run.mjs); mutate.mjs --only "[seo-sheet-age]"
@@ -947,6 +947,7 @@ const MUTANTS = [
   ['seo run: --fresh does not force a step to run again [seo-run]', 'lib/seo-run.mjs', 'Boolean(o.fresh || o.from !== undefined || ', 'Boolean(o.from !== undefined || ', 'unit', ['seoRunTests']],
   ['seo run: --fresh does not start a new run [seo-run]', 'lib/seo-run.mjs', 'if (wholeFresh) prior = null;', '', 'unit', ['seoRunTests']],
   ['seo run: a step past its timeout is not FAILED (timeout) [seo-run]', 'lib/seo-run.mjs', 'if (r.timedOut) return {', 'if (false) return {', 'unit', ['seoRunTests']],
+  ['seo run: a step that ended while the runner was held up is called late [seo-run]', 'lib/seo-run.mjs', 'if (settled || child.exitCode !== null || child.signalCode !== null) return; ', '', 'unit', ['seoRunTests']],
   ['seo run: a missing input file does not stop the step [seo-run]', 'lib/seo-run.mjs', 'if (gone.length) {', 'if (false) {', 'unit', ['seoRunTests']],
   ['seo run: a missing key does not stop the step [seo-run]', 'lib/seo-run.mjs', 'if (lacking.length) return {', 'if (false) return {', 'unit', ['seoRunTests']],
   ['seo run: a dependency that is not RUN does not stop the step [seo-run]', 'lib/seo-run.mjs', 'if (notRun.length) {', 'if (false) {', 'unit', ['seoRunTests']],

@@ -242,6 +242,14 @@ async function scenarios(dir) {
     check("print: an older answer that holds a raw place is not printed", /^THREW STOP: .*(\{place:|read in the client's area)/.test(leaked), leaked.slice(0, 300));
     const stale = print(answer, c2.checked || answer, rows.map((r) => (String(r.pointer).startsWith("place:") ? { ...r, value: 'place 1 on Google for "sell my home quillford", read in Quillford on 20 December' } : r)));
     check("print: a place that differs from the list is not printed", /^THREW STOP: .*list of places/.test(stale), stale.slice(0, 300));
+    // a count of searches says whose count it is, where and which days; the pages of the same part keep a line of their own (Omnikom, 2026-12-23: "from a web search" stood under Bing's counts)
+    W(path.join(x.pewp, "research", "bing.json"), { keywords: [{ query: "sell my home", volume: { value: 70, location: "US", unit: "Bing impressions 2026-09-24..2026-12-23 (an estimate of demand, not a search count)" } }] });
+    step.jsonFiles = [...(step.jsonFiles || []), "research/bing.json"];
+    const a3 = JSON.parse(JSON.stringify(answer)); a3.sections[1].points[5] = "That search was shown {{research/bing.json#keywords[0].volume.value}} times";
+    const c3 = checkWriter({ pewp: x.pewp, profile, answer: a3, fixIds: ["top-page"], gatheredStations: ["search", "demand"] });
+    check("print: an answer with a count of searches passes", !c3.lines.length, c3.lines.join(" | "));
+    const h3 = c3.lines.length ? "no answer" : print(a3, c3.checked, c3.rows);
+    check("print: a count of searches says whose, where and which days, beside the line of the pages", (h3.match(/class="readat">Search counts: Bing(?:'|&#39;|&apos;)s estimate for the whole US, September 24 to December 23, 2026\. Pages: Google, read in the US</g) || []).length === 1, (h3.match(/class="readat">[^<]*/g) || [h3.slice(0, 300)]).join(" | "));
   }
   return results;
 }

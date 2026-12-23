@@ -439,6 +439,13 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     check('seo run: a step past its timeout is FAILED (timeout) and the run goes on within seconds', row(r, 'hang').state === 'FAILED' && row(r, 'hang').detail.startsWith('timeout after 0.08 min') && Date.now() - t0 < 20000, JSON.stringify(row(r, 'hang')) + ` ${Date.now() - t0}ms`);
     check('seo run: the timeout kills the whole child tree (the grandchild is gone)', gpid > 0 && await until(() => !pidAlive(gpid), 6000), `grandchild pid ${gpid}`);
     if (gpid > 0 && pidAlive(gpid)) guard.killTree(gpid);
+    // the runner itself is held up past the limit (a busy laptop), and the step ended meanwhile: it is judged by its own end
+    s = site(M(S('held-up', { args: ['--id', 'held-up', '--out', '{pewp}/held-up.json', '--ms', '2500'], timeoutMinutes: 0.1 })));
+    const heldUp = run(s);
+    await until(() => starts(s, 'held-up') === 1, 20000);
+    await new Promise(res => setImmediate(() => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 7500); res(); }));   // this process answers nothing for 7.5 s; the limit is 6 s
+    r = await heldUp;
+    check('seo run: a step that ended while the runner itself was held up past the limit is RUN: judged by its own end, not by the late clock [seo-run]', row(r, 'held-up').state === 'RUN' && !row(r, 'held-up').timedOut, JSON.stringify(row(r, 'held-up')));
     // a process that survives the kill (a killer that does nothing stands for it: a real process cannot ignore taskkill /F): after the grace the step settles
     // as FAILED naming the pids that did not exit, the log records them, and the independent step goes on
     s = site(M(S('stuck', { script: 'scripts/hang.mjs', args: ['--id', 'stuck', '--pidfile', '{work}/pid'], timeoutMinutes: 0.05 }), S('goes-on')));

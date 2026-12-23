@@ -234,7 +234,13 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   if (area) stop("STOP: " + area.at + ": " + area.what + ": " + area.reason);
   for (const r of now.rows) if (r.pointer.startsWith("place:") && byAt.get(r.at + "\u0001" + r.pointer)?.value !== r.value) stop("STOP: " + r.at + ": the sheet's place differs from the list of places; run the writer again");
   // where the pages behind a part of the report were read, when not in the client's area (the sheet row says it)
-  const readAt = (...parts) => { const r = [...new Set(now.rows.filter((x) => x && typeof x.read === "string" && parts.some((p) => String(x.at).startsWith(p))).map((x) => x.read))]; return r.length ? '<p class="readat">' + esc(r.join("; ")) + "</p>" : ""; };
+  const readAt = (...parts) => {
+    const own = now.rows.filter((x) => x && parts.some((p) => String(x.at).startsWith(p))), said = (k) => [...new Map(own.filter((x) => typeof x[k] === "string" && x[k]).map((x) => [x[k], x])).values()];
+    const reads = said("read").map((x) => x.read), counts = said("count");
+    for (const x of counts) add([page, "source of the search counts", x.count, x.file, x.where.replace(/[^.]*$/, "unit"), x.count, x.measured, "RUN"]);   // the days it names stand on the sheet
+    const t = counts.length ? "Search counts: " + counts.map((x) => x.count).join("; ") + (reads.length ? ". Pages: " + reads.join("; ").replace(/^From /, "from ") : "") : reads.join("; ");
+    return t ? '<p class="readat">' + esc(t) + "</p>" : "";
+  };
   // a part is named for what was read for it: a "local" part that rests on the name-and-address check alone saw no map, and a web search by program is no results page (the first real report of 2026-12-23 said both)
   const NAME_FILE = /(?:^|\/)(?:nap|business)\.json$/i;
   const labelAt = (i) => {
