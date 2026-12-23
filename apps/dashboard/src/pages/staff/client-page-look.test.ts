@@ -30,13 +30,10 @@ describe('the client page look, read from its styles', () => {
     expect(block(page, /\.group\s*\{/)).toMatch(/gap:\s*var\(--s-3\)/);
     expect(block(css('Parts.module.css'), /\.board h3\s*\{/)).toMatch(/margin:\s*var\(--s-4\) 0 var\(--s-2\)/);
   });
-  it('L3: Fixed by is held to two lines at most', () => {
-    const rule = block(page, /\.fixedBy\s*\{/);
-    expect(rule).toMatch(/-webkit-line-clamp:\s*2/);
-    expect(rule).toMatch(/overflow:\s*hidden/);
-  });
-  it('L4: the two-line height that lines tiles up in a row is not in the base rule, only above the one-column width', () => {
-    expect(block(withoutMedia(page), /\.fixedBy\s*\{/)).not.toMatch(/min-height/);
-    expect(block(block(page, /@media \(min-width: 601px\)/), /\.fixedBy\s*\{/)).toMatch(/min-height:\s*calc\(2 \* 1\.5em\)/);
+  it('L3: a signal line and a long reason from a run wrap and are never cut', () => {
+    for (const c of [/\.line\s*\{/, /\.more\s*\{/]) {
+      expect(block(page, c)).toMatch(/overflow-wrap:\s*anywhere/);
+      expect(block(page, c)).not.toMatch(/line-clamp|overflow:\s*hidden|nowrap/);
+    }
   });
 });

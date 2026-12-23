@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import * as real from './client-page-view';
 import { FAMILY_IDS, STEP_IDS } from './engine-names.test.kit';
@@ -190,11 +191,12 @@ describe('the one Gather button of the page', () => {
     expect(queueRun.mock.calls[0]).toEqual(['missing']);
     expect(queueRun.mock.calls[0]!.length).toBe(1);
   });
-  it('a tile press while the page says nothing is missing or a run is active sends nothing', async () => {
+  it('a tile press sends nothing while a run is active; the parts board saying nothing is missing does not stop it (the tile itself says what is missing)', async () => {
     const queueRun = vi.fn(async (..._a: unknown[]) => ({}));
-    expect((await real.pressGatherTile(queueRun as never, 'speed', on('held'), null)).ok).toBe(false);
     expect((await real.pressGatherTile(queueRun as never, 'speed', on('missing'), { state: 'queued' })).ok).toBe(false);
     expect(queueRun).not.toHaveBeenCalled();
+    expect((await real.pressGatherTile(queueRun as never, 'speed', on('held'), null)).ok).toBe(true);
+    expect((await real.pressGatherTile(queueRun as never, 'speed', [], null)).ok).toBe(true);
   });
   it('one press asks queue_run for kind missing, once', async () => {
     const queueRun = vi.fn(async (_k: 'missing') => ({}));
@@ -208,5 +210,66 @@ describe('the one Gather button of the page', () => {
     const r = await real.pressGatherAll(queueRun, on('held'), null);
     expect(r.ok).toBe(false);
     expect(queueRun).not.toHaveBeenCalled();
+  });
+});
+
+// AUDIT-7AM, the signals (owner 2026-12-23 1:35 AM): every axis is gathered (count, date), walled (by whom), missing (why) or left out, from the newest fact of every run; Gather beside a missing one that can be gathered alone.
+type Fact = { step: string; state: string; skip_reason: string | null; detail: string | null };
+const fact = (step: string, state: string, detail: string | null = null, skip_reason: string | null = null): Fact => ({ step, state, skip_reason, detail });
+const counted = (family: string, extra: object = {}) => ({ ...fam(1, family, 'GAP', 12, 40, null), n: FAMILY_IDS.indexOf(family) + 1, read_on: '2026-12-20', ...extra });
+const one = (family: string, r: object[] = [], facts: Fact[] = []) => real.signalsView(r as never, facts).find(x => x.family === family)!;
+
+describe('the one table of the axes matches the engine contract', () => {
+  it('the 14 families in order, with the steps and the live switch of client-board-contract.json', () => {
+    const contract = JSON.parse(readFileSync(new URL('../../../../../skills/programmatic-enterprise-web-performance/scripts/client-board-contract.json', import.meta.url), 'utf8')) as { rows: { id: string; fixedBy: string[]; gather?: { live?: boolean } }[] };
+    expect(real.AXES.map(a => a.family)).toEqual(FAMILY_IDS);
+    expect(real.AXES.map(a => [a.family, a.steps, a.alone])).toEqual(contract.rows.map(r => [r.id, r.fixedBy, r.gather?.live === true]));
+  });
+  it('every axis has words a stranger reads, never the family id or a step id', () => {
+    for (const a of real.AXES) { expect(a.words, a.family).toMatch(/^[A-Z]/); expect(a.words).not.toMatch(/-[a-z]+$|serp|demand/); }
+  });
+});
+
+describe('signalsView', () => {
+  it('a new client with nothing: 14 axes, all missing and saying why; Gather only where one axis can be gathered alone', () => {
+    const out = real.signalsView([], []);
+    expect(out.map(x => x.family)).toEqual(FAMILY_IDS);
+    expect(new Set(out.map(x => x.signal))).toEqual(new Set(['missing']));
+    expect(out.every(x => x.line === 'No run has looked for it yet.')).toBe(true);
+    expect(out.filter(x => x.button).map(x => x.family)).toEqual(['bing', 'maps', 'reviews', 'ai', 'speed']);
+    expect(out.filter(x => !x.button).every(x => x.noButton === 'It cannot be gathered on its own yet.')).toBe(true);
+    expect(one('maps').button).toEqual({ family: 'maps', label: 'Gather', name: 'Gather: ' + one('maps').words });
+  });
+  it('gathered shows the count and the date, and no Gather unless it is short', () => {
+    const x = one('maps', [counted('maps')]);
+    expect([x.signal, x.word, x.line, x.button]).toEqual(['gathered', 'Gathered', '12 of 40, Dec 20, 2026', null]);
+    const s = one('maps', [counted('maps', { short: 'Short of 28 places' })]);
+    expect(s.short?.text).toBe('Short of 28 places');
+    expect(s.button?.family).toBe('maps');
+  });
+  it('a later run that was walled or empty never hides the earlier count', () => {
+    const x = one('maps', [counted('maps')], [fact('capture-maps', 'blocked', 'BLOCKED: Google showed a robot check')]);
+    expect(x.signal).toBe('gathered');
+    expect(x.line).toBe('12 of 40, Dec 20, 2026');
+    expect(x.more).toBe('The last try was walled by Google.');
+  });
+  it('walled says by whom, from the name in the reason or the place the axis is read at, and has no Gather', () => {
+    const x = one('maps', [], [fact('capture-maps', 'blocked', 'BLOCKED: a captcha stopped the read')]);
+    expect([x.signal, x.word, x.line, x.button]).toEqual(['walled', 'Walled', 'Walled by Google Maps: a captcha stopped the read', null]);
+    expect(one('reviews', [], [fact('capture-directories', 'skipped', 'Yelp refused us (403)', 'script')]).line).toBe('Walled by Yelp: Yelp refused us (403)');
+  });
+  it('a barred reader is left out, not missing, and has no Gather', () => {
+    const x = one('maps', [], [fact('collect-maps', 'skipped', null, 'x'), fact('capture-maps', 'skipped', 'left out: this reader is not allowed', 'script')]);
+    expect([x.signal, x.word, x.line, x.button, x.noButton]).toEqual(['left-out', 'Left out', 'left out: this reader is not allowed', null, null]);
+  });
+  it('missing says why from the newest fact of a step; an older run never outranks it and a kept (held) step hides nothing', () => {
+    const facts = [fact('psi', 'skipped', 'evidence is current', 'held'), fact('psi', 'blocked', 'BLOCKED: no address to measure'), fact('psi', 'blocked', 'BLOCKED: an older reason')];
+    expect(one('speed', [], facts).line).toBe('no address to measure');
+    expect(one('speed', [], facts).signal).toBe('missing');
+    expect(one('speed', [], [fact('psi', 'done')]).line).toBe('The last run found none.');
+  });
+  it('a family the business does not need says so, with no Gather', () => {
+    const x = one('maps', [{ ...counted('maps'), state: 'NOT APPLICABLE', have: null, of: null }]);
+    expect([x.signal, x.word, x.button]).toEqual(['not-needed', 'Not needed', null]);
   });
 });

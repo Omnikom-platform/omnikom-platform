@@ -4,10 +4,12 @@ import { useEffect, useState } from 'react';
 import { supabase } from '../../supabase';
 import { isActive, type DocRow, type RunRow, type StepRow } from './run-view';
 import type { AnswerRow } from './profile-confirm';
+import { AXES, type StepFact } from './client-page-view';
 
 export const POLL_MS = 5000;
 export interface RunData { run: RunRow | null; steps: StepRow[]; docs: DocRow[]; /** the places and the profile answers (business_answers); absent = none */ answers?: AnswerRow[] }
 type Reader = { from: (t: string) => any };   // eslint-disable-line @typescript-eslint/no-explicit-any
+const AXIS_STEPS = [...new Set(AXES.flatMap(a => a.steps))];
 
 const RUN_COLS = 'id,state,waiting_for,error,created_at,started_at,finished_at';
 const STEP_COLS = 'step,station,part,state,skip_reason,detail';
@@ -29,6 +31,17 @@ export async function readRun(ws: string, db: Reader = supabase): Promise<RunDat
   if (docs.error) throw docs.error;
   if (answers.error) throw answers.error;
   return { run, steps: (steps.data ?? []) as StepRow[], docs: (docs.data ?? []) as DocRow[], answers: (answers.data ?? []) as AnswerRow[] };
+}
+
+/** The steps of every run of a client (the newest 20), the newest run first: what each step last met, whatever a later run did. Only the steps asked for. */
+export async function readStepFacts(ws: string, steps: string[] = AXIS_STEPS, db: Reader = supabase): Promise<(StepFact & { run_id: string })[]> {
+  const runs = await db.from('audit_runs').select('id').eq('workspace_id', ws).order('created_at', { ascending: false }).limit(20);
+  if (runs.error) throw runs.error;
+  const ids = ((runs.data ?? []) as { id: string }[]).map(r => r.id);
+  if (!ids.length) return [];
+  const got = await db.from('audit_run_steps').select('run_id,step,state,skip_reason,detail').in('run_id', ids).in('step', steps);
+  if (got.error) throw got.error;
+  return ((got.data ?? []) as (StepFact & { run_id: string })[]).slice().sort((a, b) => ids.indexOf(a.run_id) - ids.indexOf(b.run_id));
 }
 
 export interface Watch { hidden?: () => boolean; ms?: number }

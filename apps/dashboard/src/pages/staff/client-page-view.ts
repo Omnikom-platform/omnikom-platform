@@ -5,7 +5,7 @@ import { t } from '../../plan';
 import { canGather, makeGatherer, type ActiveRun, type BoardPart, type QueueRun } from './parts-view';
 
 export interface ClientScore { pct: number; firstBreak: string | null }
-export interface FamilyRow { family: string; n: number; state: string; have: number | null; of: number | null; fixedBy: string[] | null; short: string | null; detail: string | null; note?: string | null; source?: string | null }
+export interface FamilyRow { family: string; n: number; state: string; have: number | null; of: number | null; fixedBy: string[] | null; short: string | null; detail: string | null; note?: string | null; source?: string | null; missing?: string | null; read_on?: string | null; written_at?: string | null }
 export interface Steps { done: number; skipped: number; of: number }
 
 export const HERO_WORDS = {
@@ -24,7 +24,6 @@ export const TILE_WORDS = {
   fixedBy: t('DP-1.7-26', 'Fixed by'),
   none: t('DP-1.7-26', 'none'),
   source: t('DP-1.7-26', 'Source'),
-  empty: t('DP-1.7-26', 'No data families are recorded for this client yet.'),
 };
 export const GATHER_ALL_LABEL = t('DP-1.7-28', 'Gather all missing data');
 export const GATHER_WORDS = { loading: t('DP-1.7-28', 'The score is still loading.'), failed: t('DP-1.7-28', 'The score could not be read, so gathering is off.') };
@@ -87,12 +86,104 @@ export function gatherAllView(parts: BoardPart[], activeRun: ActiveRun | null, r
   return { id: GATHER_ALL_ID, label: GATHER_ALL_LABEL, disabled: !c.ok, reason: c.reason };
 }
 
-/** one press of a short tile's Gather: queue_run with kind 'missing' and that tile's family, once, through makeGatherer (which checks canGather first) */
-export function pressGatherTile(queueRun: QueueRun, family: string, parts: BoardPart[], activeRun: ActiveRun | null, flight?: { current: boolean }): Promise<{ ok: boolean; notice: string }> {
-  return makeGatherer(queueRun, flight, family)(parts, activeRun);
+/** the tile itself says its family is missing, so only an active run stops its press: the parts board's data words are about parts, not families */
+const TILE_PART: BoardPart = { part: 'tile', mode: 'on', reason: null, held_by_manager: false, data: 'missing' };
+/** one press of a tile's Gather: queue_run with kind 'missing' and that tile's family, once, through makeGatherer */
+export function pressGatherTile(queueRun: QueueRun, family: string, _parts: BoardPart[], activeRun: ActiveRun | null, flight?: { current: boolean }): Promise<{ ok: boolean; notice: string }> {
+  return makeGatherer(queueRun, flight, family)([TILE_PART], activeRun);
 }
 
 /** one press: queue_run with kind 'missing' once, through job 9's makeGatherer (which checks canGather first) */
 export function pressGatherAll(queueRun: QueueRun, parts: BoardPart[], activeRun: ActiveRun | null, flight?: { current: boolean }): Promise<{ ok: boolean; notice: string }> {
   return makeGatherer(queueRun, flight)(parts, activeRun);
+}
+
+// THE SIGNALS (AUDIT-7AM, DP-1.7-26 and DP-1.7-29): every axis of the audit is gathered (count, date), walled (by whom), missing (why), left out or not needed.
+// The one table of the axes (the families of migration 67): the words a stranger reads, the engine steps that fill an axis, whether a run of this axis alone starts, and who can wall it.
+// client-page-view.test.ts holds family, steps and alone to the engine's client-board-contract.json (fixedBy, gather.live), so a change there is seen here.
+export interface Axis { family: string; words: string; steps: string[]; alone: boolean; by: string }
+export const AXES: Axis[] = [
+  { family: 'demand', words: t('DP-1.7-26', 'What people search'), steps: ['autocomplete-import', 'demand-bing', 'search-console', 'capture-collect'], alone: false, by: 'Google' },
+  { family: 'trends', words: t('DP-1.7-26', 'How searches change over the year'), steps: ['trends-import'], alone: false, by: t('DP-1.7-26', 'Google Trends') },
+  { family: 'serp', words: t('DP-1.7-26', 'Who Google shows for those searches'), steps: ['capture-collect'], alone: false, by: 'Google' },
+  { family: 'bing', words: t('DP-1.7-26', 'What Bing shows'), steps: ['demand-bing', 'index-import'], alone: true, by: 'Bing' },
+  { family: 'maps', words: t('DP-1.7-26', 'Places on the map'), steps: ['local-grid-plan', 'capture-maps', 'local-grid-import', 'local'], alone: true, by: t('DP-1.7-26', 'Google Maps') },
+  { family: 'competitors', words: t('DP-1.7-26', 'Competitors'), steps: ['competitors', 'approve-competitors'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
+  { family: 'reviews', words: t('DP-1.7-26', 'Reviews'), steps: ['capture-directories', 'reputation-import'], alone: true, by: t('DP-1.7-26', 'the review site') },
+  { family: 'ai', words: t('DP-1.7-26', 'What AI assistants answer'), steps: ['ai-prompt', 'ai-lock', 'ai-ask', 'ai-count', 'ai-import'], alone: true, by: t('DP-1.7-26', 'the assistant') },
+  { family: 'ads', words: t('DP-1.7-26', 'Ads that are running'), steps: ['ads-import'], alone: false, by: t('DP-1.7-26', 'the ad library') },
+  { family: 'index', words: t('DP-1.7-26', 'Pages the search engines hold'), steps: ['index-import'], alone: false, by: t('DP-1.7-26', 'the search engine') },
+  { family: 'social', words: t('DP-1.7-26', 'Social media profiles'), steps: ['social-import'], alone: false, by: t('DP-1.7-26', 'the social network') },
+  { family: 'speed', words: t('DP-1.7-26', 'Site speed'), steps: ['psi', 'crux'], alone: true, by: 'Google' },
+  { family: 'authority', words: t('DP-1.7-26', 'Other sites that link here'), steps: ['authority', 'authority-anchors', 'authority-classify', 'authority-vet'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
+  { family: 'site-phrases', words: t('DP-1.7-26', 'What the site itself says'), steps: ['verify'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
+];
+
+/** one step of one run, the newest run first (run-data.ts readStepFacts) */
+export interface StepFact { step: string; state: string; skip_reason: string | null; detail: string | null }
+export type Signal = 'gathered' | 'walled' | 'missing' | 'left-out' | 'not-needed';
+export const SIGNAL_WORDS: Record<Signal, string> = {
+  gathered: t('DP-1.7-26', 'Gathered'), walled: t('DP-1.7-26', 'Walled'), missing: t('DP-1.7-26', 'Missing'),
+  'left-out': t('DP-1.7-26', 'Left out'), 'not-needed': t('DP-1.7-26', 'Not needed'),
+};
+export const SIGNAL_LINES = {
+  walledBy: t('DP-1.7-26', 'Walled by'),
+  lastWalled: t('DP-1.7-26', 'The last try was walled by'),
+  found: t('DP-1.7-26', 'found'),
+  read: t('DP-1.7-26', 'Read'),
+  never: t('DP-1.7-26', 'No run has looked for it yet.'),
+  none: t('DP-1.7-26', 'The last run found none.'),
+  notNeeded: t('DP-1.7-26', 'This business does not need it.'),
+  notAlone: t('DP-1.7-29', 'It cannot be gathered on its own yet.'),
+  runActive: t('DP-1.7-29', 'A run is active, so the Gather buttons are off.'),
+};
+
+/** a reason that names a wall: a robot check, a sign-in, a refusal (403, 429) or no way in from the right country */
+const WALL = /captcha|robot|unusual traffic|sign[- ]?in|log[- ]?in|consent wall|\b(403|429)\b|rate[- ]?limit|forbidden|access denied|refused|walled|no US exit/i;
+const BARRED = /left out/i;
+const SETTLED = ['done', 'skipped', 'blocked', 'failed'];
+/** the newest settled fact of each step of an axis; a step kept from an earlier run (skipped 'held') says nothing new, so the older fact stands */
+function newestOf(steps: string[], facts: StepFact[]): StepFact[] {
+  const seen = new Map<string, StepFact>();
+  for (const f of facts) if (steps.includes(f.step) && !seen.has(f.step) && SETTLED.includes(f.state) && f.skip_reason !== 'held') seen.set(f.step, f);
+  return [...seen.values()];
+}
+const reasonOf = (f: StepFact): string => (f.detail ?? f.skip_reason ?? '').replace(/^(BLOCKED|PARTIAL):\s*/, '');
+const wallName = (reason: string, by: string): string => (/google maps/i.test(reason) ? t('DP-1.7-26', 'Google Maps') : [['Google', /google/i], ['Bing', /bing/i], ['Yelp', /yelp/i], ['Zillow', /zillow/i], ['Facebook', /facebook/i]].find(([, re]) => (re as RegExp).test(reason))?.[0] as string | undefined) ?? by;
+const DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
+const day = (value: string | null | undefined): string | null => { const d = value ? new Date(value) : null; return d && !Number.isNaN(d.getTime()) ? DAY.format(d) : null; };
+
+export interface SignalTile extends Tile {
+  words: string; signal: Signal; word: string; line: string; more: string | null;
+  button: null | { family: string; label: string; name: string }; noButton: string | null;
+}
+
+/** every axis, whatever the run has written: its row (the newest read the database keeps) and the step facts of every run. A count that is held is shown, whatever a later run met. */
+export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[] = []): SignalTile[] {
+  return AXES.map((axis, i) => {
+    const row = rows.find(r => r.family === axis.family);
+    const tile = tilesView([row ?? { family: axis.family, n: i + 1, state: 'UNKNOWN', have: null, of: null, fixedBy: axis.steps, short: null, detail: null }], open)[0]!;
+    const trouble = newestOf(axis.steps, facts).filter(f => f.state !== 'done').map(reasonOf).filter(Boolean);
+    const wall = trouble.find(r => WALL.test(r) && !BARRED.test(r));
+    const barred = trouble.find(r => BARRED.test(r));
+    const why = trouble.find(r => !WALL.test(r) && !BARRED.test(r));
+    let signal: Signal, line: string, more: string | null = null;
+    if (/^NOT.APPLICABLE$/.test(row?.state ?? '')) { signal = 'not-needed'; line = SIGNAL_LINES.notNeeded; }
+    else if (row && ((row.have ?? 0) > 0 || row.state === 'OK')) {
+      signal = 'gathered';
+      const count = (row.have ?? 0) > 0 ? (row.of ? `${row.have} ${TILE_WORDS.of} ${row.of}` : `${row.have} ${SIGNAL_LINES.found}`) : null;
+      const on = day(row.read_on ?? row.written_at);
+      line = count ? [count, on].filter(Boolean).join(', ') : [SIGNAL_LINES.read, on].filter(Boolean).join(' ');
+      more = wall ? `${SIGNAL_LINES.lastWalled} ${wallName(wall, axis.by)}.` : null;
+    }
+    else if (wall) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${wallName(wall, axis.by)}: ${wall}`; }
+    else if (barred && !why) { signal = 'left-out'; line = barred; }
+    else { signal = 'missing'; line = why ?? row?.missing ?? (row || newestOf(axis.steps, facts).length ? SIGNAL_LINES.none : SIGNAL_LINES.never); }
+    const wanted = signal === 'missing' || (signal === 'gathered' && Boolean(row?.short));
+    return {
+      ...tile, words: axis.words, signal, word: SIGNAL_WORDS[signal], line, more,
+      button: wanted && axis.alone ? { family: axis.family, label: GATHER_WORD, name: `${GATHER_WORD}: ${axis.words}` } : null,
+      noButton: signal === 'missing' && !axis.alone ? SIGNAL_LINES.notAlone : null,
+    };
+  });
 }

@@ -9,9 +9,10 @@ import { Skeleton } from '../../Skeleton';
 import { EntriesSection } from './PartsBoard';
 import { CompetitorsEditor } from './competitors-edit';
 import { partsCalls } from './parts-calls';
-import { readRun } from './run-data';
+import { canGather, WORDS } from './parts-view';
+import { readRun, readStepFacts } from './run-data';
 import { clientTabs } from './client-tabs';
-import { gatherAllView, heroView, pressGatherAll, pressGatherTile, tilesView, toggleTile, TILE_WORDS, HERO_WORDS, stepCounts } from './client-page-view';
+import { gatherAllView, heroView, pressGatherAll, pressGatherTile, signalsView, toggleTile, TILE_WORDS, HERO_WORDS, SIGNAL_LINES, stepCounts } from './client-page-view';
 import { RAIL_WORDS, railEntry, railOrder, type RailRow } from './rail-view';
 import css from './ClientPage.module.css';
 
@@ -63,7 +64,10 @@ export function ClientPage() {
   const data = useClientData(ws);
   // hero "steps run": the steps of the client's newest run, the same read the Run tab draws (run-data.ts readRun); the board's last_run carries no counts
   const run = useQuery({ queryKey: ['client-run', ws], retry: false, queryFn: () => readRun(ws) });
+  // the signals: what each step last met, over every run of the client (a later empty run hides nothing)
+  const facts = useQuery({ queryKey: ['client-signals', ws], retry: false, queryFn: () => readStepFacts(ws) });
   const [open, setOpen] = useState<string[]>([]);
+  const [queued, setQueued] = useState<{ family: string; text: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const flight = useRef(false);
   const row = one.data?.[0];
@@ -78,8 +82,10 @@ export function ClientPage() {
   const g = gatherAllView(row.parts, row.last_run, heroRead);
   const calls = partsCalls(ws, staffBeta);
   const press = () => { if (g.disabled) return; void pressGatherAll(k => calls.queueRun(k).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
-  const pressTile = (family: string) => { void pressGatherTile(k => calls.queueRun(k, family).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), family, row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
-  const tiles = tilesView(data.data?.rows ?? [], open);
+  const pressTile = (family: string) => { void pressGatherTile(k => calls.queueRun(k, family).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), family, row.parts, row.last_run, flight).then(r => setQueued({ family, text: r.notice })); };
+  const running = !canGather(row.parts, row.last_run).ok && canGather(row.parts, row.last_run).reason === WORDS.gatherActive;
+  const tiles = signalsView(data.data?.rows ?? [], Array.isArray(facts.data) ? facts.data : [], open);
+  const readFailed = data.isError || facts.isError;
   return (
     <div className={css.layout}>
       <ClientRail rows={railRows(all.data ?? [])} current={ws} />
@@ -108,20 +114,23 @@ export function ClientPage() {
         </div>
         <section className={css.group}>
           <h2 data-plan="DP-1.7-26">{TILE_WORDS.heading}</h2>
-          {data.isError ? <p role="alert" data-plan="DP-1.7-26">{t('DP-1.7-26', 'The data families could not be read.')}</p> : data.isLoading ? <Skeleton /> : tiles.length === 0 ? <p data-plan="DP-1.7-26">{TILE_WORDS.empty}</p> : (
+          {!readFailed && running ? <p className={css.muted} data-plan="DP-1.7-29">{SIGNAL_LINES.runActive}</p> : null}
+          {readFailed ? <p role="alert" data-plan="DP-1.7-26">{t('DP-1.7-26', 'The data families could not be read.')}</p> : data.isLoading || facts.isLoading ? <Skeleton /> : (
             <ul className={css.tiles}>
               {tiles.map(x => (
                 <li key={x.family} className={x.spanRow ? `${css.tile} ${css.span}` : css.tile} data-family={x.family}>
                   <button type="button" className={css.tileHead} data-plan="DP-1.7-26" aria-expanded={x.open} onClick={() => setOpen(o => toggleTile(o, x.family))}>
-                    <span className={css.state} data-plan="DP-1.7-26">{x.state}</span>
-                    <span className={css.family}>{x.family}</span>
-                    <span className={css.muted} data-plan="DP-1.7-26">{x.barLabel}</span>
+                    <span className={css.state} data-signal={x.signal} data-plan="DP-1.7-26">{x.word}</span>
+                    <span className={css.family} data-plan="DP-1.7-26">{x.words}</span>
                   </button>
-                  <div className={css.bar}><span className={css.fill} style={{ width: `${x.bar.pct}%` }} /></div>
-                  <p className={css.fixedBy} title={x.fixedBy.text} data-plan="DP-1.7-26">{x.fixedBy.text}</p>
-                  {x.short ? <a className={css.shortLink} href={x.short.href} data-plan="DP-1.7-26">{x.short.text}</a> : null}
-                  {x.gather ? <button type="button" className={css.tileGather} disabled={g.disabled} data-plan="DP-1.7-29" onClick={() => pressTile(x.gather!.family)}>{x.gather.label}</button> : null}
-                  {x.open && x.lines.length ? <div className={css.detail}>{x.lines.map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}</div> : null}
+                  {x.signal === 'gathered' && x.bar.of ? <div className={css.bar}><span className={css.fill} style={{ width: `${x.bar.pct}%` }} /></div> : null}
+                  <p className={css.line} data-plan="DP-1.7-26">{x.line}</p>
+                  {x.more ? <p className={css.more} data-plan="DP-1.7-26">{x.more}</p> : null}
+                  {x.signal === 'gathered' && x.short ? <a className={css.shortLink} href={x.short.href} data-plan="DP-1.7-26">{x.short.text}</a> : null}
+                  {x.button ? <button type="button" className={css.tileGather} disabled={running} aria-label={x.button.name} data-plan="DP-1.7-29" onClick={() => pressTile(x.button!.family)}>{x.button.label}</button> : null}
+                  {x.noButton ? <p className={css.more} data-plan="DP-1.7-29">{x.noButton}</p> : null}
+                  {queued?.family === x.family ? <p role="status" className={css.line} data-plan="DP-1.7-29">{queued.text}</p> : null}
+                  {x.open ? <div className={css.detail}>{[...x.lines, x.fixedBy.text].map((l, i) => <p key={i} data-plan="DP-1.7-26">{l}</p>)}</div> : null}
                 </li>
               ))}
             </ul>

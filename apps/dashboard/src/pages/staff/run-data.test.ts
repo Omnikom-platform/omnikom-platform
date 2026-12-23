@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../supabase', () => ({ supabase: {} }));
-import { POLL_MS, readRun, watchRun, type RunData } from './run-data';
+import { POLL_MS, readRun, readStepFacts, watchRun, type RunData } from './run-data';
 import type { DocRow, RunRow, StepRow } from './run-view';
 
 const run = (state: RunRow['state']): RunRow => ({ id: 'r1', state, waiting_for: null, error: null, created_at: '2026-12-05T10:00:00Z', started_at: null, finished_at: null });
@@ -120,4 +120,18 @@ describe('readRun', () => {
     await expect(readRun('ws1', fakeDb({ audit_runs: [run('done')] }, 'audit_runs').db)).rejects.toBeTruthy();
     await expect(readRun('ws1', fakeDb({ audit_runs: [run('done')] }, 'audit_documents').db)).rejects.toBeTruthy();
   });
+});
+
+describe('readStepFacts: the steps of every run of the client, newest run first (AUDIT-7AM)', () => {
+  const db = (runs: unknown[], steps: unknown[]) => ({ from: (table: string) => {
+    const q: Record<string, unknown> = {};
+    for (const k of ['select', 'eq', 'order', 'limit', 'in']) q[k] = () => q;
+    q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: table === 'audit_runs' ? runs : steps, error: null }).then(ok);
+    return q as never;
+  } });
+  it('orders the steps by how new their run is, whatever order they come in', async () => {
+    const out = await readStepFacts('w', ['psi'], db([{ id: 'new' }, { id: 'old' }], [{ run_id: 'old', step: 'psi', detail: 'b' }, { run_id: 'new', step: 'psi', detail: 'a' }]));
+    expect(out.map(x => x.detail)).toEqual(['a', 'b']);
+  });
+  it('a client with no run has no facts', async () => { expect(await readStepFacts('w', ['psi'], db([], [{ run_id: 'x' }]))).toEqual([]); });
 });

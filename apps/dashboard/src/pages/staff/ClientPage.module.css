@@ -107,8 +107,10 @@
 }
 .state { font-size: var(--text-sm); font-weight: 600; }
 .family { font-weight: 600; overflow-wrap: anywhere; }
-/* Fixed by wraps at two lines at most (the full list is the title of the line); the two-line height that lines the tiles of a row up is set only above the one-column width */
-.fixedBy { margin: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; color: var(--ink-muted); font-size: var(--text-sm); }
+/* The signal's own line (count and date, or why) and the quieter line under it; a long reason from a run wraps and is not cut */
+.line { margin: 0; overflow-wrap: anywhere; font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+.line::first-letter { text-transform: uppercase; }
+.more { margin: 0; overflow-wrap: anywhere; color: var(--ink-muted); font-size: var(--text-sm); }
 /* A section with a heading: space under the heading is smaller than space between sections */
 .group { display: flex; flex-direction: column; gap: var(--s-3); }
 .tileGather { align-self: flex-start; min-height: var(--control-h); padding: 0 var(--s-4); border: 1px solid var(--line); border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; font-size: var(--text-sm); cursor: pointer; }
@@ -117,9 +119,6 @@
 .detail { display: flex; flex-direction: column; gap: var(--s-1); border-top: 1px solid var(--line); padding-top: var(--s-3); }
 .detail p { margin: 0; overflow-wrap: anywhere; }
 
-@media (min-width: 601px) {
-  .fixedBy { min-height: calc(2 * 1.5em); }
-}
 @media (max-width: 900px) {
   .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

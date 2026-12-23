@@ -11,6 +11,7 @@ const now = vi.hoisted(() => ({
   data: { data: undefined, isLoading: false, isError: false } as { data: unknown; isLoading: boolean; isError: boolean },
   run: { data: undefined, isLoading: false, isError: false } as { data: unknown; isLoading: boolean; isError: boolean },
   send: undefined as unknown,
+  facts: { data: [], isLoading: false, isError: false } as { data: unknown; isLoading: boolean; isError: boolean },
 }));
 vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: () => {}, useState: (i: unknown) => [i, () => {}], useRef: (i: unknown) => ({ current: i }) }));
 vi.mock('../../supabase', () => ({ supabase: {} }));
@@ -18,7 +19,7 @@ vi.mock('../../api', () => ({ staffBeta: vi.fn(async () => null) }));
 vi.mock('./client-page-view', async orig => { const real = await orig<typeof import('./client-page-view')>(); return { ...real, pressGatherAll: vi.fn(real.pressGatherAll) }; });
 vi.mock('../../data', async orig => ({ ...(await orig<object>()), useClientBoard: () => ({ data: [board], isLoading: false, error: null }), useClientData: () => now.data }));
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children?: unknown }) => createElement('a', {}, children as never), useParams: () => ({ ws: 'ws-1' }), useNavigate: () => () => {} }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries() {} }), useQuery: () => now.run }));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries() {} }), useQuery: (o: { queryKey: string[] }) => (o.queryKey[0] === 'client-signals' ? now.facts : now.run) }));
 import { ClientPage } from './ClientPage';
 import { staffBeta } from '../../api';
 import * as view from './client-page-view';
@@ -29,7 +30,7 @@ const fam = (n: number) => ({ family: FAMILY_IDS[n - 1] ?? 'not-a-family-' + n, 
 const rows14 = Array.from({ length: 14 }, (_, i) => fam(14 - i));
 const HERO = 'aria-label="' + HERO_WORDS.score + '"';
 const page = () => renderToStaticMarkup(createElement(ClientPage, {}));
-const reset = () => { now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: rows14, golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false }; now.run = { data: { run: { id: 'r1' }, steps: [{ state: 'done' }, { state: 'done' }, { state: 'pending' }] }, isLoading: false, isError: false }; };
+const reset = () => { now.facts = { data: [], isLoading: false, isError: false }; now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: rows14, golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false }; now.run = { data: { run: { id: 'r1' }, steps: [{ state: 'done' }, { state: 'done' }, { state: 'pending' }] }, isLoading: false, isError: false }; };
 
 describe('the hero of the client page tells the truth (DP-1.7-25)', () => {
   it('full: the score, the first break, the steps run, one gather button and the 14 tiles in n order', () => {
@@ -140,16 +141,46 @@ describe('the gather button is off while the score loads or fails (SSBL gather f
 describe('the Gather button of a short tile goes through pressGatherTile (GATHER-PER-FAMILY)', () => {
   it('a press sends queue_run with kind missing and the family of that tile once, a second press while it flies sends nothing', async () => {
     reset();
-    const short = { ...fam(3), state: 'GAP', short: 'Short of 7 seeds' };
-    now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: [fam(1), fam(2), short], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
+    const short = { ...fam(4), state: 'GAP', short: 'Short of 7 seeds' };
+    now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: [...rows14.filter(r => r.n !== 4), short], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
     (staffBeta as unknown as { mockClear: () => void }).mockClear();
     const tree = ClientPage();
-    const btns = walk(tree).filter(e => e.type === 'button' && /^Gather /.test(text(e)) && text(e) !== GATHER_ALL_LABEL);
-    expect(btns.map(b => text(b))).toEqual(['Gather ' + FAMILY_IDS[2]]);
+    const btns = walk(tree).filter(e => e.type === 'button' && text(e) === 'Gather');
+    expect(btns).toHaveLength(1);
     const onClick = (btns[0]!.props as { onClick: () => void }).onClick;
     onClick(); onClick();
     await new Promise(r => setTimeout(r, 0));
     const calls = (staffBeta as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(c => c[0] === 'queue_run');
-    expect(calls).toEqual([['queue_run', { workspace: 'ws-1', kind: 'missing', family: FAMILY_IDS[2] }]]);
+    expect(calls).toEqual([['queue_run', { workspace: 'ws-1', kind: 'missing', family: FAMILY_IDS[3] }]]);
+  });
+});
+describe('the signals on the client page (AUDIT-7AM)', () => {
+  const gathers = () => walk(ClientPage()).filter(e => e.type === 'button' && text(e) === 'Gather');
+  it('a new client with nothing still shows every axis, each with its words and why it is missing', () => {
+    reset(); now.data = { data: { client: null, rows: [], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
+    const html = page();
+    expect([...html.matchAll(/data-family="([^"]+)"/g)].map(m => m[1])).toEqual(FAMILY_IDS);
+    for (const a of view.AXES) expect(html).toContain(a.words.replace(/'/g, '&#x27;'));
+    expect(html).toContain('No run has looked for it yet.');
+    expect(gathers()).toHaveLength(5);
+  });
+  it('a walled axis says by whom', () => {
+    reset(); now.data = { data: { client: null, rows: [], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
+    now.facts = { data: [{ step: 'capture-maps', state: 'blocked', skip_reason: null, detail: 'BLOCKED: a captcha stopped the read' }], isLoading: false, isError: false };
+    expect(page()).toContain('Walled by Google Maps: a captcha stopped the read');
+  });
+  it('while a run goes every Gather is off and the section says why', () => {
+    reset(); board.last_run = { id: 'r9', state: 'running', created_at: '' } as never;
+    now.data = { data: { client: null, rows: [], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
+    const html = page();
+    expect(gathers().every(b => (b.props as { disabled: boolean }).disabled)).toBe(true);
+    expect(html).toContain('A run is active, so the Gather buttons are off.');
+    board.last_run = null;
+  });
+  it('a failed read of the run history is said, not shown as missing', () => {
+    reset(); now.facts = { data: undefined, isLoading: false, isError: true };
+    const html = page();
+    expect(html).toContain('The data families could not be read.');
+    expect(html).not.toContain('data-family=');
   });
 });
