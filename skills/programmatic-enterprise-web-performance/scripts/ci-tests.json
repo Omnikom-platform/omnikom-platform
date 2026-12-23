@@ -8,6 +8,7 @@
   { "file": "test-capture-collector-contract.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 2 },
   { "file": "test-local-nap.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-plan-prev.mjs", "plain": [], "mutants": [], "weight": 1 },
+  { "file": "test-plan-rows.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 120 },
   { "file": "test-authority-cache.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 28 },
   { "file": "test-stations.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
   { "file": "test-run-order.mjs", "plain": [], "mutants": [], "weight": 1 },

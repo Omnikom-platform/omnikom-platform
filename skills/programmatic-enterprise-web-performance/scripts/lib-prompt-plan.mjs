@@ -42,22 +42,24 @@ export function loadPromptMap(pewp, { today } = {}) {
 
 // ---- which row goes where ----
 // planned: the set of page paths the plan already has (cluster pages, home, hub); norm: path normaliser. A row names a page that is not in the plan = a problem,
-// never a silent drop: the session fixes the map (a new-page row, or the right path).
-export function routeRows(rows, planned, norm) {
-  const improve = [], create = [], mention = [], problems = [];
+// never a silent drop: the session fixes the map (a new-page row, or the right path). refused: path -> the reason of the person's No on that page
+// (lib-plan-rows.mjs): the row leaves with its page (left), named with that reason.
+export function routeRows(rows, planned, norm, refused = new Map()) {
+  const improve = [], create = [], mention = [], problems = [], left = [];
   for (const r of rows) {
     const f = r.fix;
     if (f.kind === "improve-page") {
       const p = norm(f.target);
-      if (!planned.has(p)) problems.push(`${r.id}: improve-page target ${f.target} is not a page of the plan (pages: ${[...planned].sort().join(", ")}); fix the path or make it a new-page row`);
+      if (!planned.has(p) && refused.has(p)) left.push({ row: r, reason: `the page ${p} left the plan. ${refused.get(p)}` });
+      else if (!planned.has(p)) problems.push(`${r.id}: improve-page target ${f.target} is not a page of the plan (pages: ${[...planned].sort().join(", ")}); fix the path or make it a new-page row`);
       else improve.push({ row: r, path: p });
     } else if (f.kind === "new-page") create.push(r);
     else {
-      if (f.target !== "new" && !planned.has(norm(f.target))) problems.push(`${r.id}: earn-mention target ${f.target} is not a page of the plan; use "new" or a page the plan has`);
+      if (f.target !== "new" && !planned.has(norm(f.target)) && !refused.has(norm(f.target))) problems.push(`${r.id}: earn-mention target ${f.target} is not a page of the plan; use "new" or a page the plan has`);
       mention.push(r);
     }
   }
-  return { improve, create, mention, problems };
+  return { improve, create, mention, problems, left };
 }
 
 // ---- facts about the other option (comparison pages): every fact has a public source URL and a date, or the plan is refused ----
@@ -112,13 +114,13 @@ export function briefFactProblems(lines, today) {
 
 // ---- plan/prompt-coverage.json ----
 // rows: the map rows; pathOf: Map row id -> the planned page that answers it (improve-page and new-page rows). A row with no page carries the reason; an earn-mention row's
-// reason names its item in plan/offsite.json.
-export function coverageDoc({ today, mapRel, sha, rows, pathOf }) {
+// reason names its item in plan/offsite.json. left: row id -> why the row is left out (the person's No on its page).
+export function coverageDoc({ today, mapRel, sha, rows, pathOf, left = new Map() }) {
   return {
     version: 1, generatedAt: today, map: sha, mapFile: mapRel,
     rows: rows.map((r) => ({
       id: r.id, coveredBy: pathOf.get(r.id) ?? null, kind: r.fix.kind,
-      reason: r.fix.kind === "earn-mention" ? `off-site item ${mentionId(r)} in plan/offsite.json: ${squash(r.fix.note)}` : squash(r.fix.note),
+      reason: left.has(r.id) ? `left out: ${left.get(r.id)}` : r.fix.kind === "earn-mention" ? `off-site item ${mentionId(r)} in plan/offsite.json: ${squash(r.fix.note)}` : squash(r.fix.note),
     })),
   };
 }

@@ -1,6 +1,6 @@
 // Operator verbs `approve targets`, `approve plan` (shipgate 06 TR-235) and, from the overhaul mode, `approve business|competitors|seeds|prompt-map|research-cost`,
 // and the lock check every later stage uses.
-// Usage: node approve.mjs <target> targets|plan|business|competitors|seeds|prompt-map|research-cost [--by "<owner name>"] [--from proposals] [--run <research run id>] [--cwd DIR] [--pewp DIR]
+// Usage: node approve.mjs <target> targets|plan|business|competitors|seeds|prompt-map|research-cost [--by "<owner name>"] [--from proposals] [--draft (plan only: a rule signs)] [--run <research run id>] [--cwd DIR] [--pewp DIR]
 //        node approve.mjs <target> --check            verify the lock only (exit 0 ok, 1 a file changed after approval, 2 nothing approved)
 //        node approve.mjs <target> competitors --exclude <domain> --as teammate|brokerage --by "<who>" [--name "<name>"]
 //                                                     move that row of the proposal to excluded[] with the relation, who and when (lib-related.mjs); signs nothing
@@ -39,6 +39,7 @@ import { RELATIONS, hostOf, nameKey, declaredOf, relatedOf, leftOutLine } from "
 import { table as competitorsTable } from "./competitors-discover.mjs";
 import { planFiles, digestProblems } from "./lib-plan-digest.mjs";
 import { listedGroups } from "./lib-plan-data.mjs";
+import { signingProblems, DRAFT_WORDS } from "./lib-plan-rows.mjs";
 
 export const sha256 = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 const J = (p) => JSON.parse(fs.readFileSync(p, "utf8").replace(/^\uFEFF/, "")); // a BOM from a Windows editor is not "not JSON"
@@ -321,7 +322,7 @@ export function approvedMatches(pewp, kind) {
   return { ok: true, reason: `${spec.src} is the approved ${kind} (signed by ${entry.approvedBy})` };
 }
 
-export function approve(pewp, kind, { by = null, from = null, run = null, log = console.log } = {}) {
+export function approve(pewp, kind, { by = null, from = null, run = null, draft = false, log = console.log } = {}) {
   const dir = approvedDir(pewp), lockNow = verifyLock(pewp);
   if (lockNow.exists && !lockNow.ok) { for (const p of lockNow.problems) log(`  ${p}`); log("FAIL approve: the approved files changed after approval; restore them (or delete approved/ and approve again) before approving anything new"); return 1; }
   const stamp = new Date().toISOString();
@@ -364,20 +365,24 @@ export function approve(pewp, kind, { by = null, from = null, run = null, log = 
   for (const p of sm.pages) { if (p.cluster && !ids.has(p.cluster)) bad.push(`page ${p.path} names cluster ${p.cluster}, which is not in the approved targets`); if (!fs.existsSync(path.join(srcDir, p.brief.replace(/^plan\//, "")))) bad.push(`page ${p.path}: brief ${p.brief} is missing`); }
   if (bad.length) { log(`FAIL approve: the plan does not match the approved targets, nothing approved (${bad.length} problem(s))`); for (const b of bad.slice(0, 10)) log(`  ${b}`); return 1; }
   if (from !== "proposals") { const stale = digestProblems(srcDir); if (stale.length) { log(`FAIL approve: the plan changed after its digest was written, nothing approved (${stale.length} problem(s); run plan-site.mjs again)`); for (const s of stale.slice(0, 10)) log("  " + s); return 1; } }
+  // PLAN-ROWS: no signature while a row has no answer or an answer is not used yet (answers/plan-answers.json, format.md of that job)
+  // THE DRAFT DOOR: with draft (--draft, a rule signs) the rows no person has judged yet pass and the lock says "draft: by rule"; a refused or unused answer never passes.
+  const wall = signingProblems(pewp, srcDir), stops = draft ? wall.problems : [...wall.problems, ...wall.open];
+  if (stops.length) { log(`FAIL approve: the answers on the plan are not complete, nothing approved (${stops.length} problem(s))`); for (const w of stops) log("  " + w); return 1; }
   const files = planFiles(srcDir), nh = hashMap(srcDir, files);
   const oldDir = path.join(dir, "plan");
   log(fs.existsSync(oldDir) ? `Diff of ${path.relative(pewp, srcDir)} against the approved plan:` : `First approval of the plan (${sm.pages.length} pages, ${files.length} files).`);
   for (const l of fs.existsSync(oldDir) ? diffPlan(oldDir, srcDir) : []) log("  " + l);
   const tsha = lock.targets.files["targets.json"];
   const oh = lock.plan ? lock.plan.files : null;
-  const same = oh && JSON.stringify(Object.entries(oh).map(([k, v]) => [k.replace(/^plan\//, ""), v]).sort()) === JSON.stringify(Object.entries(nh).sort()) && lock.plan.targetsSha256 === tsha;
-  if (same && !(lock.plan.draft && by)) { log("PASS approve plan: no change, already approved"); return 0; }
+  const same = oh && JSON.stringify(Object.entries(oh).map(([k, v]) => [k.replace(/^plan\//, ""), v]).sort()) === JSON.stringify(Object.entries(nh).sort()) && lock.plan.targetsSha256 === tsha && (lock.plan.answersSha256 ?? null) === wall.sha && (draft || !lock.plan.draft); // a person signs over a draft; a draft never replaces his signature on the same plan
+  if (same) { log("PASS approve plan: no change, already approved"); return 0; }
   if (!by) { log(`NOT SIGNED: approving is the owner's act. Re-run with --by "<owner name>" after the owner has read the diff.`); return 3; }
   if (fs.existsSync(oldDir)) { const h = path.join(dir, "history", stamp.replace(/[:.]/g, "-")); fs.mkdirSync(h, { recursive: true }); fs.cpSync(oldDir, path.join(h, "plan"), { recursive: true }); fs.rmSync(oldDir, { recursive: true, force: true }); }
   copyDir(srcDir, oldDir, files);
-  lock.plan = { approvedAt: stamp, approvedBy: by, researchRun: lock.targets.researchRun, targetsSha256: tsha, source: from === "proposals" ? "proposals/plan" : "plan", files: Object.fromEntries(Object.entries(nh).map(([k, v]) => ["plan/" + k, v])) };
+  lock.plan = { approvedAt: stamp, approvedBy: by, researchRun: lock.targets.researchRun, targetsSha256: tsha, source: from === "proposals" ? "proposals/plan" : "plan", ...(draft ? { draft: DRAFT_WORDS } : {}), ...(wall.sha ? { answersSha256: wall.sha } : {}), files: Object.fromEntries(Object.entries(nh).map(([k, v]) => ["plan/" + k, v])) };
   fs.writeFileSync(path.join(dir, "lock.json"), JSON.stringify(lock, null, 1) + "\n");
-  log(`PASS approve plan: ${sm.pages.length} pages, ${files.length} files signed by ${by} at ${stamp} (for targets ${tsha.slice(0, 12)})`);
+  log(`PASS approve plan: ${sm.pages.length} pages, ${files.length} files signed by ${by} at ${stamp} (for targets ${tsha.slice(0, 12)})${draft ? ` (${DRAFT_WORDS})` : ""}`);
   return 0;
 }
 
@@ -428,6 +433,7 @@ function main() {
     if (kind !== "competitors") { console.error('--exclude, --as and --name belong to: approve.mjs <target> competitors --exclude <domain> --as teammate|brokerage --by "<who>" [--name "<name>"]'); process.exit(2); }
     process.exit(excludeRow(pewp, { domain: opt("--exclude"), as: opt("--as"), name: opt("--name"), by: opt("--by") }));
   }
-  process.exit(approve(pewp, kind, { by: opt("--by"), from: opt("--from"), run: opt("--run") }));
+  if (a.includes("--draft") && kind !== "plan") { console.error('--draft belongs to: approve.mjs <target> plan --draft --by "<rule>"'); process.exit(2); }
+  process.exit(approve(pewp, kind, { by: opt("--by"), from: opt("--from"), run: opt("--run"), draft: a.includes("--draft") }));
 }
 if (isMain(import.meta.url)) main();

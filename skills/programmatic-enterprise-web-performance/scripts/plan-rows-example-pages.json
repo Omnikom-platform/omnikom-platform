@@ -1,0 +1,266 @@
+{
+ "version": 1,
+ "planId": "plan-298588b99083",
+ "madeAt": "2026-12-22T14:00:00Z",
+ "rows": [
+  {
+   "id": "p-80af56c510",
+   "rev": "c44e4ae32e88",
+   "state": "kept",
+   "page": {
+    "address": "/realtor-in-elmford-ca/",
+    "title": "Realtor in Elmford, CA",
+    "forWhat": "People in Elmford who look for an agent to hire"
+   },
+   "search": {
+    "phrase": "realtor in elmford ca",
+    "town": "Elmford, CA",
+    "others": [
+     "real estate agent elmford"
+    ]
+   },
+   "sells": {
+    "value": "yes",
+    "reason": "She is a real estate agent and serves Elmford",
+    "source": "The client's own website, 20 December",
+    "date": "2026-12-20"
+   },
+   "near": {
+    "value": "now",
+    "reason": "The person asks for an agent",
+    "source": "The words of the search",
+    "date": "2026-12-20"
+   },
+   "win": {
+    "value": "narrow",
+    "reason": "Two small local firms stand among the big portals",
+    "source": "Google results read on 18 December",
+    "date": "2026-12-18"
+   },
+   "green": true,
+   "greenWhy": null,
+   "evidence": [
+    {
+     "what": "Google results page",
+     "date": "2026-12-18",
+     "old": false
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "p-0460671e98",
+   "rev": "74dc2384ed8b",
+   "state": "new",
+   "page": {
+    "address": "/home-value-elmford-ca/",
+    "title": "Home Value in Elmford, CA",
+    "forWhat": "Owners in Elmford who want to know what their home is worth"
+   },
+   "search": {
+    "phrase": "home value elmford ca",
+    "town": "Elmford, CA",
+    "others": []
+   },
+   "sells": {
+    "value": "yes",
+    "reason": "She gives free home valuations",
+    "source": "The client's own website, 20 December",
+    "date": "2026-12-20"
+   },
+   "near": {
+    "value": "choosing",
+    "reason": "An owner who may sell",
+    "source": "The words of the search",
+    "date": "2026-12-20"
+   },
+   "win": {
+    "value": null,
+    "reason": "not checked yet",
+    "source": null,
+    "date": null
+   },
+   "green": false,
+   "greenWhy": "Not checked yet: whether the client can win it",
+   "evidence": [
+    {
+     "what": "Google results page",
+     "date": "2026-10-17",
+     "old": true
+    }
+   ],
+   "note": null
+  },
+  {
+   "id": "p-a65ba917be",
+   "rev": "e2d204f3e974",
+   "state": "changed",
+   "page": {
+    "address": "/guides/sell-without-an-agent/",
+    "title": "Selling Without an Agent: What It Takes",
+    "forWhat": "Owners who think of selling alone and weigh what an agent does"
+   },
+   "search": {
+    "phrase": "how to sell a house without an agent",
+    "town": null,
+    "others": []
+   },
+   "sells": {
+    "value": "maybe",
+    "reason": "A real seller, but one who does not want an agent yet",
+    "source": "The words of the search",
+    "date": "2026-12-20"
+   },
+   "near": {
+    "value": "choosing",
+    "reason": "The person is starting to sell",
+    "source": "The words of the search",
+    "date": "2026-12-20"
+   },
+   "win": {
+    "value": "open",
+    "reason": "Four small local firms stand among the first ten",
+    "source": "Google results read on 18 December",
+    "date": "2026-12-18"
+   },
+   "green": false,
+   "greenWhy": "Not sure that the client sells this",
+   "evidence": [
+    {
+     "what": "Search Console",
+     "date": "2026-12-12",
+     "old": false
+    }
+   ],
+   "note": {
+    "text": "Say what it costs to sell alone, not only what we do",
+    "by": "Invented Person",
+    "at": "2026-12-21T10:15:00Z",
+    "done": true
+   }
+  },
+  {
+   "id": "p-3a901694bd",
+   "rev": "de16a1fa4fdf",
+   "state": "new",
+   "page": {
+    "address": "/realtor-in-north-harrow-ca/",
+    "title": "Realtor in North Harrow, CA",
+    "forWhat": "People in North Harrow who look for an agent to hire"
+   },
+   "search": {
+    "phrase": "realtor in north harrow ca",
+    "town": "North Harrow, CA",
+    "others": []
+   },
+   "sells": {
+    "value": null,
+    "reason": "not checked yet",
+    "source": null,
+    "date": null
+   },
+   "near": {
+    "value": null,
+    "reason": "not checked yet",
+    "source": null,
+    "date": null
+   },
+   "win": {
+    "value": null,
+    "reason": "not checked yet",
+    "source": null,
+    "date": null
+   },
+   "green": false,
+   "greenWhy": "Not checked yet: whether the client sells this",
+   "evidence": [],
+   "note": null
+  }
+ ],
+ "leftOut": [
+  {
+   "id": "p-32c96df428",
+   "rev": "b268510cd6fc",
+   "search": {
+    "phrase": "elmford house prices 2019",
+    "town": "Elmford, CA"
+   },
+   "kind": "no data",
+   "reason": "Nothing we gathered shows that people search for this",
+   "needsAnswer": false,
+   "joinedInto": null
+  },
+  {
+   "id": "p-947545278b",
+   "rev": "79056a5f77d4",
+   "search": {
+    "phrase": "apartments for rent elmford",
+    "town": "Elmford, CA"
+   },
+   "kind": "not offered",
+   "reason": "The client does not manage or rent homes",
+   "needsAnswer": false,
+   "joinedInto": null
+  },
+  {
+   "id": "p-ddc62b9b4d",
+   "rev": "23ed0144e3b6",
+   "search": {
+    "phrase": "we buy houses elmford",
+    "town": "Elmford, CA"
+   },
+   "kind": "partner business",
+   "reason": "A partner business buys houses for cash; it is not hers",
+   "needsAnswer": false,
+   "joinedInto": null
+  },
+  {
+   "id": "p-5f12eaf2df",
+   "rev": "65fd3ab8cc38",
+   "search": {
+    "phrase": "real estate agent jobs elmford",
+    "town": "Elmford, CA"
+   },
+   "kind": "not a client",
+   "reason": "The person looks for a job",
+   "needsAnswer": false,
+   "joinedInto": null
+  },
+  {
+   "id": "p-85b034a288",
+   "rev": "4ebd0ea1c0b5",
+   "search": {
+    "phrase": "sell my house fast elmford",
+    "town": "Elmford, CA"
+   },
+   "kind": "maybe: your answer needed",
+   "reason": "A real seller, but one who may expect a cash offer. Shall she have a page for this?",
+   "needsAnswer": true,
+   "joinedInto": null
+  },
+  {
+   "id": "p-baf19d3927",
+   "rev": "2924a0ec7731",
+   "search": {
+    "phrase": "sell an inherited house elmford",
+    "town": "Elmford, CA"
+   },
+   "kind": "you said no",
+   "reason": "You said on 19 December: she does not take inherited homes this year",
+   "needsAnswer": false,
+   "joinedInto": null
+  },
+  {
+   "id": "p-cb3c2f3fdf",
+   "rev": "b0f66733c608",
+   "search": {
+    "phrase": "real estate agents elmford",
+    "town": "Elmford, CA"
+   },
+   "kind": "joined",
+   "reason": "The same search in other words",
+   "needsAnswer": false,
+   "joinedInto": "p-80af56c510"
+  }
+ ]
+}

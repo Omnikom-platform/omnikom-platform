@@ -1,0 +1,54 @@
+{
+ "version": 1,
+ "planId": "plan-298588b99083",
+ "answers": [
+  {
+   "id": "p-80af56c510",
+   "rev": "c44e4ae32e88",
+   "answer": "yes",
+   "reason": null,
+   "by": "Invented Person",
+   "at": "2026-12-22T15:00:00Z"
+  },
+  {
+   "id": "p-0460671e98",
+   "rev": "74dc2384ed8b",
+   "answer": "note",
+   "reason": "Name the three parts of town she knows best",
+   "by": "Invented Person",
+   "at": "2026-12-22T15:00:00Z"
+  },
+  {
+   "id": "p-a65ba917be",
+   "rev": "e2d204f3e974",
+   "answer": "yes",
+   "reason": null,
+   "by": "Invented Person",
+   "at": "2026-12-22T15:00:00Z"
+  },
+  {
+   "id": "p-3a901694bd",
+   "rev": "de16a1fa4fdf",
+   "answer": "no",
+   "reason": "She stopped working in North Harrow in November",
+   "by": "Invented Person",
+   "at": "2026-12-22T15:00:00Z"
+  },
+  {
+   "id": "p-85b034a288",
+   "rev": "4ebd0ea1c0b5",
+   "answer": "yes",
+   "reason": "She sells fast listings too",
+   "by": "Invented Person",
+   "at": "2026-12-22T15:00:00Z"
+  },
+  {
+   "id": "p-baf19d3927",
+   "rev": "2924a0ec7731",
+   "answer": "yes",
+   "reason": "She takes them again from January",
+   "by": "Invented Person",
+   "at": "2026-12-22T15:00:00Z"
+  }
+ ]
+}

@@ -100,7 +100,7 @@ async function scenarios(dir) {
     const u = mk("unsure", { read: READ({ state: "unsure", candidates: [{ value: "home buyers" }] }) });
     check("W10: an unsure second audience: nothing is left out for the audience, the pages are marked", ids(u) === "c-buy,c-join,c-join2,c-sell" && u.pageOf("c-buy")?.audienceUnsure === true && !u.pageOf("c-join")?.audienceUnsure && /audience unsure/.test(u.sum), ids(u) + " " + u.sum.slice(0, 900));
     const v = mk("vague", { read: { ...READ(), read: { ...READ().read, audiences: [READ().read.audiences[0], { value: "people relocating", rows: [{ file: "../snapshots/2026-10-22/pages/join.txt", quote: "join our team" }] }] } } });
-    check("W11: an audience no intent matches is named in the output and in the summary", v.r.status === 0 && /people relocating/.test(v.r.stdout) && /no intent matches.*people relocating/.test(v.sum) && JSON.stringify(v.sm?.unmatchedAudiences) === '["people relocating"]', v.out.slice(0, 600) + " " + v.sum.slice(0, 600));
+    check("W11: an audience no intent matches is named in the output and in the summary", v.r.status === 0 && /people relocating/.test(v.r.stdout) && /none of the searches matches.*people relocating/.test(v.sum) && JSON.stringify(v.sm?.unmatchedAudiences) === '["people relocating"]', v.out.slice(0, 600) + " " + v.sum.slice(0, 600));
 
     // ---- a signed prompt-map row keeps its page ----
     const { promptId } = await import(pathToFileURL(path.join(dir, "lib-prompt-map.mjs")).href);

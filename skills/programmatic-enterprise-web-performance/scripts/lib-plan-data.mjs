@@ -99,6 +99,13 @@ const suggestionsOf = (list, places, intents) => (list || []).map((x) => {
   return { raw, key: searchKey(raw, state), town: plain((named?.city || "").split(",")[0]), meaning: named ? meaningOf(serviceTokens(raw, named.label), intents) : null };
 });
 
+const forPlan = (table) => Object.fromEntries(Object.entries(table).filter(([, i]) => i.plan !== false));
+// what a page is FOR: the need and the town, whatever the words (lib-plan-rows.mjs makes its lasting id from them)
+export function needOf(g, places = [], table = {}) {
+  const d = describe(g, { results: new Map() }, places, forPlan(table));
+  return { need: d.meaning || d.key, town: d.town || null };
+}
+
 function supportOf(d, ix, keep) {
   const { g, town, phrases } = d;
   const need = [...d.words, ...tokens(town)];
@@ -212,7 +219,7 @@ export function listedGroups(sm) {
 // unsure: the read is unsure of the second audience. keep: the ids of the groups a signed prompt-map row names.
 export function planFromData({ groups, data = {}, places = [], intents: table = {}, rivals = [], audience = "", served = [], unsure = false, keep = [] }) {
   // the industry's table also holds needs only the phrase judgments use ("plan": false, job PHRASE-WORTH): they group, count and drop no page here
-  const intents = Object.fromEntries(Object.entries(table).filter(([, i]) => i.plan !== false));
+  const intents = forPlan(table);
   const ix = { ...dataIndex(data), suggestions: suggestionsOf(data.suggestions, places, intents) }, kept = new Set(keep), rival = rivalFinder(rivals, places, intents);
   const leftOut = [], merged = [], live = [];
   const read = (served || []).filter(Boolean), byIntent = Object.keys(intents).length > 0;

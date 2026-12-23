@@ -4485,9 +4485,11 @@
     "skills/programmatic-enterprise-web-performance/scripts/lib-plan.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/plan-picture.mjs",
     "skills/programmatic-enterprise-web-performance/stages/plan.md",
-    "skills/programmatic-enterprise-web-performance/scripts/lib-plan-data.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/lib-plan-data.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-plan-rows.mjs"
    ],
    "tests": [
+    "skills/programmatic-enterprise-web-performance/scripts/test-plan-rows.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-page-plan-step.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-plan-basis.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-plan-menu.mjs",

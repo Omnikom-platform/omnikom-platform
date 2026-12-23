@@ -53,7 +53,7 @@ async function scenarios(dir, mu = null) {
     const sm = J(path.join(pewp, "plan", "sitemap.json"));
     const sum = fs.readFileSync(path.join(pewp, "plan", "summary.md"), "utf8");
     const bullets = sum.split("\n").filter((l) => /^- /.test(l));
-    check("S2b: summary.md states the page count, then lists one title per page of sitemap.json", sm.pages.length > 0 && bullets.length === sm.pages.length && Number((/^(\d+) pages \(/m.exec(sum) || [])[1]) === sm.pages.length && sum.search(/^\d+ pages \(/m) < sum.indexOf("\n- ") && sm.pages.every((p) => bullets.some((b) => b.includes(p.title))), bullets.length + " bullets for " + sm.pages.length + " pages");
+    check("S2b: summary.md states the page count, then lists one title per page of sitemap.json", sm.pages.length > 0 && bullets.length === sm.pages.length && Number((/^(\d+) pages: /m.exec(sum) || [])[1]) === sm.pages.length && sum.search(/^\d+ pages: /m) < sum.indexOf("\n- ") && sm.pages.every((p) => bullets.some((b) => b.includes(p.title))), bullets.length + " bullets for " + sm.pages.length + " pages");
 
     // the driver: the step as the manifest states it (its own args, its own evidence), run the way the runner runs it, then judged by the runner's own functions
     const lib = await import(pathToFileURL(path.join(here, "lib-pipeline.mjs")).href);
@@ -66,7 +66,7 @@ async function scenarios(dir, mu = null) {
     const ev = lib.evidenceState(ps || { evidence: [], outputs: [] }, { pewp }, { since: 0 });
     const dsm = fs.existsSync(path.join(pewp, "plan", "sitemap.json")) ? J(path.join(pewp, "plan", "sitemap.json")) : { pages: [] };
     const dsum = fs.existsSync(path.join(pewp, "plan", "summary.md")) ? fs.readFileSync(path.join(pewp, "plan", "summary.md"), "utf8") : "";
-    const claimed = /^(\d+) pages \(/m.exec(dsum);
+    const claimed = /^(\d+) pages: /m.exec(dsum);
     const titles = dsum.split("\n").filter((l) => /^- /.test(l));
     check("S6: the driver run of the manifest's own step ends done with plan/sitemap.json and plan/summary.md, and summary.md states N pages and N titles equal to sitemap.json", drv.status === 0 && doc.outcome === "done" && ev.state === "done" && dsm.pages.length > 0 && claimed !== null && Number(claimed[1]) === dsm.pages.length && titles.length === dsm.pages.length && dsm.pages.every((p, i) => titles[i] === "- " + p.path + ": " + p.title), JSON.stringify({ code: drv.status, outcome: doc.outcome, evidence: ev.state, pages: dsm.pages.length, claimed: claimed && claimed[1], titles: titles.length }));
     check("S6c: with site none the step is ON (needsMet) and only approve-plan depends on page-plan, so the report is never held by it", ps !== null && lib.needsMet(ps, { site: "none" }).met === true && steps.filter((s) => (s.dependsOn || []).includes("page-plan")).map((s) => s.id).join() === "approve-plan", JSON.stringify(lib.needsMet(ps || {}, { site: "none" })));
@@ -206,7 +206,7 @@ const MUTANTS = [
   { name: "page-plan dependsOn without analysis-judge", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.dependsOn = p.dependsOn.filter((d) => d !== "analysis-judge"); }, expect: [/^S1b:/] },
   { name: "site-none skips the step", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.skipWhen = ["site-none"]; }, expect: [/^S1b:/, /^S6c:/] },
   { name: "page-plan skipped so the run ends without the plan", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.skipWhen = ["site-none"]; }, expect: [/^S7: one run ends with client-copy-pdf and page-plan both done/] },
-  { name: "summary count off by one", patches: [{ file: "plan-site.mjs", from: "`${pages.length} pages (", to: "`${pages.length + 1} pages (" }], expect: [/^S2b:/, /^S6:/] },
+  { name: "summary count off by one", patches: [{ file: "plan-site.mjs", from: "`${pages.length} pages: ", to: "`${pages.length + 1} pages: " }], expect: [/^S2b:/, /^S6:/] },
   { name: "the --as-step flag ignored", patches: [{ file: "plan-site.mjs", from: 'if (args.includes("--as-step")) {', to: "if (false) {" }], expect: [/^S3:/, /^S5:/] },
   { name: "summary drops its first title", patches: [{ file: "plan-site.mjs", from: "pages.map((x) => \x60- \x24{x.path}", to: "pages.slice(1).map((x) => \x60- \x24{x.path}" }], expect: [/^S2b:/] },
   { name: "the no-site unblock line prints --target not decided yet", patches: [{ file: "plan-site.mjs", from: 'business.domain === "not decided yet" ? \x60the business', to: 'false ? \x60the business' }], expect: [/^S9/] },
