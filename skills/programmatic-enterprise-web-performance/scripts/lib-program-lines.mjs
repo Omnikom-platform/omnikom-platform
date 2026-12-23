@@ -143,6 +143,7 @@ function links(read, profile) {
     "We found no site that links to yours.", "0", "sites in the public link data." + (have ? " " + capital(have) + "." : ""));
 }
 
+const LEADS = 500;   // a word typed this often in the days read opens the report
 // words of what the business sells that no page of it holds (research.mjs writes them into bing.json); a number is always that of the very words beside it
 function words(read) {
   const file = "research/bing.json", b = read(file), rows = (key) => (Array.isArray(b?.[key]) ? b[key] : []);
@@ -151,7 +152,7 @@ function words(read) {
   const counted = (x, n) => n > 0 && x.days > 0 && x.area && x.pagesRead > 0;
   const word = rows("missingWords").map((x, i) => ({ x, i })).filter(({ x }) => x?.word && counted(x, x.impressionsWithTheWord)).sort((p, q) => q.x.impressionsWithTheWord - p.x.impressionsWithTheWord)[0];
   const absent = rows("notOnPages").map((x, i) => ({ x, i })).filter(({ x }) => x?.words && x.pagesRead > 0);
-  const phrase = absent.find(({ x }) => counted(x, x.impressions));
+  const phrase = absent.filter(({ x }) => counted(x, x.impressions)).sort((p, q) => q.x.impressions - p.x.impressions)[0];
   const at = (key, row, fields) => fields.filter((k) => row.x[k] !== undefined).map((k) => val(file, key + "[" + row.i + "]." + k, row.x[k]));
   let fact = null;
   if (word) {
@@ -168,7 +169,12 @@ function words(read) {
   if (!fact) return null;
   // the headline: a phrase with its own count, else the single word with its count
   const row = phrase || word;
-  if (!row) return front(fact, null);
+  const few = row || absent[0];
+  // under LEADS times typed (or with no count at all) the number of his pages is the proof, not the count, and the fact stands behind who comes up and the links (HEAD, 2026-12-23 8:19 AM)
+  if (!row || (phrase ? row.x.impressions : row.x.impressionsWithTheWord) < LEADS) {
+    const words = few.x.words || few.x.word, key = few.x.words ? "notOnPages" : "missingWords", own = at(key, few, [few.x.words ? "words" : "word", "pagesRead"]);
+    return { ...front({ ...fact, values: [...fact.values, ...own.filter((v) => !fact.values.some((o) => o.path === v.path))] }, 'Your website never says "' + words + '".', "0 of " + few.x.pagesRead, 'pages of your website that say "' + words + '".'), leads: false };
+  }
   const x = row.x, said = phrase ? x.words : x.word;
   const own = phrase ? at("notOnPages", row, ["words", "impressions", "days", "area", "pagesRead"]) : [];
   return front({ ...fact, values: [...fact.values, ...own.filter((v) => !fact.values.some((o) => o.path === v.path))] }, 'People type "' + said + '". Your website never says it.', about(phrase ? x.impressions : x.impressionsWithTheWord),
@@ -236,7 +242,9 @@ function twoSpellings(found, read) {
 
 // the first three that hold something, in this order
 function summary(pewp, read, profile, found) {
-  const facts = [words(read), shortWho(read), links(read, profile), services(read), phone(pewp, read), pagesShort(read), twoSpellings(found, read)].filter(Boolean);
+  const typed = words(read), late = typed?.leads === false;
+  if (typed) delete typed.leads;
+  const facts = [late ? null : typed, shortWho(read), links(read, profile), late ? typed : null, services(read), phone(pewp, read), pagesShort(read), twoSpellings(found, read)].filter(Boolean);
   return facts.length ? facts.slice(0, 3) : null;
 }
 
