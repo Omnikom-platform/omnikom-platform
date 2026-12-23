@@ -17,9 +17,10 @@ import path from "node:path";
 import { isMain } from "./lib-main.mjs";
 import { locate } from "./state.mjs";
 import { parsePath, walk } from "./client-copy-data.mjs";
-import { SITE_REPORT, SITE_REPORT_PATH, siteGathered } from "./analysis-shape.mjs";
+import { SITE_REPORT, SITE_REPORT_PATH, OWN_PAGES, SITE_CAUSES, siteGathered } from "./analysis-shape.mjs";
 import { buildPlaces, writePlaces, printPlace, clientOf, slotProblem, saidProblem, slotWord, isPageWording, readLine, countLine } from "./lib-read-area.mjs";
 
+const SHORT_COUNTS = "business-read/evidence.json";
 const SAFE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/;
 const MAX_TEXT = 200;
 const KNOWN_ABOVE = /^\.\.\/(snapshots\/[A-Za-z0-9_][A-Za-z0-9._-]*\/_site\.json|work\/checker\/\.checks\/causes\.json)$/, isKnownAbove = (rel) => KNOWN_ABOVE.test(String(rel));   // the only two places above .pewp a profile lists and a slot may use (the same line is in client-profile.mjs; test-client-profile.mjs case 16 pins both)
@@ -33,7 +34,7 @@ export function outputsOf(profile) {
   const outs = [];
   for (const st of Array.isArray(profile?.stations) ? profile.stations : []) for (const sp of Array.isArray(st?.steps) ? st.steps : []) for (const out of Array.isArray(sp?.outputs) ? sp.outputs : []) if (typeof out === "string") outs.push({ step: sp.id, out, gathered: sp.bucket === "gathered", state: sp.state });
   for (const st of Array.isArray(profile?.stations) ? profile.stations : []) for (const sp of Array.isArray(st?.steps) ? st.steps : []) for (const f of Array.isArray(sp?.jsonFiles) ? sp.jsonFiles : []) if (typeof f === "string" && isKnownAbove(f)) outs.push({ step: sp.id, out: f, gathered: sp.bucket === "gathered", state: sp.state });
-  if (siteGathered(profile)) outs.push({ step: "report-live", out: SITE_REPORT, gathered: true, state: "RUN" });
+  if (siteGathered(profile)) outs.push({ step: "report-live", out: SITE_REPORT, gathered: true, state: "RUN" }, { step: "own-pages", out: OWN_PAGES, gathered: true, state: "RUN" }, { step: "site-causes", out: SITE_CAUSES, gathered: true, state: "RUN" });
   return outs;
 }
 
@@ -56,7 +57,11 @@ function fileCheck(file, outs) {
 // REPORT-ONE-PASS 6: a value as a person reads it. A time in milliseconds is printed in seconds, a web address as the site's name (and its page); every other value as it is.
 const MS_KEY = /Ms$/, TIME_KEY = /^(lcp|fcp|inp|ttfb|tbt|speedIndex)(?![a-z])/, NO_TIME = /(good|poor|improvement|share|score|pct|percent|count|ratio|rating|pages|runs)$/i;
 const RATIO_KEY = /^(ctr|citedShare|ourNameMentionedShare|share3)$/;   // our own files hold these as a part of one
+// OWN-NUMBERS: how near a search's buyer is to buying, in words; it is our own judgement, and says so
+const JUDGED = { now: "ready to buy", later: "still comparing", choosing: "still comparing", learning: "still comparing" };
 export function printedForm(value, segs = []) {
+  const last = segs[segs.length - 1]?.key, near = last === "near" || (last === "value" && segs[segs.length - 2]?.key === "near");
+  if (near && Object.hasOwn(JUDGED, value)) return JUDGED[value] + " (our judgement)";
   const n = Number(value), keys = segs.slice(-2).map((s) => String(s.key ?? ""));
   if (value.trim() !== "" && Number.isFinite(n) && n >= 0) {
     // a name with "Ms" says its unit; a bare measure (lcpWorst) is held in milliseconds too, and a small number under it is a score or a count
@@ -129,6 +134,7 @@ export function checkAnalysis({ pewp, profile, analysis }) {
       if (p === "") { slotBad("the path is empty"); continue; }
       const fc = fileCheck(file, outs);
       if (fc.error) { slotBad(fc.error); continue; }
+      if (file === SHORT_COUNTS && /(^|\.)words$/.test(p)) { slotBad("its word counts are of a shortened text: the words of the business's own pages stand in " + OWN_PAGES); continue; }
       if (file === SITE_REPORT && !SITE_REPORT_PATH.test(p)) { slotBad("of report.json only the facts of the site may be used (questions[0].facts)"); continue; }
       const v = valueOf(pewp, file, p, cache);
       if (v.error) { slotBad(v.error); continue; }

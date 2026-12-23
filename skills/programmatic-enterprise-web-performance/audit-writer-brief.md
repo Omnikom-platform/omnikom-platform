@@ -60,6 +60,9 @@ The places of the business that may be said, each with the words the program pri
 - Never print the same number twice in one line or one card, and never two numbers for one thing.
 - A part about rivals names each rival it speaks of; with no rival to name, leave the part out.
 - Say what was found, never what was looked at. A zero is never a "have" card.
+- "numbers" holds the business's own numbers only: the searches it comes up in, the sites that link to it, its own pages, its phone test. A rival's number or a general search count is refused there.
+- The words on the business's own pages come from research/own-pages.json alone. A zero of faults is said as its strength with its total (its "strengths"), never as "0 pages".
+- Only the home page was timed: say "your home page", never that the site or its pages are fast or slow.
 
 ## The shape of your answer
 One JSON object with exactly these keys: business, verdict, numbers, have, back, sections, plan, charts. A key outside the list, a wrong type or a count outside the bounds is refused with the JSON path.

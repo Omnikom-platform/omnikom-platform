@@ -66,6 +66,8 @@ const slash = (p) => String(p).replace(/\\/g, "/");
 
 // report.json is the report station's own file (never gathered as a topic): its first question holds the facts of the site (the AI robots shut out, wrong page addresses, missing descriptions),
 // so those are site evidence when the site was gathered; nothing else in it may be pointed to (it holds research estimates and ranks)
+// the two files the writer's step makes from the raw pages (lib-own-facts.mjs, lib-site-causes.mjs): site evidence like the facts below
+export const OWN_PAGES = "research/own-pages.json", SITE_CAUSES = "site-causes.json";
 export const SITE_REPORT = "report.json", SITE_REPORT_PATH = /^questions\[0\]\.facts\./;
 export const siteGathered = (profile) => (Array.isArray(profile?.stations) ? profile.stations : []).some((st) => st?.id === "site" && (Array.isArray(st.steps) ? st.steps : []).some((sp) => sp?.bucket === "gathered"));
 
@@ -90,7 +92,7 @@ export function fileTopicsOf(profile) {
 export const writerTopicsOf = (profile) => {
   const map = fileTopicsOf(profile);
   if (map[RATINGS_FILE]) map[RATINGS_FILE] = ["reviews", ...map[RATINGS_FILE]];
-  return { ...map, ...(siteGathered(profile) ? { [SITE_REPORT]: ["site"] } : {}) };
+  return { ...map, ...(siteGathered(profile) ? { [SITE_REPORT]: ["site"], [OWN_PAGES]: ["site"], [SITE_CAUSES]: ["site"] } : {}) };
 };
 
 /** The fixes' own check: every row names its evidence (a list of topics, not empty, every one a topic). Returns the first problem as a text, or "". */

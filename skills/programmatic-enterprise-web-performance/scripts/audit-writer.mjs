@@ -23,8 +23,9 @@ import { isMain } from "./lib-main.mjs";
 import { ask as askModel, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { locate } from "./state.mjs";
-import { TOPICS, minSectionsFor, WRITER_MAX_SECTIONS, PLAIN_TOPIC, SITE_REPORT, siteGathered, writerTopicsOf, fixesProblem } from "./analysis-shape.mjs";
-import { checkWriter, reportTopics, MIN_REPORT_PAGES, MAX_REPORT_PAGES, FIXED_PAGES } from "./lib-writer-check.mjs";
+import { TOPICS, minSectionsFor, WRITER_MAX_SECTIONS, PLAIN_TOPIC, SITE_REPORT, OWN_PAGES, siteGathered, writerTopicsOf, fixesProblem } from "./analysis-shape.mjs";
+import { writeOwnPages, SHORT_COUNTS } from "./lib-own-facts.mjs";
+import { checkWriter, standOwn, reportTopics, MIN_REPORT_PAGES, MAX_REPORT_PAGES, FIXED_PAGES } from "./lib-writer-check.mjs";
 import { CHART_KINDS } from "./client-copy-charts.mjs";
 import { buildPlaces, writePlaces, placeLines, mapPoints } from "./lib-read-area.mjs";
 import { freeSentences, readerPrompt, readReply, flagged, noteInternal, noteLeft, readStamp } from "./lib-second-reader.mjs";
@@ -46,7 +47,7 @@ const stationsGathered = (profile) => (Array.isArray(profile?.stations) ? profil
 function filesOf(profile) {
   const seen = new Set(), out = [];
   for (const st of Array.isArray(profile?.stations) ? profile.stations : []) for (const sp of Array.isArray(st?.steps) ? st.steps : []) {
-    if (sp.bucket === "gathered") for (const f of Array.isArray(sp.jsonFiles) ? sp.jsonFiles : []) if (typeof f === "string" && /\.json$/i.test(f) && !seen.has(f)) { seen.add(f); out.push("- " + f + " (step " + sp.id + ")"); }
+    if (sp.bucket === "gathered") for (const f of Array.isArray(sp.jsonFiles) ? sp.jsonFiles : []) if (typeof f === "string" && /\.json$/i.test(f) && f !== SHORT_COUNTS && !seen.has(f)) { seen.add(f); out.push("- " + f + " (step " + sp.id + ")"); }
   }
   return out;
 }
@@ -124,6 +125,8 @@ export async function write(io, argv) {
   const fixIds = fixes.map((f) => f.id), fixEvidence = Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics = writerTopicsOf(profile);
   writePlaces(pewp, places);   // research/places.json for the run, and the internal sheet of what was left out
   const siteFacts = siteGathered(profile) && fs.existsSync(path.join(pewp, SITE_REPORT)) ? ["- " + SITE_REPORT + " (the facts of the site, questions[0].facts and nothing else of this file: aiCrawlersBlocked, pagesWithoutCanonical, pagesWithoutDescription and the like)"] : [];
+  // the business's own pages, counted from the raw pages like the rivals' (OWN-NUMBERS)
+  if (siteGathered(profile) && writeOwnPages(pewp)) siteFacts.push("- " + OWN_PAGES + " (the words on each of the business's own pages, counted like the rivals': rows[i].path and rows[i].words, pagesRead, strengths: the only word counts of the business's own pages)");
   const prompt = fill(io.brief(), io.playbook(), pewp, [...filesOf(profile), ...siteFacts], topicStations, fixes, chartKinds, placeLines(places));
   const opts = { model, effort, ...WRITER_ASK, cwd: pewp, addDirs: [pewp], timeoutMs: Math.round(minutes * 60_000) };
   const failed = (reason) => { outcome = "failed"; finish(); return blocked("the model did not answer (" + reason + ")", 'run it again; if it repeats, run "claude --version" in a terminal'); };
@@ -161,6 +164,9 @@ export async function write(io, argv) {
       l = { object: lastRead };
     }
     let c = checkWriter({ pewp, profile, answer: l.object, fixIds, fixEvidence, fileTopics, gatheredStations });
+    // the last ask and none of its numbers stands: the code's own numbers of this business (OWN-NUMBERS)
+    const own = c.lines.length && gateRefused + 1 >= MAX_ASKS ? standOwn({ pewp, profile, answer: l.object, lines: c.lines }) : null;
+    if (own) { l.object = own; c = checkWriter({ pewp, profile, answer: own, fixIds, fixEvidence, fileTopics, gatheredStations }); }
     if (c.lines.length) {
       refusals.push(c.lines); gateRefused++;
       // the last ask: the places the gate refuses are taken out like the second reader's, and what is left meets the same gate again (the untouched run of 2026-12-23: one lede cost a whole report)

@@ -12,6 +12,7 @@ import { checkAnalysis } from "./analysis-check.mjs";
 import { gapWord } from "./client-copy-gates.mjs";
 import { buildPlaces, mapPoints } from "./lib-read-area.mjs";
 import { CHART_KINDS as CHART_TOPIC } from "./client-copy-charts.mjs";
+import { notOwnLines, ownCards, truthOwnLines } from "./lib-own-facts.mjs";
 
 const EXCUSE = /\b(?:no data|we have no\b|(?:not enough|too little|insufficient|missing|limited) data|data (?:is|are|was|were) (?:missing|limited|not)|not (?:yet )?(?:gathered|measured|checked|collected|available|analy[sz]ed|assessed)|(?:(?:could|did|can)(?: not|n't)|cannot) (?:be )?(?:check(?:ed)?|measure(?:d)?|gather(?:ed)?|collect(?:ed)?|verif(?:y|ied)|access(?:ed)?)|(?:was|were) (?:unable|not able) to|we do(?: not|n't) have|unavailable)\b/i;
 export const MIN_REPORT_PAGES = 5, MAX_REPORT_PAGES = 8, FIXED_PAGES = 4;   // the cover, the summary, the plan and the pipeline page are fixed
@@ -113,6 +114,14 @@ export function truthLines({ pewp, answer }) {
   return out;
 }
 
+// OWN-NUMBERS: none of the model's numbers stands (a rival's, or refused for any other reason): the code's cards of the business's own numbers take their place
+export function standOwn({ pewp, profile, answer, lines }) {
+  const numbers = Array.isArray(answer?.numbers) ? answer.numbers : [];
+  if (!numbers.length || !numbers.every((_, i) => lines.some((l) => l.includes("$.numbers[" + i + "]")))) return null;
+  const cards = ownCards(pewp).filter((c) => !checkAnalysis({ pewp, profile, analysis: { numbers: [c] } }).problems.length).slice(0, 3);
+  return cards.length ? { ...answer, numbers: cards } : null;
+}
+
 export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = null, fileTopics = null, gatheredStations = [] }) {
   const lines = [], say = (at, what) => { const l = at + ": " + what; if (!lines.includes(l)) lines.push(l); };
   if (!isObj(answer)) return { lines: ["$: the answer is not a JSON object"], checked: null, rows: [], pages: 0 };
@@ -179,7 +188,7 @@ export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = 
     });
   }
 
-  for (const l of truthLines({ pewp, answer })) if (!lines.includes(l)) lines.push(l);
+  for (const l of [...truthLines({ pewp, answer }), ...notOwnLines(pewp, answer), ...truthOwnLines(pewp, answer)]) if (!lines.includes(l)) lines.push(l);
 
   // T1, T3, T5: every pointer resolves, no digit outside one
   const r = checkAnalysis({ pewp, profile, analysis: answer });
