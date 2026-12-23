@@ -1,4 +1,5 @@
-// Usage: node test-audit-writer.mjs [--scripts <dir>] [--quiet] [--mutants] [--only <id>]
+// Usage: node test-audit-writer.mjs [--scripts <dir>] [--quiet] [--mutants] [--only <id>] [--case <ids>]
+// --case "4,R11,E2": those cases alone (the word before the colon of each name, without "case").
 // Test of audit-writer.mjs (the Claude writing step of the client copy, playbook audit-writer-playbook.md) and lib-writer-check.mjs, on TWO INVENTED fixtures with
 // different data: A holds every kind of source; B holds three and its site and map sections are dropped (those steps were not gathered). A fake model (io.ask)
 // hands back queued answers; no Claude call, no network. Pinned: 5 to 8 pages; no gap word; every claim holds a pointer that resolves (T1 to T5); the four charts only
@@ -44,7 +45,16 @@ if (A.includes("--mutants")) {
     { id: "rp-a-a-cut-off-reply-is-used", file: "audit-writer.mjs", from: '(!rr.kind || rr.kind === "ok") && rr.exitCode', to: "rr.exitCode", red: "case R10:" },
     { id: "rp-a-not-sure-passes", file: "lib-second-reader.mjs", from: 'reply[i].standing === "no" && reply', to: 'reply[i].standing !== "yes" && reply', red: "case R14:" },
     { id: "rp-a-another-language-passes", file: "lib-second-reader.mjs", from: ' && reply[i].english === "yes" ?', to: " ?", red: "case R4:" },
-    { id: "rp-a-never-held-after-the-second-time", file: "audit-writer.mjs", from: "if (reader.returns >= READER_RETURNS) {", to: "if (false) {", red: "case R3:" },
+    { id: "rp-a-never-held-after-the-second-time", file: "audit-writer.mjs", from: "if (reader.returns >= READER_RETURNS || gateRefused >= MAX_ASKS) {", to: "if (false) {", red: "case R3:" },
+    // writer-cases: the cut of the last ask (cutRefused, takeOut)
+    { id: "cut-lost-section-keeps-its-plan-row", file: "audit-writer.mjs", from: "const more = cutRefused(cut.answer, cc.lines,", to: "const more = null && cutRefused(cut.answer, cc.lines,", red: "case K6:" },
+    { id: "unreadable-first-costs-an-ask", file: "audit-writer.mjs", from: "if (!unreadable++) continue;", to: "unreadable++;", red: "case U1:" },
+    { id: "words-around-json-not-read", file: "audit-writer.mjs", from: 'const a = t.indexOf("{"), b = t.lastIndexOf("}");', to: 'const a = -1, b = -1;', red: "case U2:" },
+    { id: "cut-line-twice-on-a-page", file: "lib-take-out.mjs", from: "const free = (v) => !a.sections.some(", to: "const free = (v) => ![].some(", red: "case K2:" },
+    { id: "cut-verdict-is-a-rivals", file: "lib-take-out.mjs", from: "strongest, (x) => /\\byou(r)?\\b/i.test(x)) || place", to: "strongest) || place", red: "case K4:" },
+    { id: "cut-never-made", file: "audit-writer.mjs", from: "const cut = gateRefused < MAX_ASKS ? null : cutRefused(", to: "const cut = true ? null : cutRefused(", red: "case 4:" },
+    { id: "cut-answer-not-kept", file: "audit-writer.mjs", from: "l.object = cut.answer; c = cut.checked;", to: "c = cut.checked;", red: "case 4:" },
+    { id: "cut-report-lost-at-the-reader", file: "audit-writer.mjs", from: "|| gateRefused >= MAX_ASKS) {", to: ") {", red: "case K3:" },
     { id: "rp-a-chart-bars-not-sent", file: "lib-second-reader.mjs", from: "if (it?.label !== undefined) say(", to: "if (false) say(", red: "case R8:" },
     { id: "rp-a-table-rows-not-sent", file: "lib-second-reader.mjs", from: "list(s.table.rows).forEach(", to: "[].forEach(", red: "case R8:" },
     { id: "rp-a-sentence-not-quoted", file: "lib-second-reader.mjs", from: 's.n + ". " + JSON.stringify(s.text)', to: 's.n + ". " + s.text', red: "case R9:" },
@@ -191,10 +201,27 @@ const verdicts = (prompt, said = {}) => cli(readSentences(prompt).map(({ n, text
 const fake = (queue, reader = null) => { const calls = [], reads = [], lines = [], q = [...queue]; return { calls, reads, lines, io: { log: (l) => lines.push(String(l)), now: () => Date.now(), brief: () => fs.readFileSync(path.join(skill, "audit-writer-brief.md"), "utf8"), playbook: () => fs.readFileSync(path.join(skill, "audit-writer-playbook.md"), "utf8"), fixes: () => FIXES, ask: async (o) => { if (o.prompt.startsWith("SECOND READER")) { reads.push(o); return reader ? reader(o, reads.length) : verdicts(o.prompt); } calls.push(o); return q.length ? cli(q.shift()) : cli("no queued answer"); } } }; };
 const go = async (m, queue, reader) => { const f = fake(queue, reader); let code; try { code = await W.write(f.io, [m.key, "--cwd", tmp]); } catch (e) { code = "threw " + e.message; } return { ...f, code }; };
 const rd = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
-const run = async (name, fn) => { let r; try { r = await fn(); } catch (e) { r = [false, e.stack || String(e)]; } check(name, r[0], r[1]); };
+const WANTED = A.includes("--case") ? A[A.indexOf("--case") + 1].split(",") : null;
+const run = async (name, fn) => { if (WANTED && !WANTED.some((id) => name.startsWith("case " + id + ":"))) return; let r; try { r = await fn(); } catch (e) { r = [false, e.stack || String(e)]; } check(name, r[0], r[1]); };
 const out = (m) => ({ w: path.join(m.pewp, "writer.json"), sheet: path.join(m.pewp, "writer.sheet.json"), run: path.join(m.pewp, "writer", "run.json"), refused: path.join(m.pewp, "writer", "refused.txt") });
 const texts = (o) => { const r = []; (function v(x) { if (typeof x === "string") r.push(x); else if (Array.isArray(x)) x.forEach(v); else if (x && typeof x === "object") Object.values(x).forEach(v); })(o); return r; };
 
+const copyHtml = (m) => { const outDir = path.join(m.pewp, "client-copy"), c = spawnSync(process.execPath, [path.join(dir, "analysis-copy.mjs"), m.key, "--pewp", m.pewp, "--out", outDir, "--book", BOOK], { encoding: "utf8", timeout: 120000, cwd: tmp }); const h = fs.existsSync(outDir) ? fs.readdirSync(outDir).find((f) => f.endsWith(".html")) : null; return { code: c.status, said: String(c.stdout) + String(c.stderr), html: h ? fs.readFileSync(path.join(outDir, h), "utf8") : "" }; };
+const dated = (m) => { const pf = path.join(m.pewp, "profile.json"); wj(pf, { ...rd(pf), generatedAt: "2026-12-01T10:00:00Z" }); return m; };
+// The rule since the untouched run of 2026-12-23 (one lede cost a whole report): on the last ask the place the gate refuses is taken out and the report goes on.
+// A fault given twice: exit 0, the gate's own line for it in run.json, and writer.json, writer.answer.json and the printed copy hold nothing of it.
+const cutFault = async (data, kinds, good, edit, line, gone) => {
+  const m = dated(mk(data, kinds)), a = clone(good); edit(a);
+  const r = await go(m, [a, a]), o = out(m), bad = [], said = (rd(o.run)?.refusals || []).flat();
+  if (r.code !== 0) bad.push("exit " + r.code + " refusals " + JSON.stringify(said).slice(0, 900) + " " + r.lines.join(" / "));
+  if (r.calls.length !== 2) bad.push("asks " + r.calls.length);
+  if (!said.some((l) => line.test(l))) bad.push("run.json has no line " + line + ": " + JSON.stringify(said).slice(0, 200));
+  const c = r.code === 0 ? copyHtml(m) : { code: null, said: "", html: "" };
+  if (r.code === 0 && (c.code !== 0 || !c.html)) bad.push("copy exit " + c.code + " " + c.said.slice(0, 200));
+  const answer = path.join(m.pewp, "writer.answer.json"), held = { "writer.json": JSON.stringify(rd(o.w)), "writer.answer.json": JSON.stringify(rd(answer)), "the copy": c.html };
+  for (const [where, text] of Object.entries(held)) for (const g of gone) if (String(text).includes(g)) bad.push(where + " holds " + g);
+  return { bad, w: rd(o.w), r, m };
+};
 if (!W.write) { check("case 1: the writer step exists (audit-writer.mjs exports write)", false, "audit-writer.mjs: " + (W.error ? String(W.error.message).slice(0, 200) : "no write")); }
 else {
 await run("case 1: FIXTURE A (every kind of source): the answer is written and checked; 5 to 8 pages; no gap word; the three charts (no map chart: the list of places holds no map point); every pointer resolved to its value; every value has a sheet row", async () => {
@@ -235,36 +262,32 @@ await run("case 3: A CHART ONLY WHEN ITS DATA EXISTS: in fixture B a map chart (
   if (!/there is no section about rivals/.test(rf3)) bad.push("a chart with no section of its kind: refused.txt has not its own line: " + rf3.slice(0, 160));   // the line of THIS rule: the fixture breaks other rules too (the floor), so exit 3 alone proves nothing
   return [bad.length === 0, bad.join(" | ")];
 });
-await run("case 4: EVERY CLAIM HOLDS A POINTER: a point, a lede, a reason or a back line with no pointer is refused twice and the step is BLOCKED (exit 3) with refused.txt and no writer.json", async () => {
-  const bad = [];
-  for (const [name, edit] of [["point", (a) => { a.sections[0].points.push("Search engines like pages with more text."); }], ["lede", (a) => { a.sections[0].lede = "Buyers search for what you sell and find your rivals first."; }], ["back", (a) => { a.back.push("Your site is hard to use on a phone."); }], ["why", (a) => { a.plan[0].why = "Your map listing needs more reviews."; }]]) {
-    const m = mk(DATA_A, FA), a = clone(GOOD_A); edit(a);
-    const r = await go(m, [a, a]), o = out(m);
-    if (r.code !== 3) bad.push(name + ": exit " + r.code);
-    if (rd(o.w) && rd(o.w).sections) bad.push(name + ": writer.json holds an answer");
-    const rf = fs.existsSync(o.refused) ? fs.readFileSync(o.refused, "utf8") : "";
-    if (!/no pointer/.test(rf)) bad.push(name + ": refused.txt says " + rf.slice(0, 100));
-    if (r.calls.length !== 2) bad.push(name + ": asks " + r.calls.length);
+await run("case 4: EVERY CLAIM HOLDS A POINTER: a point, a lede, a reason or a back line with no pointer is refused by its line, taken out on the last ask, and printed nowhere", async () => {
+  const bad = [], why = "You have " + S("local/map.json", "reviews") + " reviews on your map listing.";
+  const two = clone(GOOD_A); two.plan.push({ fix: FIXES.find((f) => f.id !== fixFor("local") && f.evidence.includes("demand")).id, why: "Buyers search for " + S("research/demand.json", "rows[0].product") + " " + S("research/demand.json", "rows[0].searches") + " times in a month." });
+  for (const [name, at, text, good] of [["point", "$.sections[0].points[5]", "Search engines like pages with more text.", GOOD_A], ["lede", "$.sections[0].lede", "Buyers search for what you sell and find your rivals first.", GOOD_A], ["back", "$.back[1]", "Your site is hard to use on a phone.", GOOD_A], ["why", "$.plan[0].why", "Your map listing needs more reviews.", two]]) {
+    const edit = (a) => { if (name === "point") a.sections[0].points[5] = text; else if (name === "lede") a.sections[0].lede = text; else if (name === "back") a.back.push(text); else a.plan[0].why = text; };
+    const x = await cutFault(DATA_A, FA, good, edit, new RegExp(at.replace(/[$.[\]]/g, "\\$&") + ": .*no pointer"), [text]);
+    bad.push(...x.bad.map((b) => name + ": " + b));
+    if (name === "why" && x.w?.plan?.length !== 1) bad.push("why: plan rows " + x.w?.plan?.length);
   }
   return [bad.length === 0, bad.join(" | ")];
 });
-await run("case 5: NO GAP WORD: pending, not run, a status word in capitals or a code word in a claim is refused", async () => {
+await run("case 5: NO GAP WORD: pending, not run, a status word in capitals or a code word in a claim is refused by its line, taken out and printed nowhere", async () => {
   const bad = [];
   for (const w of ["pending", "not run", "BLOCKED", "wordsSent"]) {
-    const m = mk(DATA_A, FA), a = clone(GOOD_A); a.sections[0].points.push("The check is " + w + " for " + S("research/site.json", "words") + " words.");
-    const r = await go(m, [a, a]);
-    if (r.code !== 3) bad.push(w + ": exit " + r.code);
-    const rf = fs.existsSync(out(m).refused) ? fs.readFileSync(out(m).refused, "utf8") : "";
-    if (!rf.includes('the word "')) bad.push(w + ": refused.txt has no gap word line: " + rf.slice(0, 160));   // a 7th point also breaks the most points a section holds: exit 3 alone proves nothing
+    const x = await cutFault(DATA_A, FA, GOOD_A, (a) => { a.sections[0].points[5] = "The check is " + w + " for " + S("research/site.json", "words") + " words."; }, /\$\.sections\[0\]\.points\[5\]: the word "/, ["The check is"]);
+    bad.push(...x.bad.map((b) => w + ": " + b));
   }
   return [bad.length === 0, bad.join(" | ")];
 });
-await run("case 6: A CHART VALUE IS A POINTER: a typed number or a typed label in a chart is refused; so is a chart value that points at a list", async () => {
-  const bad = [];
-  for (const [name, edit] of [["typed value", (a) => { a.charts[2].items[0].value = "880"; }], ["typed label", (a) => { a.charts[2].items[0].label = "boiler repair"; }], ["number as number", (a) => { a.charts[2].items[0].value = 880; }], ["list", (a) => { a.charts[2].items[0].value = S("research/demand.json", "rows"); }], ["one item", (a) => { a.charts[2].items = a.charts[2].items.slice(0, 1); }], ["kind twice", (a) => { a.charts.push(clone(a.charts[2])); }], ["unknown kind", (a) => { a.charts[2].kind = "photo"; }]]) {
-    const m = mk(DATA_A, FA), a = clone(GOOD_A); edit(a);
-    const r = await go(m, [a, a]);
-    if (r.code !== 3) bad.push(name + ": exit " + r.code);
+await run("case 6: A CHART VALUE IS A POINTER: a typed number or a typed label in a chart is refused; so is a chart value that points at a list; the chart is taken out, the others stand", async () => {
+  const bad = [], two = ["rivals", "demand"];
+  for (const [name, edit, gone, kinds] of [["typed value", (a) => { a.charts[2].items[0].value = "8807"; }, ["8807"], two], ["typed label", (a) => { a.charts[2].items[0].label = "attic lining"; }, ["attic lining"], two], ["number as number", (a) => { a.charts[2].items[0].value = 8807; }, ["8807"], two], ["list", (a) => { a.charts[2].items[0].value = S("research/demand.json", "rows"); }, [chartAi.title], two], ["one item", (a) => { a.charts[2].items = a.charts[2].items.slice(0, 1); }, [chartAi.title], two], ["kind twice", (a) => { a.charts.push({ ...clone(a.charts[2]), title: "The same answers drawn again" }); }, ["drawn again"], [...two, "ai"]], ["unknown kind", (a) => { a.charts[2].kind = "photo"; }, [chartAi.title, "photo"], two]]) {
+    const x = await cutFault(DATA_A, FA, GOOD_A, edit, /^(shape: )?\$\.charts\[\d\]/, gone);
+    bad.push(...x.bad.map((b) => name + ": " + b));
+    const got = (x.w?.charts || []).map((c) => c.kind);
+    if (JSON.stringify(got) !== JSON.stringify(kinds)) bad.push(name + ": charts " + JSON.stringify(got));
   }
   return [bad.length === 0, bad.join(" | ")];
 });
@@ -280,12 +303,11 @@ await run("case 7: PAGES: the report is 4 fixed pages and the analysis pages, 5 
   if (!JSON.stringify(lines.lines || lines).includes("pages")) bad.push("no page line: " + JSON.stringify(lines).slice(0, 200));
   return [bad.length === 0, bad.join(" | ")];
 });
-await run("case 8: THE TRACE (T1, T3, T5): a pointer to a file of a step that was not gathered, to a missing path, or to a list; a typed digit; a number in words are refused", async () => {
+await run("case 8: THE TRACE (T1, T3, T5): a pointer to a file of a step that was not gathered, to a missing path, or to a list; a typed digit; a number in words are refused by their lines and printed nowhere", async () => {
   const bad = [];
-  for (const [name, edit] of [["not gathered", (a) => { a.back = ["Your home page has " + S("research/site.json", "words") + " words."]; }], ["missing", (a) => { a.back = ["You have " + S("local/map.json", "nothing") + " reviews."]; }], ["list", (a) => { a.back = ["You have " + S("approved/rivals.json", "rows") + " rivals."]; }], ["digit", (a) => { a.back = ["You have 5 rivals and " + S("approved/rivals.json", "rows[0].name") + " leads."]; }], ["number word", (a) => { a.back = ["You have three rivals and " + S("approved/rivals.json", "rows[0].name") + " leads."]; }]]) {
-    const m = mk(DATA_B, FB), a = clone(GOOD_B); edit(a);
-    const r = await go(m, [a, a]);
-    if (r.code !== 3) bad.push(name + ": exit " + r.code);
+  for (const [name, text, line, gone] of [["not gathered", "Your home page has " + S("research/site.json", "words") + " words.", /not gathered/, ["Your home page has", "research/site.json"]], ["missing", "You have " + S("local/map.json", "nothing") + " reviews.", /nothing/, ["You have", "#nothing"]], ["list", "You have " + S("approved/rivals.json", "rows") + " rivals.", /rows/, ["You have"]], ["digit", "You have 5 rivals and " + S("approved/rivals.json", "rows[0].name") + " leads.", /digit/, ["5 rivals"]], ["number word", "You have three rivals and " + S("approved/rivals.json", "rows[0].name") + " leads.", /three/, ["three rivals"]]]) {
+    const x = await cutFault(DATA_B, FB, GOOD_B, (a) => { a.back = [text]; }, new RegExp("\\$\\.back\\[0\\].*" + line.source, "i"), gone);
+    bad.push(...x.bad.map((b) => name + ": " + b));
   }
   return [bad.length === 0, bad.join(" | ")];
 });
@@ -450,8 +472,6 @@ await run("case 20: THE LIMIT IS COUNTED AS WRITTEN: in the prompt, the lede fie
 
 // ---- REPORT-ONE-PASS j, k, l: the second reader of the free sentences (recorded answers, no model)
 const R = await imp("lib-second-reader.mjs");
-const copyHtml = (m) => { const outDir = path.join(m.pewp, "client-copy"), c = spawnSync(process.execPath, [path.join(dir, "analysis-copy.mjs"), m.key, "--pewp", m.pewp, "--out", outDir, "--book", BOOK], { encoding: "utf8", timeout: 120000, cwd: tmp }); const h = fs.existsSync(outDir) ? fs.readdirSync(outDir).find((f) => f.endsWith(".html")) : null; return { code: c.status, said: String(c.stdout) + String(c.stderr), html: h ? fs.readFileSync(path.join(outDir, h), "utf8") : "" }; };
-const dated = (m) => { const pf = path.join(m.pewp, "profile.json"); wj(pf, { ...rd(pf), generatedAt: "2026-12-01T10:00:00Z" }); return m; };
 const intMd = (m) => { try { return fs.readFileSync(path.join(m.pewp, "internal", "not-gathered.md"), "utf8"); } catch { return ""; } };
 const withMd = (m) => { const f = path.join(m.pewp, "internal", "not-gathered.md"); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, "INTERNAL: never shown to a client\nsite | s-site | NOT RUN | not asked | not ruled\n"); return m; };
 const spanish = () => { const g = clone(GOOD_B); g.sections[2].points[0] = "Usted aparece antes que " + S("approved/rivals.json", "rows[0].name") + "."; return g; };
@@ -585,10 +605,16 @@ await run("case R14: 'not sure' alone, in English, goes back to the writer too",
   const m = mk(DATA_B, FB), r = await go(m, [found(), GOOD_B], (o) => verdicts(o.prompt, { "your site is there": { standing: "not sure" } }));
   return [r.code === 0 && r.calls.length === 2 && r.reads.length === 2 && !JSON.stringify(rd(out(m).w)).includes("your site is there"), "exit " + r.code + " writer asks " + r.calls.length + " " + r.lines.join(" / ")];
 });
-await run("case R11: the second writing goes through the number gate again before the reader: a digit in it is refused", async () => {
+await run("case R11: the second writing goes through the number gate again before the reader: a digit in it is refused, taken out, and never read or printed", async () => {
   const digit = clone(GOOD_B); digit.verdict = "Buyers who search for bread find 7 of your rivals.";
-  const m = mk(DATA_B, FB), r = await go(m, [found(), digit, digit], (o) => verdicts(o.prompt, FOUND));
-  return [r.code === 3 && r.calls.length === 3 && r.reads.length === 1 && JSON.stringify(rd(out(m).w)) === "{}" && intMd(m).includes("your site is there"), "exit " + r.code + " writer asks " + r.calls.length + " reader asks " + r.reads.length + " " + r.lines.join(" / ")];
+  const m = withMd(dated(mk(DATA_B, FB))), r = await go(m, [found(), digit, digit], (o) => verdicts(o.prompt, FOUND)), bad = [];
+  if (r.code !== 0 || r.calls.length !== 3 || r.reads.length !== 2) return [false, "exit " + r.code + " writer asks " + r.calls.length + " reader asks " + r.reads.length + " " + r.lines.join(" / ")];
+  const said = (rd(out(m).run)?.refusals || []).flat(), c = copyHtml(m), answer = JSON.stringify(rd(path.join(m.pewp, "writer.answer.json")));
+  if (!said.some((l) => /\$\.verdict: .*digit/i.test(l))) bad.push("no verdict line: " + JSON.stringify(said).slice(0, 200));
+  for (const [where, text] of [["the reader's second question", r.reads[1].prompt], ["writer.json", written(m)], ["writer.answer.json", answer], ["the copy", c.html]]) if (text.includes("7 of your rivals") || text.includes("your site is there")) bad.push(where + " holds a refused sentence");
+  if (c.code !== 0 || !c.html) bad.push("copy exit " + c.code + " " + c.said.slice(0, 200));
+  if (!intMd(m).includes("your site is there")) bad.push("internal sheet does not show the reader's doubt");
+  return [bad.length === 0, bad.join(" | ")];
 });
 await run("case R12: a held report leaves nothing to send: the older html, pdf and numbers sheet of the run leave client-copy/, and the copy step prints nothing", async () => {
   const m = dated(mk(DATA_B, FB)), cc = path.join(m.pewp, "client-copy"), bad = [];
@@ -696,13 +722,11 @@ await run("case E1: a gathered step that saved nothing (an empty search file, a 
   if (!/nothing was gathered at the station search/.test(fs.existsSync(out(m2).refused) ? fs.readFileSync(out(m2).refused, "utf8") : "")) bad.push("a section about the empty source is not refused");
   return [bad.length === 0, bad.join(" | ")];
 });
-await run("case E2: no excuse in the report: a sentence that says what we did not check, measure or find data for is refused by its own line", async () => {
+await run("case E2: no excuse in the report: a sentence that says what we did not check, measure or find data for is refused by its own line and printed nowhere", async () => {
   const bad = [];
   for (const words of ["We did not check your map listing", "No data was available for your reviews", "Your reviews could not be measured", "This part was not gathered"]) {
-    const m = mk(DATA_A, FA), a = clone(GOOD_A); a.back.push(words + ", beside " + S("research/site.json", "words") + " words.");
-    await go(m, [a, a]);
-    const rf = fs.existsSync(out(m).refused) ? fs.readFileSync(out(m).refused, "utf8") : "";
-    if (!/excuse/.test(rf)) bad.push(words + ": " + rf.slice(0, 160));
+    const x = await cutFault(DATA_A, FA, GOOD_A, (a) => { a.back.push(words + ", beside " + S("research/site.json", "words") + " words."); }, /\$\.back\[1\]: .*excuse/, [words]);
+    bad.push(...x.bad.map((b) => words + ": " + b));
   }
   return [bad.length === 0, bad.join(" | ")];
 });
@@ -803,6 +827,94 @@ await run("case V2: whose number: a rival's rating never stands as yours nor you
   const see = (listing, t) => { const m = gatheredProfile({ ...DATA_B, "business.json": { name: "Lantern Hill Bakery", domain: "lantern.test", locations: [{ name: "Quillford, OR", serviceArea: ["Quillford"] }] }, [R]: { rows: [{ subject: "client", rating: 4.8, reviewCount: 31 }, { subject: "ovens.test", rating: 4.6, reviewCount: 52 }] }, [L1]: { ...listing, reviews: { count: 10, rating: 5 } } }, FB, [st("standing", [stp("reputation-import", true, [R])]), st("local", [stp("s-local", true, [L1])])]); return checkAnalysis({ pewp: m.pewp, profile: rd(path.join(m.pewp, "profile.json")), analysis: { back: [t] } }).problems; };
   const own = { name: "Lantern Hill Bakery", website: "https://www.lantern.test/" }, stars = "You have " + S(L1, "reviews.count") + " reviews on your map listing.";
   for (const [ok, what, p] of [[true, "own number", see(own, "You have " + mine + " reviews.")], [false, "a rival's number as yours", see(own, "You have " + theirs + " reviews.")], [true, "both named", see(own, "You have " + mine + " reviews and " + rival + " has " + theirs + " reviews.")], [false, "your number as a rival's", see(own, rival + " has " + mine + " reviews.")], [true, "own listing by address", see(own, stars)], [false, "a listing with the same first word", see({ name: "Lantern Books", website: "https://books.test", address: "Quillford, OR" }, stars)], [true, "whole name and served town", see({ name: "Lantern Hill Bakery", address: "1 Mill Road, Quillford, OR" }, stars)], [false, "whole name, no town", see({ name: "Lantern Hill Bakery" }, stars)]]) if ((p.length === 0) !== ok) bad.push(what + ": " + JSON.stringify(p));
+  return [bad.length === 0, bad.join(" | ")];
+});
+// The cut itself (writer-cases, 23 Dec): what still refuses the report, the refusal of the real run, and the cut report at the second reader and after an unreadable ask.
+const pagesOf = (html) => (html.match(/<section\b[\s\S]*?<\/section>/g) || []).map((p) => p.replace(/<[^>]*>/g, " ").replace(/\s+/g, " "));
+const twice = (w, html) => { const lines = [w.verdict, ...w.back, ...w.sections.flatMap((x) => [x.lede, ...x.points])]; return lines.filter((l) => pagesOf(html).some((p) => p.split(l.replace(/\s+/g, " ")).length > 2)); };
+const BESIDE = (n) => ["Your page and the page of ", "Your stall and the stall of ", "Your shop and the shop of "][n] + S("approved/rivals.json", "rows[0].name") + " both list bread.";
+await run("case K1: a fault that names no place, or one that leaves too little, still refuses the report: exit 3, writer.json {}, nothing to send", async () => {
+  const bad = [];
+  const noCard = clone(GOOD_A); noCard.numbers = [{ value: S("research/site.json", "words"), label: "words that are pending" }];
+  const noRow = clone(GOOD_A); noRow.plan[0].why = "Your map listing needs more reviews.";
+  const thin = clone(GOOD_A); for (const x of thin.sections) { x.points = x.points.slice(0, 1); delete x.table; }
+  for (const [name, answer, line] of [["no JSON at all", "no JSON here", /not JSON/], ["too thin", thin, /at least half full/], ["no number card", noCard, /the word "pending"/], ["no plan row", noRow, /\$\.plan\[0\]\.why: .*no pointer/]]) {
+    const m = dated(mk(DATA_A, FA)), r = await go(m, [answer, answer]), c = copyHtml(m), said = (rd(out(m).run)?.refusals || []).flat();
+    if (r.code !== 3 || written(m) !== "{}" || JSON.stringify(rd(path.join(m.pewp, "writer.answer.json"))) !== "{}" || c.html) bad.push(name + ": exit " + r.code + " html " + c.html.length);
+    if (!said.some((l) => line.test(l))) bad.push(name + ": run.json " + JSON.stringify(said).slice(0, 200));
+  }
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case K2: the real run's refusal (a lede and two points of one section, the business beside another one): the section stands with lines that passed, the copy prints, no sentence stands twice on a page", async () => {
+  const bad = [];
+  for (const [name, good, data, kinds, at, keep] of [["a full section", GOOD_A, DATA_A, FA, 3, 6], ["a section of two points", GOOD_A, DATA_A, FA, 0, 2]]) {
+    const edit = (a) => { const sc = a.sections[at]; sc.points = sc.points.slice(0, keep); sc.lede = BESIDE(0); sc.points[0] = BESIDE(1); sc.points[1] = BESIDE(2); };
+    const x = await cutFault(data, kinds, good, edit, /\$\.sections\[\d\]\.lede: .*beside another one/, ["both list bread"]);
+    const said = (rd(out(x.m).run)?.refusals || [])[0] || [];
+    if (said.length !== 3 || !said.every((l) => /beside another one/.test(l))) bad.push(name + ": the gate said " + JSON.stringify(said).slice(0, 300));
+    if (name === "a full section") {
+      bad.push(...x.bad.map((b) => name + ": " + b));
+      const sc = x.w?.sections?.[at];
+      if (!sc || !sc.lede || sc.points.length !== 3) bad.push(name + ": the section " + JSON.stringify(sc)?.slice(0, 200));
+    } else if (x.r.code === 0) bad.push(...x.bad.map((b) => name + ": " + b));
+    else if (x.r.code !== 3) bad.push(name + ": exit " + x.r.code);   // nothing but the same sentence twice was left to stand there: refused is right
+    if (x.r.code === 0) { const c = copyHtml(x.m), d = twice(x.w, c.html); if (d.length) bad.push(name + ": twice on one page: " + d[0]); }
+  }
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case K3: the cut report meets the second reader too: a sentence it refuses then is taken out, the report is not lost", async () => {
+  const a = clone(GOOD_B), said = "so your site is there"; a.sections[0].points[5] = "Buyers find 7 of them."; a.sections[1].points[1] = "Buyers of " + S("research/demand.json", "rows[0].product") + ", " + said + ".";
+  const m = dated(mk(DATA_B, FB)), r = await go(m, [a, a], (o) => verdicts(o.prompt, { [said]: { standing: "yes" } })), c = copyHtml(m);
+  return [r.code === 0 && r.calls.length === 2 && r.reads.length === 2 && !written(m).includes(said) && !written(m).includes("find 7") && !!c.html && !c.html.includes(said) && !c.html.includes("find 7"), "exit " + r.code + " writer asks " + r.calls.length + " reader asks " + r.reads.length + " " + r.lines.join(" / ")];
+});
+await run("case K4: the verdict the program puts in the refused one's place speaks to the client, never a rival's number alone", async () => {
+  const good = clone(GOOD_B); good.sections = [good.sections[2], good.sections[0], good.sections[1]];
+  const x = await cutFault(DATA_B, FB, good, (a) => { a.verdict = "Buyers who search for bread find 7 of your rivals."; }, /\$\.verdict: .*digit/i, ["find 7"]);
+  if (!/\byou(r)?\b/i.test(x.w?.verdict || "")) x.bad.push("verdict " + x.w?.verdict);
+  return [x.bad.length === 0, x.bad.join(" | ")];
+});
+await run("case K5: ask 1 readable and refused by the gate, then no JSON (the free ask and the gate's last): the report is printed from ask 1, cut, and holds nothing refused", async () => {
+  const text = "Search engines like pages with more text.", a = clone(GOOD_A); a.sections[0].points[5] = text;
+  const m = dated(mk(DATA_A, FA)), r = await go(m, [a, "Here is the report, with the point taken out.", "Here is the report again."]), bad = [];
+  if (r.code !== 0 || r.calls.length !== 3) return [false, "exit " + r.code + " asks " + r.calls.length + " " + r.lines.join(" / ")];
+  const said = (rd(out(m).run)?.refusals || []).flat(), c = copyHtml(m), w = rd(out(m).w);
+  for (const line of [/\$\.sections\[0\]\.points\[5\]: .*no pointer/, /not JSON/]) if (!said.some((l) => line.test(l))) bad.push("run.json has no line " + line);
+  for (const [where, t] of [["writer.json", written(m)], ["writer.answer.json", JSON.stringify(rd(path.join(m.pewp, "writer.answer.json")))], ["the copy", c.html]]) if (t.includes(text) || t.includes("Here is the report")) bad.push(where + " holds it");
+  if (c.code !== 0 || !c.html) bad.push("copy exit " + c.code + " " + c.said.slice(0, 200));
+  if (w?.sections?.[0]?.points.length !== 5) bad.push("points " + w?.sections?.[0]?.points.length);
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case K6: the second reader's cut takes a whole section out: the plan row that rested on it goes too, the report is not lost", async () => {
+  const a = clone(GOOD_A); a.plan.push({ fix: FIXES.find((f) => f.id !== fixFor("local") && f.evidence.includes("demand") && !f.evidence.some((t) => ["local", "site", "assistants", "rivals"].includes(t))).id, why: "In a month " + S("research/demand.json", "rows[0].searches") + " searches are made for " + S("research/demand.json", "rows[0].product") + "." });
+  const no = { standing: "yes" }, said = { "Buyers search most for": no, "Buyers search for boiler repair": no, "Buyers search for drain cleaning": no, "boiler repair comes up": no };
+  const m = dated(mk(DATA_A, FA)), r = await go(m, [a, a, "Buyers search most for " + S("research/demand.json", "rows[0].product") + " here."], (o) => verdicts(o.prompt, said)), bad = [];
+  if (r.code !== 0) return [false, "exit " + r.code + " " + r.lines.join(" / ") + " " + JSON.stringify(rd(out(m).run)?.refusals?.slice(-1))];
+  const w = rd(out(m).w), c = copyHtml(m);
+  if (w.sections.some((x) => x.topic === "demand")) bad.push("the section stands");
+  if (w.plan.length !== 1) bad.push("plan rows " + w.plan.length);
+  if (w.charts.some((x) => x.kind === "demand")) bad.push("its chart stands");
+  if (c.code !== 0 || !c.html || c.html.includes("searches are made for") || c.html.includes("Buyers search most for")) bad.push("copy exit " + c.code + " " + c.said.slice(0, 200));
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case U1: an unreadable first answer costs no gate ask (one free ask); a second unreadable one does", async () => {
+  const text = "Search engines like pages with more text.", a = clone(GOOD_A), bad = []; a.sections[0].points[5] = text;
+  const m = mk(DATA_A, FA), r = await go(m, ["no JSON here", a, GOOD_A]);   // the gate still has both its asks: the corrected third answer is printed whole
+  if (r.code !== 0 || r.calls.length !== 3) bad.push("free ask: exit " + r.code + " asks " + r.calls.length + " " + r.lines.join(" / "));
+  else if (rd(out(m).w).sections[0].points.length !== 6 || written(m).includes(text)) bad.push("free ask: the corrected answer is not the one printed: " + rd(out(m).w).sections[0].points.length + " points");
+  else if (!/not JSON/.test(r.calls[1].prompt)) bad.push("free ask: the second ask does not say why");
+  const m2 = mk(DATA_A, FA), r2 = await go(m2, ["no JSON here", "none here either", "nor here", GOOD_A]);   // one free ask only: the fourth is never asked
+  if (r2.code !== 3 || r2.calls.length !== 3 || written(m2) !== "{}") bad.push("two unreadable: exit " + r2.code + " asks " + r2.calls.length);
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case U2: words or a fence around the JSON are read, and what is read meets the same gate", async () => {
+  const bad = [], fence = "\u0060".repeat(3);
+  for (const [name, wrap] of [["words", (j) => "Here is the report. " + j + " That is all."], ["a fence with words", (j) => "Here it is:\n" + fence + "json\n" + j + "\n" + fence + "\nDone."], ["a bare fence", (j) => fence + "\n" + j + "\n" + fence]]) {
+    const m = mk(DATA_A, FA), r = await go(m, [wrap(ans(GOOD_A))]);
+    if (r.code !== 0 || r.calls.length !== 1 || rd(out(m).w)?.business !== "Birchwood Plumbing") bad.push(name + ": exit " + r.code + " asks " + r.calls.length + " " + r.lines.join(" / "));
+  }
+  const text = "Search engines like pages with more text.", a = clone(GOOD_A); a.sections[0].points[5] = text;
+  const m = mk(DATA_A, FA), r = await go(m, ["Sure. " + ans(a) + " Done.", "Sure. " + ans(a) + " Done."]), said = (rd(out(m).run)?.refusals || []).flat();
+  if (r.code !== 0 || written(m).includes(text) || !said.some((l) => /points\[5\]: .*no pointer/.test(l))) bad.push("a refused line inside words: exit " + r.code + " " + JSON.stringify(said).slice(0, 200));
   return [bad.length === 0, bad.join(" | ")];
 });
 }

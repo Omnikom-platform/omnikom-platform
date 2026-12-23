@@ -70,13 +70,15 @@ const fill = (brief, playbook, pewp, files, topics, fixes, charts, places) => br
 // The gate's own lines name their places ("$.sections[3].lede: ..."). Every one a sentence, a row or a card: they are taken out and the rest is checked again, at most four times.
 // "a gathered topic has no section" is met by leaving that topic out: the report says less, it never says what was refused. Any other line about the whole: null, the answer stays refused.
 const REFUSED_AT = /^(?:shape: )?(\$\.(?:verdict|(?:back|plan|have|numbers|charts)\[\d+\][^:\s]*|sections\[\d+\]\.[^:\s]+)): /, NO_SECTION = /^\$\.sections: a gathered topic has no section: (\w+)$/;
+// the headline when no line that passed speaks to the client: it claims nothing, and never is a rival's number
+const PLAIN = { verdict: "This report lists what we read about your business and what to fix first.", lede: () => null };
 /** check(answer, dropped): the gate, with the topics that were taken out no longer asked for. Returns { answer, checked, dropped } or null. */
 export function cutRefused(answer, lines, places, check) {
   let cur = answer, left = lines; const dropped = [];
   for (let round = 0; round < 6; round++) {
     const bad = [];
     for (const x of left) { const t = NO_SECTION.exec(x), at = x.match(REFUSED_AT)?.[1]; if (t) dropped.push(t[1]); else if (at) bad.push({ at }); else return null; }
-    let cut; try { cut = takeOut(cur, bad, places); } catch { return null; }   // an answer with no usable shape
+    let cut; try { cut = takeOut(cur, bad, places, PLAIN); } catch { return null; }   // an answer with no usable shape
     if (!cut) return null;
     dropped.push(...cut.dropped);
     const checked = check(cut.answer, dropped);
@@ -199,10 +201,16 @@ export async function write(io, argv) {
       }
       // nothing flagged is printed: what is left is checked and read once more, and cut again for as long as the reader refuses a sentence
       for (let round = 0; round < 4 && !result; round++) {
-        const cut = takeOut(cur, left, places); if (!cut) break;
+        const cut = takeOut(cur, left, places, PLAIN); if (!cut) break;
         if (cut.dropped.length) { leaveOut(cut.dropped); mine.clear(); }   // the paths moved: every line is read again
-        const cc = checkWriter({ pewp, profile, answer: cut.answer, fixIds, fixEvidence, fileTopics, gatheredStations });
-        if (cc.lines.length) { refusals.push(cc.lines); break; }
+        let cc = checkWriter({ pewp, profile, answer: cut.answer, fixIds, fixEvidence, fileTopics, gatheredStations });
+        if (cc.lines.length) {   // a plan row that rested on a section that left is cut like any other refused place
+          refusals.push(cc.lines);
+          const more = cutRefused(cut.answer, cc.lines, places, (answer, dropped) => checkWriter({ pewp, profile, answer, fixIds, fixEvidence, fileTopics, gatheredStations: gatheredStations.filter((t) => !dropped.includes(t)) }));
+          if (!more) break;
+          leaveOut(more.dropped); mine.clear(); cut.mine = [];   // lines left, so every place may have moved: all of it is read again
+          cut.answer = more.answer; cc = more.checked;
+        }
         for (const at of cut.mine) mine.add(at);
         const again = await read(cut.answer, cc);
         if ("stop" in again) return again.stop;

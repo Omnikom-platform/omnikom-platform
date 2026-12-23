@@ -24,7 +24,8 @@ export function takeOut(answer, bad, places, plain = null) {
   const passed = [...sections.flatMap(({ s, at }) => s.points.map((v, j) => [at + ".points[" + j + "]", v])), ...(answer.back || []).map((v, i) => ["$.back[" + i + "]", v]), ...(answer.numbers || []).map((n, i) => ["$.numbers[" + i + "]", String(n.label).includes(n.value) ? upper(n.label) : upper(n.label + ": " + n.value)])]
     .filter(([at, v]) => !hit(at) && FIGURE.test(v)).map(([, v]) => v);
   const mark = places.rows.find((r) => !r.stale && r.place === null) || places.rows.find((r) => !r.stale), place = mark ? "What we saw: {place:" + mark.id + "}" : null;
-  const stand = (min, max, files = null, list = passed) => list.find((v) => v.length >= min && v.length <= max && (!files || filesIn(v).some((f) => files.includes(f)))) || null;
+  const stand = (min, max, files = null, list = passed, ok = () => true) => list.find((v) => v.length >= min && v.length <= max && (!files || filesIn(v).some((f) => files.includes(f))) && ok(v)) || null;
+  const free = (v) => !a.sections.some((x, i) => !drop.has(i) && (x.lede === v || x.points.includes(v)));   // sections share a page: a line that stands in one is not put in a second time
   // WRITER-TRUTH: a verdict or a lede is the strongest fact held: what costs the business most comes first (phone speed, pages missing, reviews), then any other line
   const rank = (v) => { const i = [/phone|load|seconds|speed|slow|[#.]ms\b/i, /no page|new page|missing|ha(s|ve) no\b/i, /review/i].findIndex((r) => r.test(v)); return i < 0 ? 3 : i; };
   const strongest = [...passed].sort((x, y) => rank(x) - rank(y));
@@ -44,17 +45,18 @@ export function takeOut(answer, bad, places, plain = null) {
     if (t.table && hit(at + ".table.columns")) delete t.table;
     if (t.table && (t.table.columns || []).some((_, j) => hit(at + ".table.columns[" + j + "]"))) delete t.table;   // a refused heading: the table says nothing without it
     if (t.table) { t.table.rows = keep(t.table.rows, at + ".table.rows"); if (!t.table.rows.length) delete t.table; }
-    if (!t.points.length) { const v = stand(1, 200, about) || (local && place) || plain?.lede(s.topic); if (!v) { drop.add(i); continue; } t.points = [own(at + ".points[0]", v)]; }
+    if (!t.points.length) { const v = stand(1, 200, about, passed, free) || (local && place && free(place) && place) || plain?.lede(s.topic); if (!v) { drop.add(i); continue; } t.points = [own(at + ".points[0]", v)]; }
     if (hit(at + ".title")) t.title = own(at + ".title", upper(PLAIN_TOPIC[s.topic]));
     if (hit(at + ".lede")) {
       // a point of its own moves up, so that it is not printed twice; else another line that passed about the same files
       const j = t.points.length > 1 ? t.points.findIndex((v) => FIGURE.test(v) && v.length >= 20 && v.length <= 200) : -1;
-      const v = j >= 0 ? t.points.splice(j, 1)[0] : stand(20, 200, about, strongest) || (local && place) || plain?.lede(s.topic);
+      const v = j >= 0 ? t.points.splice(j, 1)[0] : stand(20, 200, about, strongest, free) || (local && place && free(place) && place) || plain?.lede(s.topic);
       if (!v) { drop.add(i); continue; }
       t.lede = own(at + ".lede", v);
     }
   }
-  if (hit("$.verdict")) { const v = stand(20, 140, null, strongest) || place || plain?.verdict; if (!v) return null; a.verdict = own("$.verdict", v); }
+  // the report's headline speaks to the client: never a line that is a rival's number alone
+  if (hit("$.verdict")) { const v = stand(20, 140, null, strongest, (x) => /\byou(r)?\b/i.test(x)) || place || plain?.verdict; if (!v) return null; a.verdict = own("$.verdict", v); }
   // a section nothing true is left for goes whole, with its charts (no rival read: no word on what rivals do); the paths after it move up
   const dropped = [...drop].map((i) => sections[i].s.topic);
   if (drop.size) {
