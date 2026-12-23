@@ -140,7 +140,7 @@ const same = (was, now, using) => bare(was, using) === bare(now, using);
 // one row per page: { id, address, title, forWhat, phrase, town, others, evidence }, against the plan the person read (prev)
 export function rowOf(page, store, prev, using = false) {
   const notes = store.notes[page.id] || [], last = notes.at(-1);
-  const judged = { sells: NOT_CHECKED(), near: NOT_CHECKED(), win: NOT_CHECKED() };
+  const judged = { sells: NOT_CHECKED(), near: NOT_CHECKED(), win: NOT_CHECKED(), ...(page.judged || {}) }; // judged: what the worth check says (lib-plan-worth.mjs)
   const row = {
     id: page.id, rev: "", state: "new", page: { address: page.address, title: page.title, forWhat: page.forWhat },
     search: { phrase: empty(page.phrase), town: empty(page.town), others: page.others || [] }, ...judged, ...greenOf({ ...judged, evidence: page.evidence }),
@@ -156,7 +156,7 @@ const plain = {
   "no-data": "Nothing we gathered shows that people search for this", unmeasured: "No source could measure this search, and nothing else shows that people search for it",
   dropped: "Nothing we gathered shows that people search for this", rival: "It is another business's name", joined: "The same search in other words",
 };
-export const kindOfLeft = (kind) => (kind === "rival" || kind === "audience" ? "not a client" : "no data");
+export const kindOfLeft = (kind) => (["not offered", "partner business", "not a client"].includes(kind) ? kind : kind === "rival" || kind === "audience" ? "not a client" : "no data");
 export function lineOf({ id, phrase, town, kind, reason, joinedInto = null }) {
   const line = { id, rev: "", search: { phrase: empty(phrase), town: empty(town) }, kind, reason, needsAnswer: kind === MAYBE, joinedInto };
   line.rev = revOfLine(line);

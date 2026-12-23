@@ -102,6 +102,8 @@ async function scenarios(dir) {
   check("B3: a job search is not a client: no page", !a.pageOf("c-job") && a.left("c-job")?.kind === "not a client", said());
   const partner = mk("partner", { business: { related: [{ relation: "partner", name: "Quickoffer Buyers", domain: null, sells: ["cash buyer"] }] } });
   check("B4: with a partner that buys homes the same search is listed apart and makes no page", !partner.pageOf("c-cash") && partner.left("c-cash")?.kind === "partner business" && /partner business[^\n]*\n+(\* [^\n]*\n)*\* [^\n]*we buy houses elmford/i.test(partner.sum), partner.r.status + " " + JSON.stringify(partner.sm?.leftOut) + "\n" + partner.sum);
+  const sheet = a.rd("pages.json") ? JSON.parse(a.rd("pages.json")) : { rows: [], leftOut: [] }, rowFor = (q) => sheet.rows.find((r) => r.search.phrase === q), lineFor = (q) => sheet.leftOut.find((r) => r.search.phrase === q);
+  check("H1: the rows the person reads carry the three judgments, a maybe is not green, and a no says why", rowFor(SELL)?.sells.value === "yes" && rowFor(SELL).win.value === "open" && rowFor(FAST)?.sells.value === "maybe" && rowFor(FAST).green === false && lineFor(CASH)?.kind === "not offered" && lineFor(JOB)?.kind === "not a client", JSON.stringify([rowFor(SELL), rowFor(FAST), lineFor(CASH), lineFor(JOB)]));
   const at = (id) => a.order.indexOf(id);
   check("B5: nearness first (now before choosing, also with a harder place), then the place to win (open before not checked)", at("c-agent") >= 0 && at("c-agent") < at("c-sell") && at("c-sell") < at("c-value"), a.order.join(","));
   check("B6: a town phrase stands before one that names no town, whatever its showings", at("c-brook") >= 0 && at("c-wide") >= 0 && at("c-brook") < at("c-wide"), a.order.join(","));
@@ -175,6 +177,7 @@ const MUTANTS = [
   M("a big brokerage counts as a small firm", L, "const small = hosts.filter((h) => !brokers.includes(h) && ", "const small = hosts.filter((h) => ", /^A3:/),
   M("a missing results page is called unknown", L, "if (!capture) return NOT_CHECKED();", 'if (!capture) return { value: "unknown", reason: "", source: null, date: null };', /^A8:/),
   M("a no is planned after all", L, 'if (r.sells.value === "no") return no("not offered", r.sells.reason);', "", /^B1:/),
+  M("the rows the person reads lose the judgments", "plan-site.mjs", ", judged: pg.judged })", " })", /^H1:/),
   M("a maybe is not marked as a draft", L, "if (drafts.has(c.id)) pg.draft = drafts.get(c.id);", "", /^B2:/),
   M("not checked yet counts as nobody searches", L, 'if (!demandRead(g.primaryQuery)) { unread.add(g.id); return carry("demand not checked yet"); }', "", /^G1:/),
   M("a trade with no list of big names calls every site a small firm", L, "if (small.length && lists.complete === false)", "if (false)", /^G5:/),

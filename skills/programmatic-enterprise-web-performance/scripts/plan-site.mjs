@@ -472,7 +472,7 @@ const sourcesOf = (pg) => {
     ...(shownExport?.rows.some((r) => !machine.has(r.query) && mine.has(planRows.norm(r.query))) ? [{ what: "Search Console", date: shownExport.end || shownExport.fetchedAt }] : [])];
 };
 const pagesDoc = planRows.buildPages(answered, {
-  pages: pages.map((pg) => ({ id: pg.rowId, address: pg.path, title: pg.title, forWhat: forWhat(pg), phrase: pg.cluster?.primaryQuery, town: pg.cluster?.location, others: pg.cluster?.secondaryQueries || [], sources: sourcesOf(pg) })),
+  pages: pages.map((pg) => ({ id: pg.rowId, address: pg.path, title: pg.title, forWhat: forWhat(pg), phrase: pg.cluster?.primaryQuery, town: pg.cluster?.location, others: pg.cluster?.secondaryQueries || [], sources: sourcesOf(pg), judged: pg.judged })),
   leftOut: chosen.leftOut, merged: chosen.merged, rowId, townOf: (id) => clusters.find((c) => c.id === id)?.location || null, today: OPTS.today,
   madeAt: args.includes("--today") ? OPTS.today + "T00:00:00Z" : null, // a run given its day writes the same bytes again
 });
