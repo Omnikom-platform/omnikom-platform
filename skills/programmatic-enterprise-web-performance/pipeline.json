@@ -1886,9 +1886,6 @@
    ],
    "kind": "derived",
    "maxAgeDays": null,
-   "after": [
-    "research"
-   ],
    "runsClaude": {
     "playbook": "playbooks/rivals.md",
     "modelKey": "rivals",
