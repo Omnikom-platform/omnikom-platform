@@ -21,15 +21,15 @@ import { writeFacts } from "./domain-facts.mjs";
 import { drawChart, CHART_KINDS } from "./client-copy-charts.mjs";
 import { checkAnalysis } from "./analysis-check.mjs";
 import { mapPoints, printPlace } from "./lib-read-area.mjs";
-import { planSection } from "./lib-writer-check.mjs";
-import { checkShape, pagesOf, fullPages, HALF_LINES, MIN_PAGES, writerTopicsOf, fixesProblem, WRITER_MAX_SECTIONS, WRITER_MAX_PLAN } from "./analysis-shape.mjs";
+import { planSection, reportTopics } from "./lib-writer-check.mjs";
+import { checkShape, pagesOf, fullPages, HALF_LINES, writerTopicsOf, fixesProblem, WRITER_MAX_SECTIONS, WRITER_MAX_PLAN, WRITER_TOPICS, minSectionsFor, minPagesFor } from "./analysis-shape.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(here, "..");
 // what each of the three lines of what is in the draft rests on: the keys of backing.json whose product book rows must all read WORKS
 const LINE_KEYS = [["pages"], ["firstVisit"], ["forms", "crm", "alert"]];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const TOPIC_LABEL = { site: "Your website", demand: "What buyers search for", search: "Found in search", assistants: "Named in AI answers", local: "Seen on the map", rivals: "What rivals do", standing: "Who links to you" };
+const TOPIC_LABEL = { site: "Your website", demand: "What buyers search for", search: "Found in search", assistants: "Named in AI answers", local: "Seen on the map", rivals: "What rivals do", standing: "Who links to you", reviews: "Reviews" };
 const isText = (v) => typeof v === "string" && v.trim() !== "";
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -45,7 +45,7 @@ export function titleOf(topics) {
   const parts = [];
   if (topics.some((t) => SEO_TOPICS.includes(t))) parts.push("SEO");
   if (topics.includes("assistants")) parts.push("AI search");
-  if (topics.includes("local")) parts.push("local");
+  if (topics.includes("local") || topics.includes("reviews")) parts.push("local");
   if (!parts.length) return stop("STOP: no section of the analysis gives the report a title");
   const joined = parts.length > 1 ? parts.slice(0, -1).join(", ") + " and " + parts[parts.length - 1] : parts[0];
   return joined[0].toUpperCase() + joined.slice(1) + " audit";
@@ -166,8 +166,8 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   const sheetFile = readJson(pewp, files[2]);
   const profile = readJson(pewp, "profile.json");
   if (!isObj(analysis) || !isObj(checked) || !isObj(sheetFile) || !Array.isArray(sheetFile.rows) || !isObj(profile)) stop("STOP: the analysis files are not of the form analysis-check.mjs writes");
-  const gatheredStations = (Array.isArray(profile.stations) ? profile.stations : []).filter((st) => (Array.isArray(st?.steps) ? st.steps : []).some((sp) => sp.bucket === "gathered")).map((st) => String(st.id));
-  const bad = checkShape(analysis, { gatheredStations, fixIds: fixes.map((f) => f.id), floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: writerTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS, maxPlan: WRITER_MAX_PLAN }); // the floor of pages is stopped on below, in the copy's own words
+  const gatheredStations = reportTopics(pewp, profile).topics;
+  const bad = checkShape(analysis, { gatheredStations, fixIds: fixes.map((f) => f.id), floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: writerTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS, maxPlan: WRITER_MAX_PLAN, topics: WRITER_TOPICS, minSections: minSectionsFor(gatheredStations) }); // the floor of pages is stopped on below, in the copy's own words
   if (bad.length) stop("STOP: the analysis has the wrong shape (" + bad[0] + ")");
   const byAt = new Map();
   for (const r of sheetFile.rows) if (r && typeof r.at === "string" && typeof r.pointer === "string" && !byAt.has(r.at + "\u0001" + r.pointer)) byAt.set(r.at + "\u0001" + r.pointer, r);
@@ -183,8 +183,8 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   if (!isText(gen) || Number.isNaN(when.getTime())) stop("STOP: profile.json has no generatedAt");
   const MONTH = MONTHS[when.getUTCMonth()] + " " + when.getUTCFullYear(), date = when.toISOString().slice(0, 10);
   // the sections are packed onto pages by their size; the floor of 2 analysis pages is counted on pages at least half full
-  const packed = pagesOf(analysis.sections), full = fullPages(analysis.sections), printed = packed.length;
-  if (full < MIN_PAGES) stop("STOP: too little for a client's report: " + full + " analysis page(s) at least half full (it needs " + MIN_PAGES + "); the run stays an internal draft");
+  const packed = pagesOf(analysis.sections), full = fullPages(analysis.sections), printed = packed.length, needs = minPagesFor(gatheredStations);
+  if (full < needs) stop("STOP: too little for a client's report: " + full + " analysis page(s) at least half full (it needs " + needs + "); the run stays an internal draft");
 
   // ---- the pages
   const sheet = [], seen = new Set();
@@ -196,7 +196,7 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
     if (!m) return esc(part);
     const r = byAt.get(at + "\u0001" + (m[1] ?? m[2]));
     if (!r) return stop("STOP: the sheet has no row for " + (m[1] ?? m[2]) + " at " + at);
-    const v = String(r.value), printed = plain(String(Number(v)) === v ? fmt(Number(v)) : v);
+    const v = String(r.value), printed = plain(r.shown ?? (String(Number(v)) === v ? fmt(Number(v)) : v));
     add([page, at, printed, r.file, r.where, v, r.measured, "RUN"]);
     return esc(printed); // @value
   }).join("");

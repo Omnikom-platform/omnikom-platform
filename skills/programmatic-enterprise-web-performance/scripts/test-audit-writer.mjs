@@ -56,6 +56,22 @@ if (A.includes("--mutants")) {
     { id: "rp-b-eleven-plan-rows-pass", file: "analysis-shape.mjs", from: "export const WRITER_MAX_PLAN = 10;", to: "export const WRITER_MAX_PLAN = 11;", red: "case P2:" },
     { id: "rp-b-plan-row-without-a-page-passes", file: L, from: "if (planSection(p, sections, fixEvidence, topicsOfFile) < 0) say(", to: "if (false) say(", red: "case P2:" },
     { id: "rp-b-all-of-report-json-is-evidence", file: "analysis-check.mjs", from: "if (file === SITE_REPORT && !SITE_REPORT_PATH.test(p)) {", to: "if (false) {", red: "case P3:" },
+    // REPORT-ONE-PASS 7, 3, 4 (rp-c)
+    { id: "rp-c-an-empty-source-has-a-section", file: L, from: "return rows || (!lists && values);", to: "return true;", red: "case E1:" },
+    { id: "rp-c-excuse-passes", file: L, from: 'const m = EXCUSE.exec(v.replace(/\\{\\{[^{}]*\\}\\}/g, "x"));', to: "const m = null;", red: "case E2:" },
+    { id: "rp-c-prompts-count-as-ai-answers", file: L, from: "done.filter((sp) => !ASKING_STEPS.has(sp.id))", to: "done", red: "case X1:" },
+    { id: "rp-c-ai-section-not-required", file: L, from: '"demand", "assistants", "reviews"];', to: '"demand", "reviews"];', red: "case X1:" },
+    { id: "rp-c-reviews-section-not-required", file: L, from: '"assistants", "reviews"];', to: '"assistants"];', red: "case V1:" },
+    { id: "rp-c-review-row-has-no-page", file: L, from: ' || (t === "reviews" && fixEvidence[fix].includes("standing"))', to: "", red: "case V1:" },
+    { id: "rp-c-milliseconds-printed-as-held", file: "analysis-check.mjs", from: 'return n >= 1000 ? (Math.round(n / 100) / 10).toFixed(1) + " s" : Math.round(n) + " ms";', to: "return value;", red: "case D1:" },
+    { id: "r4-site-alone-has-no-report", file: "analysis-shape.mjs", from: '(topics.length === 1 && topics[0] === "site" ? 1 : MIN_SECTIONS)', to: "(MIN_SECTIONS)", red: "case S1:" },
+    { id: "r4-one-thin-source-stops-the-report", file: "analysis-shape.mjs", from: 'topics.includes("site") && topics.length < 4 ? 1 : MIN_PAGES', to: "MIN_PAGES", red: "case S1:" },
+    { id: "r4-our-own-machine-is-the-website", file: L, from: ' && !TOOL_STEPS.has(sp.id));', to: ");", red: "case E3:" },
+    { id: "r4-a-label-that-ends-in-page-stops-the-print", file: "client-copy-gates.mjs", from: "if (apart && xs.match(", to: "if (false && xs.match(", red: "case S1:" },
+    { id: "r4-a-score-is-a-time", file: "analysis-check.mjs", from: "(n >= 100 && keys.some((k) => TIME_KEY.test(k)))", to: "keys.some((k) => TIME_KEY.test(k))", red: "case D2:" },
+    { id: "r4-a-rivals-rating-is-yours", file: "lib-read-area.mjs", from: "if (wrong) return {", to: "if (false) return {", red: "case V2:" },
+    { id: "r4-an-unproven-listing-is-yours", file: "lib-read-area.mjs", from: 'if (file === "captures/local/profile.json" && !(', to: "if (false && !(", red: "case V2:" },
+    { id: "rp-c-reader-asked-the-raw-value", file: "lib-second-reader.mjs", from: "String(r.shown ?? r.value)", to: "String(r.value)", red: "case D1:" },
     { id: "rp-b-outside-page-not-named", file: "analysis-copy.mjs", from: '"</table></div>" : "") + readAt(at + ".");', to: '"</table></div>" : "");', red: "case O1:" },
   ];
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "writer-mut-"));
@@ -414,7 +430,7 @@ await run("case 19: THE PLAYBOOK holds the coverage words: local (map pack, offi
   for (const w of ["map pack", "office", "reviews"]) if (!lo.includes(w)) bad.push("local row lacks " + w);
   if (!/who buys ads/.test(ri)) bad.push("rivals row lacks who buys ads");
   for (const w of ["phrases", "no volume"]) if (!de.includes(w)) bad.push("demand row lacks " + w);
-  if (!/2 to 6 sections|up to six sections|2 to six sections/.test(t)) bad.push("P4 still says 2 to 4 sections");
+  if (!/2 to 7 sections/.test(t)) bad.push("P4 still says 2 to 4 sections");
   if (/2 to 4 sections/.test(t)) bad.push("2 to 4 sections remains");
   if (!/search section comes first/i.test(t)) bad.push("no search-first rule");
   if (!/no profile of its own/.test(t)) bad.push("no own-profile rule");
@@ -465,20 +481,54 @@ await run("case R2: a standing with a rival in Spanish goes back to the writer o
   if (!/not sure.*Usted aparece antes que Corner Loaf\./.test(intMd(m))) bad.push("internal sheet: " + intMd(m));
   return [bad.length === 0, bad.join(" | ")];
 });
-await run("case R3: 'your site is there' flagged twice: held for a person with the sentence shown, nothing for the client, never a third ask", async () => {
-  const m = withMd(mk(DATA_B, FB)), r = await go(m, [found(), found(), GOOD_B], (o) => verdicts(o.prompt, FOUND)), o = out(m), bad = [];
-  if (r.code !== 3 || r.calls.length !== 2 || r.reads.length !== 2) return [false, "exit " + r.code + " writer asks " + r.calls.length + " reader asks " + r.reads.length + " " + r.lines.join(" / ")];
-  const last = r.lines[r.lines.length - 1] || "";
-  if (!/^BLOCKED: held for a person: .*Search for a home and your site is there.* \| unblocks: .*Resume/.test(last)) bad.push(last);
-  if (JSON.stringify(rd(o.w)) !== "{}") bad.push("writer.json is not empty");
-  if (!fs.readFileSync(o.refused, "utf8").includes("your site is there")) bad.push("refused.txt does not show it");
+const ONCE = /^ONE SENTENCE AGAIN/;
+const written = (m) => JSON.stringify(rd(out(m).w));
+await run("case R3: a required sentence flagged twice is asked for once more, that sentence alone with the reader's reason, and the new one stands: no report waits for a person", async () => {
+  const m = withMd(mk(DATA_B, FB)), r = await go(m, [found(), found(), "What buyers type when they look for bread"], (o) => verdicts(o.prompt, FOUND)), o = out(m), bad = [];
+  if (r.code !== 0 || r.calls.length !== 3 || r.reads.length !== 3) return [false, "exit " + r.code + " writer asks " + r.calls.length + " reader asks " + r.reads.length + " " + r.lines.join(" / ")];
+  const p = r.calls[2].prompt;
+  if (!ONCE.test(p) || !p.includes("Search for a home and your site is there") || !/second reader/.test(p) || /"sections"/.test(p)) bad.push("the third ask: " + p.slice(0, 300));
+  if (rd(o.w).sections[0].title !== "What buyers type when they look for bread" || written(m).includes("your site is there")) bad.push("title " + rd(o.w).sections?.[0]?.title);
   if (!intMd(m).includes("your site is there")) bad.push("internal sheet does not show it");
-  if (rd(o.run)?.outcome !== "held") bad.push("outcome " + rd(o.run)?.outcome);
+  if (rd(o.run)?.outcome !== "checked" || copyHtml(dated(m)).code === null) bad.push("outcome " + rd(o.run)?.outcome);
   return [bad.length === 0, bad.join(" | ")];
 });
-await run("case R4: a sentence that is not in English is held even when the reader sees no standing in it", async () => {
-  const m = mk(DATA_B, FB), r = await go(m, [spanish(), spanish()], (o) => verdicts(o.prompt, { "Usted aparece": { english: "no" } }));
-  return [r.code === 3 && JSON.stringify(rd(out(m).w)) === "{}" && /held for a person/.test(r.lines.join(" ")), "exit " + r.code + " " + r.lines.join(" / ")];
+await run("case R4: a sentence that is not in English is never printed: a point is taken out and the rest is read once more", async () => {
+  const g = clone(GOOD_B); g.sections[0].points[1] = "Usted aparece antes que " + S("approved/rivals.json", "rows[0].name") + ".";
+  const m = mk(DATA_B, FB), r = await go(m, [g, g], (o) => verdicts(o.prompt, { "Usted aparece": { english: "no" } }));
+  return [r.code === 0 && r.calls.length === 2 && r.reads.length === 3 && !written(m).includes("Usted") && rd(out(m).w).sections[0].points.length === 5 && !r.reads[2].prompt.includes("Usted"), "exit " + r.code + " writer asks " + r.calls.length + " reader asks " + r.reads.length + " " + r.lines.join(" / ")];
+});
+await run("case C1: a verdict, a title and a lede still flagged after their own ask: the program's plain lines stand there, from figures that passed; the copy prints", async () => {
+  const g = clone(GOOD_B), said = "so your site is there";
+  g.verdict = "Buyers who search for bread ask, " + said + "."; g.sections[0].title = "Bread buyers, " + said; g.sections[0].lede = "Buyers search for " + S("research/demand.json", "rows[0].product") + ", " + said + ".";
+  const again = "Still " + said + " for every buyer of bread.", m = dated(mk(DATA_B, FB)), r = await go(m, [g, g, again, again, "Buyers of " + S("research/demand.json", "rows[0].product") + ", " + said + "."], (o) => verdicts(o.prompt, { [said]: { standing: "yes" } }));
+  if (r.code !== 0 || r.calls.length !== 5) return [false, "exit " + r.code + " writer asks " + r.calls.length + " " + r.lines.join(" / ") + " " + JSON.stringify(rd(out(m).run)?.refusals?.slice(-1))];
+  const w = rd(out(m).w), c = copyHtml(m), bad = [];
+  if (written(m).includes(said)) bad.push("a flagged sentence is written");
+  if (!/\d|sourdough/.test(w.verdict)) bad.push("verdict " + w.verdict);
+  if (w.sections[0].title !== "What buyers search for") bad.push("title " + w.sections[0].title);
+  if (!/\d|sourdough/.test(w.sections[0].lede) || w.sections[0].points.includes(w.sections[0].lede)) bad.push("lede " + w.sections[0].lede);
+  if (c.code !== 0 || c.html.includes(said)) bad.push("copy exit " + c.code + " " + c.said.slice(0, 300));
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case C2: flagged points, the only back line, the only plan row, a table row and a chart are taken out or given a plain line; the copy prints and holds none of them", async () => {
+  const g = clone(GOOD_B), said = "so your site is there";
+  g.sections[0].points[1] = "Buyers of " + S("research/demand.json", "rows[0].product") + ", " + said + ".";
+  g.back = ["The AI assistants name you in " + S("ai/answers.json", "engines[0].named") + " answers, " + said + "."];
+  g.plan = [{ fix: fixFor("demand"), why: "Buyers search for " + S("research/demand.json", "rows[0].product") + ", " + said + "." }];
+  g.charts[0].title = "How often, " + said;
+  const m = dated(mk(DATA_B, FB)), r = await go(m, [g, g], (o) => verdicts(o.prompt, { [said]: { standing: "yes" }, "Business: Mill Lane": { standing: "yes" }, "Reviews: 87": { standing: "yes" } }));
+  if (r.code !== 0 || r.calls.length !== 2) return [false, "exit " + r.code + " writer asks " + r.calls.length + " " + r.lines.join(" / ") + " " + JSON.stringify(rd(out(m).run)?.refusals?.slice(-1))];
+  const w = rd(out(m).w), c = copyHtml(m), bad = [];
+  if (written(m).includes(said)) bad.push("a flagged sentence is written");
+  if (w.sections[0].points.length !== 5 || w.back.length !== 1 || w.plan.length !== 1 || w.charts.length !== 2) bad.push("points " + w.sections[0].points.length + " back " + w.back.length + " plan " + w.plan.length + " charts " + w.charts.length);
+  if (c.code !== 0 || c.html.includes(said)) bad.push("copy exit " + c.code + " " + c.said.slice(0, 300));
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case C3: the reader refuses every sentence, so there is nothing to say: held, nothing written for the client", async () => {
+  const m = withMd(mk(DATA_B, FB)), r = await go(m, [GOOD_B, GOOD_B], (o) => cli(readSentences(o.prompt).map(({ n }) => ({ n, standing: "yes", english: "yes" })))), o = out(m);
+  const last = r.lines[r.lines.length - 1] || "";
+  return [r.code === 3 && written(m) === "{}" && rd(o.run)?.outcome === "held" && /^BLOCKED: held for a person: the second reader still refuses .* \| unblocks: .*Resume/.test(last) && fs.existsSync(o.refused), "exit " + r.code + " " + r.lines.join(" / ")];
 });
 await run("case R5: no usable answer from the reader (it fails, prints no JSON, leaves a sentence out, or says something else) holds the report: never passed, no second writer ask", async () => {
   const bad = [];
@@ -544,7 +594,7 @@ await run("case R12: a held report leaves nothing to send: the older html, pdf a
   const m = dated(mk(DATA_B, FB)), cc = path.join(m.pewp, "client-copy"), bad = [];
   if ((await go(m, [GOOD_B])).code !== 0 || copyHtml(m).code !== 0) return [false, "the first report did not print"];
   fs.writeFileSync(path.join(cc, "old-audit.pdf"), "%PDF");
-  const r = await go(m, [found(), found()], (o) => verdicts(o.prompt, FOUND)), left = fs.readdirSync(cc);
+  const r = await go(m, [GOOD_B, GOOD_B], (o) => cli(readSentences(o.prompt).map(({ n }) => ({ n, standing: "yes", english: "yes" })))), left = fs.readdirSync(cc);
   if (r.code !== 3 || left.length) bad.push("exit " + r.code + ", still there: " + left.join());
   if (fs.readdirSync(path.join(m.pewp, "internal", "withdrawn")).length !== 3) bad.push("not kept in internal/withdrawn");
   const c = copyHtml(m); if (c.code !== 3 || c.html) bad.push("the copy step: exit " + c.code);
@@ -593,10 +643,10 @@ await run("case P2: eleven rows are refused; a row whose evidence has no page in
 await run("case P3: the site facts of report.json are site evidence (the AI robots shut out, a wrong page address), only its first question's facts and only when the site was gathered", async () => {
   const data = { ...DATA_A, "report.json": { questions: [{ n: 1, facts: { aiCrawlersBlocked: { value: ["GPTBot"] }, pagesWithoutCanonical: { value: 4 } } }, { n: 2, facts: { searches: { value: 7 } } }] } };
   const withSite = (ptr) => { const g = clone(GOOD_A); g.charts = g.charts.filter((c) => c.kind !== "ai"); g.sections[1] = sec("site", "What your website says", "Your home page has " + S("research/site.json", "words") + " words.", g.sections[1].points.map(() => "Your site has " + S("research/site.json", "sitePages") + " pages and each is worth a line of its own in this report, so the page for it holds more than one short sentence."), undefined); g.plan = [{ fix: "ai-robots", why: "Your site shuts out " + S("report.json", ptr) + " by name." }]; return g; };
-  const good = withSite("questions[0].facts.aiCrawlersBlocked.value[0]"), m = mk(data, FA), r = await go(m, [good]), bad = [];
+  const noAi = FA.filter((x) => x !== "assistants"), good = withSite("questions[0].facts.aiCrawlersBlocked.value[0]"), m = mk(data, noAi), r = await go(m, [good]), bad = [];
   if (r.code !== 0) return [false, "exit " + r.code + " " + JSON.stringify(rd(out(m).run)?.refusals)];
   if (!/report\.json/.test(r.calls[0].prompt) || !rd(out(m).w).plan[0].why.includes("GPTBot")) bad.push("the prompt does not name report.json, or the name is not written");
-  const other = await go(mk(data, FA), [withSite("questions[1].facts.searches.value"), withSite("questions[1].facts.searches.value")]);
+  const other = await go(mk(data, noAi), [withSite("questions[1].facts.searches.value"), withSite("questions[1].facts.searches.value")]);
   if (other.code !== 3) bad.push("another question's figure passed: exit " + other.code);
   const noSite = clone(GOOD_B); noSite.plan = [{ fix: "ai-robots", why: "Your site shuts out " + S("report.json", "questions[0].facts.aiCrawlersBlocked.value[0]") + " by name." }];
   const n = await go(mk({ ...DATA_B, "report.json": data["report.json"] }, FB), [noSite, noSite]);
@@ -607,7 +657,7 @@ await run("case P3: the site facts of report.json are site evidence (the AI robo
 // ---- REPORT-ONE-PASS 2: every Google page read from outside the client's area: the report is printed, keeps its search page and says what such a page can say
 await run("case O1: only outside Google pages: written and printed with a search page that says who shows up and where it was read, no place of the client, and the internal sheet says why", async () => {
   const outside = { query: "bakery quillford", engine: "google", capturedAt: "2026-11-28T10:00:00Z", browser: "edge", device: "desktop", language: "en", location: { requested: "Quillford, OR", footer: "Dodge County, Nebraska - Based on your past activity" }, organic: [{ position: 1, url: "https://harbor.test/", domain: "harbor.test", title: "Harbor Bread Quillford" }, { position: 2, url: "https://pine.test/", domain: "pine.test", title: "Pine Bakery" }], localPack: [], paa: [] };
-  const m = dated(mk({ ...DATA_B, "business.json": { name: "Lantern Hill Bakery", domain: "lantern.test", locations: [{ name: "Quillford, OR", serviceArea: ["Quillford"] }] }, "captures/serp/out.google.json": outside }, FB));
+  const m = dated(mk({ ...DATA_B, "business.json": { name: "Lantern Hill Bakery", domain: "lantern.test", locations: [{ name: "Quillford, OR", serviceArea: ["Quillford"] }] }, "captures/serp/out.google.json": outside }, FB.filter((x) => x !== "assistants")));
   const pf = path.join(m.pewp, "profile.json"), p = rd(pf);
   p.stations.push(st("search", [stp("s-serp", true, ["captures/serp/out.google.json"])]));
   p.stations[p.stations.length - 1].steps[0].outputs = ["captures/serp/"];
@@ -626,6 +676,133 @@ await run("case O1: only outside Google pages: written and printed with a search
   if (/\bplace \d/.test(c.html)) bad.push("a place is printed");
   const why = path.join(m.pewp, "internal", "places-left-out.md");
   if (!fs.existsSync(why) || !/No place is on the list/.test(fs.readFileSync(why, "utf8"))) bad.push("the internal sheet does not say why there is no place");
+  return [bad.length === 0, bad.join(" | ")];
+});
+// ---- REPORT-ONE-PASS 7, 3 and 4: a source with nothing in it has no page and no excuse; the AI answers are a section only when counted; ratings give a Reviews section
+const gatheredProfile = (data, gathered, extra) => { const m = dated(mk(data, gathered)), pf = path.join(m.pewp, "profile.json"), p = rd(pf); for (const x of extra) { const i = p.stations.findIndex((s) => s.id === x.id); if (i < 0) p.stations.push(x); else p.stations[i] = x; } wj(pf, p); return m; };
+const promptTopics = (r) => (r.calls[0]?.prompt.split("The kinds of source that were gathered.")[1] || "").split("The charts you may draw")[0];
+const sheetOf = (m) => { try { return fs.readFileSync(path.join(m.pewp, "internal", "not-gathered.md"), "utf8"); } catch { return ""; } };
+const fiveLong = (ptr) => PADWORDS.slice(0, 6).map((w) => w + ", " + ptr + " comes up in what we read, and it is worth a line of its own in this report, so the page for it holds more than one short sentence.");
+
+await run("case E1: a gathered step that saved nothing (an empty search file, a walled capture) gives no search section, no demand for one, and a line on the internal sheet", async () => {
+  const bad = [], empty = { "research/serp.json": { step: "research-serp-import", status: "OK", generatedAt: "2026-11-28", maxAgeDays: 30, captures: [], forDemand: [], rejected: [] }, "captures/serp/x.google.json": { blocked: "a wall", regions: [] } };
+  const extra = [st("search", [stp("s-serp", true, Object.keys(empty))])];
+  const m = gatheredProfile({ ...DATA_B, ...empty }, FB, extra), r = await go(m, [GOOD_B]);
+  if (r.code !== 0) bad.push("exit " + r.code + " " + JSON.stringify(rd(out(m).run)?.refusals));
+  if (!/demand:/.test(promptTopics(r)) || /search:/.test(promptTopics(r))) bad.push("the prompt's kinds: " + promptTopics(r).slice(0, 300));
+  if (!/^Not in the report: the search results: .*nothing/m.test(sheetOf(m))) bad.push("the internal sheet: " + sheetOf(m).slice(0, 300));
+  const m2 = gatheredProfile({ ...DATA_B, ...empty }, FB, extra), withSearch = clone(GOOD_B); withSearch.sections.push(sec("search", "Who shows up when buyers search", S("research/demand.json", "rows[0].product") + " is what we searched for.", [S("research/demand.json", "rows[0].product") + " is what we searched for."]));
+  await go(m2, [withSearch, withSearch]);
+  if (!/nothing was gathered at the station search/.test(fs.existsSync(out(m2).refused) ? fs.readFileSync(out(m2).refused, "utf8") : "")) bad.push("a section about the empty source is not refused");
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case E2: no excuse in the report: a sentence that says what we did not check, measure or find data for is refused by its own line", async () => {
+  const bad = [];
+  for (const words of ["We did not check your map listing", "No data was available for your reviews", "Your reviews could not be measured", "This part was not gathered"]) {
+    const m = mk(DATA_A, FA), a = clone(GOOD_A); a.back.push(words + ", beside " + S("research/site.json", "words") + " words.");
+    await go(m, [a, a]);
+    const rf = fs.existsSync(out(m).refused) ? fs.readFileSync(out(m).refused, "utf8") : "";
+    if (!/excuse/.test(rf)) bad.push(words + ": " + rf.slice(0, 160));
+  }
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case X1: the AI answers: with the prompts alone (the count is off in the beta) there is no section; with a counted file the section is required", async () => {
+  const bad = [], prompts = { "research/ai-oneshot-prompt.json": { step: "ai-prompt", status: "OK", engines: [{ name: "ChatGPT" }], prompts: [{ text: "who bakes bread here" }] } };
+  const noSec = clone(GOOD_B); noSec.sections = noSec.sections.filter((s) => s.topic !== "assistants"); noSec.charts = noSec.charts.filter((c) => c.kind !== "ai"); noSec.back = [S("research/demand.json", "rows[0].product") + " is what buyers type."];
+  noSec.sections.push(sec("site", "Your website", "Your site has " + S("research/site.json", "words") + " words of text.", fiveLong(S("research/site.json", "name")), { columns: ["Measure", "Words"], rows: [["Text on the home page", S("research/site.json", "words")], ["Pages of the site", S("research/site.json", "sitePages")]] }));
+  const off = [st("assistants", [stp("ai-prompt", true, Object.keys(prompts)), stp("ai-count", false, ["research/ai-oneshot.json"])]), st("site", [stp("s-site", true, ["research/site.json"])])];
+  const m = gatheredProfile({ ...DATA_B, ...prompts }, FB, off), r = await go(m, [noSec]);
+  if (r.code !== 0) bad.push("count off: exit " + r.code + " " + JSON.stringify(rd(out(m).run)?.refusals));
+  if (/assistants:/.test(promptTopics(r))) bad.push("count off: the prompt lists the AI answers");
+  if (!/^Not in the report: the AI answers: /m.test(sheetOf(m))) bad.push("count off: the internal sheet: " + sheetOf(m).slice(0, 300));
+  const counted = { "research/ai-oneshot.json": { step: "ai-count", status: "OK", questions: 6, engines: [{ name: "ChatGPT", named: 0 }], instead: [{ name: "Corner Loaf", times: 4 }] } };
+  const on = [st("assistants", [stp("ai-prompt", true, Object.keys(prompts)), stp("ai-count", true, Object.keys(counted))]), off[1]];
+  const m2 = gatheredProfile({ ...DATA_B, ...prompts, ...counted }, FB, on), r2 = await go(m2, [noSec, noSec]);
+  if (!/a gathered topic has no section: assistants/.test(JSON.stringify(rd(out(m2).run)?.refusals))) bad.push("counted: the section is not required: exit " + r2.code);
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case V1: ratings of the client and a rival give a section labelled Reviews, required, and the plan's review row names its page; with no rating no such section", async () => {
+  const bad = [], R = "research/reputation.json";
+  const rep = { [R]: { step: "reputation", status: "OK", generatedAt: "2026-11-28", rows: [{ subject: "client", site: "google", listed: true, rating: 4.8, reviewCount: 31 }, { subject: "cornerloaf.test", site: "google", listed: true, rating: 4.6, reviewCount: 52 }], summary: { subjects: [{ subject: "client", totalReviews: 31, weightedRating: 4.8 }, { subject: "cornerloaf.test", totalReviews: 52, weightedRating: 4.6 }] } } };
+  const extra = [st("standing", [stp("reputation-import", true, [R])])];
+  const m0 = gatheredProfile({ ...DATA_B, ...rep }, FB, extra), r0 = await go(m0, [GOOD_B, GOOD_B]);
+  if (!/a gathered topic has no section: reviews/.test(JSON.stringify(rd(out(m0).run)?.refusals))) bad.push("not required: exit " + r0.code);
+  if (!/reviews:/.test(promptTopics(r0))) bad.push("the prompt does not list reviews");
+  const g = clone(GOOD_B), mine = S(R, "summary.subjects[0].totalReviews"), theirs = S(R, "summary.subjects[1].totalReviews"), rival = S("approved/rivals.json", "rows[0].name");
+  g.sections.push(sec("reviews", "What buyers read about you", "You have " + mine + " reviews.", fiveLong(rival), { columns: ["Business", "Reviews"], rows: [[S("approved/rivals.json", "rows[1].name"), mine], [rival, theirs]] }));
+  g.plan = [{ fix: "reviews", why: "You have " + mine + " reviews." }];
+  const m = gatheredProfile({ ...DATA_B, ...rep }, FB, extra), r = await go(m, [g]);
+  if (r.code !== 0) return [false, bad.concat("exit " + r.code + " " + JSON.stringify(rd(out(m).run)?.refusals)).join(" | ")];
+  const c = copyHtml(m);
+  if (c.code !== 0) return [false, "copy exit " + c.code + " " + c.said.slice(0, 300)];
+  const pages = c.html.split(/(?=<section )/), at = pages.findIndex((s) => s.includes("What buyers read about you"));
+  if (at < 0 || !/<div class="label">[^<]*[Rr]eviews/.test(pages[at])) bad.push("no page labelled Reviews");
+  const see = /<tr class="first">\s*(?:<td>[\s\S]*?<\/td>\s*){4}<td>(\d+)<\/td>/.exec(c.html)?.[1], id = /id="p(\d+)"/.exec(pages[at] || "")?.[1];
+  if (!see || see !== id) bad.push("the review row says page " + see + ", the reviews are on page " + id);
+  const none = { [R]: { step: "reputation", status: "OK", rows: [{ subject: "client", site: "yelp", listed: false, rating: null, reviewCount: null }] } };
+  const m3 = gatheredProfile({ ...DATA_B, ...none }, FB, extra), r3 = await go(m3, [GOOD_B]);
+  if (r3.code !== 0 || /reviews:/.test(promptTopics(r3))) bad.push("with no rating: exit " + r3.code + " " + promptTopics(r3).slice(0, 200));
+  if (!/^Not in the report: your reviews: /m.test(sheetOf(m3))) bad.push("with no rating: the internal sheet: " + sheetOf(m3).slice(0, 300));
+  return [bad.length === 0, bad.join(" | ")];
+});
+// ---- REPORT-ONE-PASS 6: values people can read
+await run("case D1: milliseconds are printed as seconds and an address as the site's name, in the written answer, the second reader's sentences and the printed copy; the sheet keeps the value as measured", async () => {
+  const data = { ...DATA_A, "research/speed.json": { pages: [{ lcpMs: 4194, tbtMs: 31, address: "https://www.harborbread.test/" }, { address: "https://pinebakes.test/menu/bread" }] } };
+  const P = (p) => S("research/speed.json", "pages" + p), a = clone(GOOD_A);
+  a.sections[0].points = a.sections[0].points.slice(0, 2).concat(["Your main picture shows after " + P("[0].lcpMs") + " on a phone.", "The page waits " + P("[0].tbtMs") + " before it answers a tap.", "Buyers reach " + P("[0].address") + " for bread.", "Buyers reach " + P("[1].address") + " for loaves."]);
+  const m = dated(mk(data, FA)), pf = path.join(m.pewp, "profile.json"), p = rd(pf); const d = p.stations[1].steps[0]; d.jsonFiles = [...d.jsonFiles, "research/speed.json"]; d.outputs = [...d.outputs, "research/speed.json"]; wj(pf, p);
+  const r = await go(m, [a]), bad = [];
+  if (r.code !== 0) return [false, "exit " + r.code + " " + JSON.stringify(rd(out(m).run)?.refusals)];
+  const pts = rd(out(m).w).sections[0].points.join(" | ");
+  for (const want of ["after 4.2 s on", "waits 31 ms before", "reach harborbread.test for", "reach pinebakes.test/menu/bread for"]) if (!pts.includes(want)) bad.push("written: no \"" + want + "\" in " + pts.slice(0, 400));
+  if (!r.reads[0]?.prompt.includes("after 4.2 s on")) bad.push("the second reader is not asked about the printed form");
+  const c = copyHtml(m);
+  if (c.code !== 0) return [false, bad.concat("copy exit " + c.code + " " + c.said.slice(0, 300)).join(" | ")];
+  if (!c.html.includes("4.2 s") || c.html.includes("4,194") || c.html.includes("www.harborbread")) bad.push("the copy does not print the readable form");
+  const tsv = fs.readdirSync(path.join(m.pewp, "client-copy")).find((x) => x.endsWith(".tsv"));
+  if (!fs.readFileSync(path.join(m.pewp, "client-copy", tsv), "utf8").split("\n").some((l) => { const x = l.split("\t"); return x[2] === "4.2 s" && x[5] === "4194"; })) bad.push("the sheet does not hold the printed form beside the measured value");
+  return [bad.length === 0, bad.join(" | ")];
+});
+
+// ---- the review of 23 December: a business with almost no sources, and whose number it is
+await run("case S1: a business of which only its own site was read gets its report (one section, 5 pages, printed); with one thin source beside it too; the same thin answer with four kinds gathered is refused", async () => {
+  const bad = [], N = S("research/site.json", "name"), Wd = S("research/site.json", "words"), Pg = S("research/site.json", "sitePages");
+  const site = sec("site", "Your website", "Your site has " + Wd + " words of text.", fiveLong(N), { columns: ["Measure", "Count"], rows: [["Text on the home page", Wd], ["Pages of the site", Pg]] });
+  const a = { business: N, verdict: "Your home page gives buyers too little to read before they decide.", numbers: [{ value: Wd, label: "words of text on your home page" }], have: [], back: ["Your home page has " + Wd + " words."], sections: [site], plan: [{ fix: "words", why: "Your home page has " + Wd + " words." }], charts: [] };
+  const m = dated(mk(DATA_A, ["site"])), r = await go(m, [a]);
+  if (r.code !== 0) return [false, "site alone: exit " + r.code + " " + JSON.stringify(rd(out(m).run)?.refusals)];
+  const c = copyHtml(m), pages = (c.html || "").split('<section class="').length - 1;
+  if (c.code !== 0 || pages !== 5) bad.push("site alone: copy exit " + c.code + ", " + pages + " pages " + c.said.slice(0, 200));
+  const thin = sec("demand", "What buyers search for", "Buyers search most for " + S("research/demand.json", "rows[0].product") + ".", ["Buyers search for " + S("research/demand.json", "rows[0].product") + " " + S("research/demand.json", "rows[0].searches") + " times in a month."]);
+  const b = { ...clone(a), sections: [thin, site] }, m2 = dated(mk(DATA_A, ["site", "demand"])), r2 = await go(m2, [b]);
+  if (r2.code !== 0) bad.push("site and one thin source: exit " + r2.code + " " + JSON.stringify(rd(out(m2).run)?.refusals));
+  else { const c2 = copyHtml(m2); if (c2.code !== 0) bad.push("site and one thin source: copy exit " + c2.code + " " + c2.said.slice(0, 200)); }
+  const m3 = mk(DATA_A, FA); await go(m3, [b, b]);
+  if (!/the report needs 2 /.test(fs.readFileSync(out(m3).refused, "utf8"))) bad.push("five kinds gathered: the floor of two pages is gone");
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case E3: what counts as found: a list of bare texts and a listing with a count do; a plan of points to read, a walled page and a check of our own machine do not", async () => {
+  const C = await imp("lib-writer-check.mjs"), bad = [];
+  for (const [want, j] of [[true, { query: "bread", suggestions: ["bread near me"] }], [true, { services: null, serviceAreas: [], reviews: { count: 10, rating: 5 } }], [false, { n: 1, spacingKm: 3, maxCaptures: 90, queryTemplates: ["bread"], cities: ["Quillford"] }], [false, { blocked: "a wall", rows: [{ a: 1 }] }], [false, { captures: [], forDemand: [], total: 0 }]]) if (C.holdsData(j) !== want) bad.push(JSON.stringify(j) + " gives " + !want);
+  const m = gatheredProfile({ ...DATA_B, "doctor.json": { ok: true, node: 24 } }, FB, [st("site", [stp("doctor", true, ["doctor.json"])])]);
+  if (C.reportTopics(m.pewp, rd(path.join(m.pewp, "profile.json"))).topics.includes("site")) bad.push("the check of our own machine counts as the website");
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case D2: units: rounded truly, a worst time is a time, a score is none, a click rate is a percentage; a part of one is never called a percentage; a time in a sentence about you is no place", async () => {
+  const { printedForm, checkAnalysis } = await imp("analysis-check.mjs"), bad = [];
+  for (const [v, keys, want] of [["4350", ["lcpMs"], "4.4 s"], ["950", ["ttfbMs"], "950 ms"], ["240", ["inp", "p75"], "240 ms"], ["13832", ["lcpWorst", "value"], "13.8 s"], ["0.61", ["lcp", "good"], "0.61"], ["1", ["lcp-breakdown-insight"], "1"], ["0.0128694", ["totals", "ctr"], "1.3%"], ["1", ["row", "ctr"], "100%"], ["880", ["searches"], "880"]]) { const got = printedForm(v, keys.map((key) => ({ key }))); if (got !== want) bad.push(keys.join(".") + " " + v + " gives " + got + ", not " + want); }
+  const m = mk({ ...DATA_A, "research/site.json": { ...DATA_A["research/site.json"], lcpMs: 4194, part: 0.4, ctr: 0.0128694 } }, FA), ask = (t) => checkAnalysis({ pewp: m.pewp, profile: rd(path.join(m.pewp, "profile.json")), analysis: { back: [t] } }), P = (p) => S("research/site.json", p);
+  const good = ask("The load time of your page is " + P("lcpMs") + " on a phone.");
+  if (good.problems.length) bad.push("a true time is refused: " + JSON.stringify(good.problems));
+  if (!ask("Buyers click " + P("ctr") + " percent of the time.").problems.length) bad.push("a percent after a printed percentage passes");
+  if (!ask("Buyers click " + P("part") + "% of the time.").problems.length) bad.push("a part of one called a percentage passes");
+  return [bad.length === 0, bad.join(" | ")];
+});
+await run("case V2: whose number: a rival's rating never stands as yours nor yours as a rival's; a map listing gives the client's stars only when its address, or its whole name with a served town, is the client's", async () => {
+  const { checkAnalysis } = await imp("analysis-check.mjs"), bad = [], R = "research/reputation.json", L1 = "captures/local/profile.json", mine = S(R, "rows[0].reviewCount"), theirs = S(R, "rows[1].reviewCount"), rival = S("approved/rivals.json", "rows[1].name");
+  const see = (listing, t) => { const m = gatheredProfile({ ...DATA_B, "business.json": { name: "Lantern Hill Bakery", domain: "lantern.test", locations: [{ name: "Quillford, OR", serviceArea: ["Quillford"] }] }, [R]: { rows: [{ subject: "client", rating: 4.8, reviewCount: 31 }, { subject: "ovens.test", rating: 4.6, reviewCount: 52 }] }, [L1]: { ...listing, reviews: { count: 10, rating: 5 } } }, FB, [st("standing", [stp("reputation-import", true, [R])]), st("local", [stp("s-local", true, [L1])])]); return checkAnalysis({ pewp: m.pewp, profile: rd(path.join(m.pewp, "profile.json")), analysis: { back: [t] } }).problems; };
+  const own = { name: "Lantern Hill Bakery", website: "https://www.lantern.test/" }, stars = "You have " + S(L1, "reviews.count") + " reviews on your map listing.";
+  for (const [ok, what, p] of [[true, "own number", see(own, "You have " + mine + " reviews.")], [false, "a rival's number as yours", see(own, "You have " + theirs + " reviews.")], [true, "both named", see(own, "You have " + mine + " reviews and " + rival + " has " + theirs + " reviews.")], [false, "your number as a rival's", see(own, rival + " has " + mine + " reviews.")], [true, "own listing by address", see(own, stars)], [false, "a listing with the same first word", see({ name: "Lantern Books", website: "https://books.test", address: "Quillford, OR" }, stars)], [true, "whole name and served town", see({ name: "Lantern Hill Bakery", address: "1 Mill Road, Quillford, OR" }, stars)], [false, "whole name, no town", see({ name: "Lantern Hill Bakery" }, stars)]]) if ((p.length === 0) !== ok) bad.push(what + ": " + JSON.stringify(p));
   return [bad.length === 0, bad.join(" | ")];
 });
 }

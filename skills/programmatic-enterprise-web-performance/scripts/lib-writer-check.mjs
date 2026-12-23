@@ -1,21 +1,59 @@
-// lib-writer-check.mjs: the check of one answer of the audit writer (audit-writer.mjs), pure but for reading the gathered files under pewp.
+// lib-writer-check.mjs: which topics the report can hold, and the check of one answer of the audit writer (audit-writer.mjs), pure but for reading the gathered files under pewp.
 // checkWriter({ pewp, profile, answer, fixIds, fixEvidence, fileTopics, gatheredStations }) returns { lines, checked, rows, pages }: lines = the refusals, one per fault (empty = the answer passes).
 // What it holds to, rule by rule of the playbook (audit-writer-playbook.md): the shape of the analysis (analysis-shape.mjs, with its floor of 2 pages at least half full: the copy builder stops on less);
 // T2 every lede, point, back line, reason and "have" line holds a pointer (a claim with no number is not written); T1, T3, T5 every pointer resolves to a number or a text of a gathered
 // file, no digit and no number word outside a pointer (analysis-check.mjs checkAnalysis, the same guard the judge uses); P1 the report is 5 to 8 pages (four fixed pages and the
 // analysis pages); S4/S5 no gap word (status words, words in capitals, code and file names; the gate words of client-copy-gates.mjs); V1 to V7 the charts: one of four kinds, each once,
 // only for a kind that was gathered and has a section of its own, 2 to 12 items, every label and value a whole pointer.
-import { checkShape, pagesOf, writerTopicsOf, TOPICS, WRITER_MAX_SECTIONS, WRITER_MAX_PLAN } from "./analysis-shape.mjs";
+import fs from "node:fs";
+import path from "node:path";
+import { checkShape, pagesOf, writerTopicsOf, TOPICS, WRITER_TOPICS, RATINGS_FILE, SITE_REPORT, WRITER_MAX_SECTIONS, WRITER_MAX_PLAN, minSectionsFor, minPagesFor } from "./analysis-shape.mjs";
 import { checkAnalysis } from "./analysis-check.mjs";
 import { gapWord } from "./client-copy-gates.mjs";
 import { buildPlaces, mapPoints } from "./lib-read-area.mjs";
 import { CHART_KINDS as CHART_TOPIC } from "./client-copy-charts.mjs";
 
+const EXCUSE = /\b(?:no data|we have no\b|(?:not enough|too little|insufficient|missing|limited) data|data (?:is|are|was|were) (?:missing|limited|not)|not (?:yet )?(?:gathered|measured|checked|collected|available|analy[sz]ed|assessed)|(?:(?:could|did|can)(?: not|n't)|cannot) (?:be )?(?:check(?:ed)?|measure(?:d)?|gather(?:ed)?|collect(?:ed)?|verif(?:y|ied)|access(?:ed)?)|(?:was|were) (?:unable|not able) to|we do(?: not|n't) have|unavailable)\b/i;
 export const MIN_REPORT_PAGES = 5, MAX_REPORT_PAGES = 8, FIXED_PAGES = 4;   // the cover, the summary, the plan and the pipeline page are fixed
 const POINTER = /\{\{[^{}]+#[^{}]+\}\}|\{place:[^{}]+\}/, WHOLE = /^\{\{[^{}]+#[^{}]+\}\}$/;
 const CLAIM = "a claim with no pointer: a sentence about the business holds a figure or a name from a gathered file as a pointer, or it is left out (T2)";
-const COVER = ["search", "local", "rivals", "demand"];
+const COVER = ["search", "local", "rivals", "demand", "assistants", "reviews"];   // each of these that holds data has a section of its own
+// REPORT-ONE-PASS 7: keys that say how a file was made, never what was found
+const BOOKKEEPING = new Set(["step", "status", "generatedAt", "fetchedAt", "date", "market", "dir", "dirs", "notes", "note", "rejected", "blocked", "pending", "superseded", "counts", "maxAgeDays", "seeds", "inputs", "thresholds", "module", "source", "promptHash", "askedOn", "audited", "skippedSeeds", "droppedOffTopic", "deviceMismatch", "readPerFile", "error", "reason", "unblock", "callBudget", "calls", "budgetStopped", "topicFilter", "version", "n", "limit", "seconds", "paceSeconds", "spacingKm", "maxCaptures", "queryTemplates", "cities", "point", "viewport", "lat", "lng"]);
+const ASKING_STEPS = new Set(["ai-prompt", "ai-lock", "ai-ask"]);   // they hold questions and replies, nothing counted (REPORT-ONE-PASS 3)
+const TOOL_STEPS = new Set(["doctor", "vantage"]);   // they look at our own machine, never at the business
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+
+/** Does a gathered file hold something found: a list that is not empty, a number above nothing, or (a file with no list at all) a value. A walled capture and an empty import do not. */
+export function holdsData(json) {
+  if (json === null || typeof json !== "object" || json.blocked || /^blocked/i.test(String(json.status ?? ""))) return false;
+  let lists = 0, rows = false, values = false;
+  (function walk(v) {
+    if (Array.isArray(v)) { lists++; if (v.some((x) => x !== null && x !== "")) rows = true; v.forEach(walk); }
+    else if (v !== null && typeof v === "object") for (const [k, x] of Object.entries(v)) { if (!BOOKKEEPING.has(k)) walk(x); }
+    else if (typeof v === "number" && v > 0) rows = true;
+    else if (v !== null && v !== "") values = true;
+  })(json);
+  return rows || (!lists && values);
+}
+/** { topics, left: [{ topic, why }] }: the topics the report can hold, from the gathered files under pewp; and each other one with its reason, for the internal sheet (REPORT-ONE-PASS 3, 4, 7). */
+export function reportTopics(pewp, profile) {
+  const read = (file) => { try { return JSON.parse(fs.readFileSync(path.join(pewp, file), "utf8").replace(/^\uFEFF/, "")); } catch { return null; } };
+  const stations = Array.isArray(profile?.stations) ? profile.stations : [];
+  const doneOf = (st) => (Array.isArray(st?.steps) ? st.steps : []).filter((sp) => sp?.bucket === "gathered" && !TOOL_STEPS.has(sp.id));
+  const filesOfSteps = (steps) => steps.flatMap((sp) => (Array.isArray(sp.jsonFiles) ? sp.jsonFiles : []));
+  const topics = [], left = [];
+  for (const t of TOPICS) {
+    const done = doneOf(stations.find((s) => s?.id === t));
+    const files = filesOfSteps(t === "assistants" ? done.filter((sp) => !ASKING_STEPS.has(sp.id)) : done);
+    if (t === "site" && done.length && fs.existsSync(path.join(pewp, SITE_REPORT))) files.push(SITE_REPORT);
+    if (files.some((file) => holdsData(read(file)))) topics.push(t);
+    else left.push({ topic: t, why: !done.length ? "no step of it was gathered" : t === "assistants" ? "no counted answers were gathered" : "the steps ran and their files hold nothing" });
+  }
+  const rated = filesOfSteps(stations.flatMap(doneOf)).includes(RATINGS_FILE) && (read(RATINGS_FILE)?.rows || []).some((r) => r?.listed && Number.isFinite(r.rating) && r.reviewCount > 0);
+  if (rated) topics.push("reviews"); else left.push({ topic: "reviews", why: "no ratings were gathered" });
+  return { topics, left };
+}
 
 /** The pages of the report: the four fixed pages and the analysis pages the sections fill. */
 export const pagesFor = (sections) => FIXED_PAGES + pagesOf(sections).length;
@@ -23,7 +61,8 @@ export const pagesFor = (sections) => FIXED_PAGES + pagesOf(sections).length;
 /** The topics a plan row's reason rests on: those of the files it points into (only the fix's own kinds of evidence when they are given). */
 const planTopics = (why, fix, fixEvidence, fileTopics) => {
   const into = [...String(why ?? "").matchAll(/\{\{([^{}#]*)#[^{}]*\}\}/g)].flatMap((m) => fileTopics?.[m[1].trim().replace(/\\/g, "/")] || []);
-  return fixEvidence?.[fix] ? into.filter((t) => fixEvidence[fix].includes(t)) : into;
+  // the ratings are gathered at "standing" and printed on their own page: a row that may rest on standing may rest on them
+  return fixEvidence?.[fix] ? into.filter((t) => fixEvidence[fix].includes(t) || (t === "reviews" && fixEvidence[fix].includes("standing"))) : into;
 };
 /** The index of the section whose page a plan row comes from, or -1. */
 export const planSection = (row, sections, fixEvidence, fileTopics) => {
@@ -35,8 +74,8 @@ export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = 
   const lines = [], say = (at, what) => { const l = at + ": " + what; if (!lines.includes(l)) lines.push(l); };
   if (!isObj(answer)) return { lines: ["$: the answer is not a JSON object"], checked: null, rows: [], pages: 0 };
   const { charts = [], ...base } = answer;
-  for (const l of checkShape(base, { gatheredStations, fixIds, floor: true, fixEvidence, fileTopics, maxSections: WRITER_MAX_SECTIONS, maxPlan: WRITER_MAX_PLAN })) say("shape", l);
-  // coverage (HEAD for the owner 2026-12-13): a gathered topic among these four has a section of its own
+  for (const l of checkShape(base, { gatheredStations, fixIds, floor: true, fixEvidence, fileTopics, maxSections: WRITER_MAX_SECTIONS, maxPlan: WRITER_MAX_PLAN, topics: WRITER_TOPICS, minSections: minSectionsFor(gatheredStations), minPages: minPagesFor(gatheredStations) })) say("shape", l);
+  // coverage (HEAD for the owner 2026-12-13): a gathered topic among these has a section of its own
   const have = new Set((Array.isArray(base.sections) ? base.sections : []).map((s) => s?.topic));
   for (const t of COVER) if (gatheredStations.includes(t) && !have.has(t)) say("$.sections", "a gathered topic has no section: " + t);
 
@@ -100,6 +139,13 @@ export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = 
   // T1, T3, T5: every pointer resolves, no digit outside one
   const r = checkAnalysis({ pewp, profile, analysis: answer });
   for (const p of r.problems) say(p.at, p.what + ": " + p.reason);
+
+  // REPORT-ONE-PASS 7: no excuse either. What was not gathered stays on the internal sheet, so the report does not speak of it (read before the values are filled: a gathered title is not our excuse)
+  (function walk(v, at) {
+    if (typeof v === "string") { const m = EXCUSE.exec(v.replace(/\{\{[^{}]*\}\}/g, "x")); if (m) say(at, '"' + m[0] + '" is an excuse: what was not gathered is left out of the report, with no word about it'); }
+    else if (Array.isArray(v)) v.forEach((x, i) => walk(x, at + "[" + i + "]"));
+    else if (isObj(v)) for (const [k, x] of Object.entries(v)) walk(x, at + "." + k);
+  })(answer, "$");
 
   // S4, S5: no gap word in what the reader will see
   (function walk(v, at) {

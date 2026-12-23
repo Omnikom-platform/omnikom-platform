@@ -129,6 +129,8 @@ function ownProof(client, row) {
   if (by.includes("website")) return true;
   return by.includes("name") && client.wholeName(own.name) && serves(client, townOf(row.town || row.city));
 }
+/** Does a map listing name one of the client's towns in its address or its areas. */
+const servedIn = (client, j) => { const t = JSON.stringify([j.address, j.serviceAreas]).toLowerCase(); return client.served.some((p) => p.city && t.includes(p.city.toLowerCase())); };
 const NOT_PROVEN = "not proven: the saved list does not say that the web address, or the whole name with a served town, is what made it the client's";
 
 function fromLocalLists({ pewp, client, keep, drop }) {
@@ -290,6 +292,7 @@ export function slotProblem({ pewp, client, file, segs, json, value }) {
     const top = segs[0]?.key;
     if ((file.endsWith("/own-profile.json") || !["top5", "competitorDomains", "query", "city", "town"].includes(top)) && !ownProof(client, json)) return no(NOT_PROVEN);
   }
+  if (file === "captures/local/profile.json" && !(client.site(json?.website) || (client.wholeName(json?.name) && servedIn(client, json)) || ownProof(client, json))) return { refuse: NOT_PROVEN, place: false, outside: false };
   let outside = false;
   if (!NOT_A_PAGE.test(file)) {
     const rec = file.startsWith("captures/serp/") ? { seen: true, inArea: rawInArea(pewp, json, file, client.business) } : recordSays(file, segs, json, client.business);
@@ -331,8 +334,9 @@ export const isOtherBusiness = (client, { file, segs, value }) => file !== "busi
 /** What a slot is in the shape of its sentence. */
 export function slotWord(client, slot) {
   if (client.wholeName(slot.value) || client.site(slot.value)) return "xclientx";
-  if (/^[\d.,]+$/.test(slot.value)) return "xnumx";
-  if (/^[\d.,]+\s*(%|s|ms|seconds?|stars?|KB|MB)$/i.test(slot.value)) return "xvaluex";
+  const v = slot.shown ?? slot.value;   // as it is printed: "4.2 s" carries its own unit
+  if (/^[\d.,]+$/.test(v)) return "xnumx";
+  if (/^[\d.,]+\s*(%|s|ms|seconds?|stars?|KB|MB)$/i.test(v)) return "xvaluex";
   return isOtherBusiness(client, slot) && !ASSISTANT.test(slot.value) ? "xotherx" : "xtextx";
 }
 /** The place a page's own row gives another business: its position, or its order on the page. */
@@ -346,6 +350,18 @@ function placeOnPage(slot) {
 }
 const RIVAL_LINE = new RegExp("^\\W*xotherx (?:is|comes|ranks|stands|sits|shows up|appears) (" + ORDINAL.join("|") + ")(?: on (?:google|bing)(?: maps)?| on the map| in the results)?(?: for (?:this|that) search| for \\W?xtextx\\W?)?\\W*$", "i");
 
+/** A number of research/reputation.json belongs to its row's own subject: "" or the number that stands as another business's. */
+function ratingsOfAnother(client, slots, text) {
+  if (!client.names.length && !client.domain) return "";
+  const mine = /\b(you|your|yours|xclientx)\b/i.test(text), named = slots.some((s) => slotWord(client, s) === "xotherx" || (s.segs[s.segs.length - 1]?.key === "subject" && s.value !== "client")), rivals = named || /\b(rivals?|competitors?|others?|they|their)\b/i.test(text);
+  for (const s of slots) {
+    if (s.file !== "research/reputation.json" || !/^[\d.]+$/.test(s.value)) continue;
+    let subject = null; for (let k = s.segs.length - 1; k > 0 && !subject; k--) subject = walk(s.json, s.segs.slice(0, k))?.subject ?? null;
+    if (subject === "client" ? named && !mine : mine && !rivals) return s.value;
+  }
+  return "";
+}
+
 /** The words of one text outside its pointers and marks: "" or why they are refused. said = the written words and the values of files that are not a page's wording; shape = the text with each
  *  slot as its kind (slotWord) and each mark as xplacex; part = true for a cell or a label that is read together with its neighbours (the shape is then asked of the whole). */
 export function saidProblem({ client, said, written, shape, slots, marks, list, part = false }) {
@@ -357,6 +373,8 @@ export function saidProblem({ client, said, written, shape, slots, marks, list, 
   }
   for (const r of byId) if (r.stale && !byId.some((n) => !n.stale && sameRead(n) === sameRead(r))) return { words: "{place:" + r.id + "}", reason: "read more than " + MAX_AGE_DAYS + " days ago: say it only beside the newer read of the same search and town (then and now)" };
   const text = shape.replace(/\s+/g, " ").trim(), no = (words, reason) => ({ words, reason: reason + (list.rows.length ? ": " + AS_A_PLACE + "; write the sentence again" : ": no place is on the list, so the report holds no rank sentence; leave it out") });
+  const wrong = ratingsOfAnother(client, slots, text);
+  if (wrong) return { words: wrong, reason: "the ratings of one business stand as another's: name the business the number belongs to" };
   // another business's standing: one closed form, and only the place its own row on the page holds
   const rival = RIVAL_LINE.exec(text);
   if (rival && list.rows.length) {

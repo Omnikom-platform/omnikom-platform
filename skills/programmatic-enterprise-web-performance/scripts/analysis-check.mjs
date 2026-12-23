@@ -52,6 +52,19 @@ function fileCheck(file, outs) {
   return { step: hit.step };
 }
 
+// REPORT-ONE-PASS 6: a value as a person reads it. A time in milliseconds is printed in seconds, a web address as the site's name (and its page); every other value as it is.
+const MS_KEY = /Ms$/, TIME_KEY = /^(lcp|fcp|inp|ttfb|tbt|speedIndex)(?![a-z])/, NO_TIME = /(good|poor|improvement|share|score|pct|percent|count|ratio|rating|pages|runs)$/i;
+const RATIO_KEY = /^(ctr|citedShare|ourNameMentionedShare|share3)$/;   // our own files hold these as a part of one
+export function printedForm(value, segs = []) {
+  const n = Number(value), keys = segs.slice(-2).map((s) => String(s.key ?? ""));
+  if (value.trim() !== "" && Number.isFinite(n) && n >= 0) {
+    // a name with "Ms" says its unit; a bare measure (lcpWorst) is held in milliseconds too, and a small number under it is a score or a count
+    if (!NO_TIME.test(keys[keys.length - 1] || "") && (keys.some((k) => MS_KEY.test(k)) || (n >= 100 && keys.some((k) => TIME_KEY.test(k))))) return n >= 1000 ? (Math.round(n / 100) / 10).toFixed(1) + " s" : Math.round(n) + " ms";
+    if (n <= 1 && keys.some((k) => RATIO_KEY.test(k))) return Number((n * 100).toFixed(n < 0.01 ? 2 : 1)) + "%";
+  }
+  const u = /^(?:https?:\/\/(?:www\.)?|www\.)([^\/?#\s]+)([^?#\s]*)(?:[?#]\S*)?$/i.exec(value);
+  return u ? u[1] + u[2].replace(/\/+$/, "") : value;
+}
 /** { error } or { value, measured }: what a slot's path leads to. */
 function valueOf(pewp, file, p, cache) {
   if (!cache.has(file)) {
@@ -75,6 +88,7 @@ function valueOf(pewp, file, p, cache) {
   return { value: String(v), measured: c.measured, segs, json: c.json };
 }
 
+const CHART_NUMBER = /^\$\.charts\[\d+\]\.items\[\d+\]\.(value|other)$/, UNIT_AGAIN = /^\s*((ms|s|seconds?|milliseconds?|per ?cent)\b|%)/i, PERCENT = /^\s*(per ?cent\b|%)/i;
 /** The whole check: { problems: [{ at, what, reason }], checked, rows }. Pure but for reading the files under pewp. */
 export function checkAnalysis({ pewp, profile, analysis }) {
   const outs = outputsOf(profile), cache = new Map(), problems = [], rows = [];
@@ -119,10 +133,14 @@ export function checkAnalysis({ pewp, profile, analysis }) {
       if (v.error) { slotBad(v.error); continue; }
       const area = slotProblem({ pewp, client, file, segs: v.segs, json: v.json, value: v.value });
       if (area.refuse) { if (area.place) badPlace(raw, area.refuse); else slotBad(area.refuse); continue; }
-      slots.push({ file, segs: v.segs, value: v.value, json: v.json }); shape += slotWord(client, slots[slots.length - 1]);
+      // a chart draws its bars from the number itself; every other place prints the readable form
+      const shown = CHART_NUMBER.test(at) ? v.value : printedForm(v.value, v.segs);
+      slots.push({ file, segs: v.segs, value: v.value, shown, json: v.json }); shape += slotWord(client, slots[slots.length - 1]);
       if (!isPageWording(file)) said += v.value;
-      built += v.value;
-      rows.push({ at, pointer: file + "#" + p, file, where: p, value: v.value, measured: v.measured, step: fc.step, ...(area.outside ? { read: readLine(v.json, v.segs) } : {}) });
+      if (shown === v.value && v.value > 0 && v.value < 1 && PERCENT.test(s.slice(i))) slotBad("this value is a part of one, not a percentage: write no percent after it");
+      if (/( m?s|%)$/.test(shown) && shown !== v.value && UNIT_AGAIN.test(s.slice(i))) slotBad("this value is printed with its unit (" + shown + "): write no unit after it");
+      built += shown;
+      rows.push({ at, pointer: file + "#" + p, file, where: p, value: v.value, ...(shown === v.value ? {} : { shown }), measured: v.measured, step: fc.step, ...(area.outside ? { read: readLine(v.json, v.segs) } : {}) });
     }
     if (!CODE.test(at)) told.set(at, { said, written: outside, shape, slots, marks });
     const claim = saidProblem({ client, said, written: outside, shape, slots, marks, list, part: PART.test(at) });

@@ -157,7 +157,7 @@ async function scenarios(dir) {
       const sp = path.join(r.pewp, "writer.sheet.json"), sh = readJson(sp); sh.rows = sh.rows.filter((x) => x.at !== "$.numbers[0].value"); writeFile(sp, sh);
       bad.push(...stopped(copy(r), /^STOP: the sheet has no row for .*site\.json#pages.* at \$\.numbers\[0\]\.value$/, "pointer without row"));
       r = mk("s4", ["site", "local", "rivals"], { ...A1(), sections: [A1().sections[0]] });
-      bad.push(...stopped(copy(r), /^STOP: the analysis has the wrong shape \(\$\.sections: .*2 to 6 items/, "shape"));
+      bad.push(...stopped(copy(r), /^STOP: the analysis has the wrong shape \(\$\.sections: .*2 to 7 items/, "shape"));
       r = mk("s5", ["site", "local", "rivals"], A1()); fs.rmSync(path.join(r.pewp, "profile.json"));
       bad.push(...stopped(copy(r), /^STOP: profile\.json is missing$/, "profile missing"));
       const u = node(copyScript, ["https://x.example.test/", "--pewp", tmp]);
@@ -407,7 +407,7 @@ async function scenarios(dir) {
     // ---- 17: the floor is counted on pages at least half full
     {
       const bad = [], floor = (k) => new RegExp("^STOP: too little for a client's report: " + k + " analysis page\\(s\\) at least half full \\(it needs 2\\); the run stays an internal draft$");
-      const withSizes = (name, sizes) => copy(mk(name, ["site", "search", "local"], { ...A1(), sections: ["site", "search", "local"].slice(0, sizes.length).map((t, i) => sized(t, sizes[i])) }));
+      const withSizes = (name, sizes) => copy(mk(name, ["site", "search", "local", "demand", "rivals"], { ...A1(), sections: ["site", "search", "local"].slice(0, sizes.length).map((t, i) => sized(t, sizes[i])) }));
       bad.push(...stopped(withSizes("f1", [13, 12, 13]), floor(1), "13, 12, 13"));
       bad.push(...stopped(withSizes("f2", [8, 8]), floor(0), "8, 8"));
       bad.push(...stopped(withSizes("f3", [11, 10]), floor(1), "11, 10"));
@@ -534,7 +534,7 @@ const MUTANTS = [
   { name: "the plan's fix is taken from the analysis", patches: [{ file: AC, from: "const fixText = byPhrases || fx.fix;", to: "const fixText = p.fix;" }], expect: [/^case 7:/] },
   { name: "the month row is left out", patches: [{ file: AC, from: 'add([1, "month of the audit", MONTH, "profile.json", "generatedAt", gen, gen, "RUN"]);', to: "" }], expect: [/^case 1:/] },
   { name: "the already-have heading is printed when the list is empty", patches: [{ file: AC, from: "have.length > 0 ?", to: "true ?" }], expect: [/^case 2:/] },
-  { name: "the copy does not make the plan check", patches: [{ file: AC, from: "floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: writerTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS, maxPlan: WRITER_MAX_PLAN });", to: "floor: false });" }], expect: [/^case 19:/] },
+  { name: "the copy does not make the plan check", patches: [{ file: AC, from: "floor: false, fixEvidence: Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics: writerTopicsOf(profile), maxSections: WRITER_MAX_SECTIONS, maxPlan: WRITER_MAX_PLAN, topics: WRITER_TOPICS, minSections: minSectionsFor(gatheredStations) });", to: "floor: false });" }], expect: [/^case 19:/] },
   { name: "the WORKS rule is not applied", patches: [{ file: AC, from: 'state === "WORKS"', to: "true" }], expect: [/^case 8:/] },
 ];
 

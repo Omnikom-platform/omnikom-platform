@@ -44,6 +44,7 @@ Which data feeds which section (keys of client-copy-data.mjs; each one has its s
 | The map listing (local) | grid, mapTiles, mapShown, rating, rivalReviews, profileEmpty, directories, addresses | Is it in the first three on the map, across the area? Name who shows in the map pack. When the business has no profile of its own and its office has one, say both. Give the reviews and ratings of the business and of its rivals. |
 | What rivals do (rivals) | rivals, sitesRead, ads, approvedSet | What do rivals have that it lacks? Name who buys ads on the business's phrases. |
 | Who links to you (standing) | ourLinks, usLinks, linkPlaces, profiles | Who points to the site, and who could? |
+| Reviews (reviews) | rating, rivalReviews | What do buyers read about you, and about your rivals? Give the rating and the count of reviews of the business and of each rival, from research/reputation.json. |
 
 How to rank the findings:
 1. [A1] Rank by the buyers lost. A gap on the search with the most demand (topDemand) comes before a gap on a rare search.
@@ -54,7 +55,7 @@ How to rank the findings:
 How to compare with rivals:
 1. [C1] Compare only with rivals on the approved list (approvedSet). Never a business we did not approve.
 2. [C2] Compare the same measure on both sides: words with words, reviews with reviews, links with links.
-3. [C3] Say the count: "3 of 4 rivals have a page for each service". Never "most rivals".
+3. [C3] Say the count: "3 of 4 rivals have a page for each service". Never "most rivals". A count stands as "sites that link to you: {{...}}", never before a plural noun, so "1 sites" cannot be written.
 
 ## 4. The trace rule
 1. [T1] Every claim names the data it comes from: a pointer {{<file>#<path>}} to one value in a gathered file.
@@ -69,8 +70,8 @@ How to compare with rivals:
 1. [P1] 5 to 8 pages, the cover included. Never more.
 2. [P2] Page 1, the cover: the title, the month, and the verdict that names what is wrong. No empty layout block.
 3. [P3] Page 2, the summary: the verdict again, up to 3 key numbers, what works, what holds the business back. When the business has no profile of its own and its office has one, the verdict and the local section say both.
-4. [P4] Pages 3 to 6, the findings: one section per gathered topic (2 to 6 sections). When search is gathered, the search section comes first among the findings: it names where the business appears and the rivals above it. Then AI search (GEO and AEO)
-   and local. A gathered topic among search, local, rivals and demand is never left out. Sections share a page when they fit. Each analysis page is at least half full.
+4. [P4] Pages 3 to 6, the findings: one section per gathered topic (2 to 7 sections; one when only the site itself was read). When search is gathered, the search section comes first among the findings: it names where the business appears and the rivals above it. Then AI search (GEO and AEO)
+   and local. A gathered topic among search, local, rivals, demand, AI answers and reviews is never left out. Sections share a page when they fit. Each analysis page is at least half full.
 5. [P5] A topic with no gathered data is left out. No gap word, no blank page, no "see later".
 6. [P6] The page before the last: the plan. Each fix from client-copy/fixes.json that the data proves, with its reason. A row that builds pages names them from the phrases (the kind of page and the town, such as buyer and seller pages per town); its reason points to the demand or search value that calls for it.
 7. [P7] The last page is our pipeline: we draft your whole website, built properly for search; you look at it on a

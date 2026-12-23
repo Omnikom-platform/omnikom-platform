@@ -17,7 +17,7 @@ const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const list = (v) => (Array.isArray(v) ? v : []);
 
 export function freeSentences(answer, rows = []) {
-  const byAt = new Map(rows.map((r) => [r.at + "\u0001" + r.pointer, String(r.value)]));
+  const byAt = new Map(rows.map((r) => [r.at + "\u0001" + r.pointer, String(r.shown ?? r.value)]));   // the reader judges what will be printed
   const fill = (s, at) => (typeof s === "string" ? s.replace(MARK, (m, pointer, place) => (place ? "[PLACE]" : (byAt.get(at + "\u0001" + pointer) ?? "[value]").replace(/\[PLACE\]/gi, "(PLACE)"))) : "").replace(/\s+/g, " ").trim();
   const out = [];
   const say = (at, text) => { if (/\p{L}/u.test(text.replace(/\[(PLACE|value)\]/g, ""))) out.push({ n: out.length + 1, at, text }); };
@@ -76,6 +76,13 @@ export const readStamp = (pewp) => { const h = crypto.createHash("sha256"); for 
 export const readerPassed = (pewp) => { try { const s = JSON.parse(fs.readFileSync(path.join(pewp, "writer", "run.json"), "utf8")).reader?.passed; return typeof s === "string" && s === readStamp(pewp); } catch { return false; } };
 
 export const SHEET_FIRST = "INTERNAL: never shown to a client. A person reads the report before it goes to a client";
+/** The topics the report does not hold, each with its reason: on the internal sheet only (REPORT-ONE-PASS 7). */
+export function noteLeft(pewp, lines) {
+  const file = path.join(pewp, "internal", "not-gathered.md");
+  let rest = []; try { rest = fs.readFileSync(file, "utf8").split(/\r?\n/).filter((l) => l && !l.startsWith("Not in the report: ")); } catch { /* no sheet yet */ }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, [...rest, ...lines.map((l) => "Not in the report: " + l)].join("\n") + "\n");
+}
 export function noteInternal(pewp, unsure) {
   const file = path.join(pewp, "internal", "not-gathered.md");
   let rest = []; try { rest = fs.readFileSync(file, "utf8").split(/\r?\n/).filter((l) => l && !l.startsWith("INTERNAL: never shown") && !l.startsWith("Second reader, ")); } catch { /* no sheet yet */ }

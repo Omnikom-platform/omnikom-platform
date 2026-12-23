@@ -11,7 +11,8 @@
 // The prompt is audit-writer-brief.md with {{PLAYBOOK}} (audit-writer-playbook.md), {{PEWP}}, {{FILES}} (the .json files of the GATHERED steps), {{TOPICS}}, {{CHARTS}}, {{FIXES}}, {{MINMAX}} and {{PAGES}} filled.
 // Fewer gathered topics than the floor: exit 4 SKIPPED, no model call. A refused answer gets ONE more ask with its refusal lines, never a third: a second refusal is exit 3 BLOCKED.
 // Then the second reader (lib-second-reader.mjs): one short question holds every free sentence. A standing (yes or not sure) or a sentence that is not English goes back to the writer once
-// (one ask of its own, beside the one above); the second time, or with no usable answer from the reader, the report is held for a person: exit 3, writer.json {}.
+// (one ask of its own, beside the one above). The second time, nothing flagged is printed (takeOut below): an optional sentence leaves, a required one is asked for alone and else gets the program's
+// own line. Held for a person (exit 3, writer.json {}) only with no usable answer from the reader, or when too little is left to say.
 // The model may only read (Read, Grep, Glob); its folder is {pewp}. Every outside thing (the model, the brief, the playbook, the clock, the output) comes in through one io object, so
 // test-audit-writer.mjs asks no Claude. Exit 0 "WRITER OK: ...". Exit 2 usage. Exit 3 "BLOCKED: <what> | unblocks: <what>". Exit 4 SKIPPED.
 import fs from "node:fs";
@@ -22,11 +23,11 @@ import { isMain } from "./lib-main.mjs";
 import { ask as askModel, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { locate } from "./state.mjs";
-import { TOPICS, MIN_SECTIONS, WRITER_MAX_SECTIONS, PLAIN_TOPIC, SITE_REPORT, siteGathered, writerTopicsOf, fixesProblem } from "./analysis-shape.mjs";
-import { checkWriter, MIN_REPORT_PAGES, MAX_REPORT_PAGES } from "./lib-writer-check.mjs";
+import { TOPICS, minSectionsFor, WRITER_MAX_SECTIONS, PLAIN_TOPIC, SITE_REPORT, siteGathered, writerTopicsOf, fixesProblem } from "./analysis-shape.mjs";
+import { checkWriter, reportTopics, MIN_REPORT_PAGES, MAX_REPORT_PAGES } from "./lib-writer-check.mjs";
 import { CHART_KINDS } from "./client-copy-charts.mjs";
 import { buildPlaces, writePlaces, placeLines, mapPoints } from "./lib-read-area.mjs";
-import { freeSentences, readerPrompt, readReply, flagged, noteInternal, readStamp } from "./lib-second-reader.mjs";
+import { freeSentences, readerPrompt, readReply, flagged, noteInternal, noteLeft, readStamp } from "./lib-second-reader.mjs";
 import { withdrawCopies } from "./client-copy-final.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -59,7 +60,56 @@ function look(answer) {
 const fill = (brief, playbook, pewp, files, topics, fixes, charts, places) => brief.split("{{PLACES}}").join(places).split("{{PLAYBOOK}}").join(playbook).split("{{PEWP}}").join(norm(pewp)).split("{{FILES}}").join(files.length ? files.join("\n") : "(none: no gathered step left a .json file)")
   .split("{{TOPICS}}").join(topics.map((s) => "- " + s.id + ": " + s.what).join("\n")).split("{{CHARTS}}").join(charts.length ? charts.map((k) => "- " + k + ": " + CHART_WORDS[k]).join("\n") : "(none: no kind with a chart was gathered)")
   .split("{{FIXES}}").join(fixes.map((f) => "- " + f.id + ": " + f.fix + " (may rest on: " + (f.evidence || []).map((t) => PLAIN_TOPIC[t]).join(", ") + ")").join("\n"))
-  .split("{{MINMAX}}").join(MIN_SECTIONS + " to " + WRITER_MAX_SECTIONS).split("{{PAGES}}").join(MIN_REPORT_PAGES + " to " + MAX_REPORT_PAGES);
+  .split("{{MINMAX}}").join(topics.length === 1 ? "1" : "2 to " + WRITER_MAX_SECTIONS).split("{{PAGES}}").join(MIN_REPORT_PAGES + " to " + MAX_REPORT_PAGES);
+
+// After the writer's last return (HEAD 2026-12-23): nothing flagged is printed, and no report waits for a person over a sentence. An optional one is taken out; a required one
+// (verdict, title, lede) is asked for once more, that sentence alone; still flagged, the program's own plain line stands there, made of what already holds a figure.
+const REQUIRED = /^\$\.(?:verdict|sections\[\d+\]\.(?:title|lede))$/, FIGURE = /\{\{[^{}]+#[^{}]+\}\}|\{place:[^{}]+\}/;
+const copyOf = (o) => JSON.parse(JSON.stringify(o));
+const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+const filesIn = (s) => [...String(s).matchAll(/\{\{([^{}#]+)#/g)].map((m) => m[1]);
+const setAt = (o, at, v) => { const keys = at.slice(2).split(/[.[\]]+/).filter(Boolean), last = keys.pop(); keys.reduce((x, k) => x[k], o)[last] = v; };
+const oncePrompt = (at, sentence, why, places) => ["ONE SENTENCE AGAIN", "You wrote a client report from the gathered files of this folder. A second reader refused one sentence of it.", "Place in the report: " + at, "The sentence: " + sentence, "Why: " + why,
+  "Write that one sentence again, in English. Every figure and name stays a {{file#path}} pointer. It says how the business stands only with one of these marks:", places, "Answer with the sentence alone: no quotes, no JSON, no other word."].join("\n") + "\n";
+
+/** The answer with no flagged sentence: { answer, mine } (mine: where the program's own line stands), or null when a place must be filled and nothing holds a figure for it. */
+function takeOut(answer, bad, places) {
+  const a = copyOf(answer), gone = bad.map((b) => b.at), mine = [];
+  const hit = (at) => gone.some((g) => g === at || g.startsWith(at + ".") || g.startsWith(at + "["));
+  const keep = (l, at) => (Array.isArray(l) ? l.filter((_, i) => !hit(at + "[" + i + "]")) : l);
+  const sections = (answer.sections || []).map((s, i) => ({ s, at: "$.sections[" + i + "]" }));
+  // the lines that passed, sentences first (the gate and the reader took them as they stand), then a number card read as one line
+  const passed = [...sections.flatMap(({ s, at }) => s.points.map((v, j) => [at + ".points[" + j + "]", v])), ...(answer.back || []).map((v, i) => ["$.back[" + i + "]", v]), ...(answer.numbers || []).map((n, i) => ["$.numbers[" + i + "]", upper(n.label + ": " + n.value)])]
+    .filter(([at, v]) => !hit(at) && FIGURE.test(v)).map(([, v]) => v);
+  const mark = places.rows.find((r) => !r.stale && r.place === null) || places.rows.find((r) => !r.stale), place = mark ? "What we saw: {place:" + mark.id + "}" : null;
+  const stand = (min, max, files = null) => passed.find((v) => v.length >= min && v.length <= max && (!files || filesIn(v).some((f) => files.includes(f)))) || null;
+  const own = (at, v) => { mine.push(at); return v; };
+
+  a.have = keep(a.have, "$.have");
+  a.charts = keep(a.charts, "$.charts");
+  a.numbers = keep(a.numbers, "$.numbers");
+  if (!a.numbers.length) return null;
+  a.back = keep(a.back, "$.back");
+  if (!a.back.length) { const v = stand(1, 200); if (!v) return null; a.back = [own("$.back[0]", v)]; }
+  a.plan = keep(a.plan, "$.plan");
+  if (!a.plan.length) { const why = stand(1, 200, filesIn(answer.plan[0].why)); if (!why) return null; a.plan = [{ fix: answer.plan[0].fix, why: own("$.plan[0].why", why) }]; }
+  for (const [i, { s, at }] of sections.entries()) {
+    const t = a.sections[i], about = filesIn([s.lede, ...s.points].join(" ")), local = ["search", "local"].includes(s.topic);
+    t.points = keep(t.points, at + ".points");
+    if (t.table) { t.table.rows = keep(t.table.rows, at + ".table.rows"); if (!t.table.rows.length) delete t.table; }
+    if (!t.points.length) { const v = stand(1, 200, about) || (local && place); if (!v) return null; t.points = [own(at + ".points[0]", v)]; }
+    if (hit(at + ".title")) t.title = own(at + ".title", upper(PLAIN_TOPIC[s.topic]));
+    if (hit(at + ".lede")) {
+      // a point of its own moves up, so that it is not printed twice; else another line that passed about the same files
+      const j = t.points.length > 1 ? t.points.findIndex((v) => FIGURE.test(v) && v.length >= 20 && v.length <= 200) : -1;
+      const v = j >= 0 ? t.points.splice(j, 1)[0] : stand(20, 200, about) || (local && place);
+      if (!v) return null;
+      t.lede = own(at + ".lede", v);
+    }
+  }
+  if (hit("$.verdict")) { const v = stand(20, 140) || place; if (!v) return null; a.verdict = own("$.verdict", v); }
+  return { answer: a, mine };
+}
 
 export async function write(io, argv) {
   const out = (l) => io.log(l);
@@ -83,15 +133,17 @@ export async function write(io, argv) {
   if (!isObj(profile)) return blocked("there is no profile (" + norm(path.join(pewp, "profile.json")) + ")", "run client-profile first");
 
   const startedAt = new Date(io.now()).toISOString();
-  const topicStations = stationsGathered(profile).filter((s) => TOPICS.includes(s.id)), gatheredStations = topicStations.map((s) => s.id);
+  const held = reportTopics(pewp, profile), gatheredStations = held.topics;
+  const topicStations = [...stationsGathered(profile), { id: "reviews", what: "the ratings and review counts of the business and of its rivals" }].filter((s) => gatheredStations.includes(s.id));
   const places = buildPlaces({ pewp, today: profile.generatedAt });
   const chartKinds = Object.keys(CHART_KINDS).filter((k) => gatheredStations.includes(CHART_KINDS[k]) && (k !== "map" || places.rows.some((r) => mapPoints(places, r.id))));   // a map chart only when the list holds its points
   const asks = [], refusals = [], reader = { asks: [], returns: 0, unsure: [] };
   let outcome = "failed", pages = null, kinds = [], values = null;
   const finish = () => { fs.mkdirSync(path.join(pewp, "writer"), { recursive: true }); fs.writeFileSync(path.join(pewp, "writer", "run.json"), JSON.stringify({ model, effort, startedAt, endedAt: new Date(io.now()).toISOString(), attempts: asks.length, outcome, pages, charts: kinds, values, asks, refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)), reader }, null, 1) + "\n"); };
-  if (topicStations.length < MIN_SECTIONS) { outcome = "skipped"; clear(); finish(); out("SKIPPED: too little was gathered for a client report (" + topicStations.length + " of the " + TOPICS.length + " kinds of source); the run stays an internal draft"); return 4; }
   if ((Array.isArray(profile.stations) ? profile.stations : []).some((st) => (Array.isArray(st?.steps) ? st.steps : []).some((sp) => sp.bucket === "gathered" && !Array.isArray(sp.jsonFiles)))) return blocked("the profile is older than the writer (it names no jsonFiles)", "run client-profile again");
+  if (topicStations.length < minSectionsFor(gatheredStations)) { outcome = "skipped"; clear(); finish(); out("SKIPPED: too little was gathered for a client report (" + topicStations.length + " of the " + TOPICS.length + " kinds of source); the run stays an internal draft"); return 4; }
   clear();
+  noteLeft(pewp, held.left.map((x) => PLAIN_TOPIC[x.topic] + ": " + x.why));
   const fixIds = fixes.map((f) => f.id), fixEvidence = Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), fileTopics = writerTopicsOf(profile);
   writePlaces(pewp, places);   // research/places.json for the run, and the internal sheet of what was left out
   const siteFacts = siteGathered(profile) && fs.existsSync(path.join(pewp, SITE_REPORT)) ? ["- " + SITE_REPORT + " (the facts of the site, questions[0].facts and nothing else of this file: aiCrawlersBlocked, pagesWithoutCanonical, pagesWithoutDescription and the like)"] : [];
@@ -123,19 +175,48 @@ export async function write(io, argv) {
     if (c.lines.length) { refusals.push(c.lines); gateRefused++; continue; }
 
     // the second reader: every free sentence, no file. No usable answer from it holds the report: never passed.
-    const sentences = freeSentences(l.object, c.rows);
-    const q = readerPrompt(c.rows.find((x) => x.at === "$.business")?.value ?? "", sentences);
-    let rr; try { rr = await io.ask({ ...READER_ASK, model, cwd: os.tmpdir(), timeoutMs: opts.timeoutMs, prompt: q }); } catch (e) { rr = { kind: "it failed: " + String(e?.message).slice(0, 120), exitCode: null }; }
-    reader.asks.push({ seconds: rr.seconds, exitCode: typeof rr.exitCode === "number" ? rr.exitCode : null, promptChars: q.length, usage: rr.cli?.usage ?? null, costUsd: rr.costUsd });
-    const reply = (!rr.kind || rr.kind === "ok") && rr.exitCode === 0 && isObj(rr.cli) && rr.cli.is_error !== true && typeof rr.cli.result === "string" ? readReply(rr.cli.result, sentences.length) : null;
-    if (!reply) { outcome = "held"; finish(); noteInternal(pewp, reader.unsure); return blocked("held: the second reader gave no usable answer (" + (rr.exitCode === 0 ? "not one verdict for each sentence" : String(rr.kind || "it failed")) + "), so no sentence of this report is passed", "press Resume on the Run page to have it read again"); }
-    const bad = flagged(sentences, reply);
-    for (const b of bad) if (!reader.unsure.some((u) => u.text === b.text)) reader.unsure.push({ at: b.at, text: b.text, standing: b.standing, english: b.english });
+    const read = async (object, checked) => {
+      const sentences = freeSentences(object, checked.rows);
+      const q = readerPrompt(checked.rows.find((x) => x.at === "$.business")?.value ?? "", sentences);
+      let rr; try { rr = await io.ask({ ...READER_ASK, model, cwd: os.tmpdir(), timeoutMs: opts.timeoutMs, prompt: q }); } catch (e) { rr = { kind: "it failed: " + String(e?.message).slice(0, 120), exitCode: null }; }
+      reader.asks.push({ seconds: rr.seconds, exitCode: typeof rr.exitCode === "number" ? rr.exitCode : null, promptChars: q.length, usage: rr.cli?.usage ?? null, costUsd: rr.costUsd });
+      const reply = (!rr.kind || rr.kind === "ok") && rr.exitCode === 0 && isObj(rr.cli) && rr.cli.is_error !== true && typeof rr.cli.result === "string" ? readReply(rr.cli.result, sentences.length) : null;
+      if (!reply) { outcome = "held"; finish(); noteInternal(pewp, reader.unsure); return { stop: blocked("held: the second reader gave no usable answer (" + (rr.exitCode === 0 ? "not one verdict for each sentence" : String(rr.kind || "it failed")) + "), so no sentence of this report is passed", "press Resume on the Run page to have it read again") }; }
+      const bad = flagged(sentences, reply);
+      for (const b of bad) if (!reader.unsure.some((u) => u.text === b.text)) reader.unsure.push({ at: b.at, text: b.text, standing: b.standing, english: b.english });
+      return { bad };
+    };
+    const first = await read(l.object, c);
+    if ("stop" in first) return first.stop;
+    const bad = first.bad;
     if (!bad.length) { result = c; answerObj = l.object; break; }
-    refusals.push(bad.map((b) => b.at + ": " + (b.english !== "yes" ? "the report is English and this sentence is not" : "a second reader says this sentence says or suggests how the business stands (" + b.standing + "): say a standing only with a {place:} mark, or leave it out") + ': "' + b.text + '"'));
+    const why = (b) => (b.english !== "yes" ? "the report is English and this sentence is not" : "a second reader says this sentence says or suggests how the business stands (" + b.standing + "): say a standing only with a {place:} mark, or leave it out");
+    refusals.push(bad.map((b) => b.at + ": " + why(b) + ': "' + b.text + '"'));
     if (reader.returns >= READER_RETURNS) {
+      let cur = l.object, left = bad; const mine = new Set();
+      for (const b of bad.filter((x) => REQUIRED.test(x.at))) {   // once more, that sentence alone
+        const p = oncePrompt(b.at, b.at.slice(2).split(/[.[\]]+/).filter(Boolean).reduce((o, k) => o?.[k], cur), why(b), placeLines(places));
+        let r; try { r = await io.ask({ ...opts, prompt: p }); } catch (e) { r = { exitCode: null }; }
+        const s = r.exitCode === 0 && isObj(r.cli) && r.cli.is_error !== true && typeof r.cli.result === "string" ? r.cli.result.trim() : "";
+        asks.push({ seconds: r.seconds, exitCode: typeof r.exitCode === "number" ? r.exitCode : null, promptChars: p.length, answerChars: s.length, usage: r.cli?.usage ?? null, costUsd: r.costUsd });
+        if (!s || /\n|^\{\s*"|^\u0060/.test(s)) continue;
+        const t = copyOf(cur); setAt(t, b.at, s);
+        if (!checkWriter({ pewp, profile, answer: t, fixIds, fixEvidence, fileTopics, gatheredStations }).lines.length) { cur = t; left = left.filter((x) => x !== b); }
+      }
+      // nothing flagged is printed: what is left is checked and read once more, and cut again for as long as the reader refuses a sentence
+      for (let round = 0; round < 4 && !result; round++) {
+        const cut = takeOut(cur, left, places); if (!cut) break;
+        const cc = checkWriter({ pewp, profile, answer: cut.answer, fixIds, fixEvidence, fileTopics, gatheredStations });
+        if (cc.lines.length) { refusals.push(cc.lines); break; }
+        for (const at of cut.mine) mine.add(at);
+        const again = await read(cut.answer, cc);
+        if ("stop" in again) return again.stop;
+        cur = cut.answer; left = again.bad.filter((x) => !mine.has(x.at));
+        if (!left.length) { result = cc; answerObj = cur; }
+      }
+      if (result) break;
       outcome = "held"; finish(); refusedTxt(); noteInternal(pewp, reader.unsure);
-      return blocked('held for a person: the second reader still refuses "' + bad[0].text + '"' + (bad.length > 1 ? " and " + (bad.length - 1) + " more" : ""), "read " + norm(path.join(pewp, "writer", "refused.txt")) + ", then press Resume on the Run page");
+      return blocked('held for a person: the second reader still refuses "' + bad[0].text + '"' + (bad.length > 1 ? " and " + (bad.length - 1) + " more" : "") + ", and too little is left without them", "read " + norm(path.join(pewp, "writer", "refused.txt")) + ", then press Resume on the Run page");
     }
     reader.returns++;
   }

@@ -6,13 +6,19 @@
 export const MIN_SECTIONS = 2;   // the floor: fewer gathered kinds of source than this and judge.mjs asks no model (exit 4)
 export const MAX_SECTIONS = 4;   // the judge's own limit
 export const WRITER_MAX_PLAN = 10;   // the audit writer's plan (REPORT-ONE-PASS 5)
-export const WRITER_MAX_SECTIONS = 6;   // the audit writer's limit: one section per gathered topic (HEAD for the owner, 2026-12-13 14:30)
+export const WRITER_MAX_SECTIONS = 7;   // the audit writer's limit: one section per gathered topic (HEAD for the owner, 2026-12-13 14:30); seven since the ratings have one of their own, beside the five a report must hold and the website's
 // The size of a page, in lines (AB-8c; measured on the printed bakery: a section of 13 lines takes about 30 percent of the page's height)
 export const PAGE_LINES = 40;
 export const GAP_LINES = 2;    // between two sections on one page
 export const HALF_LINES = 20;
 export const MIN_PAGES = 2;    // the floor (owner, M247): analysis pages at least half full beside the four fixed pages
+// REPORT-ONE-PASS 7: a business of which only its own site was read still gets its report. One kind of source fills one section, and a section never fills two pages
+export const minSectionsFor = (topics) => (topics.length === 1 && topics[0] === "site" ? 1 : MIN_SECTIONS);
+export const minPagesFor = (topics) => (topics.includes("site") && topics.length < 4 ? 1 : MIN_PAGES);   // four fixed pages and one analysis page are the owner's 5
 export const TOPICS = ["site", "demand", "search", "assistants", "local", "rivals", "standing"];
+// the writer's report has one topic more: the ratings, which are no station of the run (REPORT-ONE-PASS 4); the judge keeps the stations' list
+export const WRITER_TOPICS = [...TOPICS, "reviews"];
+export const RATINGS_FILE = "research/reputation.json";
 
 const KEYS = ["business", "verdict", "numbers", "have", "back", "sections", "plan"];
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -54,7 +60,7 @@ const FLOOR_AT = "$.sections: the sections fill ";
 export const isFloorLine = (l) => String(l).startsWith(FLOOR_AT);
 
 /** The plain words of a topic, wherever a topic is said to a person or to the model. */
-export const PLAIN_TOPIC = { site: "your website", demand: "what buyers search for", search: "the search results", assistants: "the AI answers", local: "the map listing", rivals: "what rivals do", standing: "who links to you" };
+export const PLAIN_TOPIC = { site: "your website", demand: "what buyers search for", search: "the search results", assistants: "the AI answers", local: "the map listing", rivals: "what rivals do", standing: "who links to you", reviews: "your reviews" };
 const plainList = (ts) => ts.map((t) => PLAIN_TOPIC[t] || t).join(", ");
 const slash = (p) => String(p).replace(/\\/g, "/");
 
@@ -81,7 +87,11 @@ export function fileTopicsOf(profile) {
   return map;
 }
 /** fileTopicsOf and the facts of the site in report.json: what the writer's answer is checked and printed by. */
-export const writerTopicsOf = (profile) => ({ ...fileTopicsOf(profile), ...(siteGathered(profile) ? { [SITE_REPORT]: ["site"] } : {}) });
+export const writerTopicsOf = (profile) => {
+  const map = fileTopicsOf(profile);
+  if (map[RATINGS_FILE]) map[RATINGS_FILE] = ["reviews", ...map[RATINGS_FILE]];
+  return { ...map, ...(siteGathered(profile) ? { [SITE_REPORT]: ["site"] } : {}) };
+};
 
 /** The fixes' own check: every row names its evidence (a list of topics, not empty, every one a topic). Returns the first problem as a text, or "". */
 export function fixesProblem(fixes) {
@@ -93,7 +103,7 @@ export function fixesProblem(fixes) {
 
 // floor: false leaves the floor of pages to the caller (analysis-copy.mjs stops on it in its own words)
 // fixEvidence ({ fix id: [topics] }) and fileTopics (fileTopicsOf) together switch on the check that a plan row rests on its own kind of evidence
-export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = true, fixEvidence = null, fileTopics = null, maxSections = MAX_SECTIONS, maxPlan = 8 } = {}) {
+export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = true, fixEvidence = null, fileTopics = null, maxSections = MAX_SECTIONS, maxPlan = 8, topics = TOPICS, minSections = MIN_SECTIONS, minPages = MIN_PAGES } = {}) {
   const bad = [];
   const say = (at, what) => bad.push(at + ": " + what);
   // a text: not empty, no space at its start or end, within bounds; returns whether it is a usable text
@@ -136,13 +146,13 @@ export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = tr
   });
   if ("back" in obj && list(obj.back, "$.back", 1, 5)) obj.back.forEach((b, i) => text(b, "$.back[" + i + "]"));
 
-  if ("sections" in obj && list(obj.sections, "$.sections", MIN_SECTIONS, maxSections)) {
+  if ("sections" in obj && list(obj.sections, "$.sections", minSections, maxSections)) {
     const seen = new Set();
     obj.sections.forEach((s, i) => {
       const at = "$.sections[" + i + "]";
       if (!keys(s, at, ["topic", "title", "lede", "points"], ["table"])) return;
       if (text(s.topic, at + ".topic")) {
-        if (!TOPICS.includes(s.topic)) say(at + ".topic", "must be one of " + TOPICS.join(", "));
+        if (!topics.includes(s.topic)) say(at + ".topic", "must be one of " + topics.join(", "));
         else if (seen.has(s.topic)) say(at + ".topic", "the topic " + s.topic + " is already used by an earlier section");
         else { seen.add(s.topic); if (!gatheredStations.includes(s.topic)) say(at + ".topic", "nothing was gathered at the station " + s.topic); }
       }
@@ -163,9 +173,9 @@ export function checkShape(obj, { gatheredStations = [], fixIds = [], floor = tr
     });
   }
 
-  if (floor && Array.isArray(obj.sections) && obj.sections.length >= MIN_SECTIONS && obj.sections.length <= maxSections && obj.sections.every(isObj)) {
+  if (floor && Array.isArray(obj.sections) && obj.sections.length >= minSections && obj.sections.length <= maxSections && obj.sections.every(isObj)) {
     const k = fullPages(obj.sections);
-    if (k < MIN_PAGES) say("$.sections", "the sections fill " + k + " page(s) at least half full and the report needs " + MIN_PAGES + " (a page is about " + PAGE_LINES + " lines: a section's heading and lede 5, a point 1 or 2, a table 2 plus its rows): use more of what the files hold");
+    if (k < minPages) say("$.sections", "the sections fill " + k + " page(s) at least half full and the report needs " + minPages + " (a page is about " + PAGE_LINES + " lines: a section's heading and lede 5, a point 1 or 2, a table 2 plus its rows): use more of what the files hold");
   }
 
   if ("plan" in obj && list(obj.plan, "$.plan", 1, maxPlan)) {
