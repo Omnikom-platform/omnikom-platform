@@ -7,7 +7,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { inflateRawSync } from 'node:zlib';
-import { firstPages, previewOf, siteStep, withSite } from '../take-site.mjs';
+import { firstPages, photosOf, picturesOf, previewOf, settle, siteStep, withSite } from '../take-site.mjs';
 import { isOwnHost, OWN_HOSTS } from '../lib/own-hosts.mjs';
 import { zipFolder } from '../lib/zip-folder.mjs';
 import { runLimited } from '../../proc-guard/index.mjs';
@@ -66,7 +66,7 @@ test('the note is one text with no path of this laptop; the command gets no key'
 test('a site that stopped says why and nothing of it is stored', async t => {
   const w = world(t, { script: STOPPED });
   const r = await w.go(); assert.equal(r.made, false); assert.deepEqual(w.steps(), ['running', 'blocked']);
-  assert.deepEqual(preview(w), { url: null, pages: 0, note: 'The site was not made: no page at all in the plan.' }); assert.equal(w.ups.length, 0);
+  assert.deepEqual(preview(w), { url: null, pages: 0, note: 'The site was not made: no page at all in the plan.', photos_unconfirmed: null }); assert.equal(w.ups.length, 0);
 });
 
 test('a lost line is tried again; pictures that fail leave the zip and are named', async t => {
@@ -80,6 +80,50 @@ test('the site follows only a child that ended well on a run still held; a broke
   assert.equal((await go(1, args('run'))).status, 1); await go(0, args('run'), false); await go(0, [...args('run'), '--only', 'psi']); await go(0, args('status')); assert.deepEqual(made, []);
   await go(0, args('run')); await go(0, args('resume')); assert.deepEqual(made, ['a', 'a']);
   assert.equal((await go(0, args('run'), true, async () => { throw new Error('broken'); })).status, 0);
+});
+
+test('how many photos wait for a yes is passed on: a whole number, else null', async t => {
+  const site = build => `import { mkdirSync, writeFileSync } from 'node:fs'; const out = process.argv[process.argv.indexOf('--out') + 1]; mkdirSync(out + '/site/_factory', { recursive: true }); writeFileSync(out + '/site/index.html', 'x');
+    ${build === null ? '' : `writeFileSync(out + '/site/_factory/build.json', ${JSON.stringify(build)});`}
+    writeFileSync(out + '/result.json', JSON.stringify({ ok: true, pages: 1, note: [] }));`;
+  // SITES' build.json: the routes, menus, tokens and page types of the built site, and photos_unconfirmed at the top level (made-up values)
+  const built = extra => JSON.stringify({ routes: ['/', '/about/', '/404.html'], menus: { header: { kind: 'mega', items: [{ label: 'About', href: '/about/', children: [] }] } }, tokens: { colors: ['#000000'], fonts: ['Inter'] }, pageTypes: { '/': 'home', '/about/': 'about' }, ...extra });
+  for (const [build, want] of [[built({ photos_unconfirmed: 0 }), 0], [built({ photos_unconfirmed: 3 }), 3], [built({ photos_unconfirmed: '0' }), null], [built({ photos_unconfirmed: 1.5 }), null], [built({ photos_unconfirmed: -1 }), null], [built({}), null], ['not json', null], [null, null]]) {
+    const w = world(t, { script: site(build) }); await w.go(); assert.equal(preview(w).photos_unconfirmed, want, String(build));
+  }
+  assert.equal(photosOf(newFolder()), null);
+});
+
+test('a page is pictured with its motion reduced, and only after it is settled, at most 10 s a page', async () => {
+  const lane = newFolder(), scripts = join(lane, 'skills', 'programmatic-enterprise-web-performance', 'scripts'), site = join(lane, 'site'), seen = globalThis.takeSiteSeen = [];
+  mkdirSync(scripts, { recursive: true }); mkdirSync(site); writeFileSync(join(site, 'index.html'), 'x');
+  writeFileSync(join(scripts, 'lib-shots.mjs'), `const seen = globalThis.takeSiteSeen;
+    export const serve = async () => ({ server: { close() {} }, port: 1 });
+    export const launch = async () => ({ close: async () => {}, newPage: async o => { seen.push(['page', o.reducedMotion, o.viewport.width]); return { goto: async () => seen.push(['goto']), evaluate: async (f, a) => seen.push(['evaluate', f.name, a]), screenshot: async () => { seen.push(['shot']); return Buffer.from('p'); }, close: async () => {} }; } });`);
+  assert.equal((await picturesOf(lane, site)).length, 1);
+  assert.deepEqual(seen, [['page', 'reduce', 1440], ['goto'], ['evaluate', 'settle', 10000], ['shot']]);
+});
+
+// the page's own window and document stood in for: a tall page with a lazy picture far down
+async function inPage(images, ms) {
+  const scrolled = [], was = { window: globalThis.window, document: globalThis.document };
+  globalThis.document = { images, documentElement: { scrollHeight: 2500 } };
+  globalThis.window = { innerHeight: 900, scrollTo: o => scrolled.push(o.top) };
+  try { const from = Date.now(); await settle(ms); return { scrolled, took: Date.now() - from }; } finally { Object.assign(globalThis, was); }
+}
+const picture = how => { const on = {}; let decoded = false; const i = { complete: how === 'there', loading: 'lazy', addEventListener: (k, f) => { on[k] = f; if (how === k) setTimeout(() => { i.complete = true; f(); }, 20); }, decode: async () => { decoded = true; if (how === 'error') throw new Error('broken'); }, decoded: () => decoded }; return i; };
+
+test('before the picture: every lazy picture is woken, the page is scrolled once to its end and back, and each picture is loaded or failed', async () => {
+  const images = [picture('there'), picture('load'), picture('error')];
+  const { scrolled, took } = await inPage(images, 5000);
+  assert.deepEqual(scrolled, [0, 900, 1800, 2500, 0]);
+  assert.deepEqual(images.map(i => [i.loading, i.complete, i.decoded()]), [['eager', true, true], ['eager', true, true], ['eager', true, true]]);
+  assert.ok(took < 4000, 'waited ' + took + ' ms although every picture was settled');
+});
+
+test('a picture that never answers holds the page no longer than the limit', async () => {
+  const { took } = await inPage([picture('never')], 400);
+  assert.ok(took >= 350 && took < 3000, 'took ' + took);
 });
 
 test('the zip holds every file whole', t => {
