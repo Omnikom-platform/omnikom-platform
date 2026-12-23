@@ -751,7 +751,8 @@
     "{key}",
     "--cwd",
     "{data}",
-    "--dry"
+    "--dry",
+    "--rivals-later"
    ],
    "inputs": [
     "{pewp}/approved/seeds.json"
@@ -1444,7 +1445,8 @@
    "args": [
     "{key}",
     "--cwd",
-    "{data}"
+    "{data}",
+    "--rivals-later"
    ],
    "inputs": [
     "{pewp}/approved/seeds.json",

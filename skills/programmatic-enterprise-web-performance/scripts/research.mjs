@@ -386,7 +386,8 @@ export async function run(ctx, o = {}) {
   // 5 clusters
   S.clusters = await step("clusters", () => cluster.run(ctx, { engine: "google", shared: o.shared ?? 4, maxClusters: o.maxClusters ?? 80 }), (r) => `${r.clusters.length} clusters from ${r.universe} queries`);
   // 6 competitors
-  if (S.clusters) {
+  if (o.rivalsLater) skip("competitor audit", "the competitors step reads the signed rivals after this one");
+  else if (S.clusters) {
     const approvedFile = o.approvedCompetitors ?? approvedCompetitorsFile(ctx);
     let named = (b.competitors || []).length || (o.competitors || []).length;
     if (approvedFile) { try { named = approvedCompetitorRows(approvedFile).domains.length + (o.competitors || []).length; } catch { named = 1; } } // an unreadable file: let the step report it
@@ -492,6 +493,7 @@ export function writeRequests(ctx, req) {
 
 export const approvedCompetitorsFile = (ctx) => { const f = path.join(ctx.pewp, "approved", "competitors.json"); return fs.existsSync(f) ? f : null; };
 export function plannedCompetitors(ctx, o) {
+  if (o.rivalsLater) return [];   // --rivals-later (the run): the signed rivals are read by the competitors step, after this one; a list signed in between never makes the signed cost stale
   const approvedFile = o.approvedCompetitors ?? approvedCompetitorsFile(ctx);
   if (approvedFile) { try { return [...new Set([...approvedCompetitorRows(approvedFile).domains, ...(o.competitors || [])])]; } catch { return [...(o.competitors || [])]; } } // the approved list is audited whole (--max-competitors does not cut it)
   const named = [...(o.competitors || []), ...(ctx.business.competitors || [])];
@@ -534,13 +536,13 @@ export function planText(ctx, o) {
   return { text, total, calls, sites };
 }
 
-await runCli(import.meta.url, "node research.mjs <url | repo path> [--dry] [--yes] [options: see the top of the file]", ["dry", "yes", "forums", "authority", "gemini", "use-existing-captures", "from-serp", "no-related", "keep-brands", "lanes"], async (a) => {
+await runCli(import.meta.url, "node research.mjs <url | repo path> [--dry] [--yes] [options: see the top of the file]", ["dry", "yes", "forums", "authority", "gemini", "use-existing-captures", "from-serp", "no-related", "keep-brands", "lanes", "rivals-later"], async (a) => {
   if (a.has("gemini")) throw new Usage(ai.GEMINI_REFUSED);
   if (a.has("ai-questions")) throw new Usage("--ai-questions is refused: the AI questions are the two locked prompts (message 1 and the follow-up) built and locked by node ai-oneshot.mjs build and lock; research.mjs builds none of its own");
   const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
   needBusiness(ctx);
   const o = {
-    yes: a.has("yes"), related: !a.has("no-related"), keepBrands: a.has("keep-brands"), approvedCompetitors: a.get("approved-competitors") || undefined,
+    yes: a.has("yes"), related: !a.has("no-related"), keepBrands: a.has("keep-brands"), rivalsLater: a.has("rivals-later"), approvedCompetitors: a.get("approved-competitors") || undefined,
     services: a.all("service"), patterns: a.all("pattern"), queries: a.all("query"), gscProperty: a.get("gsc-property"), kwpFiles: a.all("kwp-file"), bingMaxCalls: a.num("bing-max-calls", 60), wikiTitles: a.all("wiki-title"),
     forums: a.has("forums"), forumQueries: a.all("forum-query"), subreddits: a.all("subreddit"), captureDirs: a.all("capture-dir"), device: a.get("device"), useExistingCaptures: a.has("use-existing-captures"),
     competitors: a.all("competitor"), competitorsFromSerp: a.has("from-serp"), winnerPages: a.num("winner-pages", 20), winnersPerCluster: a.num("winner-per-cluster", 3), winnerClusters: a.num("winner-clusters", 10), existingAliases: a.all("existing-alias"), maxCompetitors: a.num("max-competitors", 12), authority: a.has("authority"), authorityCache: a.get("authority-cache"), authorityRelease: a.get("authority-release"),
