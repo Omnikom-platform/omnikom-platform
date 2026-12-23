@@ -552,7 +552,7 @@ try {
   w(path.join(MOPP, "approved", "handles-only.json"), { rows: [{ name: "Circa", domain: null, handle: "@circahouses" }] });
   const mcH = await node("research-competitors.mjs", ["https://mop.test/", "--cwd", tmp, "--approved-competitors", path.join(MOPP, "approved", "handles-only.json")]);
   const mcMissing = await node("research-competitors.mjs", ["https://mop.test/", "--cwd", tmp, "--approved-competitors", path.join(MOPP, "approved", "nope.json")]);
-  check("competitors: an approved list with no website is BLOCKED (exit 3, says why) and a missing file is a usage error (exit 2), neither falls back to business.json", mcH.status === 3 && /no row with a domain/.test(mcH.stdout) && mcMissing.status === 2 && /file not found/.test(mcMissing.stderr), mcH.stdout + mcMissing.stderr);
+  check("competitors: an approved list with no website is SKIPPED (exit 4, says why) and a missing file is a usage error (exit 2), neither falls back to business.json", mcH.status === 4 && /^SKIPPED: the approved competitor list .+ has no row with a domain \(1 rows, 1 with only a handle\)/m.test(mcH.stdout) && mcMissing.status === 2 && /file not found/.test(mcMissing.stderr), mcH.stdout + mcMissing.stderr);
 
   // ============================ AI citations ============================
   // ---- the Gemini API path is removed (C2b): --gemini is refused, nothing is asked, nothing is written ----

@@ -1827,6 +1827,9 @@
     "research",
     "web-rivals"
    ],
+   "staleOn": [
+    "{pewp}/research/web-rivals.json"
+   ],
    "needsBrowser": "none",
    "needsAi": true,
    "needsPerson": false,

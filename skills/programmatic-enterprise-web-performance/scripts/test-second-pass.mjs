@@ -32,3 +32,8 @@ test("the signed plan's file carries the time of the signature (Windows keeps th
   const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "sign-by-rule.mjs"), "utf8");
   assert.equal(src.split("fs.utimesSync(path.join(approvedDir(pewp), spec.dst), t, t)").length, 3);
 });
+test("rivals runs again when the web search found names after its list was made", () => {
+  const p = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "pipeline.json"), "utf8")).steps.find((s) => s.id === "rivals");
+  assert.deepEqual(p.staleOn, ["{pewp}/research/web-rivals.json"]);
+  assert.ok(p.after.includes("web-rivals"));
+});

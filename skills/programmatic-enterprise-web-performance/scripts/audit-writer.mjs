@@ -24,7 +24,7 @@ import { ask as askModel, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { locate } from "./state.mjs";
 import { TOPICS, minSectionsFor, WRITER_MAX_SECTIONS, PLAIN_TOPIC, SITE_REPORT, siteGathered, writerTopicsOf, fixesProblem } from "./analysis-shape.mjs";
-import { checkWriter, reportTopics, MIN_REPORT_PAGES, MAX_REPORT_PAGES } from "./lib-writer-check.mjs";
+import { checkWriter, reportTopics, MIN_REPORT_PAGES, MAX_REPORT_PAGES, FIXED_PAGES } from "./lib-writer-check.mjs";
 import { CHART_KINDS } from "./client-copy-charts.mjs";
 import { buildPlaces, writePlaces, placeLines, mapPoints } from "./lib-read-area.mjs";
 import { freeSentences, readerPrompt, readReply, flagged, noteInternal, noteLeft, readStamp } from "./lib-second-reader.mjs";
@@ -230,7 +230,9 @@ export async function write(io, argv) {
   fs.writeFileSync(outputs[2], JSON.stringify(answerObj, null, 1) + "\n");   // the answer with its pointers: the copy builder fills each one from its row of writer.sheet.json
   reader.passed = readStamp(pewp);   // the copy builder prints only the three files the second reader passed
   noteInternal(pewp, reader.unsure);   // the person who reads the report before it goes out finds them on the internal sheet's first lines
-  outcome = "checked"; pages = result.pages; values = result.rows.length; kinds = (result.checked.charts || []).map((c) => c.kind);
+  // the pages as they are printed, with their drawings: the copy builder's own count, never a second one (imported here: analysis-copy.mjs reads lib-writer-check.mjs)
+  const { layOut } = await import("./analysis-copy.mjs");
+  outcome = "checked"; pages = FIXED_PAGES + layOut(answerObj.sections, answerObj.charts || [], result.checked.sections).length; values = result.rows.length; kinds = (result.checked.charts || []).map((c) => c.kind);
   finish();
   out("WRITER OK: the client copy was written and checked (" + values + " values, " + pages + " pages, " + kinds.length + " charts, " + asks.length + (asks.length === 1 ? " ask)" : " asks)"));
   return 0;
