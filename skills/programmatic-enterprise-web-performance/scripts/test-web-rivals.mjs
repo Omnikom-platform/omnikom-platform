@@ -102,6 +102,18 @@ try {
     const h = fixture("hotel", [L("Four Seasons Hotel Quillford NC", "https://fourseasons.example/quillford"), L("Four Seasons Plumbing", "https://angi.com/companylist/us/nc/quillford/four-seasons-plumbing-reviews-1.htm")]); await go(h, stand());
     check("a namesake of another trade stays out", cand(h).length === 1 && cand(h)[0].domain === null, JSON.stringify(cand(h))); }
 
+  { // Rock City, 23 December: "Chattanooga Chimney & Fireplace" was given an online shop's site, whose address holds only the trade
+    const c = fixture("shop", [], { biz: { name: "Alder Chimney", domain: "alderchimney.example" } }), qs = ["fireplace repair quillford nc", "chimney sweep quillford nc", "wood stove quillford nc"];
+    qs.forEach((query, i) => W(path.join(c.pewp, "captures", "web", (i ? i : "q") + ".json"), { query, engine: "web", capturedAt: "2026-12-23T09:00:00Z", location: { requested: "Quillford, NC" }, organic: [L("Quillford Chimney & Fireplace", "https://mapquest.com/us/north-carolina/quillford-chimney-fireplace-388372088"), L("Shop wood stoves", "https://www.efireplacestore.example/stoves"), L("Shop", "https://www.echimneyshop.example/")] }));
+    await go(c, stand(() => [L("Fireplace store, ships to Quillford NC", "https://www.efireplacestore.example/")]));
+    const sh = J(path.join(c.rdir, "web-rivals.json"))?.showing;
+    check("a site whose address holds only trade words is never a firm's own", cand(c).length === 1 && cand(c)[0].domain === null && sh.firms.length === 0 && sh.named[0]?.searches === 3, JSON.stringify([cand(c), sh])); }
+
+  { const c = fixture("mirror", [], { biz: { name: "Alder Chimney", domain: "alderchimney.example" } });
+    [["chimney sweep quillford nc", L("Quillford Chimney & Fireplace", "https://startpage.mapquest.com/us/north-carolina/quillford-chimney-fireplace-388372088")], ["chimney repair quillford nc", L("quillford chimney fireplace 388372088", "https://phoenix-0af34b1.aws.mapquest.com/us/north-carolina/quillford-chimney-fireplace-388372088")]].forEach(([query, link], i) => W(path.join(c.pewp, "captures", "web", (i ? i : "q") + ".json"), { query, engine: "web", capturedAt: "2026-12-23T09:00:00Z", location: { requested: "Quillford, NC" }, organic: [link] }));
+    await go(c, stand()); const nm = J(path.join(c.rdir, "web-rivals.json"))?.showing.named;
+    check("a listing number at the end of a title is no part of the name, and a directory's mirror is that directory", JSON.stringify(nm?.map((x) => [x.name, x.directories, x.searches])) === JSON.stringify([["Quillford Chimney & Fireplace", ["mapquest.com"], 2]]), JSON.stringify(nm)); }
+
 
   { const words = ["Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper", "Larch"];
     const ctx = fixture("b", words.map((w) => L(w + " Plumbing LLC", "https://angi.com/companylist/us/nc/quillford/" + w.toLowerCase() + "-plumbing-llc-reviews-1.htm"))), s = stand(), r = await go(ctx, s);

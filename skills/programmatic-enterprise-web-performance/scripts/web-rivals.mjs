@@ -17,7 +17,7 @@ const squash = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "");
 const wordsOf = (s) => String(s ?? "").toLowerCase().replace(/&/g, " and ").split(/[^a-z0-9]+/).filter(Boolean);
 const SUFFIX = /^(llc|inc|co|company|corp|ltd|pllc|llp|the|and)$/;
 const stem = (w) => (w.length > 4 ? w.replace(/(ings?|ers?|s)$/, "") : w);
-const GENERIC = new Set(["company", "companies", "service", "services", "pro", "pros", "expert", "experts", "solutions", "home", "near", "me", "in", "of", "a", "for", "full", "local", "professional", "professionals", "contractor", "contractors", "repair", "installation", "cleaning", "agent", "agents", "realtor", "real", "estate"].map(stem));
+const GENERIC = new Set(["company", "companies", "service", "services", "pro", "pros", "expert", "experts", "solutions", "home", "near", "me", "in", "of", "a", "for", "full", "local", "professional", "professionals", "contractor", "contractors", "repair", "installation", "cleaning", "agent", "agents", "realtor", "real", "estate", "shop", "store", "online", "supply"].map(stem));
 // words a list, a search or a button has and a business name is taken not to have
 const NOT_A_NAME = /\b(best|top|rated|near|find|compare|quotes?|showing|results?|reviews?|write|get|your|how|costs?|hire|cheap|list|directory|app)\b|^\d|~|\?|!|\S\.(com|net|org|co|io|us|biz|uk)\b/i;
 
@@ -43,7 +43,8 @@ function talk(query, town, wide = []) {
     if (label.length < 4 || !own) return false;
     const bare = distinct(name).filter((w) => !everyday.has(stem(w))).join("");
     if (bare.length >= 7 && label === bare && trade.some((w) => wordsOf(title).some((x) => stem(x) === stem(w)))) return true;
-    return label.includes(all) || (own.length >= 4 && label.includes(own) && (!trade.length || trade.some((w) => label.includes(stem(w)))));
+    // only the name's own word proves the address: "fireplace" in efireplacestore.com is the trade, not the firm
+    return ((all.length >= 6 || label === all) && label.includes(all)) || (bare.length >= 4 && label.includes(bare) && (!trade.length || trade.some((w) => label.includes(stem(w)))));
   };
   return { core, isName, carries, place };
 }
@@ -65,7 +66,7 @@ function elsewhere(url, town) {
 export function nameInDirectoryLink(link, t) {
   let p; try { p = decodeURIComponent(new URL(link.url).pathname); } catch { return null; }
   if (/\/(tloc|category|professionals|search|companylist\/[a-z]{2}\/[a-z]{2}\/[^/]+\/[^/]+\.htm$)/i.test(p) && !/-reviews(-\d+)?(\.htm)?$/i.test(p)) return null;
-  const last = p.split("/").filter((x) => x && x !== "_").pop() || "", title = titleParts(link.title)[0];
+  const last = p.split("/").filter((x) => x && x !== "_").pop() || "", title = (titleParts(link.title)[0] || "").replace(/\s+\d{5,}$/, "");
   if (title && BUSINESS_PAGE.test(p) && t.isName(title) && t.core(last).join("").includes(t.core(title).join(""))) return capitals(title);
   const m = /\/([a-z0-9'-]+?)-reviews(?:-\d+)?(?:\.html?)?$/i.exec(p) || /\/([a-z0-9-]+)\/service\/\d+/i.exec(p) || /^\/v\/([a-z0-9-]+)\//i.exec(p) || /\/biz\/([a-z0-9-]+)/i.exec(p) || /\/profile\/[^/]+\/([a-z0-9-]+?)-\d{4}-\d+/i.exec(p) || /\/mip\/([a-z0-9-]+?)-\d+$/i.exec(p);
   if (!m) return null;
@@ -128,9 +129,10 @@ export function namesFrom(caps, business) {
     if (isClient(name, domain) || (own && t.carries(own, name)) || !inTrade(name, link)) return;
     const k = coreName(name);
     let f = found.get(k);
+    if (f && /&/.test(name) && !/&/.test(f.name)) f.name = name;   // as the listing writes it, not as an address does
     if (!f) found.set(k, (f = { name, domain: null, evidenceUrl: link.url, fromDirectory: false, date: c.capturedAt.slice(0, 10), town: townOf(c.location?.requested), t, directories: [] }));
     if (domain) f.domain ||= domain;
-    else { const h = hostOf(link.url); if (!f.fromDirectory) { f.evidenceUrl = link.url; f.fromDirectory = true; } if (!f.directories.includes(h)) f.directories.push(h); directories.push({ directory: h, url: link.url, rival: f.name, query: c.query }); }
+    else { const h = (/[a-z0-9-]+\.(com?\.[a-z]{2}|[a-z]+)$/.exec(hostOf(link.url)) || [hostOf(link.url)])[0]; if (!f.fromDirectory) { f.evidenceUrl = link.url; f.fromDirectory = true; } if (!f.directories.includes(h)) f.directories.push(h); directories.push({ directory: h, url: link.url, rival: f.name, query: c.query }); }
   };
   for (const c of caps) {
     const t = talk(c.query, townOf(c.location?.requested), caps.map((x) => x.query));
@@ -139,7 +141,7 @@ export function namesFrom(caps, business) {
       if (directoryOf(host)) { const town = townOf(c.location?.requested); if (!town || elsewhere(link.url, town)) continue; /* a search that names no town shows articles and firms of anywhere */ const name = nameInDirectoryLink(link, t); if (name) add(name, t, c, link, null); continue; }
       const domain = domainOf(link.url);
       if (NOT_OWN_SITE.test(domain) || (own && domain === own)) continue;
-      sites.push(domain);
+      if (townOf(c.location?.requested)) sites.push(domain);
       const name = townOf(c.location?.requested) && tidy(titleParts(link.title).find((x) => t.isName(x) && t.carries(domain, x, link.title)), townOf(c.location?.requested));
       if (name) add(name, t, c, link, domain);
     }
