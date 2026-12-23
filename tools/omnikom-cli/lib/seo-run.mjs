@@ -640,6 +640,9 @@ export async function runSeo(o) {
   for (const id of pending) settle(byId.get(id), { entry: { id, module: byId.get(id).module, state: 'FAILED', reason: 'the runner could not schedule this step' }, how: null, store: true });
   } finally {
     await wbClose();   // also when a step failed or the runner threw
+    // AUDIT-7AM: the one file that says for every axis gathered | walled | missing, at the end of every run; it never fails a run
+    try { (await importRepo('skills/programmatic-enterprise-web-performance/scripts/signals.mjs')).writeSignals(pewp); }
+    catch (e) { process.stderr.write(`signals.json not written: ${String(e && e.message || e).slice(0, 200)}\n`); }
   }
   let dbLine = null;   // job 5a: run-level files, then the flush; a call left in the outbox fails the run (the taker ends it failed with this line)
   if (o.writer) { await o.writer.runDocuments(['seo-run.json', 'position.json', 'signals.json']); dbLine = (await o.writer.finish()).line; }

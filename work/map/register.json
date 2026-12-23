@@ -316,12 +316,14 @@
     "tools/omnikom-cli/commands/seo.mjs",
     "tools/omnikom-cli/lib/seo-run.mjs",
     "tools/omnikom-cli/lib/seo-manifest.mjs",
-    "tools/omnikom-cli/lib/run-sink.mjs"
+    "tools/omnikom-cli/lib/run-sink.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/signals.mjs"
    ],
    "tests": [
     "tools/omnikom-cli/test/seo-run.mjs",
     "tools/omnikom-cli/test/seo-run-order.mjs",
     "tools/omnikom-cli/test/seo-run-alone.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-signals.mjs",
     "tools/omnikom-cli/test/seo-lock-wait.mjs",
     "tools/omnikom-cli/test/seo-maps-na.mjs",
     "tools/omnikom-cli/test/seo-sheet-age.mjs",
