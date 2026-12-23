@@ -13648,6 +13648,44 @@
    ],
    "calledBy": [],
    "features": []
+  },
+  {
+   "id": "program-lines",
+   "name": "Lines the program says itself",
+   "aka": [
+    "lib-program-lines",
+    "program lines"
+   ],
+   "what": "Says on page 1 who comes up in the counted searches, two spellings of the address, and what the report does not hold.",
+   "stage": "analyse",
+   "owner": "seo-and-audits",
+   "state": "runs",
+   "verdict": "keep",
+   "why": "The writer may not say how a business is found, so the program says it from counts.",
+   "run": null,
+   "code": [
+    "skills/programmatic-enterprise-web-performance/scripts/lib-program-lines.mjs"
+   ],
+   "tests": [
+    "skills/programmatic-enterprise-web-performance/scripts/test-program-lines.mjs"
+   ],
+   "reads": [
+    {
+     "what": "counted searches",
+     "path": "{pewp}/research/web-rivals.json"
+    },
+    {
+     "what": "own pages' address spellings",
+     "path": "{pewp}/local/<day>/nap.json"
+    },
+    {
+     "what": "gathered topics",
+     "path": "{pewp}/profile.json"
+    }
+   ],
+   "writes": [],
+   "calledBy": [],
+   "features": []
   }
  ]
 }
