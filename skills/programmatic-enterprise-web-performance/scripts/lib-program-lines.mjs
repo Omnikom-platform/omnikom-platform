@@ -145,6 +145,8 @@ function links(read, profile) {
 
 const LEADS = 500;   // a word typed this often in the days read opens the report
 // words of what the business sells that no page of it holds (research.mjs writes them into bing.json); a number is always that of the very words beside it
+// a shop sells things, it does no "work" (HEAD, 2026-12-23 9:43 AM); a repair, body or barber shop does
+const isShop = (read) => { const k = String(read("approved/business.json")?.kind || ""); return /\b(shop|store|boutique|retailer|florist|bakery|e-?commerce)\b/i.test(k) && !/\b(repair|body|barber|service)\b/i.test(k); };
 function words(read) {
   const file = "research/bing.json", b = read(file), rows = (key) => (Array.isArray(b?.[key]) ? b[key] : []);
   const area = (x) => String(x.area).replace("the United States", "the US");
@@ -159,7 +161,7 @@ function words(read) {
     const x = word.x, share = x.shareOfImpressions, part = share >= 0.43 && share <= 0.57 ? "About half" : share >= 0.29 && share <= 0.38 ? "About a third" : null;
     const pages = siteFacts(read).pagesChecked?.value === x.pagesRead ? "your " + x.pagesRead + " pages" : "the " + x.pagesRead + " pages of your website we read";
     const on = (x.engine || "Bing") + " in " + area(x);
-    fact = line((part ? part + " of the times people looked for this work on " + on + " in " + x.days + ' days, they typed "' + x.word + '".' : "People on " + on + ' typed "' + x.word + '" ' + about(x.impressionsWithTheWord) + " times in " + x.days + " days.") + " The word is on none of " + pages + ".",
+    fact = line((part ? part + " of the times people looked for this" + (isShop(read) ? "" : " work") + " on " + on + " in " + x.days + ' days, they typed "' + x.word + '".' : "People on " + on + ' typed "' + x.word + '" ' + about(x.impressionsWithTheWord) + " times in " + x.days + " days.") + " The word is on none of " + pages + ".",
       ...at("missingWords", word, ["word", "impressionsWithTheWord", "shareOfImpressions", "days", "area", "pagesRead"]));
   } else if (absent.length) {
     const found = absent.slice(0, 3), one = found.length === 1 && !found[0].x.words.includes(" ");
@@ -252,17 +254,17 @@ function summary(pewp, read, profile, found) {
 // each topic of the report as the owner of the business would call it
 const NOT_HELD = { site: "a check of the pages of your website", search: "where you rank on Google and Bing", demand: "how often people search for each kind of work you do", assistants: "what chat assistants answer about businesses like yours", local: "how your business shows on the map near you", rivals: "a comparison with other firms", standing: "what your social profiles or ads show", reviews: "your review ratings" };
 
-function notRead(pewp, profile) {
+function notRead(pewp, profile, read) {
   if (!profile?.stations?.length) return null;
   const left = reportTopics(pewp, profile).left.filter((x) => NOT_HELD[x.topic]);
   if (!left.length) return null;
   const values = left.flatMap((x) => { const i = profile.stations.findIndex((st) => st?.id === x.topic); return i < 0 ? [] : [val("profile.json", "stations[" + i + "].id", x.topic)]; });
-  return [line("This report does not hold: " + listed(left.map((x) => NOT_HELD[x.topic])) + ".", ...values)];
+  return [line("This report does not hold: " + listed(left.map((x) => (isShop(read) ? NOT_HELD[x.topic].replace("each kind of work you do", "each thing you sell") : NOT_HELD[x.topic]))) + ".", ...values)];
 }
 
 export function programLines({ pewp, profile }) {
   const files = new Map();
   const read = (file) => { if (!files.has(file)) { let j = null; try { j = JSON.parse(fs.readFileSync(path.join(pewp, file), "utf8").replace(/^\uFEFF/, "")); } catch { /* none */ } files.set(file, j); } return files.get(file); };
   const found = spellings(pewp, read);
-  return { whoComesUp: whoComesUp(read), address: address(found), notRead: notRead(pewp, profile), summary: summary(pewp, read, profile, found) };
+  return { whoComesUp: whoComesUp(read), address: address(found), notRead: notRead(pewp, profile, read), summary: summary(pewp, read, profile, found) };
 }
