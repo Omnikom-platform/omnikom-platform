@@ -31,6 +31,7 @@ import { buildPlaces, writePlaces, placeLines, mapPoints } from "./lib-read-area
 import { freeSentences, readerPrompt, readReply, flagged, noteInternal, noteLeft, readStamp } from "./lib-second-reader.mjs";
 import { withdrawCopies } from "./client-copy-final.mjs";
 import { REQUIRED, copyOf, setAt, sentenceAt, oncePrompt, takeOut } from "./lib-take-out.mjs";
+import { writerLines } from "./lib-actions.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(here, "..");
@@ -127,7 +128,8 @@ export async function write(io, argv) {
   const siteFacts = siteGathered(profile) && fs.existsSync(path.join(pewp, SITE_REPORT)) ? ["- " + SITE_REPORT + " (the facts of the site, questions[0].facts and nothing else of this file: aiCrawlersBlocked, pagesWithoutCanonical, pagesWithoutDescription and the like)"] : [];
   // the business's own pages, counted from the raw pages like the rivals' (OWN-NUMBERS)
   if (siteGathered(profile) && writeOwnPages(pewp)) siteFacts.push("- " + OWN_PAGES + " (the words on each of the business's own pages, counted like the rivals': rows[i].path and rows[i].words, pagesRead, strengths: the only word counts of the business's own pages)");
-  const prompt = fill(io.brief(), io.playbook(), pewp, [...filesOf(profile), ...siteFacts], topicStations, fixes, chartKinds, placeLines(places));
+  let actions = null; try { actions = JSON.parse(fs.readFileSync(path.join(pewp, "actions.json"), "utf8")); } catch { /* none: the writer is not told of the file */ }
+  const prompt = fill(io.brief(), io.playbook(), pewp, [...filesOf(profile), ...siteFacts, ...writerLines(actions)], topicStations, fixes, chartKinds, placeLines(places));
   const opts = { model, effort, ...WRITER_ASK, cwd: pewp, addDirs: [pewp], timeoutMs: Math.round(minutes * 60_000) };
   const failed = (reason) => { outcome = "failed"; finish(); return blocked("the model did not answer (" + reason + ")", 'run it again; if it repeats, run "claude --version" in a terminal'); };
   const failedWith = (what, unblocks) => { outcome = "failed"; finish(); return blocked(what, unblocks); };

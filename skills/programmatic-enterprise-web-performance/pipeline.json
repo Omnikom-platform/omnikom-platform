@@ -2765,6 +2765,48 @@
    "brief": "The runner starts the Claude session itself with playbooks/verify-ai.md on the UNPROVEN rows only; nothing for a person to do. With ai: off in position.json the step records AI_OFF and is done. If the session fails the step is BLOCKED and client-copy still runs."
   },
   {
+   "id": "actions",
+   "station": "report",
+   "module": "report",
+   "what": "what to get done, written by code from the signed plan and the gathered facts: the services with no page of their own by name, then every finding's action with its number of pages, the speed advice the phone test measured, and the fixes the writer may choose (no model)",
+   "script": "scripts/actions.mjs",
+   "args": [
+    "{key}",
+    "--cwd",
+    "{data}"
+   ],
+   "inputs": [
+    "{pewp}/report.json"
+   ],
+   "staleOn": [
+    "{pewp}/plan/site.json",
+    "{pewp}/approved/plan/digest.json",
+    "{pewp}/psi/"
+   ],
+   "outputs": [
+    "{pewp}/actions.json"
+   ],
+   "after": [
+    "approve-plan"
+   ],
+   "dependsOn": [
+    "report-live"
+   ],
+   "needsBrowser": "none",
+   "needsAi": false,
+   "needsPerson": false,
+   "needsKeys": [],
+   "heavy": false,
+   "hits": "none",
+   "pace": null,
+   "timeoutMinutes": 2,
+   "evidence": [
+    "{pewp}/actions.json"
+   ],
+   "kind": "derived",
+   "maxAgeDays": null
+  },
+  {
    "id": "audit-writer",
    "staleOn": [
     "{pewp}/report.json",
@@ -2795,6 +2837,9 @@
     "{pewp}/writer.sheet.json",
     "{pewp}/writer.answer.json",
     "{pewp}/writer/run.json"
+   ],
+   "after": [
+    "actions"
    ],
    "dependsOn": [
     "client-profile",
@@ -2844,6 +2889,9 @@
     "{pewp}/writer.sheet.json",
     "{pewp}/writer.answer.json",
     "{pewp}/profile.json"
+   ],
+   "staleOn": [
+    "{pewp}/actions.json"
    ],
    "outputs": [
     "{pewp}/client-copy/*.html",

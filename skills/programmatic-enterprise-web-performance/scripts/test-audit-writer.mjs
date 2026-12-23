@@ -642,8 +642,8 @@ await run("case R13: an answer the second reader never passed (an older run's, o
 const W1 = (topic) => ({ demand: "Buyers search " + S("research/demand.json", "rows[0].searches") + " times a month.", assistants: "ChatGPT names rivals in " + S("ai/answers.json", "engines[0].instead") + " answers.", local: "Your map listing has " + S("local/map.json", "reviews") + " reviews.", rivals: S("approved/rivals.json", "rows[0].name") + " has " + S("approved/rivals.json", "rows[0].words") + " words.", site: "Your home page has " + S("research/site.json", "words") + " words." })[topic];
 const TEN = [["site", "local"], ["top-page", "demand"], ["other-pages", "rivals"], ["card", "local"], ["profile-link", "local"], ["address", "local"], ["listings", "assistants"], ["ai-robots", "assistants"], ["reviews", "rivals"], ["google-listing", "local"]];
 const planOf = (rows) => rows.map(([fix, topic]) => ({ fix, why: W1(topic) }));
-await run("case P1: a plan of ten rows is written and printed, each row with the page of the report it comes from", async () => {
-  const g = clone(GOOD_A); g.plan = planOf(TEN);
+await run("case P1: a plan of nine rows is written and printed, each row with the page of the report it comes from", async () => {
+  const g = clone(GOOD_A), NINE = TEN.filter(([fix]) => fix !== "card"); g.plan = planOf(NINE);   // card rests on the site alone (REPORT-FACTS), and this report has no page about it
   const m = dated(mk(DATA_A, FA)), r = await go(m, [g]);
   if (r.code !== 0) return [false, "exit " + r.code + " " + r.lines.join(" / ") + " " + JSON.stringify(rd(out(m).run)?.refusals)];
   const c = copyHtml(m), bad = [];
@@ -651,11 +651,11 @@ await run("case P1: a plan of ten rows is written and printed, each row with the
   const table = (c.html.split('<table class="plan">')[1] || "").split("</table>")[0];
   if (!/<th>See page<\/th>/.test(table)) bad.push("no 'See page' column");
   const rows = [...table.matchAll(/<tr(?: class="first")?>\s*<td>(\d+)<\/td>([\s\S]*?)<\/tr>/g)];
-  if (rows.length !== 10) bad.push("rows " + rows.length);
+  if (rows.length !== 9) bad.push("rows " + rows.length);
   // the page that holds each section's own words
   const pageOf = (words) => Number((c.html.split(/(?=<section )/).find((p) => p.includes(words) && !p.includes('<table class="plan">') && !p.includes('class="cover"') && !p.includes('class="back"')) || "").match(/id="p(\d+)"/)?.[1]);
   const at = { demand: pageOf("What buyers search for"), assistants: pageOf("What AI assistants say"), local: pageOf("How you are seen on the map"), rivals: pageOf("What your rivals do") };
-  rows.forEach((x, i) => { const cells = [...x[2].matchAll(/<td>([\s\S]*?)<\/td>/g)].map((z) => z[1].trim()); if (Number(cells[cells.length - 1]) !== at[TEN[i][1]]) bad.push("row " + (i + 1) + " says page " + cells[cells.length - 1] + ", its section is on " + at[TEN[i][1]]); });
+  rows.forEach((x, i) => { const cells = [...x[2].matchAll(/<td>([\s\S]*?)<\/td>/g)].map((z) => z[1].trim()); if (Number(cells[cells.length - 1]) !== at[NINE[i][1]]) bad.push("row " + (i + 1) + " says page " + cells[cells.length - 1] + ", its section is on " + at[NINE[i][1]]); });
   return [bad.length === 0, bad.join(" | ")];
 });
 await run("case P2: eleven rows are refused; a row whose evidence has no page in this report is refused", async () => {
@@ -667,11 +667,12 @@ await run("case P2: eleven rows are refused; a row whose evidence has no page in
   return [bad.length === 0, bad.join(" | ")];
 });
 await run("case P3: the site facts of report.json are site evidence (the AI robots shut out, a wrong page address), only its first question's facts and only when the site was gathered", async () => {
-  const data = { ...DATA_A, "report.json": { questions: [{ n: 1, facts: { aiCrawlersBlocked: { value: ["GPTBot"] }, pagesWithoutCanonical: { value: 4 } } }, { n: 2, facts: { searches: { value: 7 } } }] } };
+  const data = { ...DATA_A, "report.json": { questions: [{ n: 1, facts: { aiCrawlersBlocked: { value: ["GPTBot"] }, pagesWithoutCanonical: { value: 4 } } }, { n: 2, facts: { searches: { value: 7 } } }] }, "actions.json": { actions: [{ order: 1, id: "ai-robots", fix: "ai-robots", required: true }] } };
   const withSite = (ptr) => { const g = clone(GOOD_A); g.charts = g.charts.filter((c) => c.kind !== "ai"); g.sections[1] = sec("site", "What your website says", "Your home page has " + S("research/site.json", "words") + " words.", g.sections[1].points.map(() => "Your site has " + S("research/site.json", "sitePages") + " pages and each is worth a line of its own in this report, so the page for it holds more than one short sentence."), undefined); g.plan = [{ fix: "ai-robots", why: "Your site shuts out " + S("report.json", ptr) + " by name." }]; return g; };
   const noAi = FA.filter((x) => x !== "assistants"), good = withSite("questions[0].facts.aiCrawlersBlocked.value[0]"), m = mk(data, noAi), r = await go(m, [good]), bad = [];
   if (r.code !== 0) return [false, "exit " + r.code + " " + JSON.stringify(rd(out(m).run)?.refusals)];
   if (!/report\.json/.test(r.calls[0].prompt) || !rd(out(m).w).plan[0].why.includes("GPTBot")) bad.push("the prompt does not name report.json, or the name is not written");
+  if (!/- actions\.json \(the actions the report prints/.test(r.calls[0].prompt)) bad.push("the prompt does not name actions.json");
   const other = await go(mk(data, noAi), [withSite("questions[1].facts.searches.value"), withSite("questions[1].facts.searches.value")]);
   if (other.code !== 3) bad.push("another question's figure passed: exit " + other.code);
   const noSite = clone(GOOD_B); noSite.plan = [{ fix: "ai-robots", why: "Your site shuts out " + S("report.json", "questions[0].facts.aiCrawlersBlocked.value[0]") + " by name." }];

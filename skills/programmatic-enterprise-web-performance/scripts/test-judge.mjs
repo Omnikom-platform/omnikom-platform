@@ -37,7 +37,7 @@ const GOOD = {
 };
 const GOOD_VALUES = 8;
 // AB-8d: the evidence of each fix (pinned here, row by row), the plain words of a topic, the order of the topics
-const EV = { site: ["search", "local", "rivals", "demand", "assistants"], words: ["site"], "top-page": ["demand", "search"], "other-pages": ["site", "demand", "search", "rivals"], speed: ["site"], card: ["site", "standing", "local"], analytics: ["site"], application: ["site"], "profile-link": ["local", "standing"], address: ["local"], listings: ["assistants", "local"], chambers: ["standing"], licence: ["site", "standing"], mail: ["site", "standing"], "ai-robots": ["site", "assistants"], reviews: ["local", "standing", "rivals"], "google-listing": ["local", "search"], "page-addresses": ["site"], "picture-text": ["site"] };
+const EV = { site: ["search", "local", "rivals", "demand", "assistants"], words: ["site"], "top-page": ["demand", "search"], "other-pages": ["site", "demand", "search", "rivals"], speed: ["site"], card: ["site"], analytics: ["site"], application: ["site"], "profile-link": ["local", "standing"], address: ["local"], listings: ["assistants", "local"], chambers: ["standing"], licence: ["site", "standing"], mail: ["site", "standing"], "ai-robots": ["site", "assistants"], reviews: ["local", "standing", "rivals"], "google-listing": ["local", "search"], "page-addresses": ["site"], "picture-text": ["site"] };
 const PLAIN = { site: "your website", demand: "what buyers search for", search: "the search results", assistants: "the AI answers", local: "the map listing", rivals: "what rivals do", standing: "who links to you" };
 const ORDER = ["site", "demand", "search", "assistants", "local", "rivals", "standing"];
 // the end of a SKIPPED line, from the topics that were gathered

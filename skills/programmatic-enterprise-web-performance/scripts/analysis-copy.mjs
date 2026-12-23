@@ -357,17 +357,28 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   withCharts(all, packed, sections, chartSpecs, checked, byAt, add, now.list);
 
   page = 3 + printed;
-  const planRows = plan.map((p, i) => {
+  // REPORT-FACTS: with actions.json (actions.mjs) the plan is that list in its order: the required actions in the program's own words, a fix the writer chose only when it is listed
+  let actions = null; try { actions = JSON.parse(fs.readFileSync(path.join(pewp, "actions.json"), "utf8")).actions; } catch { /* none: the writer's own rows */ }
+  const listed = Array.isArray(actions) ? actions.flatMap((a, k) => { const i = a.fix ? plan.findIndex((p) => p.fix === a.fix) : -1; return a.required || i >= 0 ? [{ a, k, i, p: plan[i] || null }] : []; }).slice(0, WRITER_MAX_PLAN) : plan.map((p, i) => ({ a: null, i, p }));
+  // a row that builds pages and names none of them is not printed at all (HEAD 23 Dec)
+  const shown = listed.filter((r) => !r.a || r.a.required || !/^(top-page|other-pages)$/.test(r.p.fix) || (isText(fixById.get(r.p.fix).fixByPhrases) && phrasedFix(fixById.get(r.p.fix).fixByPhrases, pewp)));
+  const planRows = shown.map(({ a, k, i, p }, n) => {
+    const own = a?.required ? a : null, id = own ? own.id : p.fix;
+    const si = p ? planSection(p, sections, Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), writerTopicsOf(profile)) : -1, from = si < 0 ? "" : String(3 + packed.findIndex((pg) => pg.sections.includes(si)));
+    if (from) add([page, "plan row " + id + ", see page", from, "writer.answer.json", "the page of the section this row rests on", from, "(not dated)", "STANDARD COPY"]);
+    const row = (what, why, who) => "<tr" + (n === 0 ? ' class="first"' : "") + "><td>" + (n + 1) + "</td><td>" + esc(what) + "</td><td>" + why + "</td><td>" + esc(who) + "</td><td>" + from + "</td></tr>";
+    if (own) {
+      for (const key of ["do", "why"]) add([page, "plan row " + id + (key === "why" ? ", why" : ""), own[key], "actions.json", "actions[" + k + "]." + key, own[key], "(not dated)", "RUN"]);
+      return row(own.do, esc(own.why), own.who);
+    }
     const fx = fixById.get(p.fix);
     const byPhrases = isText(fx.fixByPhrases) ? phrasedFix(fx.fixByPhrases, pewp) : null;
     const fixText = byPhrases || fx.fix;
     const who = fx.who;
-    const si = planSection(p, sections, Object.fromEntries(fixes.map((f) => [f.id, f.evidence])), writerTopicsOf(profile)), from = si < 0 ? "" : String(3 + packed.findIndex((pg) => pg.sections.includes(si)));
-    if (from) add([page, "plan row " + fx.id + ", see page", from, "writer.answer.json", "the page of the section this row rests on", from, "(not dated)", "STANDARD COPY"]);
     add([page, "plan row " + fx.id, fixText, byPhrases ? "client-copy/fixes.json + phrases.json + business.json" : "client-copy/fixes.json", byPhrases ? "id=" + fx.id + " fixByPhrases" : "id=" + fx.id, fixText, "(not dated)", "STANDARD COPY"]);
-    return "<tr" + (i === 0 ? ' class="first"' : "") + "><td>" + (i + 1) + "</td><td>" + esc(fixText) + "</td><td>" + said(F(p.why, "$.plan[" + i + "].why")) + "</td><td>" + esc(who) + "</td><td>" + from + "</td></tr>";
+    return row(fixText, said(F(p.why, "$.plan[" + i + "].why")), who);
   }).join("");
-  all.push(sheetPage(page, head("Action plan", "What to fix, in this order", "") + '<div class="planw' + (plan.length > 8 ? " tight" : plan.length <= 3 ? " big3" : "") + '"><table class="plan"><tr><th>#</th><th>What to do</th><th>Why</th><th>Who</th><th>See page</th></tr>' + planRows + "</table></div>" + readAt("$.plan"), 3 + 3 * plan.length));
+  all.push(sheetPage(page, head("Action plan", "What to fix, in this order", "") + '<div class="planw' + (shown.length > 8 ? " tight" : shown.length <= 3 ? " big3" : "") + '"><table class="plan"><tr><th>#</th><th>What to do</th><th>Why</th><th>Who</th><th>See page</th></tr>' + planRows + "</table></div>" + readAt("$.plan"), 3 + 3 * shown.length));
 
   // the last page: a line of what is in the draft stands only if every product book row behind it reads WORKS
   page = 4 + printed;

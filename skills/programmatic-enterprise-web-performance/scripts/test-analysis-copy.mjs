@@ -496,6 +496,23 @@ async function scenarios(dir) {
       check("case 21: the other-pages plan row is filled from the run's own phrases.json (query lines, no brand or recruit lines) and business.json: a buyer page and a seller page for each of the towns, and the sheet row names the three files", bad.length === 0, bad.join(" | "));
     }
 
+    // ---- 23: with actions.json the plan is that list, in its order (REPORT-FACTS)
+    {
+      const bad = [], a1 = A1(), r = mk("act1", ["site", "local", "rivals"], { ...a1, plan: [...a1.plan, { fix: "other-pages", why: "Rivals give each of your " + S("site.json", "pages") + " products a page of its own" }] });
+      const act = (order, id, fix, required, over = {}) => ({ order, id, fix, required, do: null, why: null, who: "Omnikom and you", ...over });
+      writeFile(path.join(r.pewp, "actions.json"), { actions: [act(1, "new-pages", null, true, { do: "Build a page each for drain repair and pipe lining", why: "Your website has no page of its own for them" }),
+        act(2, "details", null, true, { do: "Put your company details on the 5 pages that lack them", why: "5 of 6 pages are without them" }), act(3, "speed", "speed", true, { do: "Load less code when a page opens", why: "In our test on a phone the page is frozen for 3.7 seconds while it loads" }),
+        act(4, "site", "site", false), act(5, "reviews", "reviews", false), act(6, "other-pages", "other-pages", false)] });
+      const c = copy(r), cells = (c.html.match(/<table class="plan">[\s\S]*?<\/table>/) || [""])[0].split("<tr").slice(2).map((x) => (x.match(/<td>[\s\S]*?<\/td>/g) || []).map((y) => y.slice(4, -5)));
+      if (c.code !== 0) bad.push("exit " + c.code + " " + c.err.slice(0, 300));
+      const what = cells.map((x) => x[1]), want = ["Build a page each for drain repair and pipe lining", "Put your company details on the 5 pages that lack them", "Load less code when a page opens", FIX.find((f) => f.id === "site").fix];
+      if (JSON.stringify(what) !== JSON.stringify(want)) bad.push("rows " + JSON.stringify(what));
+      if (cells[2]?.[2] !== "In our test on a phone the page is frozen for 3.7 seconds while it loads") bad.push("why " + cells[2]?.[2]);
+      const row = rowsOf(c.tsv).find((x) => x[1] === "plan row details");
+      if (!row || row[3] !== "actions.json") bad.push("sheet " + JSON.stringify(row));
+      check("case 23: with actions.json the plan is the actions in their order, the required ones always, a fix the writer chose only when it is listed, and no build row that names no page", bad.length === 0, bad.join(" | "));
+    }
+
     // ---- 22: no usable phrases keep the fixed text
     {
       const bad = [], old = FIX.find((f) => f.id === "other-pages").fix;
