@@ -43,8 +43,8 @@ export function actionsOf({ report, site, signed, google = null, fixes = [], cau
   const norm = (s) => String(s || "").toLowerCase().trim(), counted0 = new Set((typed?.counted0 || []).map(norm));   // a search Bing was asked about and nobody typed: no page is recommended for it
   const words = (typed?.notOnPages || []).filter((x) => x?.words && x.pagesRead > 0 && x.impressions > 0 && x.words.includes(" ")).sort((a, b) => (b.impressions || 0) - (a.impressions || 0)).slice(0, 3);
   if (words.length) {
-    const top = words[0], n = top.impressions > 0 && top.days > 0 && top.area ? " by Bing's estimate \"" + top.words + '" was typed about ' + Number(top.impressions.toPrecision(2)).toLocaleString("en-US") + " times in " + top.days + " days in " + String(top.area).replace("the United States", "the US") : "";
-    add({ id: "typed-words", do: "Say on your pages what people type: " + joined(words.map((x) => '"' + x.words + '"')), why: (words.length === 1 ? "It stands" : "They stand") + " on none of the " + top.pagesRead + " pages we read" + (n ? ";" + n : ""), page: "the home page first", fact: "research/bing.json#notOnPages" });
+    const top = words[0], n = top.impressions > 0 && top.days > 0 && top.area ? ' "' + top.words + '": about ' + Number(top.impressions.toPrecision(2)).toLocaleString("en-US") + " searches in " + top.days + " days in " + String(top.area).replace("the United States", "the US") + ", by Bing's estimate" : "";
+    add({ id: "typed-words", do: "Say on your pages what people search for: " + joined(words.map((x) => '"' + x.words + '"')), why: (words.length === 1 ? "It stands" : "They stand") + " on none of the " + top.pagesRead + " pages we read" + (n ? ";" + n : ""), page: "the home page first", fact: "research/bing.json#notOnPages" });
   }
   // the services with no page of their own, out of the services he sells: the trade as a whole ("chimney service") stands on the home page and is none of them
   const onHome = new Set(pages.filter((p) => p.kept && p.address === "/" && p.service).map((p) => p.service));
@@ -52,7 +52,7 @@ export function actionsOf({ report, site, signed, google = null, fixes = [], cau
   // new pages for searches people make: EVERY new page of the plan that is not one of the services below, with no count of a part of them (HEAD, 2026-12-23 9:55 AM)
   const taken = new Set(found.map((x) => x.page)), want = signed ? pages.filter((p) => !p.kept && /^searches people make/.test(p.search?.source || "") && !taken.has(p.address) && !counted0.has(norm(p.search.phrase))) : [];
   if (want.length) {
-    const names = want.slice(0, MAX_NAMES).map((p) => "'" + p.search.phrase + "'"), more = want.length - names.length;
+    const names = want.slice(0, MAX_NAMES).map((p) => '"' + p.search.phrase + '"'), more = want.length - names.length;
     add({ id: "new-searches", do: (want.length === 1 ? "Build a page for this search: " : "Build a page each for these searches: ") + names.join(", ") + (more > 0 ? " and " + more + " more" : ""), why: noSite ? drafted(want.length) : "Your website has no page for " + (want.length === 1 ? "it" : "any of them"), who: "Omnikom and you", page: want.map((p) => p.address).join(" "), fact: "plan/site.json#pages" });
   }
   if (missing.length) add({ id: "new-pages", do: (missing.length === 1 ? "Build a page for " : "Build a page each for ") + joined(missing.map((x) => x.name)), why: noSite ? drafted(missing.length) : missing.length + " of your " + total + " services " + (missing.length === 1 ? "has no page of its own" : "have no page of their own"), who: "Omnikom and you", page: missing.map((x) => x.page).join(" "), fact: "plan/site.json#pages" });

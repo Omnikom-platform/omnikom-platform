@@ -181,8 +181,7 @@ function words(read) {
   if (word) {
     const x = word.x;   // never a share: it would be a share of the phrases WE kept
     const pages = siteFacts(read).pagesChecked?.value === x.pagesRead ? "your " + x.pagesRead + " pages" : "the " + x.pagesRead + " pages of your website we read";
-    const on = (x.engine || "Bing") + " in " + area(x);
-    fact = line("People on " + on + ' typed "' + x.word + '" ' + about(x.impressionsWithTheWord) + " times in " + x.days + " days, by " + (x.engine || "Bing") + "'s estimate. The word is on none of " + pages + ".",
+    fact = line(capital(about(x.impressionsWithTheWord)) + " searches in " + x.days + " days in " + area(x) + ' used the word "' + x.word + '", by ' + (x.engine || "Bing") + "'s estimate. The word is on none of " + pages + ".",
       ...at("missingWords", word, ["word", "impressionsWithTheWord", "days", "area", "pagesRead"]));
   } else if (absent.length) {
     const found = absent.slice(0, 3), one = found.length === 1 && !found[0].x.words.includes(" ");
@@ -196,12 +195,12 @@ function words(read) {
   // under LEADS times typed (or with no count at all) the number of his pages is the proof, not the count, and the fact stands behind who comes up and the links (HEAD, 2026-12-23 8:19 AM)
   if (!row || (phrase ? row.x.impressions : row.x.impressionsWithTheWord) < LEADS) {
     const words = few.x.words || few.x.word, key = few.x.words ? "notOnPages" : "missingWords", own = at(key, few, [few.x.words ? "words" : "word", "pagesRead"]);
-    return { ...front({ ...fact, values: [...fact.values, ...own.filter((v) => !fact.values.some((o) => o.path === v.path))] }, 'Your website never says "' + words + '".', "0 of " + few.x.pagesRead, 'pages of your website that say "' + words + '".', "It was typed " + about(few.x.words ? few.x.impressions : few.x.impressionsWithTheWord) + " times in " + few.x.days + " days on " + (few.x.engine || "Bing") + " in " + area(few.x) + ", by " + (few.x.engine || "Bing") + "'s estimate."), leads: false };
+    return { ...front({ ...fact, values: [...fact.values, ...own.filter((v) => !fact.values.some((o) => o.path === v.path))] }, 'Your website never says "' + words + '".', "0 of " + few.x.pagesRead, 'pages of your website that say "' + words + '".', capital(about(few.x.words ? few.x.impressions : few.x.impressionsWithTheWord)) + " searches in " + few.x.days + " days in " + area(few.x) + ", by " + (few.x.engine || "Bing") + "'s estimate."), leads: false };
   }
   const x = row.x, said = phrase ? x.words : x.word;
   const own = phrase ? at("notOnPages", row, ["words", "impressions", "days", "area", "pagesRead"]) : [];
-  return front({ ...fact, values: [...fact.values, ...own.filter((v) => !fact.values.some((o) => o.path === v.path))] }, 'People type "' + said + '". Your website never says it.', about(phrase ? x.impressions : x.impressionsWithTheWord),
-    "times in " + x.days + " days on " + (x.engine || "Bing") + " in " + area(x) + ", by " + (x.engine || "Bing") + "'s estimate. The " + (said.includes(" ") ? "words stand" : "word stands") + " on none of the " + x.pagesRead + " pages of your website we read.", "It was typed " + about(phrase ? x.impressions : x.impressionsWithTheWord) + " times in " + x.days + " days on " + (x.engine || "Bing") + " in " + area(x) + ", by " + (x.engine || "Bing") + "'s estimate.");
+  return front({ ...fact, values: [...fact.values, ...own.filter((v) => !fact.values.some((o) => o.path === v.path))] }, 'People search for "' + said + '". Your website never says it.', about(phrase ? x.impressions : x.impressionsWithTheWord),
+    "searches in " + x.days + " days in " + area(x) + ", by " + (x.engine || "Bing") + "'s estimate. The " + (said.includes(" ") ? "words stand" : "word stands") + " on none of the " + x.pagesRead + " pages of your website we read.", capital(about(phrase ? x.impressions : x.impressionsWithTheWord)) + " searches in " + x.days + " days in " + area(x) + ", by " + (x.engine || "Bing") + "'s estimate.");
 }
 
 const NUMBERS = ["One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
