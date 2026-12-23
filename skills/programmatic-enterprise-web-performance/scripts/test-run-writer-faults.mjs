@@ -54,5 +54,12 @@ try {
     await w.settle({ id: "client-copy-pdf" }, { state: "RUN", evidence: [pdf] });
     const fin = await w.finish(), st = calls.find((c) => c.fn === "run_step");
     ck("a broken upload is tried again (10 s, 20 s) and the PDF goes with its step", fin.exit === 0 && !!st && st.a.p_documents.length === 1 && waits.join() === "10000,20000", JSON.stringify([fin, waits, st && st.a.p_documents])); }
+  // (6) the line to the database breaks at the last send: finish() waits 10, 20, 40, 60 s and sends again, and the step goes once (HEAD, 2026-12-23 3:36 AM)
+  { const pewp = mk("d"), waits = [], sent = []; let down = 3;
+    const sink = { upload: async () => ({}), call: async (fn) => { if (down-- > 0) throw Object.assign(new Error("connection to server was lost"), { kind: "stop" }); sent.push(fn); } };
+    const w = createWriter({ sink, pewp, run: "run-1", worker: "w1", log: () => {}, sleep: async (ms) => { waits.push(ms); } });
+    await w.settle(step, { state: "RUN", evidence: [] });
+    const fin = await w.finish();
+    ck("the last send is tried again (after 10 s, then 20 s) and the run is complete on the board", fin.exit === 0 && sent.join() === "run_step" && waits.join() === "10000,20000", JSON.stringify([fin, sent, waits])); }
 } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 if (fails.length) { console.log("FAILED " + fails.length); process.exitCode = 1; } else console.log("ALL OK");

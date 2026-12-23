@@ -22,7 +22,7 @@ export const ALSO_SENT = {
 };
 // HEAD, 2026-12-23: the line to the database and the store breaks for a moment; the same waits for an upload and for the last send
 export const RETRY_MS = [10000, 20000, 40000, 60000];
-const BROKEN_LINE = /fetch failed|ECONN|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timed? ?out|aborted|socket|network|could not connect|HTTP (429|5\d\d)/i;   // a refusal is not tried again
+const BROKEN_LINE = /fetch failed|ECONN|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timed? ?out|aborted|socket|network|could not connect|connection (to server|refused|reset|closed)|closed the connection|HTTP (429|5\d\d)/i;   // a refusal is not tried again
 const RULE_ID = { manager: "off-manager" };
 const OUTBOX = "db-outbox.jsonl";
 // J1: a lost connection keeps run_families unsent for the next resend, and keeps it out of finish()'s left count
@@ -212,7 +212,9 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
     append({ seq, run, take, fn, step, state, args });
     return seq;
   }
+  let stopped = false;   // the last flush ended on a broken line, not on an answer of the database
   async function flush() {
+    stopped = false;
     for (const e of readOutbox(pewp).unsent.filter((x) => x.run === run)) {
       if (e.fn === "run_wait" && e.take !== take) { append({ closed: e.seq }); continue; }
       try { await sink.call(e.fn, e.args); } catch (err) {
@@ -223,7 +225,7 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
         }
         if (err && err.kind === "refused") { append({ refused: e.seq, run, error: first(msgOf(err)) }); say("DB: step " + e.step + " refused (" + (err.code || err.state || "refused") + ")"); continue; }
         append({ stopped: e.seq, run, error: first(msgOf(err)) });
-        say("DB: step " + e.step + " not sent: " + msgOf(err)); return false; }
+        say("DB: step " + e.step + " not sent: " + msgOf(err)); stopped = err?.kind === "stop" && (err.code === "CONNECT" || BROKEN_LINE.test(msgOf(err))); return false; }
       fs.appendFileSync(file, JSON.stringify({ ack: e.seq }) + "\n");
     }
     return true;
@@ -281,6 +283,8 @@ export function createWriter({ sink, pewp, run, worker, env = {}, secrets = [], 
     if (SEND_BEFORE_WAIT) await sendFamilies();
     if (waits.length && !waitSent) { waitSent = true; enqueueCall("run_wait", waits[0].step, "waiting_person", { p_run: run, p_worker: worker, p_step: waits[0].step, p_need: waits[0].need }); await flush(); }
     if (!SEND_BEFORE_WAIT) await sendFamilies();
+    // HEAD, 2026-12-23: what a broken line left in the outbox is sent again; the database takes a repeated step, document and end once
+    for (const ms of RETRY_MS) { if (!stopped) break; await sleep(ms); await flush(); }
     const left = readOutbox(pewp).unsent.filter((x) => x.run === run && !(FAMILIES_KEEP_ON_CONNECTION && x.fn === "run_families")).length;
     const refusedNow = readOutbox(pewp).refused.filter((r) => r.run === run);
     const parts = [left ? "DB OUTBOX: " + left + " calls not sent (db-outbox.jsonl)" : "", refusedNow.length ? "DB REFUSED: " + refusedNow.length + " calls (" + refusedNow.map((r) => r.step).join(", ") + ")" : "", upLeft ? "DB UPLOADS: " + upLeft + " files not stored" : "", (!waits.length && [...endPlanned].some((s) => !endMade.has(s))) ? "END DOCUMENTS: " + [...endPlanned].filter((s) => !endMade.has(s)).length + " of " + endPlanned.size + " not made" : ""].filter(Boolean);
