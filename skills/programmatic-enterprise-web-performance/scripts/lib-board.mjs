@@ -179,7 +179,7 @@ export function buildCoverage({ pewp, contract, siteRoot = null, client = null }
     else { const subs = d.summary?.subjects ?? [], listedOn = (s) => new Set((d.rows ?? []).filter((r) => r.subject === s && r.listed).map((r) => lc(r.site))), client = subs.find((s) => s.subject === "client");
       // the floor is per site: Google and at least 1 other site, for the client and the top competitors
       const full = subs.filter((s) => { const on = listedOn(s.subject); return on.has("google") && on.size >= 2; }), clientOk = client && full.includes(client), clientSites = [...listedOn("client")];
-      put("reviews", clientOk && full.length >= T("reviews").subjects ? "OK" : "GAP", full.length, full.length + " of " + subs.length + " subjects are rated on Google and at least 1 other site; client is on " + (clientSites.length ? clientSites.join(", ") : "no site"), { example: full[0] ? full[0].subject + ", " + full[0].totalReviews + " reviews" : null, have: { subjects: full.length, client: clientOk ? 1 : 0 } }); } }
+      put("reviews", clientOk && full.length >= T("reviews").subjects ? "OK" : "GAP", full.length, full.length + " of " + subs.length + " subjects are rated on Google and at least 1 other site; client is on " + (clientSites.length ? clientSites.join(", ") : client?.notReadable && !client.sitesChecked ? "not known (no review site readable)" : "no site"), { example: full[0] ? full[0].subject + ", " + full[0].totalReviews + " reviews" : null, have: { subjects: full.length, client: clientOk ? 1 : 0 } }); } }
 
   // 8 ai
   { const o = J("research/ai-oneshot.json"), a = J("research/ai-answers.json"), texts = fs.existsSync(path.join(pewp, "research/ai-oneshot-1.txt")) || fs.existsSync(path.join(pewp, "research/ai-oneshot-prompt.json"));

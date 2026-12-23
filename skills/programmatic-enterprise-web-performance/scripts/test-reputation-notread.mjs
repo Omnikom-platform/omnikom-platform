@@ -2,13 +2,15 @@
 // Test of import-reputation.mjs and of its reader report-live.mjs on INVENTED captures: a complaint count that no listed site gave is null in the
 // summary and the report says "complaints not read", never 0. A count read as 0 stays 0 and prints 0; the review count and its text stay as they are.
 // Counts that were read, and a summary written by the old importer, print as before. No network (netguard-import.mjs), no browser.
+// A wall or an unread page (the reader's stand-ins) is "not readable", never "not listed", 0 of 4 or 0 reviews; so is a held listed:false with no
+// proof the page was read; a directory missing from one results page is "not found by web search".
 // --mutants: watched-fail. Breaks one thing at a time in a copy of the skill and requires the named case to go red (green = the case
 //   measures nothing, or the patch never applied; a `from` that occurs twice is refused). Exit 0 = all pass, exit 1 = a case failed.
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { runner, W, J, mkTmp, rmTmp } from "./lib-test-kit.mjs";
 
 const args = process.argv.slice(2);
@@ -70,7 +72,7 @@ const FILES = {
   "bbb-google.json": cap("bbb-mixed.example", "google", { listed: true, rating: 4, reviewCount: 30, newestReviewDate: "2026-08-01", complaintCount: 3 }),
   "bbb-trustpilot.json": cap("bbb-mixed.example", "trustpilot", { listed: true, rating: 4, reviewCount: 7, newestReviewDate: "2026-07-15", complaintCount: 2 }),
   "bbb-yelp.json": cap("bbb-mixed.example", "yelp", { listed: true, rating: 4, reviewCount: 5, newestReviewDate: "2026-07-01" }),
-  "ccc-google.json": cap("ccc-unlisted.example", "google", { listed: false }),
+  "ccc-google.json": cap("ccc-unlisted.example", "google", { listed: false, read: true }),   // read: the reader saw the page, so "not on this site" is a fact
   "ddd-google.json": cap("ddd-zero-reviews.example", "google", { listed: true, rating: null, reviewCount: 0, complaintCount: 0 }) };
 const L = {
   client: "- client: listed on 2 of 2 review sites, 120 reviews, rating 4.67 (weighted), complaints not read, newest 2026-10-01",
@@ -128,6 +130,41 @@ try {
     && nc("ddd") === '{"subject":"ddd-zero-reviews.example","sitesChecked":1,"sitesListed":1,"totalReviews":0,"weightedRating":null,"newestReviewDate":null}', JSON.stringify(subs));
   check("case 7: a summary written by the old importer, with numbers, prints as today", ro.code === 0 && ro.line("x1") === L.x1 && ro.line("y2") === L.y2, `report exit ${ro.code} | ${ro.line("x1")} | ${ro.line("y2")}`);
   check("case 8: a summary with no complaints key prints complaints not read, never 0, and its review count as today", ro.code === 0 && ro.line("z3") === L.z3 && !/\b0 complaint/.test(ro.line("z3")), `report exit ${ro.code} | ${ro.line("z3")}`);
+
+  // ---- a wall or an unread page is never a "no" or a 0 (reader -> writer -> importer -> report) ----
+  const src = (f) => import(pathToFileURL(path.join(skill, "collector", "src", f)).href);
+  const { reputation, directories } = await src("sources-extra.mjs"), { writeReputationCaptures } = await src("collect-to-captures.mjs");
+  const Q = "Pine Street Plumbing Austin", noPace = async () => {};
+  const WALLS = { google: { warmRead: async () => ({ ok: false, blocked: "robot check" }) }, bbb: { read: async () => ({ extracted: { blocked: "bot wall" } }) }, trustpilot: { read: async () => ({ extracted: null }) }, yelp: { read: async () => ({ extracted: { blocked: "page empty" } }) } };
+  const through = async (stand) => {   // the four readers, then the collector's own writer, the importer and the report
+    const rows = [];
+    for (const site of ["google", "bbb", "trustpilot", "yelp"]) rows.push(await reputation("client", site, Q, { pace: noPace, ...stand[site] }));
+    const w = world();
+    writeReputationCaptures({ at: ago(1), data: { reputation: rows } }, w.pewp);
+    const i = await run("import-reputation.mjs", [SITE, "--cwd", w.cwd]), f = path.join(w.pewp, "research", "reputation.json"), doc = i.code === 0 && fs.existsSync(f) ? J(f) : null, r = await report(w);
+    return { rows, code: i.code, client: doc?.summary?.subjects?.[0] || {}, line: r.line("client"), say: `import exit ${i.code} | ${JSON.stringify(rows.map((x) => [x.site, x.blocked, x.listed]))} | ${JSON.stringify(doc?.summary?.subjects)} | ${r.line("client")}` };
+  };
+  const all = await through(WALLS);
+  check("case 9: four walls: every row says blocked with its reason and no listed, the summary counts no site and no review total, the report names no number but says 4 not readable",
+    all.rows.every((x) => x.blocked && x.listed === undefined) && all.code === 0 && all.client.sitesChecked === 0 && all.client.notReadable === 4 && all.client.totalReviews === null && all.line === "- client: review sites: 4 not readable", all.say);
+  const one = await through({ ...WALLS, bbb: { read: async () => ({ extracted: { rating: null, reviewCount: null } }) } });
+  check("case 10: one site read and not listed plus three walls: 0 of 1, 3 not readable",
+    one.client.sitesChecked === 1 && one.client.sitesListed === 0 && one.client.notReadable === 3 && one.line === "- client: listed on 0 of 1 review sites, 3 not readable, 0 reviews, rating n/a (weighted), complaints not read", one.say);
+  const old = world();
+  W(path.join(old.pewp, "captures", "reputation", "client-google.json"), cap("client", "google", { listed: false }));
+  await run("import-reputation.mjs", [SITE, "--cwd", old.cwd]);
+  const oldLine = (await report(old)).line("client");
+  check("case 11: a held capture that says listed false with no proof the page was read is not readable, never not listed", oldLine === "- client: review sites: 1 not readable", oldLine);
+  const unreadG = [null, { robot: true, rows: [] }, { robot: false, error: "no-search-box" }, { robot: false, text: "" }];
+  const gr = [];
+  for (const v of unreadG) gr.push(await reputation("client", "google", Q, { pace: noPace, warmRead: async () => v }));
+  check("case 12: a Google page that was not read (no reader, robot check, no search box, no text) is blocked, never listed false", gr.every((x) => x.blocked && x.listed === undefined), JSON.stringify(gr));
+  const html = '<ol><li class="b_algo"><h2><a href="https://pinestreetplumbing.example/about">Pine Street Plumbing Austin</a></h2><p>Plumbers in Austin</p></li></ol>';
+  const dr = await directories("Pine Street Plumbing", "Austin, TX", ["yelp.com"], { read: async () => ({ extracted: html }) });
+  const { checkCitations } = await import(pathToFileURL(path.join(dir, "local-nap.mjs")).href);
+  const nap = checkCitations(dr, { norm: { name: "", address: "", phone: "" }, nap: {} });
+  check("case 13: a directory missing from the results page is 'not found by web search', no text says it is not listed, and the address check does not take it as a listing",
+    dr[0]?.status === "not found by web search" && !/not listed/i.test(JSON.stringify(dr) + JSON.stringify(nap)) && nap.checked === 0, JSON.stringify([dr, nap]));
 } catch (e) {
   check("test harness ran to the end", false, e.stack || e);
 }

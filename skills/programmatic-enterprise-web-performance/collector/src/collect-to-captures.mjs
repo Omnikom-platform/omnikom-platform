@@ -161,7 +161,7 @@ export function writeReputationCaptures(snapshot, pewpDir) {
   const written = [];
   (snapshot.data.reputation || []).forEach((r) => {
     const subj = String(r.subject || '').replace(/[^a-z0-9]+/gi, '-').toLowerCase().slice(0, 40);
-    const cap = { subject: r.subject, site: r.site, capturedAt: new Date(r.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', url: r.url ?? null, listed: r.listed };
+    const cap = { subject: r.subject, site: r.site, capturedAt: new Date(r.at || Date.parse(snapshot.at)).toISOString(), browser: 'omnikom antidetect collector (US exit)', url: r.url ?? null, ...(r.blocked ? { blocked: r.blocked } : { listed: r.listed, ...(r.read ? { read: true } : {}) }) };
     if (r.listed) {
       cap.rating = r.rating ?? null; cap.ratingScale = r.ratingScale ?? 5; cap.reviewCount = r.reviewCount;
       if (r.newestReviewDate != null) cap.newestReviewDate = r.newestReviewDate;

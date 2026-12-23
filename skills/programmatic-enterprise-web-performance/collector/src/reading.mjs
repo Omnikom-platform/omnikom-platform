@@ -10,7 +10,7 @@ export function unread(row) {
   if (row.blocked) return String(row.blocked);
   if (row.status === 'BLOCKED') return String(row.reason || 'blocked');
   if (row.robotCheck === true) return 'robot check';
-  if (row.listed === false) return 'no rating read (not listed, or walled)';
+  if (row.listed === false) return row.read === true ? null : 'no rating read (not listed, or walled)';   // read: true = the page was read
   for (const [k, why] of [['suggestions', 'no suggestions returned'], ['organic', 'an empty results page'], ['regions', 'no region rows'], ['pack', 'no place read in the results list']]) if (Array.isArray(row[k]) && !row[k].length) return why;
   return null;
 }

@@ -40,7 +40,7 @@ const MODULES = {
   reputation: { script: "import-reputation.mjs", out: "reputation", dir: "reputation", files: {
     "client-google.json": { ...base, subject: "client", site: "google", listed: true, rating: 4.8, reviewCount: 100, newestReviewDate: day(20), complaintCount: null },
     "client-bbb.json": { ...base, subject: "client", site: "bbb", listed: true, rating: 4, reviewCount: 20, newestReviewDate: day(100), complaintCount: 3, accredited: true },
-    "client-yelp.json": { ...base, subject: "client", site: "yelp", listed: false },
+    "client-yelp.json": { ...base, subject: "client", site: "yelp", listed: false, read: true },
     "kiavi-trustpilot.json": { ...base, subject: "Kiavi.com", site: "trustpilot", listed: true, rating: 8.4, ratingScale: 10, reviewCount: 500, newestReviewDate: day(2), complaintCount: 0 } } },
   social: { script: "import-social.mjs", out: "social", dir: "social", files: {
     "youtube.json": { ...base, platform: "youtube", kind: "channel", handle: "@svr", profileUrl: "https://www.youtube.com/@svr", followers: "1.2K", posts: 58, postsIncludeShorts: true, newestPostDate: day(10), linkTarget: "https://sample-valley-realty.test/", linkStatus: 200 },

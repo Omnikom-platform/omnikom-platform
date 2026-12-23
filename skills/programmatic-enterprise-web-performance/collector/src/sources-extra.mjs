@@ -164,6 +164,7 @@ export async function social(p, { egress = 'us' } = {}) {
 function extractReputation() {
   const bt = (document.body ? document.body.innerText : '').replace(/\s+/g, ' ');
   if (/datadome|access denied|press & hold|unusual traffic/i.test(bt.slice(0, 500))) return { blocked: 'bot wall' };
+  if (!bt.trim()) return { blocked: 'page empty' };
   // B-REP: the aggregate rating is the star widget's aria-label ("Rated 4.9 out of 5"), never a per-star histogram row.
   let rating = null, reviewCount = null;
   for (const e of Array.from(document.querySelectorAll('[aria-label]'))) {
@@ -208,17 +209,22 @@ export function reputationFromText(text, name) {
 export async function reputation(subject, site, query, { egress = 'us', read = readPage, warmRead = usBrowserRead, pace: paceFn = pace } = {}) {   // read = test seam of the headless reader (not Google); warmRead = the warm US Edge reader
   if (!REP_SITES.includes(site)) return null;
   await paceFn();
+  // A wall or an unread page is no answer about the business: the row says blocked with its reason and carries no listed. listed false is written only for
+  // a page that was read, with read: true (the proof import-reputation.mjs asks for; an older row without it is taken as not readable).
+  const notRead = (why) => ({ subject, site, blocked: String(why), url: null, at: Date.now() });
+  const noRating = () => ({ subject, site, listed: false, read: true, url: null, at: Date.now() });
   if (site === 'google') {   // PROFILE-WARM: Google is read by typing the query in the warm US Edge, never by the headless reader
     const { portForExit } = await import('./exits.mjs');   // lazy: test-gather-filter copies this file into a folder without exits.mjs
     const r = await warmRead({ which: 'serp', query: query + ' reviews', pages: 1, withText: true, socksPort: portForExit(egress) ?? undefined }).catch(() => null);
-    const ex = r && r.text ? reputationFromText(r.text, query) : null;
-    if (!ex || ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: null, at: Date.now() };
+    if (!r || r.ok === false || r.robot || r.error || !r.text) return notRead(r?.blocked || (r?.robot ? 'robot check' : r?.error) || 'results page not read');
+    const ex = reputationFromText(r.text, query);
+    if (ex.rating == null || ex.reviewCount == null) return noRating();
     return { subject, site, listed: true, rating: ex.rating, reviewCount: ex.reviewCount, ratingScale: 5, url: null, at: Date.now() };
   }
   const r = await read({ url: null, reach: { engine: site, query }, selector: 'body', egress, device: 'desktop', profileId: 'rep-' + site, extract: 'basic', evaluate: extractReputation, waitMs: 3000 });
   const ex = r.extracted;
-  if (!ex || ex.blocked) return { subject, site, listed: false, url: null, at: Date.now() };
-  if (ex.rating == null || ex.reviewCount == null) return { subject, site, listed: false, url: null, at: Date.now() };
+  if (!ex || ex.blocked) return notRead(ex?.blocked || 'page not read');
+  if (ex.rating == null || ex.reviewCount == null) return noRating();
   return { subject, site, listed: true, rating: ex.rating, reviewCount: ex.reviewCount, ratingScale: 5, url: null, at: Date.now() };
 }
 
@@ -279,7 +285,7 @@ export async function ads(advertiser, library, query, { egress = 'us', read = re
 // honest BLOCKED. For the LOCAL-RANKING signal use bing-local.mjs (maps/overlaybfpr + bbox), viewport-localized not
 // IP-localized, proven 2026-12-02. Bing's
 // site: operator is soft, so we map the organic result hosts of a "name" + city search to the directory list.
-// 'listed' + url + NAP-from-snippet is the MSR-010 presence signal; honest 'not listed' / 'BLOCKED'.
+// 'listed' + url + NAP-from-snippet is the MSR-010 presence signal; honest 'not found by web search' (one results page proves no absence) / 'BLOCKED'.
 // Bing is read in the browser like a person: reached by its name, the phrase typed in its own box, the results page's HTML read back (no curl, no built link)
 const pageHtml = () => document.documentElement.outerHTML;
 // NETR2 (owner 2026-12-12 16:52): master's request is back for the indexed count only: curl of the Bing results page for site:<domain> through the US exit (proven 2026-12-02)
@@ -333,9 +339,9 @@ export async function directories(name, city, domains, { socksPort = 1081, read 
   // The typed read needs the browser library: with no `npm ci` done the truth is BLOCKED naming it, never a curl read or a fake one (owner typed-search rule).
   if (!fetched && noBrowser) return domains.map(d => ({ directory: d, status: 'BLOCKED', url: null, reason: noBrowser.replace(/^BLOCKED: /, '').split(' | unblocks:')[0], unblock: 'npm ci in the collector folder', via: 'bing-web-fetch', at: Date.now() }));
   if (!fetched) return domains.map(d => ({ directory: d, status: 'BLOCKED', url: null, reason: 'Bing returned no organic results through the US exit (fetch failed or walled)', unblock: 'check the SOCKS tunnel on port ' + socksPort + ' then retry', via: 'bing-web-fetch', at: Date.now() }));
-  // Relevance guard (never emit a false 'not listed'): a flagged datacenter exit gets a degraded SERP that collapses the
+  // Relevance guard (never emit a false miss): a flagged datacenter exit gets a degraded SERP that collapses the
   // query to the dominant first-token entity and never references THIS business. If no distinctive token (surname / city /
-  // phone digits) appears in any result, the SERP is off-target -> BLOCKED, not 'not listed'. Proven needed 2026-12-01.
+  // phone digits) appears in any result, the SERP is off-target -> BLOCKED, not 'not found'. Proven needed 2026-12-01.
   const corpus = results.map(r => (r.host + ' ' + r.title + ' ' + r.snippet)).join(' | ').toLowerCase();
   const nameToks = name.toLowerCase().split(/\s+/).filter(w => w.length > 2);
   const distinctive = [...nameToks.slice(1), (city || '').split(',')[0].toLowerCase().trim()].filter(Boolean);
@@ -344,7 +350,7 @@ export async function directories(name, city, domains, { socksPort = 1081, read 
   return domains.map(domain => {
     const hit = results.find(r => { if (!r.host.endsWith(domain)) return false; try { return new URL(r.url).pathname.replace(/\/$/, '').length > 1; } catch (e) { return false; } });
     if (hit) { const nap = napFromSnippet(hit.snippet); return { directory: domain, status: 'listed', url: hit.url, title: hit.title, name: null, address: nap.address, phone: nap.phone, via: 'bing-web-fetch', at: Date.now() }; }
-    return { directory: domain, status: 'not listed', url: null, reason: 'not in the US-located Bing web results for the exact name + city (a listing ranked lower is not ruled out from this exit)', via: 'bing-web-fetch', at: Date.now() };
+    return { directory: domain, status: 'not found by web search', url: null, reason: 'not in the US-located Bing web results for the exact name + city (a listing ranked lower is not ruled out from this exit)', via: 'bing-web-fetch', at: Date.now() };
   });
 }
 
