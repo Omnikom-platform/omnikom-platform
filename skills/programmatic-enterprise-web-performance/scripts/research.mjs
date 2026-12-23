@@ -370,7 +370,8 @@ export async function run(ctx, o = {}) {
   const bingSeeds = fromSheet ? seeds.sheetBingSeeds(ctx) : isLocalBusiness(b) ? (readStep(ctx, "seeds")?.queries || []).filter((s) => s.service && !s.location).map((s) => s.query) : seedList;
   // 3 demand sources
   if (noSite(ctx)) skip("Search Console", NO_SITE); // NOSITE-BING: the same guard the Bing own-site call reads
-  else S.gsc = await step("Search Console", () => gsc.run(ctx, { property: o.gscProperty }), (r) => `${r.rowCount} rows`);
+  else S.gsc = await step("Search Console", () => gsc.run(ctx, { property: o.gscProperty }), (r) => (r.rowCount === undefined ? "skipped: " + (r.reason || r.note || "no Search Console data") : `${r.rowCount} rows`));
+  if (S.gsc && S.gsc.rowCount === undefined) { const last = steps.findLast((s) => s.step === "Search Console"); if (last) last.status = "skipped"; }
   S.bing = await step("Bing Webmaster", () => (o.bingRun || bing.run)(ctx, { seeds: bingSeeds.slice(0, 40), related: !isLocalBusiness(b) && o.related !== false, keepBrands: !!o.keepBrands, siteStats: true, maxCalls: o.bingMaxCalls ?? 60 }), (r) => `${r.keywords.length} keywords, ${r.calls} calls`);
   S.kwp = await step("Keyword Planner CSV", () => kwp.run(ctx, { files: o.kwpFiles || [] }), (r) => `${r.keywords.length} keywords`);
   if (o.wikiTitles?.length) S.wiki = await step("Wikipedia pageviews", () => wiki.run(ctx, { titles: o.wikiTitles }), (r) => `${r.entities.length} titles`); else skip("Wikipedia pageviews", "no --wiki-title given");
@@ -466,7 +467,7 @@ export function captureRequests(ctx, S, o) {
   // AUDIT-MINUTES decision 4: ONE results search per cluster (its primary query), not one per seed; the seeds' own asks are the autocomplete list below
   const clusterHeads = (readStep(ctx, "clusters")?.clusters || []).map((c) => c.head).filter(Boolean), resultQs = clusterHeads.length ? clusterHeads : universe;
   const items = [];
-  for (const q of hand ? hand : resultQs) for (const engine of hand ? ["google"] : ["google", "bing"]) for (const device of hand ? devices.slice(0, 1) : devices) {
+  for (const q of hand?.length ? hand : hand ? cut(resultQs) : resultQs) for (const engine of hand?.length ? ["google"] : ["google", "bing"]) for (const device of hand?.length ? devices.slice(0, 1) : devices) {
     const have = caps.find((c) => normQuery(c.query) === normQuery(q) && c.engine === engine && c.device === device && ageDays(c.capturedAt) <= age && c.status !== "BLOCKED");
     if (have) continue;
     items.push({ query: q, engine, device, location: placeInQuery(q, places)?.label || b.rankTracking?.locations?.[0] || null, language: b.market.language });

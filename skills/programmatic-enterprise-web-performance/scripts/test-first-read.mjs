@@ -16,7 +16,7 @@ const HOME = "business-read/pages/home.txt", WORK = "business-read/pages/work.tx
 const SITES = {
   piano: {
     host: "quillfeather.test",
-    pages: { home: ["Quillfeather tunes pianos for homes and schools in Brindlemoor and Otter Vale.", "Book a tuning visit online this week.", "Call us at (503) 555-0188."], work: ["Parents and music teachers ask us to tune and repair upright pianos every autumn."] },
+    pages: { home: ["Quillfeather tunes pianos for homes and schools in Brindlemoor and Otter Vale.", "Book a tuning visit online this week.", "Call us at (503) 555-0188.", "We drive all over western Oregon."], work: ["Parents and music teachers ask us to tune and repair upright pianos every autumn."] },
     reply: {
       siteType: { value: "piano tuning service for homes", quotes: [Q(HOME, "tunes pianos for homes and schools")] },
       name: { value: "Quillfeather", quotes: [Q(HOME, "Quillfeather tunes pianos")] },
@@ -67,7 +67,7 @@ async function scenarios(dir) {
         W(path.join(snap, "pages", s, "body.html"), body); W(path.join(snap, "pages", s, "head.html"), '<html lang="en"><head></head>');
       }
       // the form holds the name and the country, nothing else
-      W(path.join(loc.pewp, "position.json"), { name: label === "piano" ? "Quillfeather Piano Tuning" : "Harbor Lantern VA", position: { country: "US", language: "en" }, answers: [] });
+      W(path.join(loc.pewp, "position.json"), { name: label === "piano" ? "Quillfeather Piano Tuning" : "Harbor Lantern VA", position: label === "piano" ? { language: "en" } : { country: "US", language: "en" }, answers: [] });
       const env = { ...process.env, PEWP_CLAUDE_CMD: stub, STUB_SEEN: path.join(tmp, label + "-seen.txt"), STUB_RESULT: JSON.stringify(site.reply) };
       const r = await intake.run(context(url, { cwd: home }), { read: true, env });
       check(label + ": intake ends complete with no question", r.status === "complete" && !(r.optional || []).length, JSON.stringify([r.status, r.readNote, (r.questions || []).map((q) => q.field), r.optional]));
@@ -77,6 +77,7 @@ async function scenarios(dir) {
       check(label + ": a field the form gave stays", b.name === (label === "piano" ? "Quillfeather Piano Tuning" : "Harbor Lantern VA") && b.provenance.name === "owner", b.name + " " + b.provenance.name);
       check(label + ": what no site can tell is not asked yet", ["topEarner", "related", "notOffer"].every((f) => (b.notAsked || []).some((x) => x.field === f && x.state === "not asked yet")), JSON.stringify(b.notAsked));
       if (label === "piano") {
+        check("piano: the country nobody handed over is read from the site, with its source", b.market.country === "US" && b.provenance["market.country"] === "proposed" && !!b.sources["market.country"], JSON.stringify([b.market, b.sources["market.country"]]));
         check("piano: services are the quoted names with their source", JSON.stringify(b.services) === '["piano tuning","piano repair"]' && /: "/.test(b.sources?.services || ""), JSON.stringify([b.services, b.sources?.services]));
         check("piano: the offer is the service names", b.offer === "piano tuning, piano repair", b.offer);
         check("piano: the trade in words is the kind, general the file", b.kind === "piano tuner" && b.industry === "general", b.kind + " / " + b.industry);
@@ -102,6 +103,20 @@ async function scenarios(dir) {
     fs.mkdirSync(home, { recursive: true });
     const r = await intake.run(context(url, { cwd: home }), {});
     check("without --read intake asks as before", r.status === "questions", r.status);
+    // CHAIN-7: proposed searches worth "yes" become seeds for a draft, an assistant's question never, and the pages to read are not empty
+    const seeds = await imp("research-seeds.mjs"), research = await imp("research.mjs"), sheet = await imp("lib-phrase-sheet.mjs");
+    const pewp = path.join(tmp, "seedrun", ".pewp"), names = Array.from({ length: 20 }, (_, i) => "piano tuning plan " + String.fromCharCode(97 + i));
+    const business = { name: "Quillfeather", domain: "quillfeather.test", market: { country: "US", language: "en" }, locations: [], notAsked: [], rankTracking: { devices: ["mobile"] } };
+    W(path.join(pewp, "business.json"), business);
+    W(path.join(pewp, "phrases.tsv"), "");
+    sheet.addLines(pewp, [...names.map((p) => ({ engine: "claude", kind: "query", template: "claude", phrase: p, audience: "", place: "", vars: { phrase: { value: p, source: "claude phrases.md" } } }))]);
+    W(path.join(pewp, "research", "phrase-worth.json"), { phrases: names.map((p) => ({ phrase: p, sells: { value: "yes" }, near: { value: "now" }, evidence: [], brand: false })) });
+    const ctx = { pewp, rdir: path.join(pewp, "research"), business, market: business.market, domain: business.domain };
+    await seeds.run(ctx, {});
+    const q = J(path.join(pewp, "research", "seeds.json")).queries;
+    check("20 proposed searches worth yes are 20 seeds, each from the client's page, not measured", q.length === 20 && q.every((x) => /^proposed from the client's own page .*not measured$/.test(x.from)), q.length + " " + JSON.stringify(q[0]));
+    const req = research.captureRequests(ctx, {}, {});
+    check("with no hand list the result pages to read are not empty", (req.items || []).length > 0, Object.keys(req).join(",") + " " + JSON.stringify(req).slice(0, 300));
   } catch (e) { check("the scenarios run", false, e.stack); } finally {
     if (before === undefined) delete process.env.PEWP_RULES_DIR; else process.env.PEWP_RULES_DIR = before;
     rmTmp(tmp);

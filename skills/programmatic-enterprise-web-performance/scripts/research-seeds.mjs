@@ -52,10 +52,13 @@ async function sheetSeeds(ctx, wait) { // wait false (research.mjs, which has no
   if (wait && Array.isArray(ctx.business?.notAsked)) { markOk(ctx.pewp); console.log("phrase sheet ok by rule: the business was read from its own site; phrases.tsv stays to be read"); }
   // PHRASE-WORTH: in a cut sheet the google lines are the short hand list, so the bing lines (yes and maybe by worth) are seeds too
   for (const l of fromSheet(ctx, worthOf(ctx.pewp) ? ["google", "bing", "claude"] : ["google", "claude"], wait)) {
-    const q = normQuery(l.phrase); if (!q || out.has(q)) continue;
+    const q = normQuery(l.phrase); if (l.kind !== "query" || !q || out.has(q)) continue;   // a question for an assistant is never a search nor a page
+    // CHAIN-7 (HEAD's ruling): for a business read from its own site a proposed search worth "yes" counts for a draft, at most 25, never as measured demand
+    const read = l.engine === "claude" && Array.isArray(ctx.business?.notAsked), judged = read ? worthOf(ctx.pewp) : null;
+    if (read && ([...out.values()].filter((x) => x.source === "claude").length >= 25 || (judged && !judged.some((r) => normQuery(r.phrase) === q && String(r.sells?.value).startsWith("yes"))))) continue;
     if (l.place && !places.includes(l.place)) places.push(l.place);
     const svc = l.vars?.service?.value;
-    out.set(q, l.engine === "claude" ? { query: q, source: "claude", from: "phrases.tsv (claude phrases.md)", location: l.place || null } : { query: q, source: (l.audience === "brand" ? "brand: sheet " : "sheet: ") + l.template, from: SHEET_LIST, ...(svc ? { service: svc } : {}), location: l.place || null });
+    out.set(q, l.engine === "claude" ? { query: q, source: "claude", from: read ? "proposed from the client's own page https://" + ctx.business.domain + "/, not measured" : "phrases.tsv (claude phrases.md)", location: l.place || null } : { query: q, source: (l.audience === "brand" ? "brand: sheet " : "sheet: ") + l.template, from: SHEET_LIST, ...(svc ? { service: svc } : {}), location: l.place || null });
   }
   const queries = [...out.values()], kg = kindGapsOf(queries);
   const made = sheetChosenFor(ctx.pewp);   // AUDIENCE-CONFIRM: these searches were chosen for the sheet's audience, not for the read of today

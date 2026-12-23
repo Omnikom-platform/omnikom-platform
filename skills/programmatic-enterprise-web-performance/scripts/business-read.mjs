@@ -307,7 +307,7 @@ function parseAnswer(text) {
 // ---- the first read (job CHAIN-2): the same evidence, prompt, model row and quote check, on the snapshot alone and before anything is approved. intake.mjs
 // fills its empty fields from it; each field rests on quotes that stand on the client's own pages, and what does not hold is not set.
 const GOAL_WORDS = ["leads", "calls", "bookings", "sales"];
-const FIRST_SCHEMA = { type: "object", properties: { ...SCHEMA.properties, name: CLAIM, services: { type: "array", maxItems: 20, items: CLAIM }, trade: { type: "object", properties: { value: { type: "string" }, file: { type: "string" }, quotes: QUOTES }, required: ["value", "file", "quotes"] }, goals: { type: "array", maxItems: 4, items: CLAIM }, places: { type: "array", maxItems: 12, items: CLAIM }, notLocal: CLAIM }, required: ["siteType", "audiences", "trade"] };
+const FIRST_SCHEMA = { type: "object", properties: { ...SCHEMA.properties, name: CLAIM, services: { type: "array", maxItems: 20, items: CLAIM }, trade: { type: "object", properties: { value: { type: "string" }, file: { type: "string" }, quotes: QUOTES }, required: ["value", "file", "quotes"] }, goals: { type: "array", maxItems: 4, items: CLAIM }, places: { type: "array", maxItems: 12, items: CLAIM }, notLocal: CLAIM }, required: ["siteType", "audiences", "trade", "services"] };
 
 // -> { siteType?, name?, trade?, audience?, offer?, goals?, places?, notLocal? }, each { value, rows } (trade also file; goals and places lists)
 export function checkFirst(proposal, sources, trades = []) {
@@ -354,7 +354,7 @@ export async function firstRead({ skillDir, pewp, name = "", domain = "", trades
     if (!proposal) return blocked("the first read gave no usable answer" + (r.said ? " (" + r.said + ")" : ""), "run intake again; claude must be installed and signed in");
     jwrite(heldFile, { version: 1, snapshot, at: new Date(now()).toISOString(), model: row.model, proposal });
   }
-  return { state: "RUN", ...checkFirst(proposal, sources, trades) };
+  return { state: "RUN", ...checkFirst(proposal, sources, trades), text: sources.map((s) => s.text).join("\n") };
 }
 
 // -> { state: "RUN" | "BLOCKED" | "WAITING", line }; every failure is BLOCKED with its line and no business-read.json is left

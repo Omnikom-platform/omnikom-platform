@@ -113,6 +113,11 @@ export async function runClaudeStep({ mark, skillDir, pewp, env = process.env, t
     if (a.reason) return blocked("answer not usable: " + a.reason, "run the step again; the seeds stand and approve-seeds still runs");
     const put = addLines(pewp, a.rows.map((r) => ({ engine: "claude", kind: "query", template: "claude", phrase: r.phrase, audience: "", place: r.place || "", vars: { phrase: { value: r.phrase, source: "claude phrases.md" } } })));
     jwrite(path.join(rdir, "phrases-proposed.json"), { by: "claude", model, playbook: path.basename(mark.playbook), at: new Date(now()).toISOString(), phrases: a.rows });   // last: the step's evidence is newer than what it merged into
+    // CHAIN-7: the proposed searches reach the list: they are judged for worth (where the run judges), then seeds.json is written again from the sheet (where the seeds step ran)
+    try {
+      if (fs.existsSync(path.join(pewp, "research", "phrase-worth.json"))) await (await import("./phrase-worth.mjs")).judgeRun(pewp, { skillDir, env });
+      if (fs.existsSync(path.join(pewp, "research", "seeds.json"))) await (await import("./research-seeds.mjs")).run(contextOf(pewp), {});
+    } catch (e) { console.log("phrases: the seed list is not written again (" + String(e.message || e).slice(0, 200) + ")"); }
     return { state: "RUN", line: "PHRASES OK: " + put.added.length + " phrases added to the phrase sheet as source claude (" + model + ")" + (put.dropped.length ? ", " + put.dropped.length + " dropped (see the sheet footer)" : "") + "; the sheet needs \"sheet ok\" again" };
   } finally { release(); }
 }

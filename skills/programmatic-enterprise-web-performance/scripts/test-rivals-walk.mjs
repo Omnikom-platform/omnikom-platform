@@ -44,7 +44,7 @@ test('W4: competitors runs after the signature, reads the signed rivals only and
   assert.ok(s('competitors').dependsOn.includes('approve-competitors') && s('competitors').args.includes('--approved-competitors'));
   assert.ok(s('report-live').dependsOn.includes('competitors'));
   const d = fs.mkdtempSync(path.join(os.tmpdir(), 'sign-comp-')), pewp = path.join(d, 'site-checks', 'acme', '.pewp'), list = path.join(pewp, 'approved', 'competitors.json');
-  W(path.join(pewp, 'business.json'), business); W(list, { rows: [] });
+  W(path.join(pewp, 'business.json'), { ...business, market: { country: 'US', language: 'en' } }); W(list, { rows: [] });
   const r = spawnSync(process.execPath, [path.join(here, 'research-competitors.mjs'), 'profile:acme', '--cwd', d, '--from-serp', '--approved-competitors', list], { encoding: 'utf8', timeout: 120000 });
   assert.equal(r.status, 4, r.stdout + r.stderr);
   assert.match(r.stdout.trim().split(/\r?\n/).pop(), /^SKIPPED: /);

@@ -319,7 +319,7 @@ const NOT_ASKED = { topEarner: "the work that earns the most", related: "partner
 const nonLocal = (reach) => typeof reach === "string" && reach.trim() !== "" && reach !== "local";
 
 // Fills the empty fields of cand from the first read; -> { proposed: { field: source text }, note: why nothing was read, or null }
-async function fromSite(cand, { loc, facts, industries, posDoc, env }) {
+async function fromSite(cand, { loc, html, industries, posDoc, env }) {
   let kindWords = null;
   const proposed = {}, empty = (v) => v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && !v.length);
   const { firstRead } = await import("./business-read.mjs");
@@ -354,7 +354,20 @@ async function fromSite(cand, { loc, facts, industries, posDoc, env }) {
   if (cand.existing.searchConsole === undefined) set("existing.searchConsole", false, "no Search Console property is held");
   if (cand.existing.businessProfile === undefined) set("existing.businessProfile", null, "the site links no business profile");
   if (empty(cand.market.language)) set("market.language", "en", "the pages name no language: en is assumed");
+  const country = empty(cand.market.country) ? countryOf(html, r.text, cand.market.language) : null;
+  if (country) set("market.country", country.value, country.source);
   return { proposed, kindWords, note: null };
+}
+
+// the country, where nobody handed it over: what the site itself shows; -> { value, source } or null (never a guess without a mark on the page)
+const US_STATES = /\b(Alabama|Alaska|Arizona|Arkansas|California|Colorado|Connecticut|Delaware|Florida|Hawaii|Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming)\b/;
+export function countryOf(html, text, language) {
+  const all = `${html}\n${text}`, found = (re) => (all.match(re) || [])[0];
+  const marks = [["US", /,\s*(?:A[KLRZ]|C[AOT]|DE|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|T[NX]|UT|V[AT]|W[AIVY])\s+\d{5}\b/, "a state and ZIP code"],
+    ["US", /"(?:priceCurrency|currenciesAccepted)"\s*:\s*"USD"/i, "the currency USD"], ["CA", /"(?:priceCurrency|currenciesAccepted)"\s*:\s*"CAD"/i, "the currency CAD"],
+    ["GB", /"(?:priceCurrency|currenciesAccepted)"\s*:\s*"GBP"|\+44[\s\d()-]{9,}/i, "a British currency or phone number"], ["AU", /"(?:priceCurrency|currenciesAccepted)"\s*:\s*"AUD"|\+61[\s\d()-]{9,}/i, "an Australian currency or phone number"]];
+  for (const [value, re, what] of marks) if (found(re)) return { value, source: `${what} on the site: ${found(re).trim()}` };
+  return (language || "en") === "en" && found(US_STATES) ? { value: "US", source: `an English site that names a US state: ${found(US_STATES)}` } : null;
 }
 
 export async function run(ctx, { answersFile = null, snapshotDir = null, refresh = false, requireVocabulary = false, read = false, env = process.env } = {}) {
@@ -432,7 +445,7 @@ export async function run(ctx, { answersFile = null, snapshotDir = null, refresh
   const guessed = (f) => ["site", "default"].includes(answerProvOf(answerProv, f));
   if (guessed("topEarner")) delete cand.topEarner;
   else if (cand.topEarner && typeof cand.topEarner === "object" && !Array.isArray(cand.topEarner)) cand.topEarner = Object.fromEntries(Object.entries(cand.topEarner).filter(([k]) => !guessed(`topEarner.${k}`)));
-  const reading = read && loc.kind === "url" && site ? await fromSite(cand, { loc, facts, industries, posDoc, env }) : null;
+  const reading = read && loc.kind === "url" && site ? await fromSite(cand, { loc, html: site.html, industries, posDoc, env }) : null;
   const first = assemble(cand, { industries, requireVocabulary });
   // rank tracking defaults: the first three places, mobile (the cost stop for browser capture is 1 page / 45 s)
   const rt = cand.rankTracking || {};
