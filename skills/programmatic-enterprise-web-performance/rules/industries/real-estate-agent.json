@@ -1,5 +1,13 @@
 {
   "slug": "real-estate-agent",
+  "aliases": [
+    "realtor",
+    "realty",
+    "real-estate",
+    "real-estate-broker",
+    "real-estate-brokerage",
+    "real-estate-agency"
+  ],
   "title": "Real estate agent or brokerage (YMYL, regulated advertising)",
   "jurisdiction": "US federal + California (the rules this skill was first written against). Another state: add its pattern under licencePatterns and keep the item ids.",
   "sources": [

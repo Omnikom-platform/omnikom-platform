@@ -1,5 +1,11 @@
 {
  "slug": "insurance-agency",
+  "aliases": [
+    "insurance",
+    "insurance-agent",
+    "insurance-broker",
+    "insurance-brokerage"
+  ],
  "title": "Independent insurance agency or marketing organization: mortgage protection, life insurance, annuities, agent recruiting (YMYL, regulated advertising)",
  "jurisdiction": "US federal + the NAIC model rules. Insurance advertising is regulated state by state: each state adopts its own version of the NAIC models, so every item below is a floor to confirm against the states the agency is licensed in. Another state: add its pattern under licencePatterns and keep the item ids.",
  "sources": [

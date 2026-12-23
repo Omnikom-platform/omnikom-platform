@@ -146,7 +146,7 @@ export function generate({ sitemap, business, existing, entities, planDir, note 
     contractVersion: 1,
     core: CORE.coreVersion,
     site: {
-      workspace: E.workspace, industry: business && (business.industry || business.kind),
+      workspace: E.workspace, industry: business && (business.industry && business.industry !== 'general' ? business.industry : business.kind),   // general is a rules file, never a trade
       generatedFrom: { plan: planDir, sitemapSha256: hash, planGeneratedAt: sitemap.generatedAt, entities: E.source || 'entities.json' },
     },
     collections, pageTypes, pages, forms, placements,

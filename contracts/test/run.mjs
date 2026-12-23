@@ -80,6 +80,7 @@ const GOOD = generate({ sitemap, business: { industry: 'real-estate-agent' }, ex
 
 // ---------- generator ----------
 check('generator: good fixture is valid', validateContract(GOOD).length === 0, JSON.stringify(validateContract(GOOD)));
+check('generator: a business of the general file is its kind on the site, never "general"', generate({ sitemap, business: { industry: 'general', kind: 'piano-tuner' }, existing, entities, planDir: 'fixture' }).site.industry === 'piano-tuner');
 check('generator: plan pages bound to their town', GOOD.pages.find(p => p.path === '/homes-in-alpha/').bind === 'alpha' && GOOD.pageTypes['buyer-guide'].bind === 'areas');
 check('generator: page covered by a collection route is not a page', !GOOD.pages.some(p => p.path === '/team/pat-1') && GOOD.pages.some(p => p.path === '/contact'));
 check('generator: unbound page type gets default sections', GOOD.pageTypes.guide.sections.map(s => s.id).join() === 'intro,body,questions,contact');

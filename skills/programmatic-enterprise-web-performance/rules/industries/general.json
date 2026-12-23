@@ -110,6 +110,28 @@
      "internship",
      "job description",
      "interview questions"
+    ],
+    "unless": [
+     "lawyer",
+     "attorney",
+     "law",
+     "unpaid",
+     "visa",
+     "dispute",
+     "tax",
+     "payroll",
+     "sign",
+     "signs",
+     "banner",
+     "poster",
+     "template",
+     "software",
+     "agency",
+     "recruiter",
+     "headhunter",
+     "negotiation",
+     "coach",
+     "tutor"
     ]
    }
   },
@@ -137,7 +159,9 @@
      "academy",
      "lessons",
      "certification",
-     "exam prep"
+     "exam prep",
+     "tutoring",
+     "driving"
     ],
     "sells": "no",
     "near": "not a client",
@@ -148,6 +172,15 @@
      "licensing exam",
      "practice test",
      "apprenticeship"
+    ],
+    "unless": [
+     "tutor",
+     "tutoring",
+     "teacher",
+     "lawyer",
+     "attorney",
+     "coach",
+     "driving"
     ]
    }
   },
@@ -183,6 +216,27 @@
      "cancel subscription",
      "cancel my subscription",
      "track my order"
+    ],
+    "unless": [
+     "laptop",
+     "computer",
+     "pc",
+     "windows",
+     "mac",
+     "macbook",
+     "phone",
+     "iphone",
+     "android",
+     "router",
+     "wifi",
+     "email",
+     "repair",
+     "recovery",
+     "software",
+     "app",
+     "crm",
+     "answering",
+     "outsourcing"
     ]
    }
   },
@@ -313,7 +367,9 @@
    "description": "No guaranteed outcome: no guaranteed results, rankings, leads, sales, savings, approval or returns (a guarantee on the work itself is allowed)",
    "source": "FTC Act section 5 (15 U.S.C. 45) deceptive claims; FTC Policy Statement on Advertising Substantiation (1984)",
    "patterns": [
-    "\\bguaranteed (?:results|rankings?|leads|sales|revenue|roi|returns?|profits?|savings|success|approval|outcomes?)\\b",
+    "(?<!\\b(?:no|not|never|cannot|can't|don't|nobody|without)\\b[^.!?]{0,40})\\bguaranteed (?:results|rankings?|leads|sales|revenue|roi|returns?|profits?|savings|success|approval|outcomes?)\\b",
+    "(?<!\\b(?:no|not|never|cannot|can't|don't|nobody|without)\\b[^.!?]{0,40})\\b(?:results|rankings?|leads|sales|savings|approval) (?:are |is )?guaranteed\\b",
+    "\\bwe guarantee (?:that )?you(?:'ll| will) (?:win|rank|save|get|earn|make|qualify)\\b",
     "\\bwe guarantee (?:you )?(?:\\d+ )?(?:results|rankings?|leads|sales|revenue|returns?|profits?|savings|success|approval)\\b"
    ]
   },
@@ -366,8 +422,8 @@
    "severity": "warn",
    "trigger": "case stud(?:y|ies)|client results?|customer results?|success stor(?:y|ies)",
    "nearChars": 400,
-   "description": "A case study or client result says within 400 characters that results are not typical or the example is illustrative",
-   "source": "FTC Guides Concerning Endorsements and Testimonials (16 CFR 255.2)",
+   "description": "A case study or client result says within 400 characters what a customer can generally expect, or that the example is not typical or is illustrative",
+   "source": "FTC Guides Concerning Endorsements and Testimonials (16 CFR 255.2): where an example is not typical, the page says what people generally get; the note alone is weak",
    "require": [
     {
      "label": "a note that results are not typical, or that the example is illustrative",

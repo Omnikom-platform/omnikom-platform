@@ -51,7 +51,7 @@ export function resolvePack(business, { dir = INDUSTRIES_DIR } = {}) {
 // or no trade at all: a path is never one)
 export function fileForTrade(words, { dir = INDUSTRIES_DIR } = {}) {
   const said = String(words ?? "").trim();
-  if (!said || /[\\/]/.test(said)) return null;
+  if (!said || /^[.~\\/]|\.\.|\\|^[a-z]:/i.test(said)) return null;
   const hit = resolvePack({ industry: said }, { dir });
   if (hit) return { slug: hit.slug, words: said };
   return readPacks(dir).some((p) => p.slug === GENERAL) ? { slug: GENERAL, words: said } : null;

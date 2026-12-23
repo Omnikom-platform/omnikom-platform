@@ -51,8 +51,10 @@ async function scenarios(dir) {
   try {
     // ---- the file as data
     const pack = await safe(async () => (await imp("lib-plan.mjs")).loadIndustry("general", RULES)), raw = fs.existsSync(path.join(RULES, "general.json")) ? fs.readFileSync(path.join(RULES, "general.json"), "utf8") : "";
+    // the "unless" lists name the words of OTHER people's searches ("attorney", "lawyer"): they stop a refusal and demand nothing of anyone
+    const claims = raw ? JSON.stringify(JSON.parse(raw), (k, v) => (k === "unless" ? undefined : v)) : "";
     check("file: general loads through loadIndustry with its seven rules, and holds no licence, brokerage or schema demand of one trade", pack.slug === "general" && JSON.stringify((pack.items || []).map((i) => i.id)) === JSON.stringify(ITEMS) && (pack.items || []).every((i) => ["forbidden-phrases", "required-when-present", "required-pages"].includes(i.type)), pack.crash || JSON.stringify((pack.items || []).map((i) => i.id)));
-    check("file: no word of one trade (home for sale, realtor, brokerage, insurance policy, attorney), no address, domain or phone in it", !!raw && !/homes? for sale|realtor|brokerage|insurance|attorney|https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|org|net|io|ai|test)\b|\(\d{3}\) ?\d{3}/i.test(raw), (raw.match(/homes? for sale|realtor|brokerage|insurance|attorney|https?:\/\/|www\./i) || [])[0] || "");
+    check("file: no word of one trade (home for sale, realtor, brokerage, insurance policy, attorney), no address, domain or phone in it", !!claims && !/homes? for sale|realtor|brokerage|insurance|attorney|https?:\/\/|www\.|\b[a-z0-9-]+\.(?:com|org|net|io|ai|test)\b|\(\d{3}\) ?\d{3}/i.test(claims), (claims.match(/homes? for sale|realtor|brokerage|insurance|attorney|https?:\/\/|www\./i) || [])[0] || "");
     const intents = pack.intents || {}, READ_BY_AUDIENCE = ["buy", "sell", "value", "agent", "join"];
     check("needs: hire, price, compare, how-it-works, jobs, licence-exam and support; only searches by people who are no client are judged, always 'no', never for the plan; no key the plan reads as an audience's", Object.keys(intents).sort().join() === "compare,hire,how-it-works,jobs,licence-exam,price,support" && Object.entries(intents).every(([k, e]) => !READ_BY_AUDIENCE.includes(k) && e.label && e.phrases?.length && e.cues?.length && (e.judge ? e.plan === false && e.judge.sells === "no" && e.judge.near === "not a client" && e.judge.sure?.length && e.judge.offer?.length : e.plan === undefined)), Object.keys(intents).join());
 
@@ -74,9 +76,20 @@ async function scenarios(dir) {
     x = await position(TUNER(), bare);
     check("position: with no general file in the folder an unknown trade is refused, as before", x.r.code === 3 && x.p === null, "exit " + x.r.code + " " + x.r.out.slice(-200));
 
+    x = await position(TUNER("A/C repair", "fixes air conditioners"));
+    check("position: a trade with a slash in its name (A/C repair) is a trade: the general file, its words kept", x.r.code === 0 && x.p?.position?.industry === "general" && x.p.position.trade === "A/C repair", "exit " + x.r.code + " " + JSON.stringify(x.p?.position || x.r.out.slice(-300)));
+
     // ---- general is a file, never a trade
     const li = await safe(() => imp("lib-industry.mjs")), al = await safe(() => imp("authority-lib.mjs")), trade = (b) => { try { return li.tradeOf(b); } catch (e) { return "crash " + e.message; } };
     check("trade: tradeOf gives the kind when the file is general, the industry when it is a real one, null when nothing is known", trade({ industry: "general", kind: "dentist" }) === "dentist" && trade({ industry: "insurance-agency", kind: "x" }) === "insurance-agency" && trade({ industry: "general" }) === null && trade(null) === null, String(trade({ industry: "general", kind: "dentist" })));
+    const file = (w) => { try { return li.fileForTrade(w, { dir: RULES })?.slug ?? null; } catch (e) { return "crash " + e.message; } };
+    const NAMES = {
+      "real-estate-agent": ["realtor", "Realtor", "realty", "real estate", "real-estate broker", "real estate brokerage", "Real Estate Agency"],
+      "insurance-agency": ["insurance", "insurance agent", "insurance broker", "Insurance Brokerage"],
+      general: ["A/C repair", "bar/restaurant", "24/7 locksmith", "B2B service", "real estate photography", "health insurance lawyer"],
+    };
+    const wrong = Object.entries(NAMES).flatMap(([slug, ws]) => ws.filter((w) => file(w) !== slug).map((w) => w + " -> " + file(w))), paths = ["../general", "..", "a/../b", "C:\\x", "c:x", "/etc/x", "~/x", "a\\b", ".hidden"].filter((w) => file(w) !== null);
+    check("trade: each name of a trade gets its file, one of no file (A/C repair, B2B service) the general one, and a value shaped as a path none", !wrong.length && !paths.length, wrong.join("; ") + " | taken as a trade: " + paths.join(" "));
     const links = (b) => { try { const r = al.pickPack(al.loadRules(), b); return r.pack.slug + "|" + (r.note || ""); } catch (e) { return "crash " + e.message; } };
     check("trade: a dentist with the general file still gets the dentists' list of link sources; a piano tuner gets the general local list, with its trade named", links({ industry: "general", kind: "dentist" }) === links({ industry: null, kind: "dentist" }) && !/^local-generic/.test(links({ industry: "general", kind: "dentist" })) && /^local-generic\|.*piano-tuner/.test(links({ industry: "general", kind: "piano-tuner" })), links({ industry: "general", kind: "dentist" }) + " / " + links({ industry: "general", kind: "piano-tuner" }));
     const kindQ = await safe(async () => (await imp("profile-inputs.mjs")).rowQuestion(J(CONTRACT).rows.find((r) => r.id === "kind"), {}));
@@ -93,6 +106,9 @@ async function scenarios(dir) {
     const url = (i) => ({ url: "https://r" + i + ".test/" }), organic = [1, 2, 3, 4, 5, 6, 7, 8].map(url), qs = ["piano tuning cost", "piano tuning company", "company piano tuning"];
     const plan = await safe(() => pd.planFromData({ groups: qs.map((q, i) => grp("g" + i, q)), data: { kept: qs.map((phrase) => ({ phrase })), results: qs.map((query) => ({ query, organic })) }, places: [], intents, audience: "piano owners", served: ["piano owners", "schools"] }));
     check("plan: the price page and the hiring page of one service stay two pages though their results are the same; the same words are one page; no page is left out for its audience", plan.pages?.length === 2 && plan.merged?.length === 1 && plan.merged[0].id === "g2" && plan.leftOut?.length === 0 && plan.pages.map((p) => p.dataIntent).join() === "price,hire", plan.crash || JSON.stringify({ p: plan.pages?.map((p) => [p.id, p.dataIntent]), m: plan.merged, l: plan.leftOut }));
+
+    const kept = judge(["forgot password windows laptop", "unpaid salary lawyer", "internship visa lawyer", "now hiring sign", "sat practice test tutor"]), gone = judge(["piano tuner job openings", "piano tuner salary", "piano tuner license exam", "my account login"]), wheels = judge(["license exam"], { ...biz, name: "Invented Wheels", kind: "driving school", offer: "driving and tutoring" });
+    check("needs: a buyer's search that holds a word of a job, an exam or a help desk is not refused; the searches of people who are no client stay 'no'; a business that sells driving or tutoring is a yes for the exam", kept.every((r) => r.sells?.value !== "no") && gone.every((r) => r.sells?.value === "no") && wheels[0].sells?.value === "yes", JSON.stringify([...kept, ...gone, ...wheels].map((r) => [r.phrase, r.sells?.value])));
 
     // ---- the searches of a trade that has no list of service words
     const ps = await safe(() => imp("lib-phrase-sheet.mjs")), tpl = await safe(() => ps.loadTemplates(path.join(dir, "phrase-templates.json")));
@@ -128,6 +144,8 @@ async function scenarios(dir) {
     check("gate: a clean invented site passes, also under --strict", c1.code === 0 && c1s.code === 0 && !c1.bad(/./) && !c1s.bad(/./), "plain " + c1.code + " " + c1.out.slice(-300) + " | strict " + c1s.code + " " + c1s.out.slice(-300));
     const g = {}; for (const [k, t] of Object.entries({ ph: "Call {{PHONE}} today.", guar: "Guaranteed rankings in 30 days.", top: "The #1 rated tuning service.", lic: "We are fully licensed and insured.", ok: "Our work is guaranteed for a year. Step #1 is a call. The #1 question is about price. You need a licensed electrician for that." })) g[k] = await gate(withText(t));
     check("gate: an unfilled placeholder and a guaranteed outcome FAIL; an unproven number one and a licence nobody recorded WARN; a guarantee on the work itself and honest text give nothing", g.ph.code === 1 && /FAIL GEN-PLACEHOLDER-001/.test(g.ph.out) && g.guar.code === 1 && /FAIL GEN-GUAR-001/.test(g.guar.out) && g.top.code === 0 && /WARN GEN-TOP-001/.test(g.top.out) && g.lic.code === 0 && /WARN GEN-LICENCE-001/.test(g.lic.out) && g.ok.code === 0 && !g.ok.bad(/GEN-/), Object.entries(g).map(([k, r]) => k + " " + r.code + " " + r.out.split("\n").filter((l) => /WARN|FAIL/.test(l)).join(";").slice(0, 160)).join(" | "));
+    const honest = await gate(withText("No lawyer can promise guaranteed results. Results are not guaranteed. We don't sell guaranteed leads. Our work is guaranteed for a year.")), sure = await gate(withText("Results guaranteed.")), win = await gate(withText("We guarantee you will win your case."));
+    check("gate: honest words that deny a guarantee give nothing; 'Results guaranteed' and 'we guarantee you will win' FAIL", honest.code === 0 && !honest.bad(/GEN-GUAR/) && [sure, win].every((r) => r.code === 1 && /FAIL GEN-GUAR-001/.test(r.out)), [honest, sure, win].map((r) => r.code + " " + r.out.split("\n").filter((l) => /WARN|FAIL/.test(l)).join(";").slice(0, 160)).join(" | "));
     const licd = await gate(withText("We are fully licensed and insured."), { biz: { credentials: { licensed: true } } });
     check("gate: the licence claim is allowed when the record holds it", licd.code === 0 && !licd.bad(/GEN-LICENCE/), licd.out.slice(-300));
     const noPriv = CLEAN(); delete noPriv["privacy/index.html"]; const noCons = CLEAN(); noCons["index.html"] = page("Invented Tuner", "<form action=\"/x\"><input name=\"email\"></form>" + CASE);
@@ -143,9 +161,9 @@ async function scenarios(dir) {
 const PM = "position.mjs", LI = "lib-industry.mjs";
 const MUTANTS = [
   { name: "an unknown trade is refused again", patches: [{ file: PM, from: "const fell = own.ok ? null : fileForTrade(said, { dir: industriesDir });", to: "const fell = null;" }], expect: [/^position: a piano tuner/, /^position: a trade named in words/] },
-  { name: "the trade in words is not kept", patches: [{ file: PM, from: "trade: fell.words", to: "traded: fell.words" }], expect: [/^position: a piano tuner/] },
+  { name: "the trade in words is not kept", patches: [{ file: PM, from: "trade: found.words", to: "traded: found.words" }], expect: [/^position: a piano tuner/] },
   { name: "a trade in words always gets the general file", patches: [{ file: LI, from: "const hit = resolvePack({ industry: said }, { dir });", to: "const hit = null;" }], expect: [/^position: a trade named in words/, /^position: another name of a file/] },
-  { name: "a path is taken for a trade", patches: [{ file: LI, from: "if (!said || /[\\\\/]/.test(said)) return null;", to: "if (!said) return null;" }], expect: [/^position: a value that is a path/] },
+  { name: "a path is taken for a trade", patches: [{ file: LI, from: "if (!said || /^[.~\\\\/]|\\.\\.|\\\\|^[a-z]:/i.test(said)) return null;", to: "if (!said) return null;" }], expect: [/^position: a value that is a path/] },
   { name: "general is taken for a trade", patches: [{ file: LI, from: "business.industry !== GENERAL ? business.industry", to: "true ? business.industry" }], expect: [/^trade: tradeOf/, /^trade: a dentist/] },
   { name: "the kind question offers general", patches: [{ file: "profile-inputs.mjs", from: ".filter((p) => p.slug !== GENERAL)", to: "" }], expect: [/^trade: the question/] },
   { name: "the services of a general trade need a listed last word", patches: [{ file: "lib-phrase-sheet.mjs", from: "general = b?.industry === GENERAL, list", to: "general = false, list" }], expect: [/^searches: what a general/, /^searches: with no list/] },

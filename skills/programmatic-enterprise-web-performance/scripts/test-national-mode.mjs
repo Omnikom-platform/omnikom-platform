@@ -93,7 +93,7 @@ async function scenarios(tree) {
 
     await step("national: the omnikom.io shape", () => {
       const words = ["website platform", "lead dashboard", "client portal", "search visibility", "real time leads", "site builder"];
-      const shape = { name: "Northwind Platform", domain: "northwind.example", kind: "b2b-service", market: { country: "US", language: "en" }, locations: [{ name: "United States", address: null, serviceArea: [] }], rankTracking: { source: "browser-capture", locations: ["United States"], devices: ["mobile"] }, vocabulary: words };
+      const shape = { name: "Northwind Platform", domain: "northwind.example", kind: "managed-staffing", market: { country: "US", language: "en" }, locations: [{ name: "United States", address: null, serviceArea: [] }], rankTracking: { source: "browser-capture", locations: ["United States"], devices: ["mobile"] }, vocabulary: words };
       const f = fixture(tmp, "shape", shape, words.map((q) => ({ query: q, engine: "google", location: "United States" })));
       check("shape: United States as the only location and tracked place is a national business", lib.isLocalBusiness(shape) === false && lib.knownPlaces(shape).length === 0, JSON.stringify(lib.knownPlaces(shape)));
       const p = plan.buildProfile(f.pewp), jobs = plan.planJobs(p, p._seedsOverride);
