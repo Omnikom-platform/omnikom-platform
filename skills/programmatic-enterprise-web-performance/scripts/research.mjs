@@ -26,7 +26,8 @@ import { markStage } from "./state.mjs";
 import { sha256, signedCopy } from "./approve.mjs";
 import { RuleMissing } from "./lib-rules.mjs";
 import { matchPages, noRival, pageTypeOf, pageTypeOfPage, schemaInfoOf } from "./lib-growth.mjs";
-import { demandCaptures, otherDeal, Blocked, Usage, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness, noSite, NO_SITE } from "./research-lib.mjs";
+import { htmlInfo } from "./measure-sources.mjs";
+import { demandCaptures, otherDeal, Blocked, Usage, J, W, iso, context, needBusiness, runCli, readStep, factor, fact, knownPlaces, allPlaces, classifyIntent, placeInQuery, queryOverlap, tokens, stem, sameQuery, domainOf, normQuery, pathOf, ageDays, localeOf, sameService, isLocalBusiness, noSite, NO_SITE } from "./research-lib.mjs";
 import * as existing from "./research-existing.mjs";
 import * as seeds from "./research-seeds.mjs";
 import { worthOf, byWorth, readSheet } from "./lib-phrase-sheet.mjs";
@@ -388,7 +389,8 @@ export async function run(ctx, o = {}) {
   if (noSite(ctx)) skip("Search Console", NO_SITE); // NOSITE-BING: the same guard the Bing own-site call reads
   else S.gsc = await step("Search Console", () => gsc.run(ctx, { property: o.gscProperty }), (r) => (r.rowCount === undefined ? "skipped: " + (r.reason || r.note || "no Search Console data") : `${r.rowCount} rows`));
   if (S.gsc && S.gsc.rowCount === undefined) { const last = steps.findLast((s) => s.step === "Search Console"); if (last) last.status = "skipped"; }
-  S.bing = await step("Bing Webmaster", () => (o.bingRun || bing.run)(ctx, { seeds: bingSeeds.slice(0, 40), related: !isLocalBusiness(b) && o.related !== false, keepBrands: !!o.keepBrands, siteStats: true, maxCalls: o.bingMaxCalls ?? 60 }), (r) => `${r.keywords.length} keywords, ${r.calls} calls`);
+  const sold = new Map((worthOf(ctx.pewp) || []).map((r) => [normQuery(r.phrase), r.sells?.value === "yes" && !r.brand])), soldSeeds = bingSeeds.filter((q) => sold.get(normQuery(q)));
+  S.bing = await step("Bing Webmaster", () => (o.bingRun || bing.run)(ctx, { seeds: bingSeeds.slice(0, 40), related: !isLocalBusiness(b) && o.related !== false, national: o.related !== false, nationalSeeds: soldSeeds.length ? soldSeeds : null, keepBrands: !!o.keepBrands, siteStats: true, maxCalls: o.bingMaxCalls ?? 60 }), (r) => `${r.keywords.length} keywords, ${r.calls} calls`);
   S.kwp = await step("Keyword Planner CSV", () => kwp.run(ctx, { files: o.kwpFiles || [] }), (r) => `${r.keywords.length} keywords`);
   if (o.wikiTitles?.length) S.wiki = await step("Wikipedia pageviews", () => wiki.run(ctx, { titles: o.wikiTitles }), (r) => `${r.entities.length} titles`); else skip("Wikipedia pageviews", "no --wiki-title given");
   if (o.forums || o.forumQueries?.length) S.forums = await step("forum questions", () => forums.run(ctx, { queries: o.forumQueries?.length ? o.forumQueries : seedList.slice(0, 6), subreddits: o.subreddits || [] }), (r) => `${r.questions.length} questions${r.stoppedBy ? ", stopped by " + r.stoppedBy : ""}`); else skip("forum questions", "not requested (--forums)");
@@ -401,6 +403,7 @@ export async function run(ctx, o = {}) {
   if (fs.existsSync(path.join(ctx.pewp, "captures", "related"))) S.related = await step("related searches", () => readRelated(ctx), (r) => `${r.rows.length} related searches from ${r.files} capture files, ${r.rejected.length} rejected`);
   // 5 clusters. The worth check judges first all that was found: what the business does not sell is in no group, so nothing after this reads it (winner pages, the assistants' questions, targets, the report)
   await judgeWorth(ctx, o);
+  S.bing = peopleType(ctx, S.bing);
   S.clusters = await step("clusters", () => cluster.run(ctx, { engine: "google", shared: o.shared ?? 4, maxClusters: o.maxClusters ?? 80, notSold: refuser(worthOf(ctx.pewp)) }), (r) => `${r.clusters.length} clusters from ${r.universe} queries`);
   // 6 competitors
   if (o.rivalsLater) skip("competitor audit", "the competitors step reads the signed rivals after this one");
@@ -476,6 +479,52 @@ async function judgeWorth(ctx, { ask } = {}) {
 }
 // (search) -> null | why the worth check keeps it out: the business does not sell it, or the searcher is never a client. Its own name is never refused, and a search with no judgment is not refused here (the rule signs it only with one)
 export const refuser = (rows) => { const judged = new Map((rows || []).map((r) => [normQuery(r.phrase), r])); return (q) => { const r = judged.get(normQuery(q)); if (!r || r.brand) return null; return String(r.sells?.value || "").startsWith("no") ? r.sells.value : r.near?.value === "not a client" ? "not a client" : null; }; };
+
+// What people type most for what this business sells, held against the words of its own pages: "the search typed most is chimney sweeps near me; the word sweep is on none of your 6 pages" (HEAD, 2026-12-23
+// 7:29 AM: for any business, in code, no model). Only searches the worth check says yes to; each row keeps its count, engine, area and days beside the search. A word counts as on the site in any form (sweep,
+// sweeps, sweeping). A site whose raw pages hold hardly any text (a script writes them) gets no "missing" word: not read is not missing.
+// One word in all its forms: sweep, sweeps, sweeping; clean, cleaner, cleaning; replace, replacement. A wrong join only hides a "missing" word, it never makes one.
+const root = (w) => { const r = w.replace(/(?:ations?|ments?|ings?|ions?|ers?|ors?|als?|ed|es|s)$/, ""), x = r.length >= 4 ? r : w; return x.length > 4 ? x.replace(/e$/, "") : x; };
+const forms = (s) => String(s || "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => root(stem(w)));
+const SAYS_NOTHING = new Set(forms("near nearby me my local area best top good cheap affordable professional service company contractor cost price quote online find hire how what when where much many more not enough vs does do is are can you your a an the in of for to with and or i need get"));
+const EDGE = new Set([...SAYS_NOTHING].filter((t) => t !== root("cost"))); // "cost" is what buyers call the price: a page that never says it is a finding
+const typedOf = (s) => String(s || "").split(/[^\p{L}\p{N}]+/u).filter(Boolean).map((w) => [forms(w)[0], single(w)]);
+const single = (w) => (/(?:s|x|z|ch|sh)es$/.test(w) ? w.slice(0, -2) : w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w);
+export function peopleType(ctx, doc) {
+  if (!Array.isArray(doc?.national)) return doc;
+  const judged = new Map((worthOf(ctx.pewp) || []).map((r) => [normQuery(r.phrase), r])), all = existingPages(ctx);
+  const read = all.map((p) => { const i = htmlInfo(["head.html", "body.html"].map((f) => { try { return fs.readFileSync(path.join(ctx.loc.snapshots, p.snapshot, "pages", p.slug, f), "utf8"); } catch { return ""; } }).join("\n")); const line = forms([i.text, i.description].join(" ")); return { path: p.path, words: new Set(line), seq: line, line: " " + line.join(" ") + " " }; }).filter((p) => p.words.size >= 25);
+  const sure = read.length > 0 && read.length >= all.length * 0.6, rows = [], leftOut = [], gone = new Map();
+  for (const n of doc.national) {
+    const r = judged.get(normQuery(n.query)), why = !r ? "the worth check did not judge it" : r.brand ? "a name" : r.sells?.value !== "yes" ? "the worth check says " + r.sells?.value : r.near?.value === "not a client" ? "not a client" : null;
+    if (why) { leftOut.push({ query: n.query, impressions: n.impressions, why }); continue; }
+    const typed = typedOf(n.query), own = typed.filter(([t]) => !SAYS_NOTHING.has(t)), words = [...new Map([...own].reverse())].reverse();
+    const missing = sure ? words.filter(([t]) => !read.some((p) => p.words.has(t))) : [], core = own.map(([t]) => t).join(" ");
+    // the words of the search next to each other, as a page would say them ("appointment setting"); a search whose own words stand apart has none
+    const phrase = own.length > 1 && own.length < 5 && (" " + typed.map(([t]) => t).join(" ") + " ").includes(" " + core + " ") ? own.map(([, w]) => w).join(" ") : null;
+    rows.push({ ...n, words: words.map(([, w]) => w), pagesRead: read.length, pagesWithWords: sure && words.length ? read.filter((p) => words.every(([t]) => p.words.has(t))).length : null, phrase, pagesWithPhrase: sure && phrase ? read.filter((p) => p.line.includes(" " + core + " ")).length : null, missing: missing.map(([, w]) => w) });
+    for (const [t, w] of missing) gone.set(t, { word: gone.get(t)?.word || w, list: [...(gone.get(t)?.list || []), n] });
+  }
+  const total = rows.reduce((s, x) => s + x.impressions, 0), missingWords = [...gone.values()].map(({ word, list }) => { const top = list[0], sum = list.reduce((s, x) => s + x.impressions, 0); return { word, query: top.query, impressions: top.impressions, searchesWithTheWord: list.length, impressionsWithTheWord: sum, shareOfImpressions: total ? Math.round((sum / total) * 100) / 100 : null, engine: top.engine, area: top.area, from: top.from, to: top.to, days: top.days, pagesRead: read.length }; }).sort((x, y) => y.impressionsWithTheWord - x.impressionsWithTheWord);
+  // The words of what he sells that stand on none of his pages, from EVERY search the worth check says yes to, counted by Bing or not: the longest run of words two or more of those searches share
+  // ("appointment setting", "pay per appointment"), with how many of them use it.
+  const sold = [...judged.values()].filter((r) => !r.brand && r.sells?.value === "yes" && r.near?.value !== "not a client"), runs = new Map();
+  for (const r of sure ? sold : []) { const w = typedOf(r.phrase); for (let i = 0; i < w.length; i++) for (let k = 1; k < 7 && i + k <= w.length; k++) {
+    const part = w.slice(i, i + k), key = part.map(([t]) => t).join(" "), next = (x) => (x && !EDGE.has(x[0]) ? x[0] : ""); if (EDGE.has(part[0][0]) || EDGE.has(part.at(-1)[0])) continue;
+    if (!runs.has(key)) runs.set(key, { key: " " + key + " ", bag: part.map(([t]) => t).sort().join(" "), k, words: part.map(([, x]) => x).join(" "), used: new Set(), before: new Set(), after: new Set() });
+    const run = runs.get(key); run.used.add(r.phrase); run.before.add(next(w[i - 1])); run.after.add(next(w[i + k]));
+  } }
+  // the same words next to each other in another order are the same thing said ("appointments real estate", "real estate appointments")
+  const turned = (x) => { const own = new Set(x.bag.split(" ")); return read.some((p) => p.seq.some((t, i) => own.has(t) && p.seq.slice(i, i + x.k).sort().join(" ") === x.bag)); };
+  // a run that always has the same word beside it is a piece of a longer one ("appointment real" of "real estate")
+  const whole = (x) => [x.before, x.after].every((s) => s.size > 1 || s.has(""));
+  const absent = [...runs.values()].filter((x) => x.used.size > 1 && whole(x) && !read.some((p) => p.line.includes(x.key)) && !turned(x));
+  const notOnPages = absent.filter((x) => !absent.some((y) => y !== x && y.key.includes(x.key) && y.used.size >= x.used.size)).map((x) => { const hit = rows.filter((n) => (" " + typedOf(n.query).map(([t]) => t).join(" ") + " ").includes(x.key));
+    return { words: x.words, inSearches: x.used.size, ofSearches: sold.length, examples: [...x.used].slice(0, 3), impressions: hit.length ? hit.reduce((s, n) => s + n.impressions, 0) : null, ...(hit[0] ? { engine: hit[0].engine, area: hit[0].area, from: hit[0].from, to: hit[0].to, days: hit[0].days } : {}), pagesRead: read.length, pagesWithWords: 0 }; }).sort((x, y) => (y.impressions || 0) - (x.impressions || 0) || y.inSearches - x.inSearches).slice(0, 10);
+  const next = { ...doc, national: rows, missingWords, notOnPages, nationalLeftOut: leftOut, nationalNote: "What people typed on this engine in the whole area in these days (its own estimate of how often a search came up), never a number for the town, and never a target." + (sure ? "" : " The pages' own words were not held against it: too few of them could be read.") };
+  W(path.join(ctx.rdir, "bing.json"), next);
+  return next;
+}
 
 // SKILL-PLAN-1: the searches the capture list asks for. Clusters made before the seeds now approved were approved (clusters.json generatedAt against approved/lock.json
 // seeds.approvedAt; approve.mjs copies approved/seeds.json byte for byte, so the lock holds the approval's time) plan nothing: the approved seeds do. No approved/seeds.json:

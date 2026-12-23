@@ -19,10 +19,10 @@
 // Topic filter (research-topic.mjs), ON when business.json says "topicFilter": "vocabulary" (OFF by default: a lexical filter cannot tell "advance america" from "luxury penthouses" for every business, and
 // test-research.mjs pins the relevance filter's keeps for the historic-homes business; the head of SEO decides the default): after the relevance filter a RELATED keyword must be about the business's services (business.json vocabulary): kept with a head word (loans,
 // financing) or when more than half of its meaningful terms are service terms; the rest go to droppedOffTopic with reason "topic: ..." and bing.json says topicFilter {applied, reason, dropped}.
-// Output: research/bing.json { keywords:[{query, volume, broad, related}], droppedOffTopic:[{query, relatedTo, reason}], topicFilter, siteQueries:[...], siteStats:{status:"ok"|"blocked"|"not asked", blocked}, calls }. No key => BLOCKED (exit 3).
+// Output: research/bing.json { national:[{query, impressions, engine, area, from, to, days}] (with national: a fact to print, never a target; research.mjs adds what the business's own pages say of it), keywords:[{query, volume, broad, related}], droppedOffTopic:[{query, relatedTo, reason}], topicFilter, siteQueries:[...], siteStats:{status:"ok"|"blocked"|"not asked", blocked}, calls }. No key => BLOCKED (exit 3).
 import fs from "node:fs";
 import path from "node:path";
-import { Blocked, listFile, context, needBusiness, runCli, writeStep, writeBlocked, readStep, cachedFetch, factor, pace, normQuery, tokens, stem, knownPlaces, noSite, NO_SITE } from "./research-lib.mjs";
+import { Blocked, listFile, context, needBusiness, runCli, writeStep, writeBlocked, readStep, cachedFetch, factor, pace, normQuery, tokens, stem, knownPlaces, noSite, NO_SITE, US_STATE_CODES } from "./research-lib.mjs";
 import { loadRule } from "./lib-rules.mjs";
 import { topicFilter, topicOff } from "./research-topic.mjs";
 import { topicSetting, sellsToSetting } from "./lib-industry.mjs";
@@ -80,7 +80,10 @@ const dayStr = (d) => d.toISOString().slice(0, 10);
 // SKILL-ADOPT-1 R4: a refusal never replaces the data of an earlier run; the BLOCKED record is written only where no ok bing.json is (the BLOCKED: line says why)
 const blockedRecord = (ctx, unblock) => { if (readStep(ctx, "bing")?.status !== "ok") writeBlocked(ctx, "bing", unblock); };
 
-export async function run(ctx, { seeds = [], related = true, keepBrands = false, siteStats = false, maxCalls = 60, days = 90 } = {}) {
+// national: also collect what the whole country types for the same thing (bing.json "national"): a fact to print with its count, engine, area and days, never a keyword and so never a target. A local
+// business asks the related list for it alone: that list knows no towns, so none of it may become a search to rank for (D3, D7; HEAD, 2026-12-23 7:28 AM).
+const NATIONAL_SEEDS = 12, NATIONAL_ROWS = 40, STATE_NAME = new RegExp("\\b(?:" + Object.keys(US_STATE_CODES).join("|") + ")\\b");
+export async function run(ctx, { seeds = [], related = true, keepBrands = false, siteStats = false, maxCalls = 60, days = 90, national = false, nationalSeeds = null } = {}) {
   const b = needBusiness(ctx);
   // the words that make a search "about the business": the owner's vocabulary, the offer, and every seed (the seeds are owner-approved, G3)
   const vocabTerms = new Set(termsOf([...(Array.isArray(b.vocabulary) ? b.vocabulary : []), b.offer || ""].join(" ")));
@@ -111,6 +114,10 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
   const keywords = [], siteQueries = [], skipped = [];
   // the business's own name brings the whole country's "reviews" with it (94 of 151 rows of one run): its number is asked, its related searches are not
   const ownName = normQuery(b.name).replace(/\b(llc|inc|corp|co|ltd)\b\.?/g, "").replace(/\s+/g, " ").trim(), namesUs = (q) => ownName.length > 3 && (" " + q + " ").includes(" " + ownName + " ");
+  const wide = new Map(), nation = (query, v, relatedTo) => { // a search that names a place is no number for the whole country
+    if (!(v?.value > 0) || wide.has(query) || namesUs(query) || STATE_NAME.test(query) || tokens(query).some((t) => placeTerms.has(t))) return;
+    wide.set(query, { query, impressions: v.value, engine: "Bing", area: country === "us" ? "the United States" : ctx.market.country, from: dayStr(start), to: dayStr(end), days, unit: v.unit, relatedTo: relatedTo ?? null, source: v.source, fetchedAt: v.fetchedAt, cacheFile: v.cacheFile });
+  };
   let siteStatsBlocked = null, siteStatsAsked = false;
   const siteStatsNoSite = !!siteStats && noSite(ctx);   // NOSITE-BING: no site, no own statistics to ask for (the domain is not there: Bing answers InvalidUrl)
   try {
@@ -141,6 +148,13 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
         }
       }
     }
+    if (national && !related) for (const q of (nationalSeeds || seedList).map(normQuery).filter((x) => x && !namesUs(x)).slice(0, NATIONAL_SEEDS)) { // nationalSeeds: the seeds the worth check says are sold ("repair near chattanooga" brings phones and cars)
+      const rr = await call("GetRelatedKeywords", { q, country, language, startDate: dayStr(start), endDate: dayStr(end) });
+      if (!rr) break;
+      const f2 = factor(`Bing Webmaster API GetRelatedKeywords for "${q}" (${country}, ${language})`, rr.fetchedAt, rr.cacheFile, { location: ctx.market.country }), by = new Map();
+      for (const x of dRows(rr)) { const k = normQuery(x.Query); if (k) by.set(k, [...(by.get(k) || []), x]); }
+      for (const [query, rows] of by) if (!offTopicReason(query, q, { vocabTerms, seedListTerms, placeTerms, marketTerms, ownDomain: b.domain, keepBrands, brands }).drop) nation(query, volume(rows, f2).volume, q);
+    }
     if (siteStats && !siteStatsNoSite) {
       const r = await call("GetQueryStats", { siteUrl: `https://${b.domain}/` }, { tolerateRefusal: true });
       siteStatsAsked = !!r;
@@ -157,9 +171,10 @@ export async function run(ctx, { seeds = [], related = true, keepBrands = false,
   const setting = topicSetting(b); // business.json wins either way, then the industry pack, then off
   const tf = { ...(setting.value === "vocabulary" ? topicFilter(keywords, b, { placeTerms }) : topicOff(keywords)), setting: setting.value, settingFrom: setting.from };
   droppedOffTopic.push(...tf.dropped.map(({ query, relatedTo, reason }) => ({ query, relatedTo, reason })));
+  if (national) for (const k of tf.kept) nation(k.query, k.volume, k.relatedTo);
   const droppedCounts = {}; // never silent: one count per reason kind (the text before the first ":"); they add up to droppedOffTopic.length
   for (const d of droppedOffTopic) { const kind = String(d.reason).split(":")[0]; droppedCounts[kind] = (droppedCounts[kind] || 0) + 1; }
-  return writeStep(ctx, "bing", { callBudget: maxCalls, calls, budgetStopped: skipped.length > 0, skippedSeeds: skipped, relatedAsked: !!related, keepBrands: !!keepBrands, relevanceRule, droppedCounts, droppedOffTopic, keywords: tf.kept, topicFilter: { applied: tf.applied, setting: tf.setting, settingFrom: tf.settingFrom, reason: tf.reason, topicTerms: tf.topicTerms, headTerms: tf.headTerms, dropped: tf.dropped.length }, siteQueries,
+  return writeStep(ctx, "bing", { callBudget: maxCalls, calls, budgetStopped: skipped.length > 0, skippedSeeds: skipped, relatedAsked: !!related, keepBrands: !!keepBrands, relevanceRule, droppedCounts, droppedOffTopic, keywords: tf.kept, ...(national ? { national: [...wide.values()].sort((x, y) => y.impressions - x.impressions || x.query.localeCompare(y.query)).slice(0, NATIONAL_ROWS) } : {}), topicFilter: { applied: tf.applied, setting: tf.setting, settingFrom: tf.settingFrom, reason: tf.reason, topicTerms: tf.topicTerms, headTerms: tf.headTerms, dropped: tf.dropped.length }, siteQueries,
     siteStats: { status: !siteStats || !siteStatsAsked ? "not asked" : siteStatsBlocked ? "blocked" : "ok", blocked: siteStatsBlocked, ...(siteStatsNoSite ? { reason: NO_SITE } : {}) } });
 }
 

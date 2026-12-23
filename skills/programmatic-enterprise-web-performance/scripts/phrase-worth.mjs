@@ -30,7 +30,7 @@ const HELD = [
   ["research/seeds.json", (d) => (d.queries || []).map((q) => q.query)],
   ["research/phrases-proposed.json", (d) => (d.phrases || []).map((p) => p.phrase)],   // the searches proposed from the client's own page: without a judgment none of them reaches the seed list
   ["research/autocomplete.json", (d) => (d.rows || []).map((r) => r.suggestion)],
-  ["research/bing.json", (d) => (d.keywords || []).map((k) => k.query)],
+  ["research/bing.json", (d) => [...(d.keywords || []), ...(d.national || [])].map((k) => k.query)],
   ["research/gsc.json", (d) => (d.rows || []).map((r) => r.query)],
 ];
 const phraseKey = (q) => String((typeof q === "string" ? q : q?.query ?? q?.q) ?? "").toLowerCase().replace(/\s+/g, " ").trim();
