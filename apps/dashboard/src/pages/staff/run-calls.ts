@@ -25,7 +25,8 @@ export function makeApprover(send: Send, workspace: string) {
 
 export function runCalls(workspace: string, send: Send) {
   return {
-    queue: () => send('queue_run', { workspace }),
+    /** a client that has a run queues kind 'missing': the taker refuses a full run over kept steps */
+    queue: (again = false) => send('queue_run', again ? { workspace, kind: 'missing' } : { workspace }),
     resume: (run: string) => send('run_resume', { run }),
     /** the signed link of one file document; an answer without a url is an error */
     fileLink: async (document: string): Promise<string> => {

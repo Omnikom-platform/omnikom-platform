@@ -24,6 +24,13 @@ describe('runCalls: the three presses of the run screen go to the staff-beta doo
   });
 });
 
+describe('Run pressed again (HEAD, 2026-12-23 3:36 AM)', () => {
+  it('a client that has a run queues kind missing: a full run over kept steps is refused by the taker', async () => {
+    const s = sender(); await runCalls(WS, s.send).queue(true);
+    expect(s.calls).toEqual([['queue_run', { workspace: WS, kind: 'missing' }]]);
+  });
+});
+
 describe('makeApprover: set_answer, confirm_answer, run_resume, in that order', () => {
   const SHA = 'a'.repeat(64), ANS = 'dddddddd-0000-4000-8000-000000000004';
   const seq = (fail: string | null = null) => {

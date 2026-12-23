@@ -173,7 +173,7 @@ export function Run() {
       <RunResults data={data} link={calls.fileLink} />
       <RunView
         data={data} note={note} busy={busy}
-        onRun={() => void press(() => calls.queue(), WORDS.notQueued)}
+        onRun={() => void press(() => calls.queue(Boolean(data.run)), WORDS.notQueued)}
         onResume={() => void press(() => calls.resume(data.run?.id ?? ''), WORDS.notResumed)}
         opened={opened}
         onProfile={(place, answer, link) => void press(() => saveProfileAnswer(staffBeta, ws, place, answer, link), PROFILE_WORDS.notSaved)}
