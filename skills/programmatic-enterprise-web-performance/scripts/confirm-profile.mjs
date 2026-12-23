@@ -41,7 +41,13 @@ function check(pewp) {
   if (!places.length) { writeJson(approvedFile(pewp), done); console.log("confirm-profile: no places in position.json, nothing to confirm"); return 0; }
   const hv = halvesOf(pewp, ["listing"]).halves.listing;
   if (!hv.on && !hv.blocked) { writeJson(approvedFile(pewp), done); console.log("confirm-profile: the listing half is off (" + hv.line + "), nothing to confirm"); return 0; }
-  const left = places.filter((p) => !done.answers[p.id]);
+  // no listing was read at all (the reader is off, or it was walled): there is nothing to confirm, nobody is asked and nothing is claimed (HEAD 2026-12-23 3:28 AM)
+  const open = (p) => !done.answers[p.id] || done.answers[p.id].by === "rule";
+  if (!foundProfile(pewp) && places.some(open)) {
+    for (const p of places.filter(open)) done.answers[p.id] = { answer: "not sure", link: null, by: "rule", why: "no listing was read", at: new Date().toISOString() };
+    writeJson(approvedFile(pewp), done); console.log("confirm-profile: not sure: no listing was read; no profile is claimed (" + places.length + " places)"); return 0;
+  }
+  const left = places.filter(open);
   if (!left.length) { writeJson(approvedFile(pewp), done); console.log("confirm-profile: every place has an answer (" + places.length + ")"); return 0; }
   const q = questionText().replace(/\s+/g, " ");
   for (const p of left) {

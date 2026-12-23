@@ -1393,6 +1393,7 @@
    "tests": [
     "skills/programmatic-enterprise-web-performance/scripts/test-gbp-profile.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-confirm-profile.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-confirm-none.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-local-nap.mjs"
    ],
    "reads": [

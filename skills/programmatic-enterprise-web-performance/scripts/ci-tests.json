@@ -110,6 +110,7 @@
   { "file": "test-collector-offline.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 5 },
   { "file": "test-gbp-profile.mjs", "plain": [], "mutants": ["--mutants"], "weight": 3 },
   { "file": "test-confirm-profile.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 24 },
+  { "file": "test-confirm-none.mjs", "plain": [], "mutants": [], "weight": 2 },
   { "file": "test-rivals.mjs", "plain": [], "mutants": ["--mutants"], "weight": 78 },
   { "file": "test-rivals-local-edge.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-rivals-walk.mjs", "plain": [], "mutants": [], "weight": 1 },
