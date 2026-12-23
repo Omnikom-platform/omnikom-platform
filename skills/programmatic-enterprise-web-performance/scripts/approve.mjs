@@ -58,6 +58,15 @@ const hashMap = (dir, files) => Object.fromEntries(files.map((f) => [f, sha256(f
 
 export function readLock(pewp) { return jr(path.join(approvedDir(pewp), "lock.json")); }
 
+// HEAD's rule A (CHAIN-8): publishing live and anything sent to a client refuse a DRAFT signature (sign-by-rule.mjs writes lock[kind].draft); the run, a preview and a PDF for
+// us go on with one. signedByPerson is the one test; draftRefusal is the sentence a live door prints (null = no draft stands).
+export function signedByPerson(lock, kind) { const e = lock?.[kind]; return !!e && !e.draft; }
+export function draftRefusal(pewp) {
+  const lock = readLock(pewp), drafts = Object.keys(lock || {}).filter((k) => lock[k] && typeof lock[k] === "object" && !signedByPerson(lock, k));
+  if (!drafts.length) return null;
+  return "signed by rule as a draft; a person signs first: " + drafts.map((k) => `node scripts/approve.mjs --pewp "${path.resolve(pewp)}" ${k} --by "<owner>"`).join(" then ");
+}
+
 // The lock check: every approved file is listed and unchanged; nothing else sits under approved/plan; the plan was approved for the approved targets.
 export function verifyLock(pewp) {
   const dir = approvedDir(pewp), lock = readLock(pewp);

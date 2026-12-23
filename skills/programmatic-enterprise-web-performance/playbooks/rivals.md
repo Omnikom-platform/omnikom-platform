@@ -8,6 +8,7 @@ If the data block holds "audience", those are the people the business serves, re
 
 ## What to list
 - Local firms that show in the map pack for the business's own places (the names in "mapsPack" are a start, not the whole list).
+- Sites that showed for the business's own searches (the domains in "webResults") are a start too: list one only when it is a rival.
 - National names that sell the same thing.
 - Aggregators and marketplaces where customers compare this kind of business.
 - Social accounts that people follow for this kind of work (instagram, tiktok, youtube, facebook, pinterest, x).

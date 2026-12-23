@@ -18,6 +18,7 @@ import { gates, visible } from "./client-copy-gates.mjs";
 import { writeSign, signProblem, signerProblem, withdrawCopies } from "./client-copy-final.mjs";
 import { readerPassed } from "./lib-second-reader.mjs";
 import { writeFacts } from "./domain-facts.mjs";
+import { draftRefusal } from "./approve.mjs";
 import { drawChart, CHART_KINDS } from "./client-copy-charts.mjs";
 import { checkAnalysis } from "./analysis-check.mjs";
 import { mapPoints, printPlace } from "./lib-read-area.mjs";
@@ -312,6 +313,8 @@ function cli() {
   for (const k of ["--pewp", "--out"]) if (!opt[k]) usage(k + " is missing");
   let loc; try { loc = locate(pos[0], { cwd: process.cwd() }); } catch (e) { usage(e.message); }
   const outDir = path.resolve(opt["--out"]);
+  const draft = opt.final ? draftRefusal(path.resolve(opt["--pewp"])) : null; // the final copy is the one sent to the client
+  if (draft) { console.error("STOP: " + draft); process.exit(1); }
   try {
     for (const l of writeFacts(path.resolve(opt["--pewp"]))) console.log(l); // the application form's fields, read from the snapshot the run holds
     const r = build({

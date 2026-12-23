@@ -101,7 +101,7 @@ const ALLOW = [
   ["test-national-mode.mjs",16,"aa2d345a"],
   ["test-national-mode.mjs",18,"ba093d2c"],
   ["test-national-mode.mjs",66,"6f971cfd"],
-  ["test-national-mode.mjs",97,"8120f4b6"],
+  ["test-national-mode.mjs",96,"f8255c9d"],
   ["test-national-mode.mjs",92,"111b90e2"],
   ["test-national-mode.mjs",118,"f6aadfc3"],
   ["test-national-mode.mjs",126,"554a0c1a"],

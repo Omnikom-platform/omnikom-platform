@@ -8,6 +8,7 @@ import { carriesQuery } from "./lib-growth.mjs";
 import { normPath } from "./lib-site.mjs";
 import { pass, fail, runCli } from "./lib-plan.mjs";
 import { listedGroups } from "./lib-plan-data.mjs";
+import { draftRefusal } from "./approve.mjs";
 
 export const id = "GT-001";
 export const title = "targets-and-plan";
@@ -19,6 +20,8 @@ export function run(ctx) {
   if (inp.lock.exists) { for (const p of inp.lock.problems) bad.push(`L-001 lock: ${p}`); for (const s of inp.lock.stale) bad.push(`L-002 lock: ${s}`); }
   if (ctx.strict && !(inp.approved.targets && inp.approved.plan)) bad.push(`L-003 targets and plan are not both approved (approve.mjs targets, then plan-site.mjs, then approve.mjs plan): the launch gate needs signed files`);
   else if (!inp.approved.targets || !inp.approved.plan) warn.push(`WARN not approved yet (${inp.approved.targets ? "plan" : "targets and plan"}): the gate ran on the working files`);
+  const draft = draftRefusal(ctx.pewp); // the launch gate (--strict) is the live door of search-gate, the overhaul gate and the launch ledger
+  if (draft) (ctx.strict ? bad : warn).push(ctx.strict ? "L-004 " + draft : "WARN " + draft);
   const vt = validate(ctx.targets), vb = validateBusiness(ctx.business);
   for (const e of [...vt.errors, ...vb.errors]) bad.push(`${e.rule} ${e.path}: ${e.message}`);
   const sm = ctx.sitemap, clusters = ctx.targets.clusters, pages = sm.pages;

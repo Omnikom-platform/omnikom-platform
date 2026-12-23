@@ -95,17 +95,21 @@ test('T5: a walled row (Edge read failed) is dropped with its reason; shown rows
   assert.ok(!/Rival Two Drains/.test(approveText(pewp)));
 });
 
-test('T5b: an owner-named row is never dropped as walled (the guard sits in the walled test)', async () => {
-  // competitors-discover keeps ownerNamed only on rows built from the owner's own answers (named), which checkRivals does not pass: so the guard is pinned in source
-  const src = fs.readFileSync(path.join(here, 'rivals-check.mjs'), 'utf8');
-  assert.match(src, /const walledRow = \(y\) => y\.state === "http-error" && !y\.ownerNamed && String\(y\.stateReason \|\| ""\)\.includes\("laptop Edge:"\);/);
+test('T5b: an owner-named row is left out too when no page shows it, and named (CHAIN-3)', async () => {
+  const { ctx, rdir } = setup([row('Rival One Plumbing', 'rival-one.test', 'http://a.test/x'), { ...row('Rival Two Drains', 'rival-two.test', 'http://b.test/x'), ownerNamed: true }]);
+  await run(ctx, walled);
+  const p = proposed(rdir);
+  assert.deepEqual(p.rows.map((x) => x.name), ['Rival One Plumbing']);
+  assert.match(p.dropped.find((x) => x.name === 'Rival Two Drains').why, /^http-error: 403 /);
 });
 
-test('T5c: a plain 403 or 500 with no Edge read is not dropped', async () => {
+test('T5c: a plain 500 or 404 with no Edge read is left out and named, and the empty list carries allLeftOut (CHAIN-3)', async () => {
   const { ctx, rdir } = setup([row('Rival Two Drains', 'rival-two.test', 'http://b.test/x'), row('Rival Three Pipes', 'rival-three.test', 'http://c.test/x')]);
   await run(ctx, { fetchFn: fetchWith({ 'http://b.test/x': 500, 'http://c.test/x': 404 }), edgeFn: async () => { throw new Error('never'); } });
   const p = proposed(rdir);
-  assert.equal(p.rows.length, 2, JSON.stringify(p.rows.map((x) => x.state)));
-  assert.ok(p.rows.every((x) => !/laptop Edge/.test(x.stateReason)), JSON.stringify(p.rows.map((x) => x.stateReason)));
-  assert.ok(!p.dropped.some((x) => /http-error/.test(x.why || '')));
+  assert.deepEqual(p.rows, []);
+  assert.equal(p.allLeftOut, true);
+  assert.match(p.dropped.find((x) => x.name === 'Rival Two Drains').why, /^http-error: 500 /);
+  assert.match(p.dropped.find((x) => x.name === 'Rival Three Pipes').why, /^not-found: 404 /);
+  assert.ok(p.dropped.every((x) => !/laptop Edge/.test(x.why)), JSON.stringify(p.dropped));
 });

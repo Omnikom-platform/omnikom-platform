@@ -20,7 +20,7 @@ The last line is `PASS|FAIL|ERROR search-gate <site>: <the gate's counts>`, or, 
 
 `search.host` is a required key of the manifest: the host whose folder `<data>/site-checks/<host>/.pewp` holds the research and the page plan (`--data` defaults to the skill's folder). With no `targets.json`, no `business.json` or no `plan/sitemap.json` there, the run is BLOCKED and says what to run; it is never a pass.
 
-Strict means the research and the plan are signed and unchanged since, every warning is a failure, and there is no waiver: the tool has no flag for either.
+Strict means the research and the plan are signed by a person (a draft signed by rule is refused) and unchanged since, every warning is a failure, and there is no waiver: the tool has no flag for either.
 
 A check that passes because its input is absent prints a `NOTHING TO CHECK <id>: <count>` line first: GT-009 (no template pages planned), GT-010 (industry null in business.json) and GT-014 (no prompt map) are a true answer shown with its count. A built site with no `sitemap.xml` is different: GT-013 had no dates to read, so a run that would otherwise pass is BLOCKED (a FAIL or an ERROR stays one).
 

@@ -116,6 +116,8 @@
   { "file": "test-rivals-later.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-rivals-walk.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-sign-draft.mjs", "plain": [], "mutants": [], "weight": 1 },
+  { "file": "test-draft-wall.mjs", "plain": [], "mutants": [], "weight": 90 },
+  { "file": "test-chain8.mjs", "plain": [], "mutants": [], "weight": 40 },
   { "file": "test-rivals-never-stop.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-capture-list.mjs", "plain": [], "mutants": [], "weight": 1 },
   { "file": "test-client-board.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 166 },

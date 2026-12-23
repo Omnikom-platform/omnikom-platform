@@ -719,7 +719,8 @@
     "{pewp}/research/gsc.json"
    ],
    "dependsOn": [
-    "doctor"
+    "doctor",
+    "intake"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -1792,6 +1793,9 @@
    "dependsOn": [
     "capture-maps",
     "business-read"
+   ],
+   "after": [
+    "research"
    ],
    "needsBrowser": "none",
    "needsAi": true,
