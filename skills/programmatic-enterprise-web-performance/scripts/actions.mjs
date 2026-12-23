@@ -25,6 +25,12 @@ function googleTest(pewp) {
   return { lcpMs: row.lcpMs, tbtMs: row.tbtMs, audits };
 }
 
+// a search with a town in it is always 0 in a count of the whole country: that says nothing about it (HEAD, 2026-12-23 8:35 AM)
+function townWords(pewp) {
+  const b = J(path.join(pewp, "approved", "business.json")) || J(path.join(pewp, "business.json")) || {};
+  return (b.locations || []).flatMap((l) => [l?.name, l?.city, ...(l?.serviceArea || [])]).map((x) => String(typeof x === "string" ? x : x?.name || x?.city || "").split(",")[0].trim().toLowerCase()).filter((x) => x.length > 2);
+}
+
 // the spellings of his address on his own pages, from the newest day of the address check
 function spellingsOf(pewp) {
   const dir = path.join(pewp, "local"), day = fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)).sort().at(-1) : null;
@@ -44,8 +50,9 @@ export function main(argv) {
     return 3;
   }
   writeOwnPages(pewp);   // the words of his own pages, counted before the rows that name the short ones
+  const towns = townWords(pewp), hasTown = (q) => /\bnear\b/i.test(q) || towns.some((t) => String(q).toLowerCase().includes(t));
   const signed = fs.existsSync(path.join(pewp, "approved", "plan", "digest.json"));
-  const doc = actionsOf({ report, site: J(path.join(pewp, "plan", "site.json")), signed, google: googleTest(pewp), fixes, causes: J(path.join(pewp, "site-causes.json")) || [], ownPages: J(path.join(pewp, "research", "own-pages.json")), opportunities: J(path.join(pewp, "authority", "opportunities.json")), typed: { notOnPages: J(path.join(pewp, "research", "bing.json"))?.notOnPages, counted0: (J(path.join(pewp, "targets.json"))?.clusters || []).filter((c) => c.volume?.value === 0).map((c) => c.primaryQuery) }, spellings: spellingsOf(pewp) });   // no site-causes.json: no cause rows
+  const doc = actionsOf({ report, site: J(path.join(pewp, "plan", "site.json")), signed, google: googleTest(pewp), fixes, causes: J(path.join(pewp, "site-causes.json")) || [], ownPages: J(path.join(pewp, "research", "own-pages.json")), opportunities: J(path.join(pewp, "authority", "opportunities.json")), typed: { notOnPages: J(path.join(pewp, "research", "bing.json"))?.notOnPages, counted0: (J(path.join(pewp, "targets.json"))?.clusters || []).filter((c) => c.volume?.value === 0 && !hasTown(c.primaryQuery)).map((c) => c.primaryQuery) }, spellings: spellingsOf(pewp) });   // no site-causes.json: no cause rows
   fs.writeFileSync(outFile, JSON.stringify(doc, null, 1) + "\n");
   console.log("ACTIONS OK: " + doc.actions.filter((a) => a.required).length + " to do, " + doc.actions.filter((a) => !a.required).length + " the writer may choose" + (signed ? "" : " (the plan is not signed: no new page is named)"));
   return 0;
