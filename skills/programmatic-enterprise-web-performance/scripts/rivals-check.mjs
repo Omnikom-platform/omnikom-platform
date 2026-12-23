@@ -52,7 +52,7 @@ function namesTown(body, places) {
   const text = plainWords(body);
   return places.some((p) => text.includes(plainWords(p.city)) || (p.state && (new RegExp(",\\s*" + p.state + "\\b", "i").test(body) || Object.entries(US_STATE_CODES).some(([a, b]) => (String(a).toLowerCase() === p.state.toLowerCase() && text.includes(plainWords(b))) || (String(b).toLowerCase() === p.state.toLowerCase() && text.includes(plainWords(a)))))));
 }
-function judge(row, url, got, places = []) {
+function judge(row, url, got, places = [], townPages = new Map()) {
   if (got.failed) return got.failed;
   const { code, body } = got;
   if (code === 403 && got.edgeWhy) return { state: "http-error", reason: "403 from " + url + "; " + got.edgeWhy };
@@ -67,6 +67,8 @@ function judge(row, url, got, places = []) {
   if (named) {
     // a national brand's page names no place at all: kept and marked; only a page that names another state and none of ours is left out
     const noTown = places.length && !row.ownerNamed && !namesTown(String(body), places);
+    const own = noTown && row.domain && siteOf(url) === siteOf(row.domain) ? townPages.get(siteOf(row.domain)) : null;
+    if (own) return { state: "shown", reason: "page shows " + named + '; its own page "' + own.title + '" came up in our searches of the town' + (got.edge ? "; read by laptop Edge (CLOUDFLARE_LOCAL_EDGE)" : "") };
     if (noTown && namesOtherState(String(body), places)) return { state: "town-not-shown", reason: "town not shown: the page " + url + " names another state and none of the business's towns or its state" };
     return { state: "shown", reason: "page shows " + named + (noTown ? "; national or town not shown" : "") + (got.edge ? "; read by laptop Edge (CLOUDFLARE_LOCAL_EDGE)" : "") };
   }
@@ -87,6 +89,8 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
     return { counts: {}, limitedHosts: [], file, kept: 0, barred: [], leftOut: out.dropped };
   }
   const limited = new Set(), seen = new Map(), checkedRows = [], states = new Map(), places = knownPlaces(ctx.business || {});
+  // a town on a state line: the firm's home page names the state next door, its own page for our town came up in our searches (web-rivals.mjs showing.firms, 2026-12-23)
+  const townPages = new Map((J(path.join(ctx.rdir, "web-rivals.json"), null)?.showing?.firms || []).filter((f) => f?.domain && f.townPage?.title).map((f) => [siteOf(f.domain), f.townPage]));
   const read = async (url) => { const got = await fetchPage(url, timeoutMs, fetchFn); return got.code === 403 ? viaEdge(url, edge) : got; };   // R2: only a 403 takes the Edge path
   const asked = [];
   for (const row of list) {
@@ -99,7 +103,7 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
       skipped = true;
     } else {
       if (!seen.has(url)) seen.set(url, await read(url));   // one read per URL (the seen map)
-      checked = judge(row, url, seen.get(url), places);
+      checked = judge(row, url, seen.get(url), places, townPages);
       if (checked.state === "rate-limited") limited.add(host);
     }
     asked.push({ row, url, host, checked, skipped });
@@ -108,7 +112,7 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
   const again = new Map();
   for (const a of asked.filter((x) => x.checked.state === "no-answer")) {
     if (!again.has(a.url)) again.set(a.url, await read(a.url));
-    a.checked = judge(a.row, a.url, again.get(a.url), places);
+    a.checked = judge(a.row, a.url, again.get(a.url), places, townPages);
     if (a.checked.state === "rate-limited") limited.add(a.host);
   }
   for (const { row, host, checked, skipped } of asked) {

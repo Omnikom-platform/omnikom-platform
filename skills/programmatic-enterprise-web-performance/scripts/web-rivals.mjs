@@ -113,13 +113,19 @@ function sitesOf(caps, own) {
   for (const c of caps) for (const d of new Set(c.organic.map((l) => ({ h: hostOf(l?.url), d: domainOf(l?.url || "") })).filter((x) => x.h && x.d && siteOf(x.d) !== siteOf(own) && !directoryOf(x.h) && !NOT_OWN_SITE.test(x.d) && !/(^|\.)reddit\.com$/.test(x.h)).map((x) => siteOf(x.d)))) n.set(d, (n.get(d) || 0) + 1);
   return [...n].map(([domain, searches]) => ({ domain, searches })).sort((a, b) => b.searches - a.searches || a.domain.localeCompare(b.domain));
 }
+// a firm's own page that names the searched town in its title: the proof that it works there (rivals-check.mjs reads it; its home page may name only the state next door)
+function townPageOf(local, domain) {
+  for (const c of local) { const { city, state } = townOf(c.location.requested), says = (t) => { const i = t.toLowerCase().indexOf(city.toLowerCase()); if (i < 0) return false; const code = /^,?\s+([A-Z]{2})\b/.exec(t.slice(i + city.length))?.[1]; return !code || state.length !== 2 || code === state.toUpperCase(); };   // "Springfield IL" is no Springfield, OR
+    const l = c.organic.find((x) => x?.title && domainOf(x.url) === domain && says(String(x.title))); if (l) return { townPage: { title: String(l.title).slice(0, 80), url: l.url } }; }
+  return {};
+}
 export function showingOf(caps, business, names) {
   const own = domainOf(business.domain || "") || null, me = coreName(business.name), local = caps.filter((c) => townOf(c.location?.requested));
   const has = (c, test) => c.organic.some((l) => hostOf(l?.url) && test(l, hostOf(l.url))), count = (list, test) => list.filter((c) => has(c, test)).length;
   const isOwn = (l) => !!own && domainOf(l.url) === own, says = (l) => { let p = ""; try { p = decodeURIComponent(new URL(l.url).pathname); } catch { /* a bad address */ } return me.length >= 5 && (coreName(p).includes(me) || coreName(l.title).includes(me)); };
   return { source: "Claude's web search", date: caps.map((c) => c.capturedAt.slice(0, 10)).sort().pop() || null, searches: caps.length, townSearches: local.length, ownSite: count(caps, isOwn), ownSiteTown: count(local, isOwn),
     listing: count(local, (l, h) => directoryOf(h) && says(l)), googleListing: count(local, (l, h) => /(^|\.)google\./.test(h) && says(l)),
-    firms: names.filter((f) => f.domain).map((f) => ({ name: f.name, domain: f.domain, searches: count(local, (l) => domainOf(l.url) === f.domain) })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
+    firms: names.filter((f) => f.domain).map((f) => ({ name: f.name, domain: f.domain, searches: count(local, (l) => domainOf(l.url) === f.domain), ...townPageOf(local, f.domain) })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
     named: names.filter((f) => !f.domain).map((f) => ({ name: f.name, directories: f.directories, searches: local.filter((c) => { const town = townOf(c.location.requested), t = talk(c.query, town); return has(c, (l, h) => directoryOf(h) && !elsewhere(l.url, town) && coreName(nameInDirectoryLink(l, t) || "") === coreName(f.name)); }).length })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
     ...((sites) => ({ sites, often: sites.filter((s) => s.searches >= 3).map((s) => ({ ...s, titles: [...new Set(caps.flatMap((c) => c.organic).filter((l) => siteOf(l?.url) === s.domain && l.title).map((l) => String(l.title).slice(0, 80)))].slice(0, 3) })) }))(sitesOf(caps, own)),
     directoriesOnly: local.filter((c) => c.organic.length && c.organic.every((l) => directoryOf(hostOf(l?.url)))).length };

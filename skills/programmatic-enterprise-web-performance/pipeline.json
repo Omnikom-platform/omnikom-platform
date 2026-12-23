@@ -1868,6 +1868,10 @@
    "inputs": [
     "{pewp}/research/competitors-candidates.json"
    ],
+   "staleOn": [
+    "{pewp}/research/web-rivals.json",
+    "{skill}/scripts/rivals-check.mjs"
+   ],
    "outputs": [
     "{pewp}/research/competitors-proposed.json"
    ],

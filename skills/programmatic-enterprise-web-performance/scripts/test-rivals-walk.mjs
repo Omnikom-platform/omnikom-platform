@@ -24,6 +24,20 @@ test('W1: a rival in another town is left out as town not shown; one that names 
   assert.match(r.doc.dropped.find((x) => x.name === 'Moss Dentistry').why, /^town-not-shown: town not shown/);
 });
 
+test('W1b: a firm whose home page names the next state stays when its own page for our town came up in our searches; with no such page it is out', async () => {
+  const cand = { rows: [row('Moss Dentistry', 'moss.test', 'http://moss.test/')] }, pages = { 'http://moss.test/': 'Moss Dentistry, Fennick, Idaho' };
+  const go = async (web) => { const ctx = ctxOf(cand); W(path.join(ctx.rdir, 'web-rivals.json'), web); const r = await checkRivals(ctx, { fetchFn: async (u) => new Response(pages[u] ?? 'no', { status: pages[u] ? 200 : 404 }), edgeFn: async () => ({ error: 'no edge' }) }); return J(r.file); };
+  const { showingOf } = await import(pathToFileURL(path.join(here, 'web-rivals.mjs')).href);
+  const cap = (title) => ({ query: 'dentist marlow', capturedAt: '2026-12-23T00:00:00Z', location: { requested: 'Marlow, OR' }, organic: [{ title, url: 'https://www.moss.test/?p=9' }] });
+  const showing = (title) => showingOf([cap(title)], business, [{ name: 'Moss Dentistry', domain: 'moss.test', directories: [] }]);
+  const yes = await go({ showing: showing('Moss Dentistry Marlow OR') }), no = await go({ showing: showing('Select Page') });
+  assert.deepEqual(yes.rows.map((x) => x.name), ['Moss Dentistry']);
+  assert.match(yes.rows[0].stateReason, /Moss Dentistry Marlow OR/);
+  assert.equal(no.rows.length, 0);
+  assert.equal((await go({ showing: showing('Moss Dentistry Marlow ID') })).rows.length, 0, 'a town of the same name in another state');
+  assert.match(no.dropped[0].why, /^town-not-shown/);
+});
+
 test('W2: a list of marketplaces only is signed empty, each named', async () => {
   const r = await run({ rows: [], marketplaces: [{ name: 'Big Directory', domain: 'bigdirectory.test', evidenceUrl: 'http://a.test/m' }] });
   assert.ok(r.doc.dropped.length >= 1, JSON.stringify(r.doc));
