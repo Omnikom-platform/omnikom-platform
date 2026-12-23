@@ -235,11 +235,11 @@ export function build({ pewp, name, wordsDir, assetsDir, bookAbs }) {
   for (const r of now.rows) if (r.pointer.startsWith("place:") && byAt.get(r.at + "\u0001" + r.pointer)?.value !== r.value) stop("STOP: " + r.at + ": the sheet's place differs from the list of places; run the writer again");
   // where the pages behind a part of the report were read, when not in the client's area (the sheet row says it)
   const readAt = (...parts) => { const r = [...new Set(now.rows.filter((x) => x && typeof x.read === "string" && parts.some((p) => String(x.at).startsWith(p))).map((x) => x.read))]; return r.length ? '<p class="readat">' + esc(r.join("; ")) + "</p>" : ""; };
-  // a part is named for what was read for it: no value of "local" from a map or a listing = no map was read, and a web search by program is no results page (the first real report of 2026-12-23 said both)
-  const MAP_FILE = /^(?:captures\/local\/|local\/(?:[^/]+\/)?(?:map|maps|grid|rank|pack|profile)\b)/i;
+  // a part is named for what was read for it: a "local" part that rests on the name-and-address check alone saw no map, and a web search by program is no results page (the first real report of 2026-12-23 said both)
+  const NAME_FILE = /(?:^|\/)(?:nap|business)\.json$/i;
   const labelAt = (i) => {
     const topic = analysis.sections[i].topic, r = now.rows.filter((x) => x && String(x.at).startsWith("$.sections[" + i + "]"));
-    if (topic === "local" && r.length && !r.some((x) => String(x.pointer).startsWith("place:") || MAP_FILE.test(String(x.file)))) return "Your name, address and phone";
+    if (topic === "local" && r.length && r.every((x) => NAME_FILE.test(String(x.file)))) return "Your name, address and phone";
     if (topic === "search" && r.some((x) => x.read === WEB_READ) && !r.some((x) => typeof x.read === "string" && x.read !== WEB_READ)) return "Searches we read";
     return TOPIC_LABEL[topic];
   };
