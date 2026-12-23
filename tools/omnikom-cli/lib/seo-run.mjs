@@ -99,7 +99,7 @@ const liveFiles = pattern => globPaths(pattern).flatMap(p => filesUnder(p));
 function prepare(manifest, vars, named = []) {
   return runOrder(manifest).steps.filter(s => !s.onDemand || named.includes(s.id)).map(s => ({   // an onDemand step is part of a run only when --only or --from names it
     id: s.id, module: s.module, what: s.what, script: s.script, waiting: isWaiting(s), heavy: s.heavy, hits: s.hits,
-    needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, after: Array.isArray(s.after) ? s.after : [], timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true, skipWithoutKey: typeof s.skipWithoutKey === 'string' ? s.skipWithoutKey : null,
+    needsKeys: s.needsKeys, optionalKeys: s.optionalKeys ?? [], dependsOn: s.dependsOn, after: Array.isArray(s.after) ? s.after : [], timeoutMinutes: s.timeoutMinutes, maxAgeDays: s.maxAgeDays, partialSettles: s.partialSettles === true, skipPassesOn: s.skipPassesOn === true, skipWithoutKey: typeof s.skipWithoutKey === 'string' ? s.skipWithoutKey : null,
     work: s.needsBrowser === 'work', needsBrowser: s.needsBrowser, needsAi: s.needsAi, needsPerson: s.needsPerson, engines: Array.isArray(s.engines) ? s.engines : [], hold: typeof s.hold === 'string' && s.hold.trim() ? s.hold : null, skipWhen: s.skipWhen ?? null, skipWhenPartOff: s.skipWhenPartOff ?? null, unlessSkipped: s.unlessSkipped ?? {},
     args: substitute(s.args, vars),
     inputs: substitute(s.inputs, vars), outputs: substitute(s.outputs, vars), staleOn: substitute(s.staleOn ?? [], vars),
@@ -337,7 +337,8 @@ export async function runSeo(o) {
   const isRuled = id => rowFor(id).ruling === 'not gathered';   // a settled dependency whose ruling counts (the same test as the sheet's)
   // an input that only a ruled source could have written does not hold a step back: the path is an output (the same path, or one inside an output folder) of a step that in THIS run is ruled not gathered
   // or skipped because its sources were, and of no step that RAN (that step should have written it)
-  const owedByRuling = id => settled.has(id) && (isRuled(id) || (stateOf(id) === 'SKIPPED' && (settled.get(id).entry.rule === SOURCE_RULED || settled.get(id).entry.rule === 'no-key')));
+  const passedOn = id => settled.has(id) && stateOf(id) === 'SKIPPED' && settled.get(id).entry.passesOn === true;   // skipPassesOn: the script itself said there is nothing to do, and its readers are owed nothing
+  const owedByRuling = id => settled.has(id) && (isRuled(id) || (stateOf(id) === 'SKIPPED' && (settled.get(id).entry.rule === SOURCE_RULED || settled.get(id).entry.rule === 'no-key' || passedOn(id))));
   const ranOwed = id => settled.has(id) && stateOf(id) === 'RUN';
   const barred = id => offIds.has(id) && planRows.get(id)?.rule === 'beta';   // a reader that is not run by a program for now (engine-parts.json betaSteps)
   const fromBarred = id => barred(id) || settled.get(id)?.entry?.held === 'nothing';   // ... or a step that had nothing to read because of one
@@ -429,6 +430,7 @@ export async function runSeo(o) {
     }
     // AB-11: a source ruled not gathered settles for its dependents; a step whose every source is ruled has nothing to work on and is skipped by rule (a RUN or SKIPPED source among them: it runs, and its script says what it can do without the rest)
     if (step.dependsOn.length > 0 && step.dependsOn.every(isRuled)) return { final: { entry: { id: step.id, module: step.module, state: 'SKIPPED', rule: SOURCE_RULED, line: `SKIPPED: its source ${step.dependsOn.join(', ')} was ruled not gathered`, endedAt: iso(Date.now()) }, how: null, store: true } };
+    if (step.dependsOn.length > 0 && step.dependsOn.every(passedOn)) return { final: { entry: { id: step.id, module: step.module, state: 'SKIPPED', passesOn: true, line: `SKIPPED: nothing to work on, ${step.dependsOn.join(', ')} was skipped`, endedAt: iso(Date.now()) }, how: null, store: true } };
     const notRun = step.dependsOn.filter(d => !isRuled(d) && !(stateOf(d) === 'PARTIAL' && byId.get(d).partialSettles) && stateOf(d) !== 'RUN' && stateOf(d) !== 'SKIPPED' && !(stateOf(d) === 'BLOCKED' && claudeMarkOf(d)));   // a SKIPPED step is settled: its dependents run (what they need from it is checked as an input); so is a PARTIAL one whose manifest step says partialSettles
     if (notRun.length) {
       const what = notRun.map(d => `${d} (${stateOf(d)})`).join(', ');
@@ -526,7 +528,7 @@ export async function runSeo(o) {
     const oc = stepOutcome(step, { code, lastLine: [lastLine(err), lastLine(out)].filter(Boolean), output: `${out}\n${err}`, evidence: ev });
     const state = outcomeState(oc), line = clip(oc.line);
     if (state === 'RUN') return { ...runEntry(step, ev, done), exit: code, line };
-    if (state === 'PARTIAL' || state === 'BLOCKED' || state === 'SKIPPED') return { ...done, state, exit: code, line, ...(state === 'BLOCKED' ? { outside: outsideLine(oc.line) } : {}), ...(state === 'SKIPPED' ? { skippedBy: 'script' } : {}) };
+    if (state === 'PARTIAL' || state === 'BLOCKED' || state === 'SKIPPED') return { ...done, state, exit: code, line, ...(state === 'BLOCKED' ? { outside: outsideLine(oc.line) } : {}), ...(state === 'SKIPPED' ? { skippedBy: 'script', ...(step.skipPassesOn ? { passesOn: true } : {}) } : {}) };
     // exit 3 and the owner's answers: the step is WAITING for them (the script runs again on the next resume)
     if (state === 'WAITING') return { ...done, state, exit: code, line, waiting: { who: ["the owner's answers"], brief: oc.message, inputs: [], outputs: [], evidence: [], runStartedAt: iso(runStartMs) } };
     // a failure the engine named: exit 3 or 4 without its prefix line breaks the contract, and the table names the line that is missing (never a made-up reason)

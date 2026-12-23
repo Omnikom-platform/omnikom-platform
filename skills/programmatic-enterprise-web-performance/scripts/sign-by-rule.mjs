@@ -22,9 +22,11 @@ import { isMain } from "./lib-main.mjs";
 import { locate } from "./state.mjs";
 import { delegationOf } from "./lib-provenance.mjs";
 import { FILE_KINDS, OWNER_ONLY, approvedDir, approvedMatches, readLock, verifyLock } from "./approve.mjs";
+import { digestProblems, writePlanDigest } from "./lib-plan-digest.mjs";
+import { knownPlaces } from "./research-lib.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const USAGE = "usage: node sign-by-rule.mjs <url or profile:slug> <business|seeds|competitors|research-cost> [--cwd DIR]";
+const USAGE = "usage: node sign-by-rule.mjs <url or profile:slug> <business|seeds|competitors|research-cost|targets|plan> [--cwd DIR]";
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const say = (s) => console.log(s);
 // an exit is a thrown Done, so everything printed is flushed before the process ends (process.exit can cut a pipe short on Windows)
@@ -37,7 +39,8 @@ function readRule() {
   try { r = JSON.parse(fs.readFileSync(path.join(here, "sign-off-rule.json"), "utf8").replace(/^﻿/, "")); } catch (e) { usage("the rule file scripts/sign-off-rule.json cannot be read: " + e.message); }
   const text = (x) => typeof x === "string" && x.trim().length > 0;
   const ok = isObj(r) && r.ruledBy === "owner" && text(r.ruledOn) && text(r.signer) && Array.isArray(r.kinds) && r.kinds.length && r.kinds.every((k) => text(k) && FILE_KINDS[k]) && Number.isFinite(r.costCeiling) && r.costCeiling >= 0;
-  if (!ok) usage("the rule file scripts/sign-off-rule.json is not complete (ruledBy owner, ruledOn, signer, kinds, costCeiling)");
+  const d = r?.draft;   // the second rule (HEAD 2026-12-23): targets and plan are signed as a DRAFT, which no live door takes
+  if (!ok || !(isObj(d) && text(d.ruledBy) && text(d.ruledOn) && text(d.signer) && d.words === "draft" && Array.isArray(d.kinds) && d.kinds.every((k) => k === "targets" || k === "plan") && d.maxPages > 0)) usage("the rule file scripts/sign-off-rule.json is not complete (ruledBy owner, ruledOn, signer, kinds, costCeiling, draft)");
   return r;
 }
 
@@ -51,7 +54,114 @@ const GONE = {
   seeds: ["no research/seeds.json", "the seeds step writing it (node research-seeds.mjs <target>)"],
   competitors: ["no research/competitors-proposed.json", "node competitors-discover.mjs <target> writing it from what the discovery agents found"],
   "research-cost": ["no research/research-cost.json (the cost plan)", "the research-plan step writing it (node research.mjs <target> --dry)"],
+  targets: ["no targets.json", "the research step writing it (node research.mjs <target>)"],
+  plan: ["no plan/sitemap.json", "the page-plan step writing it (node plan-site.mjs <target>)"],
 };
+
+const norm = (s) => String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const docOf = (file) => (fs.existsSync(file) ? readJson(file).doc ?? null : null);
+const writeDoc = (file, doc) => fs.writeFileSync(file, JSON.stringify(doc, null, 1) + "\n");
+
+// TARGETS: signed when it has a source (Search Console, a Bing number, a suggestion, a web search, the business's own words) AND the worth check says yes, or maybe with a number
+export function judgeTargets(pewp, targets, worth) {
+  const rows = new Map((worth?.phrases || []).map((r) => [norm(r.phrase), r]));
+  const own = new Set((docOf(path.join(pewp, "research", "seeds.json"))?.queries || []).filter((q) => q.source !== "claude").map((q) => norm(q.query)));
+  const signed = [], notSigned = [];
+  for (const c of targets.clusters || []) {
+    const r = rows.get(norm(c.primaryQuery)), v = c.volume?.value, seen = r?.evidence || [];
+    const number = Number(r?.showings) > 0 || seen.includes("Bing estimate") || (typeof v === "number" ? v > 0 : Array.isArray(v));
+    const source = number || seen.length > 0 || (c.seed === true && own.has(norm(c.primaryQuery)));
+    const sells = r?.sells?.value;
+    const why = !source ? "no source for it" : !r ? "the worth check did not judge it" : sells === "yes" || (sells === "maybe" && number) ? null : "the worth check says " + sells + (sells === "maybe" ? " and there is no number" : "");
+    if (why) notSigned.push({ name: c.primaryQuery, why }); else signed.push(c);
+  }
+  return { signed, notSigned };
+}
+
+// PLAN: a page is signed when it has one purpose, one main search no other page has and 3 facts of its own with sources (2 for about, contact, legal), for a town and a service the business serves
+const LIGHT = /^\/?(about|contact|legal|privacy|terms)\b|^(about|contact|legal)$/;
+const addr = (p) => String(p ?? "").replace(/^\/+|\/+$/g, "").toLowerCase();
+export function judgePlan(sm, site, business, maxPages) {
+  const rows = new Map((site.pages || []).map((p) => [addr(p.address), p]));
+  const served = new Set(knownPlaces(business).map((p) => norm(p.city)));
+  const ids = (l) => new Set((l || []).map((x) => x.id));
+  const towns = ids(site.business?.towns), services = ids(site.business?.services);
+  const light = (pg, r) => LIGHT.test(String(r?.kind || pg.kind || "")) || LIGHT.test(pg.path);
+  const rank = (pg) => (pg.path === "/" ? 0 : light(pg, rows.get(addr(pg.path))) ? 1 : 2);
+  const order = [...sm.pages].sort((a, b) => rank(a) - rank(b)), searches = new Map(), addresses = new Set(), signed = new Set(), notSigned = [];
+  for (const pg of order) {
+    const r = rows.get(addr(pg.path)), few = light(pg, r), main = norm(r?.search?.phrase || pg.primaryQuery), need = few ? 2 : 3;
+    const own = (r?.facts || []).filter((f) => f?.own === true && String(f.text || "").trim() && f.source?.what && (f.source.url || f.source.file)).length;
+    const why = !r ? "plan/site.json holds no row for it"
+      : !(r.role || pg.role) || addresses.has(addr(pg.path)) ? "it has not one purpose of its own"
+      : !main && !few ? "it has no main search"
+      : main && searches.has(main) ? "its main search is the one of " + searches.get(main)
+      : (r.town != null && !towns.has(r.town)) || (pg.location && !served.has(norm(String(pg.location).split(",")[0]))) ? "a town the business does not serve"
+      : r.service != null && !services.has(r.service) ? "a service the business does not sell"
+      : own < need ? own + " facts of its own with a source, " + need + " needed"
+      : signed.size >= maxPages ? "over the limit of " + maxPages + " pages" : null;
+    addresses.add(addr(pg.path));
+    if (why) notSigned.push({ name: pg.path, why }); else { signed.add(pg.path); if (main) searches.set(main, pg.path); }
+  }
+  return { signed, notSigned };
+}
+
+// the pages not signed leave every plan file that names them; the digest is written again over what stays
+function cutPlan(dir, sm, site, { signed, notSigned }) {
+  const gone = new Map(notSigned.map((x) => [x.name, x.why])), home = sm.pages.find((p) => p.path === "/" && signed.has(p.path))?.path ?? null;
+  const out = sm.pages.filter((p) => !signed.has(p.path)), kept = sm.pages.filter((p) => signed.has(p.path));
+  const keptGroups = new Set(kept.map((p) => p.cluster).filter(Boolean));
+  const leftOut = [...(sm.leftOut || [])];
+  for (const p of out) if (p.cluster && !keptGroups.has(p.cluster)) leftOut.push({ id: p.cluster, phrase: p.primaryQuery, reason: "not signed by rule: " + gone.get(p.path) });
+  const merged = [];
+  for (const m of sm.merged || []) if (keptGroups.has(m.into)) merged.push(m); else leftOut.push({ id: m.id, phrase: m.phrase, reason: "not signed by rule: the page it was part of is not signed" });
+  writeDoc(path.join(dir, "sitemap.json"), { ...sm, pages: kept.map((p) => ({ ...p, ...(gone.has(p.parent) ? { parent: home } : {}), ...(p.children ? { children: p.children.filter((c) => !gone.has(c)) } : {}) })), links: (sm.links || []).filter((l) => !gone.has(l.from) && !gone.has(l.to)), leftOut, merged, notSigned });
+  for (const p of out) if (p.brief) fs.rmSync(path.join(dir, p.brief.replace(/^plan\//, "")), { force: true });
+  const goneIds = new Set((site.pages || []).filter((p) => !signed.has(sm.pages.find((x) => addr(x.path) === addr(p.address))?.path)).map((p) => p.id));
+  writeDoc(path.join(dir, "site.json"), { ...site, pages: site.pages.filter((p) => !goneIds.has(p.id)).map((p) => ({ ...p, ...(goneIds.has(p.parent) ? { parent: null } : {}), ...(p.links ? { links: p.links.filter((l) => !goneIds.has(l.to)) } : {}) })) });
+  const rowsDoc = docOf(path.join(dir, "pages.json"));
+  if (Array.isArray(rowsDoc?.rows)) writeDoc(path.join(dir, "pages.json"), { ...rowsDoc, rows: rowsDoc.rows.filter((r) => !gone.has(r.page?.address)) });
+  const prog = docOf(path.join(dir, "programmatic.json"));
+  if (prog?.groups) writeDoc(path.join(dir, "programmatic.json"), { ...prog, groups: prog.groups.map((g) => ({ ...g, pages: (g.pages || []).filter((p) => !gone.has(p)) })).filter((g) => g.pages.length) });
+  const summary = path.join(dir, "summary.md");
+  if (fs.existsSync(summary)) fs.appendFileSync(summary, "\n## Not signed by the rule, left out of the plan\n" + notSigned.map((x) => "- " + x.name + ": " + x.why).join("\n") + "\n");
+  writePlanDigest(dir);
+}
+
+// what the rule does before approve.mjs for a draft kind: judge, keep a copy of the whole file, cut the unsigned. -> { looked, undo() }
+function draftCut(kind, pewp, workFile, rule, stopFor, blocked) {
+  const j = readJson(workFile);
+  if (j.error) blocked(path.basename(workFile) + " is not JSON (" + j.error + ")", GONE[kind][1]);
+  const all = path.join(pewp, "research", kind === "targets" ? "targets-all.json" : "plan-all");
+  fs.mkdirSync(path.dirname(all), { recursive: true });
+  if (kind === "targets") {
+    const worth = docOf(path.join(pewp, "research", "phrase-worth.json"));
+    if (!worth) blocked("no research/phrase-worth.json (a target without a worth check is not signed)", "the phrase-worth step writing it (node phrase-worth.mjs " + pewp + ")");
+    const { signed, notSigned } = judgeTargets(pewp, j.doc, worth);
+    for (const x of notSigned) say("  not signed: " + x.name + " (" + x.why + ")");
+    if (!signed.length) stopFor("NEEDS-INPUT targets: the rule signs none of the " + notSigned.length + " targets: " + notSigned.slice(0, 5).map((x) => x.name + " (" + x.why + ")").join("; "));
+    const original = fs.readFileSync(workFile), looked = { signed: signed.length, notSigned };
+    if (!notSigned.length) return { looked, undo() {} };
+    fs.writeFileSync(all, original);
+    writeDoc(workFile, { ...j.doc, clusters: signed, notSigned });
+    return { looked, undo: () => fs.writeFileSync(workFile, original) };
+  }
+  const dir = path.dirname(workFile), site = docOf(path.join(dir, "site.json"));
+  if (!site) blocked("no plan/site.json (the facts of each page, with their sources)", "the page-plan step writing it (node plan-site.mjs <target>)");
+  const stale = digestProblems(dir);
+  if (stale.length) stopFor("NEEDS-INPUT plan: the plan changed after its digest was written, nothing is signed (run plan-site.mjs again): " + stale[0]);
+  const business = docOf(path.join(approvedDir(pewp), "business.json")) || docOf(path.join(pewp, "business.json")) || {};
+  const res = judgePlan(j.doc, site, business, rule.maxPages);
+  for (const x of res.notSigned) say("  not signed: " + x.name + " (" + x.why + ")");
+  const home = j.doc.pages.find((p) => p.path === "/");
+  if (!res.signed.size || (home && !res.signed.has("/"))) stopFor("NEEDS-INPUT plan: " + (res.signed.size ? "the home page is not signed (" + res.notSigned.find((x) => x.name === "/").why + ")" : "the rule signs none of the " + res.notSigned.length + " pages") + ", so no plan is signed");
+  const looked = { signed: res.signed.size, notSigned: res.notSigned };
+  if (!res.notSigned.length) return { looked, undo() {} };
+  fs.rmSync(all, { recursive: true, force: true });
+  fs.cpSync(dir, all, { recursive: true });
+  cutPlan(dir, j.doc, site, res);
+  return { looked, undo: () => { fs.rmSync(dir, { recursive: true, force: true }); fs.cpSync(all, dir, { recursive: true }); } };
+}
 
 function run(a) {
   if (a.includes("--help")) { say(USAGE); throw new Done(0); }
@@ -61,11 +171,12 @@ function run(a) {
   }
   if (pos.length !== 2) usage();
   const [target, kind] = pos, rule = readRule();
-  if (!rule.kinds.includes(kind)) usage("the rule signs only " + rule.kinds.join(", "));
+  const draft = rule.draft.kinds.includes(kind) ? rule.draft : null;
+  if (!draft && !rule.kinds.includes(kind)) usage("the rule signs only " + [...rule.kinds, ...rule.draft.kinds].join(", "));
   const cwdAbs = path.resolve(cwd);
   let loc; try { loc = locate(target, { cwd: cwdAbs }); } catch (e) { usage(e.message); }
-  const pewp = loc.pewp, spec = FILE_KINDS[kind], workFile = path.join(pewp, ...spec.src.split("/"));
-  const by = rule.signer + ", by the owner's rule of " + rule.ruledOn;
+  const pewp = loc.pewp, spec = FILE_KINDS[kind] || (kind === "plan" ? { src: "plan/sitemap.json", dst: "plan/digest.json" } : { src: "targets.json", dst: "targets.json" }), workFile = path.join(pewp, ...spec.src.split("/"));
+  const by = draft ? draft.signer + ", draft by rule of " + draft.ruledOn : rule.signer + ", by the owner's rule of " + rule.ruledOn;
   const stopFor = (line) => { say(line); throw new Done(3); };
   const blocked = (what, unblocks) => stopFor("BLOCKED: " + what + " | unblocks: " + unblocks.replace("<target>", target));
 
@@ -75,7 +186,7 @@ function run(a) {
   const entry = readLock(pewp)?.[kind];
   if (entry && approvedMatches(pewp, kind).ok && verifyLock(pewp).ok) {
     try { const t = new Date(); fs.utimesSync(path.join(approvedDir(pewp), spec.dst), t, t); } catch {}
-    if (entry.byRule) { say("ALREADY SIGNED BY RULE: " + kind + " (" + entry.byRule.signer + ", owner's rule of " + entry.byRule.ruledOn + ")"); throw new Done(0); }
+    if (entry.byRule) { say("ALREADY SIGNED BY RULE: " + kind + " (" + entry.byRule.signer + ", " + (entry.draft ? "draft " + entry.draft : "owner's rule of " + entry.byRule.ruledOn) + ")"); throw new Done(0); }
     say("ALREADY SIGNED: " + kind + " (by " + entry.approvedBy + " at " + entry.approvedAt + "), not by the rule: left as it is"); throw new Done(0);
   }
 
@@ -107,18 +218,23 @@ function run(a) {
     if (typeof total === "number" && total > rule.costCeiling) stopFor("NEEDS-INPUT research-cost: the research plan is " + total + " requests to free sources (money is always 0), above the " + rule.costCeiling + " the owner's rule lets the head sign, so nothing is signed: the owner signs it himself with node approve.mjs " + target + " research-cost --by \"<name>\" --cwd " + (/\s/.test(cwdAbs) ? JSON.stringify(cwdAbs) : cwdAbs));
   }
 
+  const cut = draft ? draftCut(kind, pewp, workFile, draft, stopFor, blocked) : null;
+
   const res = spawnSync(process.execPath, [path.join(here, "approve.mjs"), target, kind, "--by", by, "--cwd", cwdAbs], { encoding: "utf8", timeout: 120000, windowsHide: true });
   const lines = ((res.stdout || "") + (res.stderr || "")).split(/\r?\n/).filter((l) => l.trim());
   for (const l of lines) say("  approve: " + l.trim());
   if (res.status !== 0) {
     if (original) fs.writeFileSync(workFile, original);
+    cut?.undo();
     stopFor("NEEDS-INPUT " + kind + ": approve.mjs did not sign (exit " + res.status + "), the rule signs nothing it refuses: " + (lines[0] || res.error?.message || "no output").trim() + (lines[1] ? " - " + lines[1].trim() : ""));
   }
   const lock = readLock(pewp);
   if (!lock?.[kind]) { console.error("ERROR sign-by-rule: approve.mjs exited 0 but approved/lock.json has no " + kind + " entry"); throw new Done(1); }
-  lock[kind].byRule = { ruledBy: rule.ruledBy, ruledOn: rule.ruledOn, signer: rule.signer };
+  const who = draft || rule;
+  lock[kind].byRule = { ruledBy: who.ruledBy, ruledOn: who.ruledOn, signer: who.signer };
+  if (draft) { lock[kind].draft = "by rule " + draft.ruledOn; lock[kind].looked = cut.looked; }
   fs.writeFileSync(path.join(approvedDir(pewp), "lock.json"), JSON.stringify(lock, null, 1) + "\n");
-  say("SIGNED BY RULE: " + kind + " (" + rule.signer + ", owner's rule of " + rule.ruledOn + ")");
+  say("SIGNED BY RULE: " + kind + " (" + who.signer + ", " + (draft ? "DRAFT by rule of " + who.ruledOn + ": " + cut.looked.signed + " signed, " + cut.looked.notSigned.length + " not signed" : "owner's rule of " + who.ruledOn) + ")");
   throw new Done(0);
 }
 

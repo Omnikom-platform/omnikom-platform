@@ -1518,13 +1518,18 @@
    "kind": "derived",
    "maxAgeDays": null
   },
-  {
+    {
    "id": "approve-targets",
    "station": "search",
    "module": "keywords",
-   "what": "the owner signs the targets (what the site must be found for); the run waits here for a person",
-   "script": null,
-   "args": [],
+   "what": "the targets (what the site must be found for) are signed by the written rule as a DRAFT: a source and a yes from the worth check, or a maybe with a number; no live door takes a draft",
+   "script": "scripts/sign-by-rule.mjs",
+   "args": [
+    "{key}",
+    "targets",
+    "--cwd",
+    "{data}"
+   ],
    "inputs": [
     "{pewp}/targets.json"
    ],
@@ -1536,18 +1541,18 @@
    ],
    "needsBrowser": "none",
    "needsAi": false,
-   "needsPerson": true,
+   "needsPerson": false,
    "needsKeys": [],
    "heavy": false,
    "hits": "none",
    "pace": null,
-   "timeoutMinutes": 0,
+   "timeoutMinutes": 2,
    "evidence": [
     "{pewp}/approved/targets.json"
    ],
    "kind": "stable",
    "maxAgeDays": null,
-   "brief": "A person signs: show the owner the targets ({pewp}/targets.json), then record the signature with `node scripts/approve.mjs {key} targets --by \"<owner>\" --cwd {data}`. The run waits at this step until it is signed."
+   "brief": "The written rule signs a draft (scripts/sign-off-rule.json, draft, 2026-12-23): a target with a source and a yes from research/phrase-worth.json, or a maybe with a number; the rest stands in targets.json notSigned. A live publish and anything sent to a client need a person: `node scripts/approve.mjs {key} targets --by \"<owner>\" --cwd {data}`."
   },
   {
    "id": "local-grid-plan",
@@ -1721,7 +1726,7 @@
    "kind": "derived",
    "maxAgeDays": null
   },
-  {
+    {
    "id": "competitors",
    "station": "rivals",
    "module": "competitors",
@@ -1733,17 +1738,21 @@
     "--max",
     "12",
     "--cwd",
-    "{data}"
+    "{data}",
+    "--approved-competitors",
+    "{pewp}/approved/competitors.json"
    ],
    "inputs": [
-    "{pewp}/research/serp.json"
+    "{pewp}/research/serp.json",
+    "{pewp}/approved/competitors.json"
    ],
    "outputs": [
     "{pewp}/research/competitors.json"
    ],
    "dependsOn": [
     "research",
-    "capture-maps"
+    "capture-maps",
+    "approve-competitors"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -1757,7 +1766,11 @@
     "{pewp}/research/competitors.json"
    ],
    "kind": "derived",
-   "maxAgeDays": null
+   "maxAgeDays": null,
+   "skipPassesOn": true,
+   "exit": {
+    "4": "SKIPPED: no rival site to read"
+   }
   },
   {
    "id": "rivals",
@@ -1801,7 +1814,7 @@
    "id": "rivals-check",
    "station": "rivals",
    "module": "competitors",
-   "what": "every rival the session proposed is checked against its evidence page (one GET each); a row whose page does not show it stays in the list with its state and reason, and the list is written to competitors-proposed.json",
+   "what": "every rival the session proposed is checked against its evidence page (one GET each); a rival whose page does not show it, or whose site refuses or limits us, is left out of the numbers and named with its reason (the step is then PARTIAL, never BLOCKED), and the list is written to competitors-proposed.json",
    "script": "scripts/rivals-check.mjs",
    "args": [
     "{key}",
@@ -1828,10 +1841,11 @@
    "evidence": [
     "{pewp}/research/competitors-proposed.json"
    ],
+   "partialSettles": true,
    "kind": "derived",
    "maxAgeDays": null
   },
-  {
+    {
    "id": "approve-competitors",
    "station": "rivals",
    "module": "competitors",
@@ -1850,7 +1864,6 @@
     "{pewp}/approved/competitors.json"
    ],
    "dependsOn": [
-    "competitors",
     "rivals-check"
    ],
    "needsBrowser": "none",
@@ -1903,6 +1916,10 @@
    "evidence": [
     "{pewp}/authority.json"
    ],
+   "skipPassesOn": true,
+   "exit": {
+    "4": "SKIPPED: no rival has a web address"
+   },
    "kind": "time-sensitive",
    "maxAgeDays": 90,
    "engines": [
@@ -2492,7 +2509,7 @@
     "modelKey": "analysis-judge"
    }
   },
-  {
+    {
    "id": "report-live",
    "station": "report",
    "module": "report",
@@ -2537,7 +2554,8 @@
     "ai-import",
     "reputation-import",
     "social-import",
-    "ads-import"
+    "ads-import",
+    "competitors"
    ],
    "needsBrowser": "none",
    "needsAi": false,
@@ -2815,13 +2833,18 @@
    "kind": "derived",
    "maxAgeDays": null
   },
-  {
+    {
    "id": "approve-plan",
    "station": "report",
    "module": "report",
-   "what": "the owner signs the page plan (the pages to build); the run waits here for a person",
-   "script": null,
-   "args": [],
+   "what": "the page plan is signed by the written rule as a DRAFT: one main search and 3 facts of its own per page (2 for about, contact, legal), a town and service really served, at most 60 pages; no live door takes a draft",
+   "script": "scripts/sign-by-rule.mjs",
+   "args": [
+    "{key}",
+    "plan",
+    "--cwd",
+    "{data}"
+   ],
    "inputs": [
     "{pewp}/plan/digest.json",
     "{pewp}/approved/targets.json"
@@ -2835,18 +2858,18 @@
    ],
    "needsBrowser": "none",
    "needsAi": false,
-   "needsPerson": true,
+   "needsPerson": false,
    "needsKeys": [],
    "heavy": false,
    "hits": "none",
    "pace": null,
-   "timeoutMinutes": 0,
+   "timeoutMinutes": 2,
    "evidence": [
     "{pewp}/approved/plan/digest.json"
    ],
    "kind": "stable",
    "maxAgeDays": null,
-   "brief": "A person signs: show the owner the page plan ({pewp}/plan/summary.md and {pewp}/plan/digest.json), then record the signature with `node scripts/approve.mjs {key} plan --by \"<owner>\" --cwd {data}`. The run waits at this step until it is signed."
+   "brief": "The written rule signs a draft (scripts/sign-off-rule.json, draft, 2026-12-23): a page with a main search no other page has and enough facts of its own with sources in plan/site.json; the rest leaves the plan by name. A live publish needs a person: `node scripts/approve.mjs {key} plan --by \"<owner>\" --cwd {data}`."
   }
  ]
 }

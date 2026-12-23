@@ -8,18 +8,18 @@
 //   no-answer     the request timed out or failed on the network
 //   rate-limited  the page answered 429; no later row on that host is asked in this run
 //   not-checked   never asked, because its host had answered 429 earlier in this run
-// Only "shown" rows keep their evidence URL; every other row stays in the list with evidenceUrl null (competitors-discover lists it in needsEvidence, approve.mjs refuses it
-// until a page shows it), its state, its reason and the page that was tried. One GET per page, 15 s timeout, no retry.
+// Only "shown" rows stay in the list; every other rival is left out and named in dropped with its state and reason (CHAIN-3). A site that refused or limited us,
+// or none left at all, ends the step PARTIAL (exit 0, never BLOCKED). One GET per page, 15 s timeout, no retry.
 // Only a 403 is read once more, by the laptop's own Edge (debug Edge 9333, its own tab, no proxy; named reason CLOUDFLARE_LOCAL_EDGE, lib-browse-guard.mjs): never a click on a robot check, never a solve.
-// A wall still standing after that read keeps http-error with both reasons. A name-missing row (not owner-named) is left out of the rows and listed in "dropped" with its reason, so approve.mjs does not refuse on it.
+// A wall still standing after that read keeps http-error with both reasons.
 import fs from "node:fs";
 import path from "node:path";
-import { context, J, W, UA, runCli } from "./research-lib.mjs";
+import { context, J, W, UA, runCli, knownPlaces, US_STATE_CODES } from "./research-lib.mjs";
 import { run as discover, table } from "./competitors-discover.mjs";
 import { wallOf, realReaders, readBy } from "./lib-snapwall.mjs";   // CLOUDFLARE_LOCAL_EDGE: the laptop-edge reader (lib-snapwall.mjs realReaders().laptopEdge via readBy), the one snapshot-site.mjs uses
 
 import { Blocked } from "./research-lib.mjs"; // its own line: RIVALS-LOCAL edits the import lines above
-export const STATES = ["shown", "name-missing", "not-found", "http-error", "no-answer", "rate-limited", "not-checked"];
+export const STATES = ["shown", "name-missing", "not-found", "http-error", "no-answer", "rate-limited", "not-checked", "town-not-shown"];
 const HEADERS = { "user-agent": UA, accept: "text/html,*/*;q=0.8" };
 const strip = (s) => String(s ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/\/.*$/, "");
 
@@ -46,7 +46,13 @@ async function viaEdge(url, edgeFn) {
   if (!(st >= 200 && st < 300)) return { code: 403, edgeWhy: "laptop Edge: answered " + st };
   return { code: st, body: String(r.body ?? ""), edge: true };
 }
-function judge(row, url, got) {
+// for a business with towns, a rival's page also names one of them or the state (CHAIN-3); no towns: as before
+const plainWords = (s) => " " + String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() + " ";
+function namesTown(body, places) {
+  const text = plainWords(body);
+  return places.some((p) => text.includes(plainWords(p.city)) || (p.state && (new RegExp(",\\s*" + p.state + "\\b", "i").test(body) || Object.entries(US_STATE_CODES).some(([a, b]) => (String(a).toLowerCase() === p.state.toLowerCase() && text.includes(plainWords(b))) || (String(b).toLowerCase() === p.state.toLowerCase() && text.includes(plainWords(a)))))));
+}
+function judge(row, url, got, places = []) {
   if (got.failed) return got.failed;
   const { code, body } = got;
   if (code === 403 && got.edgeWhy) return { state: "http-error", reason: "403 from " + url + "; " + got.edgeWhy };
@@ -55,6 +61,7 @@ function judge(row, url, got) {
   if (code < 200 || code >= 300) return { state: "http-error", reason: code + " from " + url };
   const page = String(body).toLowerCase();
   const needles = [row.name, strip(row.domain), row.handle].filter(Boolean).map((x) => String(x).toLowerCase());
+  if (needles.some((n) => page.includes(n)) && places.length && !row.ownerNamed && !namesTown(String(body), places)) return { state: "town-not-shown", reason: "town not shown: the page " + url + " names none of the business's towns or its state" };
   if (needles.some((n) => page.includes(n))) return { state: "shown", reason: "page shows " + (needles.find((n) => page.includes(n))) + (got.edge ? "; read by laptop Edge (CLOUDFLARE_LOCAL_EDGE)" : "") };
   return { state: "name-missing", reason: "the page " + url + " shows neither the name nor the domain" };
 }
@@ -66,7 +73,13 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
   const candFile = path.join(ctx.rdir, "competitors-candidates.json");
   const doc = J(candFile, null), list = Array.isArray(doc) ? doc : Array.isArray(doc?.rows) ? doc.rows : null;
   if (!list) throw new Blocked("competitors-candidates.json is not readable | unblocks: run the rivals step first");
-  const limited = new Set(), seen = new Map(), checkedRows = [], states = new Map();
+  if (!list.length) {   // the session gave no list: an empty one with the reason, never a stop (CHAIN-3)
+    const why = String(doc.failed || "the rivals session proposed none"), out = { step: "competitors-discover", generatedAt: new Date().toISOString(), business: ctx.domain || null, source: [], rows: [], needsEvidence: [], dropped: [{ name: "no rivals list", why }], allLeftOut: true };
+    const file = path.join(ctx.rdir, "competitors-proposed.json");
+    W(file, out); W(file.replace(/json$/, "md"), table(out));
+    return { counts: {}, limitedHosts: [], file, kept: 0, barred: [], leftOut: out.dropped };
+  }
+  const limited = new Set(), seen = new Map(), checkedRows = [], states = new Map(), places = knownPlaces(ctx.business || {});
   for (const row of list) {
     const url = typeof row.evidenceUrl === "string" ? row.evidenceUrl : "";
     let host = null; try { host = new URL(url).host; } catch { /* no usable url */ }
@@ -79,39 +92,43 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
       if (got.code === 403) got = await viaEdge(url, edge);   // R2: only a 403 takes the Edge path; one read per URL (the seen map)
       seen.set(url, got);
     }
+    let barred = false;   // the site refused or limited us (CHAIN-3): the step is PARTIAL
     if (host && !checked) {
-      checked = judge(row, url, seen.get(url));
+      checked = judge(row, url, seen.get(url), places);
       if (checked.state === "rate-limited") limited.add(host);
-    }
+      barred = ["http-error", "rate-limited", "no-answer"].includes(checked.state);
+    } else if (host && limited.has(host)) barred = true;
     const shown = checked.state === "shown";
     const key = strip(row.domain) || String(row.handle || "").toLowerCase() || String(row.name).toLowerCase();
-    states.set(key, checked);
+    states.set(key, { ...checked, barred });
     checkedRows.push({ ...row, evidenceUrl: shown ? row.evidenceUrl : null, note: [row.note, "state " + checked.state + ": " + checked.reason].filter(Boolean).join("; ") });
   }
   const checkedFile = path.join(ctx.rdir, "competitors-checked.json");
   W(checkedFile, { by: doc?.by ?? null, model: doc?.model ?? null, playbook: doc?.playbook ?? null, at: doc?.at ?? null, ...(doc?.chosenFor ? { chosenFor: doc.chosenFor } : {}), rows: checkedRows, ...(Array.isArray(doc?.marketplaces) && doc.marketplaces.length ? { marketplaces: doc.marketplaces } : {}) });   // marketplaces (portals) ride along; they are never rows, so never counted
   const r = discover(ctx, { candidatesFile: checkedFile });
+  const done = r.doc;
   if (r.status !== "written") throw new Error("competitors-discover wrote nothing");
   const out = r.doc, outJson = r.files[0];
   const counts = {};
   try {
   for (const x of out.rows) {
     const c = states.get(strip(x.domain) || String(x.handle || "").toLowerCase() || String(x.name).toLowerCase());
-    if (c) { x.state = c.state; x.stateReason = c.reason; }
+    if (c) { x.state = c.state; x.stateReason = c.reason; if (c.barred) x.barred = true; }
   }
   for (const x of out.rows) counts[x.state] = (counts[x.state] || 0) + 1;
-  // R4: a row the page proved name-missing is not proposed; it is listed in dropped with its reason (an owner-named row stays: the owner chose it)
-  for (const x of out.rows.filter((y) => y.state === "name-missing" && !y.ownerNamed)) out.dropped.push({ name: x.name, why: "name-missing: " + x.stateReason });
-  out.rows = out.rows.filter((y) => !(y.state === "name-missing" && !y.ownerNamed));
-  // a row whose page answered 403 and whose laptop Edge read also failed (reason holds "laptop Edge:") is a walled rival: out with its reason, like name-missing (an owner-named row stays)
-  const walledRow = (y) => y.state === "http-error" && !y.ownerNamed && String(y.stateReason || "").includes("laptop Edge:");
-  for (const x of out.rows.filter(walledRow)) out.dropped.push({ name: x.name, why: "http-error: " + x.stateReason });
-  out.rows = out.rows.filter((y) => !walledRow(y));
-  out.needsEvidence = out.rows.filter((x) => x.state !== "shown" && !x.ownerNamed).map((x) => x.name + " (" + x.state + ": " + x.stateReason + ")");
+  // CHAIN-3: the list that is signed holds only what a page showed. Every other rival is left out of the numbers and NAMED in dropped with its reason
+  // (name-missing and the walled 403 as before; refused, limited, not found, no site too, the owner-named ones included): a rival never stops the run.
+  const unchecked = (y) => !y.evidenceUrl || (y.state && y.state !== "shown");
+  for (const x of out.rows.filter(unchecked)) out.dropped.push({ name: x.name, why: x.state ? x.state + ": " + x.stateReason : x.ownerNamed && x.siteReason ? x.siteReason : "no page shows it", ...(x.barred ? { barred: true } : {}) });
+  out.rows = out.rows.filter((y) => !unchecked(y));
+  for (const x of out.rows) delete x.barred;
+  if (!out.rows.length && !out.dropped.length) for (const m of out.marketplaces || []) out.dropped.push({ name: m.name || m.domain, why: "a marketplace: listed apart, never a rival to compare" });
+  if (!out.rows.length && out.dropped.length) out.allLeftOut = true;   // approve.mjs signs an empty list only with this mark and the names
+  out.needsEvidence = [];
   W(outJson, out);
   W(r.files[1], table(out));
   } finally { if (readers) await readers.close().catch(() => {}); }   // closes our own tab; the browser stays open
-  return { counts, limitedHosts: [...limited], file: outJson };
+  return { counts, limitedHosts: [...limited], file: outJson, kept: done.rows.length, barred: done.dropped.filter((d) => d.barred), leftOut: done.dropped };
 }
 
 await runCli(import.meta.url, "node rivals-check.mjs <target> [--cwd DIR]", [], async (a) => {
@@ -119,5 +136,7 @@ await runCli(import.meta.url, "node rivals-check.mjs <target> [--cwd DIR]", [], 
   const r = await checkRivals(ctx);
   console.log("WROTE " + r.file);
   console.log("  " + Object.entries(r.counts).map(([k, n]) => k + " " + n).join(", "));
-  if (r.limitedHosts.length) { console.log("BLOCKED: rate limited at " + r.limitedHosts.join(", ") + " | unblocks: a later run"); process.exitCode = 3; }
+  const named = (l) => l.map((d) => d.name + " (" + d.why + ")").join("; ");
+  if (!r.kept && r.leftOut.length) console.log("PARTIAL: no rival could be checked, none is in the numbers: " + named(r.leftOut));
+  else if (r.barred.length) console.log("PARTIAL: " + r.barred.length + " rival(s) left out of the numbers, their sites refused or limited us: " + named(r.barred));
 });

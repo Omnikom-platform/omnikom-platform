@@ -21,13 +21,13 @@ function setup(rows) {
 const run = async (ctx, opts) => (await import(pathToFileURL(path.join(here, 'rivals-check.mjs')).href)).checkRivals(ctx, { timeoutMs: 1500, ...opts });
 const proposed = (rdir) => JSON.parse(fs.readFileSync(path.join(rdir, 'competitors-proposed.json'), 'utf8'));
 const page = (t, status = 200) => ({ status, headers: {}, body: Buffer.from(t) });
-const fetchWith = (map) => async (url) => { const s = map[url] ?? 200; return new Response(s === 200 ? '<h1>Rival One Plumbing</h1>' : 'no', { status: s }); };
+const fetchWith = (map) => async (url) => { const s = map[url] ?? 200; return new Response(s === 200 ? '<h1>Rival One Plumbing</h1> Marlow' : 'no', { status: s }); };
 
 test('T1: a 403 page is read once by the Edge reader, with that URL only; shown keeps the evidence URL', async () => {
   const u = 'http://rival-one.test/about';
   const { ctx, rdir } = setup([row('Rival One Plumbing', 'rival-one.test', u)]);
   const asked = [];
-  await run(ctx, { fetchFn: fetchWith({ [u]: 403 }), edgeFn: async (url) => { asked.push(url); return page('<h1>Rival One Plumbing</h1>'); } });
+  await run(ctx, { fetchFn: fetchWith({ [u]: 403 }), edgeFn: async (url) => { asked.push(url); return page('<h1>Rival One Plumbing</h1> Marlow'); } });
   assert.deepEqual(asked, [u]);
   const r = proposed(rdir).rows[0];
   assert.equal(r.state, 'shown');
@@ -39,7 +39,7 @@ test('T1b: two rivals on one 403 page cost one Edge read', async () => {
   const u = 'http://list.test/best';
   const { ctx } = setup([row('Rival One Plumbing', 'rival-one.test', u), row('Rival Two Drains', 'rival-two.test', u)]);
   let n = 0;
-  await run(ctx, { fetchFn: fetchWith({ [u]: 403 }), edgeFn: async () => { n++; return page('<h1>Rival One Plumbing</h1>'); } });
+  await run(ctx, { fetchFn: fetchWith({ [u]: 403 }), edgeFn: async () => { n++; return page('<h1>Rival One Plumbing</h1> Marlow'); } });
   assert.equal(n, 1);
 });
 
@@ -47,7 +47,7 @@ test('T2: 200, 404, 429 and a network failure never reach the Edge reader', asyn
   const urls = ['http://a.test/x', 'http://b.test/x', 'http://c.test/x', 'http://d.test/x'];
   const { ctx } = setup(urls.map((u, i) => row('Rival One Plumbing', 'r' + i + '.test', u)));
   let n = 0;
-  const fetchFn = async (url) => { if (url === urls[3]) throw new Error('boom'); return new Response('<h1>Rival One Plumbing</h1>', { status: { [urls[0]]: 200, [urls[1]]: 404, [urls[2]]: 429 }[url] }); };
+  const fetchFn = async (url) => { if (url === urls[3]) throw new Error('boom'); return new Response('<h1>Rival One Plumbing</h1> Marlow', { status: { [urls[0]]: 200, [urls[1]]: 404, [urls[2]]: 429 }[url] }); };
   await run(ctx, { fetchFn, edgeFn: async () => { n++; return page('x'); } });
   assert.equal(n, 0);
 });

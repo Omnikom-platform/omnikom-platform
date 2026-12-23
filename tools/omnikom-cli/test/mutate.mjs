@@ -987,6 +987,7 @@ const MUTANTS = [
   ["seo skip: --fresh beats the rule [nosite-skip]", "lib/seo-run.mjs", "if (pr && pr.mode === 'OFF') return", "if (pr && pr.mode === 'OFF' && !o.fresh) return", 'unit', ['seoRunTests']],
   ["seo skip: adoption beats the rule [nosite-skip]", "lib/seo-run.mjs", "if (pr && pr.mode === 'OFF') return", "if (pr && pr.mode === 'OFF' && !adoptable(step)) return", 'unit', ['seoRunTests']],
   ["seo skip: the rule holds for another key's run-key.json [nosite-skip]", "lib/seo-run.mjs", "keyFile.site === 'none' && keyFile.key === url;", "keyFile.site === 'none';", 'unit', ['seoRunTests']],
+  ["seo skip: a script skip passes nothing on [nosite-skip]", "lib/seo-run.mjs", "...(step.skipPassesOn ? { passesOn: true } : {})", "", 'unit', ['seoRunTests']],
   ["seo skip: the waiver is ignored [nosite-skip]", "lib/seo-run.mjs", "&& !offIds.has(step.unlessSkipped[raw]) && !runnerWrites", "&& !runnerWrites", 'unit', ['seoRunTests']],
   ["seo skip: the waiver applies to every run [nosite-skip]", "lib/seo-run.mjs", "!offIds.has(step.unlessSkipped[raw])", "!step.unlessSkipped[raw]", 'unit', ['seoRunTests']],
   ["seo position: the first line is not printed [beta-position]", "commands/seo.mjs", "if (d.position && d.position.line) out.push(", "if (false) out.push(", 'unit', ['seoRunTests']],

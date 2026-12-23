@@ -45,6 +45,7 @@
 //             the manifest check refuses an unknown name (psi and crux are keyed APIs and carry none). A wall is recovered in place by the capture step, never a stop.
 //   [partialSettles] optional true or false (default false): read by omnikom seo run and by start.mjs audit-live. A dependent of a PARTIAL step whose partialSettles is true may run (the step stays PARTIAL in the table, the log and the stage's own record).
 //   [on-demand] optional onDemand true or false (default false): such a step runs only when it is named (start.mjs --stage, omnikom seo run --only or --from); no full run starts it, lists it or counts it as open, and only another onDemand step may depend on it
+//   [skip-pass] optional skipPassesOn true or false: when the step's own script ends SKIPPED, omnikom seo run waives its outputs for their readers, and a step that depends only on such steps is SKIPPED too (never BLOCKED)
 //   [skip-when] optional skipWhen (a non-empty list of rule ids, each one of lib-position.mjs RULE_IDS: site-none, profile-none, not-local; no repeats) and unlessSkipped ({input as written: id of a step with a skipWhen}): read by omnikom seo run, which never starts a step one of whose rules fires for the business position; start.mjs ignores both. The rules live only in lib-position.mjs
 //   [lane] optional lane (AUDIT-MINUTES): a non-empty list of lanes (request | work | desktop; lib-lanes.mjs), where the step's sources are read, the first is where it starts; the 11 capture steps in CAPTURE_LANES must carry exactly their row there (a capture step with no lane is a fault: it would wait in one queue)
 //   [needs] optional needs ({state key: one value, or a list of values}; the keys and their values are STATE_KEYS): the state of the client that the step needs. needsMet(step, state) answers for a run; no run asks it yet (job J4b)
@@ -66,7 +67,7 @@ import { evidenceWalled, allRowsBlocked } from "./lib-snapwall.mjs";
 export const PLACEHOLDERS = ["url", "client", "host", "skill", "data", "runDir", "pewp", "work", "key", "sitting"];
 export const TOP_KEYS = ["version", "name", "what", "conventions", "vars", "stations", "steps", "coverage"];
 export const REQUIRED = ["id", "module", "what", "script", "args", "inputs", "outputs", "dependsOn", "needsBrowser", "needsAi", "needsPerson", "needsKeys", "heavy", "hits", "pace", "timeoutMinutes", "evidence", "kind", "maxAgeDays"];
-export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "skipWithoutKey", "datedBy", "staleOn", "skipWhenPartOff", "hold", "replaces", "after"];
+export const OPTIONAL = ["brief", "exit", "engines", "needs", "onDemand", "partialSettles", "skipWhen", "unlessSkipped", "station", "lane", "runsClaude", "optionalKeys", "skipWithoutKey", "datedBy", "staleOn", "skipWhenPartOff", "hold", "replaces", "after", "skipPassesOn"];
 export const STEP_KEYS = [...REQUIRED, ...OPTIONAL];
 export const BROWSER = ["none", "headless", "owner", "work"];
 export const KINDS = ["stable", "time-sensitive", "derived"];
@@ -298,6 +299,7 @@ export function validateManifest(m, { skillDir = null, repoRoot = null, scriptEx
       else if (!stationIds.has(s.station)) bad("station", at, `station '${s.station}' is not declared`);
     }
     if ("skipWhen" in s && !(Array.isArray(s.skipWhen) && s.skipWhen.length > 0 && s.skipWhen.every((r) => RULE_IDS.includes(r)) && new Set(s.skipWhen).size === s.skipWhen.length)) bad("skip-when", at, `skipWhen must be a list of rules (${RULE_IDS.join(", ")}), each once (got ${JSON.stringify(s.skipWhen)})`);
+    if ("skipPassesOn" in s && typeof s.skipPassesOn !== "boolean") bad("type", at, "skipPassesOn must be true or false");
     if ("unlessSkipped" in s) {   // an input the step does not need when a rule skips a step: { input as written: id of a step that has a skipWhen }
       if (!isObj(s.unlessSkipped)) bad("skip-when", at, "unlessSkipped must be an object of input -> step id");
       else for (const [inp, id] of Object.entries(s.unlessSkipped)) {

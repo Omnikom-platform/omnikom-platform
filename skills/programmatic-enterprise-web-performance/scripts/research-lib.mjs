@@ -71,6 +71,7 @@ export async function runCli(metaUrl, usage, bool, fn) {
     const r = await fn(a);
     if (r !== undefined) console.log(typeof r === "string" ? r : JSON.stringify(r, null, 1));
   } catch (e) {
+    if (e instanceof Blocked && e.skip) { console.log("SKIPPED: " + e.skip); process.exitCode = 4; return; }   // nothing to work on: never a stop
     if (e instanceof Blocked) { console.log(`BLOCKED: ${e.unblock}`); process.exitCode = 3; return; }
     if (e instanceof RuleMissing) { console.log(`BLOCKED: ${e.message}`); process.exitCode = 3; return; } // a ruleset or a locale entry is missing: say what to add, do not guess
     if (e instanceof Usage) { console.error(`usage: ${e.message}`); process.exitCode = 2; return; }

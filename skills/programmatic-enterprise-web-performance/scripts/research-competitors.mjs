@@ -296,11 +296,11 @@ export async function run(ctx, { domains = [], approvedFile = null, fromSerp = f
   if (approved) { // exactly the approved rows with a domain (plus --domain); the owner approved this list, so --max does not cut it
     list = [...new Set([...approved.domains, ...domains].map(keepPort))];
     if (fromSerp) { const have = new Set(list.map(domainOf)); suggested = pickCompetitors(ctx, { max, extra: list, fromBusiness: false }).filter((d) => !have.has(d)); }
-    if (!list.length) { const m = `the approved competitor list ${approvedFile} has no row with a domain (${approved.rows} rows, ${approved.withoutDomain.length} with only a handle): approve a list that has websites, or pass --domain`; writeBlocked(ctx, "competitors", m); throw new Blocked(m); }
+    if (!list.length) { const m = `the approved competitor list ${approvedFile} has no row with a domain (${approved.rows} rows, ${approved.withoutDomain.length} with only a handle): approve a list that has websites, or pass --domain`; writeBlocked(ctx, "competitors", m); throw Object.assign(new Blocked(m), { skip: m }); }
   } else {
     const named = [...domains, ...(b.competitors || [])].map(keepPort);
     list = [...new Set(fromSerp ? pickCompetitors(ctx, { max, extra: named }) : named)].slice(0, max);
-    if (!list.length) { const m = "no competitor domains: name them in business.json, pass --domain, or import SERP captures and use --from-serp"; writeBlocked(ctx, "competitors", m); throw new Blocked(m); }
+    if (!list.length) { const m = "no competitor domains: name them in business.json, pass --domain, or import SERP captures and use --from-serp"; writeBlocked(ctx, "competitors", m); throw Object.assign(new Blocked(m), { skip: m }); }
   }
   const lic = licenceDetectFor(b); // which licences to look for comes from the business's industry pack
   const existing = readStep(ctx, "existing")?.competitorAudits || {};

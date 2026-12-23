@@ -170,7 +170,8 @@ function rowsOf(doc) { return Array.isArray(doc) ? doc : Array.isArray(doc?.rows
 function checkCompetitors(doc, pewp) {
   const rows = rowsOf(doc), related = declaredOf(jr(path.join(approvedDir(pewp), "business.json"))); // the SIGNED record's declarations (a working business.json is not a signature)
   const badEx = (Array.isArray(doc?.excluded) ? doc.excluded : []).filter((x) => x && typeof x === "object" && "relation" in x && (!RELATIONS.includes(x.relation) || !(nonEmpty(x.domain) || nonEmpty(x.name))));
-  if (!rows || !rows.length) return [`no rows in the competitors file; ${FIX.competitors}`];
+  const allOut = doc?.allLeftOut === true && Array.isArray(doc.dropped) && doc.dropped.length > 0;   // rivals-check left every rival out, each named (CHAIN-3)
+  if (!rows || (!rows.length && !allOut)) return [`no rows in the competitors file; ${FIX.competitors}`];
   const out = [];
   rows.forEach((r, i) => {
     if (!r || typeof r !== "object") { out.push(`row ${i + 1}: not an object`); return; }
@@ -328,7 +329,7 @@ export function approve(pewp, kind, { by = null, from = null, run = null, log = 
     log(old ? `Diff of ${path.relative(pewp, src)} against the approved targets (${(lock.targets?.files["targets.json"] || "").slice(0, 8)}):` : `First approval of the targets (${t.clusters.length} clusters).`);
     const d = old ? diffTargets(old, t) : [];
     for (const l of d) log("  " + l);
-    if (old && lock.targets?.files["targets.json"] === sha) { log("PASS approve targets: no change, already approved"); return 0; }
+    if (old && lock.targets?.files["targets.json"] === sha && !(lock.targets.draft && by)) { log("PASS approve targets: no change, already approved"); return 0; }
     if (old && !d.length) log("  (only formatting differs)");
     if (!by) { log(`NOT SIGNED: approving is the owner's act. Re-run with --by "<owner name>" after the owner has read the diff.`); return 3; }
     if (old) { const h = path.join(dir, "history", stamp.replace(/[:.]/g, "-")); fs.mkdirSync(h, { recursive: true }); fs.copyFileSync(path.join(dir, "targets.json"), path.join(h, "targets.json")); }
@@ -361,7 +362,7 @@ export function approve(pewp, kind, { by = null, from = null, run = null, log = 
   const tsha = lock.targets.files["targets.json"];
   const oh = lock.plan ? lock.plan.files : null;
   const same = oh && JSON.stringify(Object.entries(oh).map(([k, v]) => [k.replace(/^plan\//, ""), v]).sort()) === JSON.stringify(Object.entries(nh).sort()) && lock.plan.targetsSha256 === tsha;
-  if (same) { log("PASS approve plan: no change, already approved"); return 0; }
+  if (same && !(lock.plan.draft && by)) { log("PASS approve plan: no change, already approved"); return 0; }
   if (!by) { log(`NOT SIGNED: approving is the owner's act. Re-run with --by "<owner name>" after the owner has read the diff.`); return 3; }
   if (fs.existsSync(oldDir)) { const h = path.join(dir, "history", stamp.replace(/[:.]/g, "-")); fs.mkdirSync(h, { recursive: true }); fs.cpSync(oldDir, path.join(h, "plan"), { recursive: true }); fs.rmSync(oldDir, { recursive: true, force: true }); }
   copyDir(srcDir, oldDir, files);

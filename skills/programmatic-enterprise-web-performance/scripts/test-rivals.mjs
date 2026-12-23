@@ -39,7 +39,7 @@ function serve(kind) {
   const srv = http.createServer((req, res) => {
     hits.push(req.url);
     if (kind === "hang") return;   // never answers
-    if (kind === "ok") { res.writeHead(200, { "content-type": "text/html" }); return res.end(req.url === "/domain" ? "<p>see rival-two.test for prices</p>" : "<h1>Rival One Plumbing</h1>"); }
+    if (kind === "ok") { res.writeHead(200, { "content-type": "text/html" }); return res.end(req.url === "/domain" ? "<p>see rival-two.test for prices in Marlow</p>" : "<h1>Rival One Plumbing</h1> Marlow"); }
     if (kind === "nameless") { res.writeHead(200); return res.end("<p>a page about something else</p>"); }
     res.writeHead({ nf: 404, forbidden: 403, limit: 429 }[kind]); res.end("no");
   });

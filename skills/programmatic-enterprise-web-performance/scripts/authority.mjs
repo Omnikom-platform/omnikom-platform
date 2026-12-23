@@ -12,7 +12,7 @@
 // reads from disk and downloads nothing. Read-only; writes only <out.json> and its .md.
 // What a run found is kept per release in <cache>/<release>-asked.json (see "The 8 GB edges file" below): a later run for domains already in it reads none of the big files; --rescan ignores it.
 // Honest scope: Common Crawl sees fewer links than paid indexes; use the numbers to compare sites, not as absolutes.
-// Exit 0 written, 1 failed (the message names the file and the step), 2 usage, 3 BLOCKED (a refused or empty competitor list), or NEEDS-INPUT (no complete release in the cache: the step WAITS, the need is named).
+// Exit 0 written, 1 failed (the message names the file and the step), 2 usage, 4 SKIPPED (no rival has a web address), 3 BLOCKED (a refused competitor list), or NEEDS-INPUT (no complete release in the cache: the step WAITS, the need is named).
 import fs from "node:fs";
 import { isMain } from "./lib-main.mjs";
 import os from "node:os";
@@ -132,7 +132,8 @@ export function approvedDomains(file) {
     if (crypto.createHash("sha256").update(fs.readFileSync(file)).digest("hex") !== want) return { error: `${file} was changed after the owner approved it (sha256 differs from approved/lock.json)` };
   }
   const domains = [...new Set(rows.map((r) => r && typeof r.domain === "string" && r.domain.trim() ? bareDomain(r.domain) : null).filter(Boolean))];
-  return { domains, rows: rows.length };
+  const noSite = rows.filter((r) => r && !(typeof r.domain === "string" && r.domain.trim())).map((r) => r.name || r.handle || "?");
+  return { domains, rows: rows.length, ...(noSite.length ? { noSite } : {}) };
 }
 
 // The 8 GB edges file is read once per run to find who links to FIVE domains. A release never changes, so what was found is kept per release in
@@ -280,7 +281,8 @@ if (isMain(import.meta.url)) {
       if (ap.error) { console.error(`BLOCKED: competitor list not approved: ${ap.error} | ${UNBLOCK}`); process.exit(3); }
       const bad = competitors.filter((c) => !ap.domains.includes(bareDomain(c)));
       if (bad.length) { console.error(`REFUSED: --competitor ${bad.join(", ")} is not in the approved list (${approvedFile}). Approved domains: ${ap.domains.join(", ") || "none"}. A domain joins the comparison by the owner approving a new list, never by a flag.`); process.exit(2); }
-      if (!ap.domains.length) { console.error(`BLOCKED: the approved list has no competitor with a domain (${ap.rows} rows, all social accounts or without a site); there is nothing to compare. ${UNBLOCK} after the list names at least one site`); process.exit(3); }
+      if (ap.noSite) console.log("passed over, no web address: " + ap.noSite.join(", "));
+      if (!ap.domains.length) { console.log("SKIPPED: no rival has a web address"); process.exit(4); }
       competitors = ap.domains;
       console.log(`competitors: ${competitors.length} domains from the approved list ${approvedFile}`);
     }

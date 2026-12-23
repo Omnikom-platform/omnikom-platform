@@ -8,5 +8,16 @@
   "competitors",
   "research-cost"
  ],
- "costCeiling": 150
+ "costCeiling": 150,
+ "draft": {
+  "ruledBy": "head of operations",
+  "ruledOn": "2026-12-23",
+  "words": "draft",
+  "signer": "head of operations",
+  "kinds": [
+   "targets",
+   "plan"
+  ],
+  "maxPages": 60
+ }
 }
