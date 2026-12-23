@@ -379,18 +379,18 @@ export function failTail(text, last = 40) {
   return [...keep].sort((a, b) => a - b).map(i => lines[i]);
 }
 
-// the changed-parts mutants step runs as this many parts, one per runner: the matrix job 'platform CLI mutants part k of 21' of ci.yml (its part list must equal 1..CHANGED_PARTS, test T9)
-export const CHANGED_PARTS = 21;
+// the changed-parts mutants step runs as this many parts, one per runner: the matrix job 'platform CLI mutants part k of 24' of ci.yml (its part list must equal 1..CHANGED_PARTS, test T9)
+export const CHANGED_PARTS = 24;   // 21 until 2026-12-23: GitHub run 51252459429 planned 1223 s a part against PART_BUDGET_S
 // the seconds one part may be planned at: the job limit of 1200 s less 90 s of setup (the setup is UNPROVEN until the proof push); test/mutate.mjs prints a red line and exits 1 over it
 export const PART_BUDGET_S = 1110;
 
-// the search skill changed-parts mutants (ci.yml job 'audit engine mutants part k of 18', group audit-mutants) run as SKILL_PARTS parts, one per runner.
+// the search skill changed-parts mutants (ci.yml job 'audit engine mutants part k of 22', group audit-mutants) run as SKILL_PARTS parts, one per runner.
 // CI 50566871148: one job running every reached file hit its 30-min limit (test-ci-tests.mjs alone 22.8 min, 16.2 min in CI 50558934514: 1.41x between runs).
 // The unit is one reached file, or one slice j/s of its mutants when skill-mutant-seconds.tsv gives it s > 1 slices (the test takes --mutant-slice j/s: the
 // mutants at index x with x mod s = j - 1). Units go heaviest first to the least loaded part (ties: the lower part), so every reached mutant runs in exactly one part.
 // K = 18: the plan of EVERY mutant file of ci-tests.json (a change to lib-test-kit.mjs reaches most of them) is at most 1054 s a part; 16 parts would be 1172 s.
 // Budget 1200 s (20 min): at the 1.41x seen between two runs a part of 1200 s planned ends near 28.5 min, under the 30-min limit with the ~10 s setup.
-export const SKILL_PARTS = 18;
+export const SKILL_PARTS = 22;   // 18 until 2026-12-23: GitHub run 51252459429 planned up to 1354 s a part with the night's new test files
 export const SKILL_PART_BUDGET_S = 1200;
 export const SKILL_UNIT_MAX_S = 600;     // a file over this needs slices (test T14)
 export const SKILL_DEFAULT_S = 300;      // a mutant file with no row in the seconds table (not measured yet) is planned at this

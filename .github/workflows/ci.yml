@@ -1,6 +1,6 @@
 # CI, the land run (CI-DIET, owner M424 "I want a test to take a few seconds"). The master ruleset 27752725 requires these 9 job names
-# (tools/omnikom-cli/required-checks.txt), so there are 9 required jobs plus the parts matrix (platform CLI mutants part k of 21, one runner each, lib/select.mjs CHANGED_PARTS)
-# and the audit-mutants matrix (audit engine mutants part k of 18: the search skill changed-parts mutants, out of the audit job since CI 50558934514, cut into parts since
+# (tools/omnikom-cli/required-checks.txt), so there are 9 required jobs plus the parts matrix (platform CLI mutants part k of 24, one runner each, lib/select.mjs CHANGED_PARTS)
+# and the audit-mutants matrix (audit engine mutants part k of 22: the search skill changed-parts mutants, out of the audit job since CI 50558934514, cut into parts since
 # CI 50566871148, lib/select.mjs SKILL_PARTS); each runs one group of the fast steps for what this push touches:
 # node tools/omnikom-cli/omnikom.mjs test --changed --group <id>   (lib/select.mjs: the changed files since the merge base, mapped through the
 # impact graph). A group no change reaches prints SKIP and passes. gitleaks and actionlint always run. Mutants, the CLI full suite, the
@@ -131,14 +131,14 @@ jobs:
         run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit
 
   audit-mutants:
-    name: audit engine mutants part ${{ matrix.part }} of 18
+    name: audit engine mutants part ${{ matrix.part }} of 22
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       fail-fast: false
-      max-parallel: 18
+      max-parallel: 22
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
     steps:
       - name: Check out the repository with its whole history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -154,7 +154,7 @@ jobs:
       - name: Test this part of what this push touches
         env:
           CLIENT_NAMES_GUARD_KEY: ${{ secrets.CLIENT_NAMES_GUARD_KEY }}
-        run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit-mutants --part ${{ matrix.part }}/18
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group audit-mutants --part ${{ matrix.part }}/22
 
   cli:
     name: platform CLI (unit tests; full suite when the change reaches it)
@@ -184,14 +184,14 @@ jobs:
         run: node tools/omnikom-cli/omnikom.mjs test --changed --group cli
 
   cli-mutants:
-    name: platform CLI mutants part ${{ matrix.part }} of 21
+    name: platform CLI mutants part ${{ matrix.part }} of 24
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     strategy:
       fail-fast: false
-      max-parallel: 21
+      max-parallel: 24
       matrix:
-        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+        part: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24]
     steps:
       - name: Check out the repository with its whole history
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -217,7 +217,7 @@ jobs:
           fi
       # this job runs "CLI changed-parts mutants" for its part only; a part with no rows prints SKIP and passes; the rows of the part come from test/mutant-seconds.tsv (lib/select.mjs CHANGED_PARTS, PART_BUDGET_S)
       - name: Test this part of what this push touches
-        run: node tools/omnikom-cli/omnikom.mjs test --changed --group cli --part ${{ matrix.part }}/21
+        run: node tools/omnikom-cli/omnikom.mjs test --changed --group cli --part ${{ matrix.part }}/24
 
   dashboard:
     name: dashboard (type check, unit tests, plan gate)

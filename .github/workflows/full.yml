@@ -1,5 +1,5 @@
 # full.yml (CI-DIET, owner M424): the heavy sweep, off the land path. Today's ci.yml jobs, commands unchanged, as two matrix jobs: checks (11 entries,
-# max-parallel 4) and mutants (CLI 30, functions 4, search skill 6 shards, dashboard unit mutants 1, department mutants 8; max-parallel 7) and one Windows job (reports-g-mutants: the group G mutants of test-reports.mjs, windows-2025 pinned): 12 runners at most, so 8 of the account's 20 stay free
+# max-parallel 4) and mutants (CLI 33, functions 4, search skill 6 shards, dashboard unit mutants 1, department mutants 8; max-parallel 7) and one Windows job (reports-g-mutants: the group G mutants of test-reports.mjs, windows-2025 pinned): 12 runners at most, so 8 of the account's 20 stay free
 # for a land run (ci.yml, 9 jobs). the secret and workflow scans run in ci.yml only. Runs nightly at 02:17 UTC on master, on demand, and on check/*/*-fullproof
 # branches (the proof of this file before a land); not on every push to master. One run at a time, one waiting (group full, never cancelled): lands coalesce. A red run mails
 # ALERTS_TO (job alert, tools/omnikom-cli/lib/full-alert.mjs) with the run link, the red entries and the commits since the last green run;
@@ -356,244 +356,268 @@ jobs:
               node skills/programmatic-enterprise-web-performance/scripts/ci-tests.mjs --list long --mutants
           - id: cli-mutants-1
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 1 of 30
+            name: platform CLI mutants, shard 1 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 1/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 1/33
           - id: cli-mutants-2
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 2 of 30
+            name: platform CLI mutants, shard 2 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 2/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 2/33
           - id: cli-mutants-3
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 3 of 30
+            name: platform CLI mutants, shard 3 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 3/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 3/33
           - id: cli-mutants-4
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 4 of 30
+            name: platform CLI mutants, shard 4 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 4/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 4/33
           - id: cli-mutants-5
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 5 of 30
+            name: platform CLI mutants, shard 5 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 5/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 5/33
           - id: cli-mutants-6
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 6 of 30
+            name: platform CLI mutants, shard 6 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 6/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 6/33
           - id: cli-mutants-7
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 7 of 30
+            name: platform CLI mutants, shard 7 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 7/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 7/33
           - id: cli-mutants-8
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 8 of 30
+            name: platform CLI mutants, shard 8 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 8/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 8/33
           - id: cli-mutants-9
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 9 of 30
+            name: platform CLI mutants, shard 9 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 9/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 9/33
           - id: cli-mutants-10
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 10 of 30
+            name: platform CLI mutants, shard 10 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 10/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 10/33
           - id: cli-mutants-11
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 11 of 30
+            name: platform CLI mutants, shard 11 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 11/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 11/33
           - id: cli-mutants-12
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 12 of 30
+            name: platform CLI mutants, shard 12 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 12/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 12/33
           - id: cli-mutants-13
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 13 of 30
+            name: platform CLI mutants, shard 13 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 13/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 13/33
           - id: cli-mutants-14
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 14 of 30
+            name: platform CLI mutants, shard 14 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 14/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 14/33
           - id: cli-mutants-15
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 15 of 30
+            name: platform CLI mutants, shard 15 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 15/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 15/33
           - id: cli-mutants-16
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 16 of 30
+            name: platform CLI mutants, shard 16 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 16/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 16/33
           - id: cli-mutants-17
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 17 of 30
+            name: platform CLI mutants, shard 17 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 17/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 17/33
           - id: cli-mutants-18
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 18 of 30
+            name: platform CLI mutants, shard 18 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 18/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 18/33
           - id: cli-mutants-19
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 19 of 30
+            name: platform CLI mutants, shard 19 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 19/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 19/33
           - id: cli-mutants-20
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 20 of 30
+            name: platform CLI mutants, shard 20 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 20/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 20/33
           - id: cli-mutants-21
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 21 of 30
+            name: platform CLI mutants, shard 21 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 21/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 21/33
           - id: cli-mutants-22
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 22 of 30
+            name: platform CLI mutants, shard 22 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 22/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 22/33
           - id: cli-mutants-23
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 23 of 30
+            name: platform CLI mutants, shard 23 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 23/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 23/33
           - id: cli-mutants-24
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 24 of 30
+            name: platform CLI mutants, shard 24 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 24/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 24/33
           - id: cli-mutants-25
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 25 of 30
+            name: platform CLI mutants, shard 25 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 25/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 25/33
           - id: cli-mutants-26
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 26 of 30
+            name: platform CLI mutants, shard 26 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 26/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 26/33
           - id: cli-mutants-27
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 27 of 30
+            name: platform CLI mutants, shard 27 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 27/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 27/33
           - id: cli-mutants-28
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 28 of 30
+            name: platform CLI mutants, shard 28 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 28/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 28/33
           - id: cli-mutants-29
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 29 of 30
+            name: platform CLI mutants, shard 29 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 29/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 29/33
           - id: cli-mutants-30
             # owner: cli-and-testing
-            name: platform CLI mutants, shard 30 of 30
+            name: platform CLI mutants, shard 30 of 33
             timeout: 60
             deno: false
             postgres: true
             command: |
-              node tools/omnikom-cli/test/ci-heavy.mjs --shard 30/30
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 30/33
+          - id: cli-mutants-31
+            # owner: cli-and-testing
+            name: platform CLI mutants, shard 31 of 33
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 31/33
+          - id: cli-mutants-32
+            # owner: cli-and-testing
+            name: platform CLI mutants, shard 32 of 33
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 32/33
+          - id: cli-mutants-33
+            # owner: cli-and-testing
+            name: platform CLI mutants, shard 33 of 33
+            timeout: 60
+            deno: false
+            postgres: true
+            command: |
+              node tools/omnikom-cli/test/ci-heavy.mjs --shard 33/33
           - id: dept-mutants-own
             # owner: head-of-operations
             name: department mutants, the own rows

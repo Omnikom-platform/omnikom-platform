@@ -3610,6 +3610,7 @@
     "skills/programmatic-enterprise-web-performance/stages/research.md"
    ],
    "tests": [
+    "skills/programmatic-enterprise-web-performance/scripts/test-research-own-page.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-research.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-research-market.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-research-mut-1.mjs",
@@ -4118,6 +4119,9 @@
    ],
    "tests": [
     "skills/programmatic-enterprise-web-performance/scripts/test-audit-writer.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-take-out.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-writer-topics.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-writer-truth.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-copy-charts.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/test-copy-charts-gates.mjs"
    ],

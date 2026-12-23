@@ -22,7 +22,7 @@ const MAP = [
   ["search", "where the site stands in Google and Bing", "index-import research targets-validate approve-targets"],
   ["assistants", "what the AI assistants answer", "ai-prompt ai-lock ai-ask ai-count ai-import"],
   ["local", "the map, the listing, the directories", "local-grid-plan capture-maps collect-maps confirm-profile local-grid-import local-rank-import capture-directories collect-reviews local"],
-  ["rivals", "competitors and links", "competitors rivals rivals-check approve-competitors authority authority-anchors authority-classify authority-vet"],
+  ["rivals", "competitors and links", "rivals rivals-check approve-competitors competitors authority authority-anchors authority-classify authority-vet"],
   ["standing", "reviews, social profiles, ads", "reputation-import social-import ads-import"],
   ["report", "the report and the client's copy", "client-profile analysis-judge report-live verify verify-ai audit-writer client-copy client-copy-pdf page-plan approve-plan"],
 ];

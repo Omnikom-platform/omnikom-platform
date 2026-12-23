@@ -51,7 +51,7 @@ export function faults(m) {
   if (!dep("capture-collect").includes("vantage")) f.push("C1 capture-collect does not depend on vantage");
   // client-profile has no dependsOn (a BLOCKED or HELD dependency would stop it: seo-run.mjs decide()); it has "after" = every default gather step of the other stations, so it starts when they have all ENDED
   if (dep("client-profile").length) f.push("C2 client-profile has dependsOn: a BLOCKED, HELD or WAITING step in it would stop the profile: " + dep("client-profile").slice(0, 3).join(", "));
-  const own = stationsOf(m).find((s) => s.steps.includes("client-profile")), want = stationsOf(m).filter((s) => s.id !== own.id).flatMap((s) => s.steps).filter((id) => !(m.steps.find((s) => s.id === id) || {}).onDemand);
+  const own = stationsOf(m).find((s) => s.steps.includes("client-profile")), want = stationsOf(m).filter((s) => s.id !== own.id).flatMap((s) => s.steps).filter((id) => !(m.steps.find((s) => s.id === id) || {}).onDemand && id !== "authority-anchors");   // the report waits for no unread file (chain-8, 225ab8d55): the slow anchors are listed as not gathered when still running
   const after = (m.steps.find((s) => s.id === "client-profile") || {}).after || [];
   const miss = want.filter((id) => !after.includes(id)), extra = after.filter((id) => !want.includes(id));
   if (miss.length) f.push("C3 client-profile after misses " + miss.length + " steps it reads: " + miss.slice(0, 4).join(", "));

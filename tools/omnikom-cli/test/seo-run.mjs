@@ -13,7 +13,7 @@ import http from 'node:http';
 import { pidAlive } from './pid-alive.mjs';
 
 // The skill's files the CLI loads from the repo root, so a copy of the repo that runs the CLI must hold all of them: lib-pipeline.mjs imports lib-lanes.mjs and lib-engines.mjs, so a new import there is added to this one list (run.mjs uses it too).
-export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-home.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs', 'lib-position.mjs', 'lib-run-writer.mjs', 'lib-approval-files.mjs', 'lib-family-rows.mjs', 'lib-board.mjs', 'lib-sitting.mjs', 'lib-snapwall.mjs', 'lib-main.mjs', 'lib-phrase-sheet.mjs', 'lib-ai-intents.mjs', 'phrase-templates.json'];
+export const RULE_ENGINE_FILES = ['lib-pipeline.mjs', 'lib-home.mjs', 'lib-lanes.mjs', 'lib-engines.mjs', 'lib-run.mjs', 'lib-stations.mjs', 'lib-position.mjs', 'lib-run-writer.mjs', 'lib-approval-files.mjs', 'lib-family-rows.mjs', 'lib-board.mjs', 'lib-sitting.mjs', 'lib-snapwall.mjs', 'lib-main.mjs', 'lib-phrase-sheet.mjs', 'lib-industry.mjs', 'lib-ai-intents.mjs', 'phrase-templates.json'];
 
 export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
   const { validateManifest, covers, describe } = await lib('seo-manifest.mjs');
@@ -123,8 +123,10 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       x = site(MA()); put(x, 'position.json', wrap(FULL)); put(x, 'switches.json', [{ part: 'ai', mode: 'auto', reason: 'never stored' }]); r = await run(x);
       check('seo position: a switches.json that the engine refuses (a row with mode auto) is exit 2 naming the file, nothing started [beta-position]', r.exit === 2 && err(r).includes('switches') && err(r).includes('auto') && rec(x).length === 0, r.all.slice(0, 300));
       // RL-BETA-SKIP: an input whose every writer is OFF in this run's plan does not block its reader; a writer that is ON and wrote nothing still does
-      x = site(M(S('forums', { outputs: ['{pewp}/made.json'], evidence: ['{pewp}/made.json'] }), S('consumer', { inputs: ['{pewp}/made.json'], dependsOn: ['forums'] }))); put(x, 'position.json', wrap(FULL)); r = await run(x);
+      x = site(M(S('forums', { outputs: ['{pewp}/made.json'], evidence: ['{pewp}/made.json'] }), S('consumer', { inputs: ['{pewp}/made.json', '{pewp}/held.json'], dependsOn: ['forums'] }))); put(x, 'position.json', wrap(FULL)); put(x, 'held.json', { rows: [1] }); r = await run(x);
       check('seo beta: a reader whose only writer is OFF by the beta key (forums) runs with the input missing [RL-BETA-SKIP]', r.exit === 0 && st(r).forums === 'SKIPPED' && st(r).consumer === 'RUN' && starts(x, 'forums') === 0 && starts(x, 'consumer') === 1, JSON.stringify(st(r)) + ' ' + JSON.stringify(rowx(r, 'consumer')));
+      x = site(M(S('forums', { outputs: ['{pewp}/made.json'], evidence: ['{pewp}/made.json'] }), S('consumer', { inputs: ['{pewp}/made.json'], dependsOn: ['forums'] }))); put(x, 'position.json', wrap(FULL)); r = await run(x);
+      check('seo beta: a reader whose every input only a barred reader could have written is SKIPPED "nothing held", never BLOCKED, never started [CHAIN-1]', r.exit === 0 && st(r).consumer === 'SKIPPED' && rowx(r, 'consumer').detail.startsWith('SKIPPED: nothing held') && starts(x, 'consumer') === 0, JSON.stringify(st(r)) + ' ' + JSON.stringify(rowx(r, 'consumer')));
       x = site(M(S('ai-prompt', { script: 'scripts/skipped.mjs', outputs: ['{pewp}/made.json'], evidence: ['{pewp}/made.json'] }), S('consumer', { inputs: ['{pewp}/made.json'], dependsOn: ['ai-prompt'] }))); put(x, 'position.json', wrap(FULL)); r = await run(x);
       check('seo beta: a reader whose writer is ON but wrote nothing is still BLOCKED naming the file and the writer, and never starts [RL-BETA-SKIP]', st(r).consumer === 'BLOCKED' && rowx(r, 'consumer').detail.includes('made.json (written by ai-prompt)') && starts(x, 'consumer') === 0, JSON.stringify(st(r)) + ' ' + JSON.stringify(rowx(r, 'consumer')));
       // a new slug run
@@ -752,10 +754,10 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
     check('seo vantage with an unknown verb exits 2', r.exit === 2 && r.stdout.includes('seo vantage takes status'), r.all.slice(0, 200));
     r = await go(s, ['vantage', 'status', '--fresh']);
     check('seo vantage takes only --json and --pewp', r.exit === 2 && r.stdout.includes('only --json and --pewp'), r.all.slice(0, 200));
-    s = site(M(S('vantage', { script: 'scripts/vantage.mjs', args: ['status', '--pewp', '{pewp}'], outputs: ['{pewp}/vantage.json'], evidence: ['{pewp}/vantage.json'] }), S('after-vantage', { dependsOn: ['vantage'] })));
+    s = site(M(S('vantage-status', { script: 'scripts/vantage.mjs', args: ['status', '--pewp', '{pewp}'], outputs: ['{pewp}/vantage.json'], evidence: ['{pewp}/vantage.json'] }), S('after-vantage', { dependsOn: ['vantage-status'] })));
     writeFileSync(join(s.skill, 'scripts', 'vantage.mjs'), readFileSync(join(FIX, 'skill', 'scripts', 'vantage.mjs'), 'utf8').replace("console.log(`vantage-args", "(await import('node:fs')).mkdirSync(process.argv[4], { recursive: true }); (await import('node:fs')).writeFileSync(process.argv[4] + '/vantage.json', '{\"checks\":[]}'); console.log(`vantage-args"));
     r = await run(s);
-    check('seo run: a vantage step is an ordinary step (its status is read, its dependents go on) and the run never calls start', row(r, 'vantage').state === 'RUN' && row(r, 'after-vantage').state === 'RUN' && rec(s).filter(x => x.id === 'vantage').every(x => x.args[0] === 'status') && rec(s).filter(x => x.id === 'vantage').length === 1, JSON.stringify(rec(s)));
+    check('seo run: a vantage step is an ordinary step (its status is read, its dependents go on) and the run never calls start', row(r, 'vantage-status').state === 'RUN' && row(r, 'after-vantage').state === 'RUN' && rec(s).filter(x => x.id === 'vantage').every(x => x.args[0] === 'status') && rec(s).filter(x => x.id === 'vantage').length === 1, JSON.stringify(rec(s)));
     // ================================================================ ledger and proof-gates: the skill's merge.mjs and proof-gates.mjs, a pass-through
     {
       const { TOOL_MINUTES } = await import(pathToFileURL(join(CLI_ROOT, 'commands', 'seo.mjs')).href);
