@@ -24,6 +24,7 @@ export const ALSO_SENT = {
 export const RETRY_MS = [10000, 20000, 40000, 60000];
 const BROKEN_LINE = /fetch failed|ECONN|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|timed? ?out|aborted|socket|network|could not connect|connection (to server|refused|reset|closed)|closed the connection|HTTP (429|5\d\d)/i;   // a refusal is not tried again
 const RULE_ID = { manager: "off-manager" };
+const PASSED_ON = "nothing-to-work-on";   // the runner's skip of a step whose every source skipped itself (tools/omnikom-cli/lib/seo-run.mjs passesOn): no script ran, so no rule, no skippedBy and no exit
 const OUTBOX = "db-outbox.jsonl";
 // J1: a lost connection keeps run_families unsent for the next resend, and keeps it out of finish()'s left count
 const FAMILIES_KEEP_ON_CONNECTION = true;
@@ -77,7 +78,7 @@ export function toRows(step, entry) {
   switch (entry.state) {
     case "RUN": row.state = "done"; row.docs = true; if (entry.adopted) row.detail = "adopted"; break;
     case "PARTIAL": row.state = "done"; row.docs = true; row.detail = "PARTIAL: " + (entry.line || "(no output)"); break;
-    case "SKIPPED": row.state = "skipped"; row.skipReason = RULE_ID[entry.rule] || entry.rule || (entry.skippedBy === "script" ? "script" : null) || (!entry.rule && !entry.skippedBy && entry.exit === 4 ? "script" : null); if (!row.skipReason) throw new Error("SKIPPED with no reason (no rule, no skippedBy, exit " + entry.exit + ")"); row.detail = entry.line || entry.reason || null; break;
+    case "SKIPPED": row.state = "skipped"; row.skipReason = RULE_ID[entry.rule] || entry.rule || (entry.skippedBy === "script" ? "script" : null) || (!entry.rule && !entry.skippedBy && entry.exit === 4 ? "script" : null) || (!entry.rule && !entry.skippedBy && entry.exit === undefined ? PASSED_ON : null); if (!row.skipReason) throw new Error("SKIPPED with no reason (no rule, no skippedBy, exit " + entry.exit + ")"); row.detail = entry.line || entry.reason || (row.skipReason === PASSED_ON ? "skipped: nothing to work on" : null); break;
     case "HELD": row.state = "skipped"; row.skipReason = "held"; row.detail = entry.line || entry.reason || null; break;   // HOLDCOPY: a manifest hold; the same row the writer already sends for current evidence kept
     case "BLOCKED": row.state = "blocked"; row.docs = true; row.detail = entry.reason || entry.line || "BLOCKED: no reason was recorded"; break;
     case "FAILED": row.state = "failed"; row.detail = entry.reason || entry.line || "failed"; break;

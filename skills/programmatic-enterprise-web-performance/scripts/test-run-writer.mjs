@@ -543,6 +543,12 @@ async function scenarios(dir) {
     await w.settle(step("k4"), E("SKIPPED", { exit: 0, line: "SKIPPED: unknown" }));
     const fin4 = await w.finish(), ref4 = boxOf(p).filter((x) => x.refused === null);
     ck("writer s4: a skip with no rule, no skippedBy and exit 0 is refused: {refused: null}, nothing sent, finish says DB REFUSED: 1", ref4.length === 1 && ref4[0].step === "k4" && /no reason/.test(ref4[0].error || "") && !sink.attempts.some((c) => c.step === "k4") && /DB REFUSED: 1 calls \(k4\)/.test(fin4.line || "") && fin4.exit === 1 && logs.some((l) => /DB REFUSED: 1/.test(l)), JSON.stringify([ref4, fin4, logs]));
+    const n4 = mk("s4b");
+    await n4.w.settle(step("k5"), E("SKIPPED", { passesOn: true, line: "SKIPPED: nothing to work on, authority was skipped" }));
+    await n4.w.settle(step("k6"), E("SKIPPED"));
+    const fin6 = await n4.w.finish(), a5 = stepArgs(n4.sink, "k5"), a6 = stepArgs(n4.sink, "k6");
+    ck("writer s4b: a skip no script made (no rule, no skippedBy, no exit) is sent skipped, with its own line", a5.p_state === "skipped" && a5.p_skip_reason === "nothing-to-work-on" && a5.p_detail === "SKIPPED: nothing to work on, authority was skipped" && fin6.exit === 0, JSON.stringify([a5, fin6]));
+    ck("writer s4b: with no line the row says skipped: nothing to work on", a6.p_skip_reason === "nothing-to-work-on" && a6.p_detail === "skipped: nothing to work on", JSON.stringify(a6));
     const m5 = mk("s5", { env: { TEST_API_KEY: KEYVAL } });
     await m5.w.settle(step("c1"), E("SKIPPED", { skippedBy: "script", line: "SKIPPED: " + "a".repeat(481) + KEYVAL + "b".repeat(1400) }));
     const d5 = String(stepArgs(m5.sink, "c1").p_detail), raw5 = fs.readFileSync(path.join(m5.p, "db-outbox.jsonl"), "utf8");
@@ -691,6 +697,7 @@ const MUTANTS = [
   { name: "writer: the exit-4 fallback dropped", patches: [{ file: "lib-run-writer.mjs", from: " || (!entry.rule && !entry.skippedBy && entry.exit === 4 ? \"script\" : null)", to: "" }], expect: [/^writer s2/] },
   { name: "writer: the exit-4 fallback before the rule", patches: [{ file: "lib-run-writer.mjs", from: "row.skipReason = RULE_ID[entry.rule] || entry.rule || ", to: "row.skipReason = (entry.exit === 4 ? \"script\" : null) || RULE_ID[entry.rule] || entry.rule || " }], expect: [/^writer s3/] },
   { name: "writer: a refused toRows not counted", patches: [{ file: "lib-run-writer.mjs", from: "refusedNow.length ? \"DB REFUSED: \"", to: "0 ? \"DB REFUSED: \"" }], expect: [/^writer s4/] },
+  { name: "writer: a passed-on skip refused again", patches: [{ file: "lib-run-writer.mjs", from: " || (!entry.rule && !entry.skippedBy && entry.exit === undefined ? PASSED_ON : null)", to: "" }], expect: [/^writer s4b/] },
   { name: "writer: the detail cut removed", patches: [{ file: "lib-run-writer.mjs", from: "return cp.length <= CUT ?", to: "return cp.length <= 1e9 ?" }], expect: [/^writer s5/] },
   { name: "writer: the detail cut before the scrub", patches: [{ file: "lib-run-writer.mjs", from: "cutDetail(scrub([row.detail, ...notes].filter(Boolean).join(\"; \")))", to: "scrub(cutDetail([row.detail, ...notes].filter(Boolean).join(\"; \")))" }], expect: [/^writer s5/] },
   { name: "writer: a refusal read as a stop", patches: [{ file: "lib-run-writer.mjs", from: "if (err && err.kind === \"refused\") { append({ refused: e.seq, run, error:", to: "if (false) { append({ refused: e.seq, run, error:" }], expect: [/^writer s6/] },
