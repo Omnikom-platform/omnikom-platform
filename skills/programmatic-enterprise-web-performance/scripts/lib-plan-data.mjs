@@ -236,7 +236,7 @@ export function planFromData({ groups, data = {}, places = [], intents: table = 
     d.protected = isUtility(g) || isExisting(g) || kept.has(g.id);
     d.support = supportOf(d, ix, kept);
     const worth = d.protected ? null : gate?.(g);
-    if (worth === "carried" && !d.support.length) d.support = ["people seen searching"];
+    if (worth?.carry && !d.support.length) d.support = [worth.carry];
     if (!d.protected && rival(d)) out(d, "rival", "a rival's name or domain is never a page");
     else if (!d.protected && narrow && outside(d)) out(d, "audience", "not for the audiences this business serves (" + read.join(", ") + ")");
     else if (worth?.kind) out(d, worth.kind, worth.reason);

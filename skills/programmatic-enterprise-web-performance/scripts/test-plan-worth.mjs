@@ -98,7 +98,7 @@ async function scenarios(dir) {
 
   // ---- (2) what the plan does with no / maybe / partner / not a client, and the order ----
   check("B1: a 'no' makes no page and is listed as not offered", a.r.status === 0 && !a.pageOf("c-cash") && a.left("c-cash")?.kind === "not offered", said());
-  check("B2: a 'maybe' makes no page and goes to the owner's list", !a.pageOf("c-fast") && a.left("c-fast")?.kind === "maybe: your answer needed" && /Your answer needed[^\n]*\n+(\* [^\n]*\n)*\* [^\n]*sell my house fast/i.test(a.sum), said() + "\n" + a.sum);
+  check("B2: a 'maybe' people search for is planned as a draft, marked, behind every yes, and stands on the owner's list", !a.left("c-fast") && /\S/.test(a.pageOf("c-fast")?.draft || "") && a.order.at(-1) === "c-fast" && !a.pageOf("c-sell")?.draft && /Your answer needed[^\n]*\n+(\* [^\n]*\n)*\* [^\n]*sell my house fast/i.test(a.sum) && /^\* \/sell-my-house-fast[^\n]*draft: your answer needed/m.test(a.sum), said() + "\n" + a.sum);
   check("B3: a job search is not a client: no page", !a.pageOf("c-job") && a.left("c-job")?.kind === "not a client", said());
   const partner = mk("partner", { business: { related: [{ relation: "partner", name: "Quickoffer Buyers", domain: null, sells: ["cash buyer"] }] } });
   check("B4: with a partner that buys homes the same search is listed apart and makes no page", !partner.pageOf("c-cash") && partner.left("c-cash")?.kind === "partner business" && /partner business[^\n]*\n+(\* [^\n]*\n)*\* [^\n]*we buy houses elmford/i.test(partner.sum), partner.r.status + " " + JSON.stringify(partner.sm?.leftOut) + "\n" + partner.sum);
@@ -140,7 +140,26 @@ async function scenarios(dir) {
   check("E1: a planned page that exists is an order to improve it, at its address", have.pageOf("c-sell")?.path === "/sell/elmford/" && have.pageOf("c-sell").isNew === false && have.pageOf("c-value")?.path === "/home-valuation/elmford/" && have.pageOf("c-value").isNew === false, have.r.status + " " + JSON.stringify(have.sm?.pages.map((p) => [p.cluster, p.path, p.isNew])) + have.out.slice(0, 500));
   check("E2: a page of another town or need stays new", have.pageOf("c-agent")?.isNew === true && have.pageOf("c-brook")?.isNew === true && have.pageOf("c-wide")?.isNew === true, JSON.stringify(have.sm?.pages.map((p) => [p.cluster, p.path, p.isNew])));
   check("E3: an address only the old list holds is not a page she has: the newest snapshot decides", have.pageOf("c-gone")?.isNew === true && have.pageOf("c-gone").path !== "/old-agent-page/", JSON.stringify(have.pageOf("c-gone")));
-  check("E4: the plan says how many pages she has already", /2 pages of the plan are pages you have already/.test(have.sum), have.sum);
+  check("E4: the plan says how many pages she has already, a draft on a page she has among them", /3 pages of the plan are pages you have already/.test(have.sum) && have.pageOf("c-fast")?.path === "/sell/oakton/" && !!have.pageOf("c-fast").draft, have.sum);
+
+  // ---- (7) another trade: a chimney sweep in two towns, no list of services, no trade file of its own ----
+  const SWEEP = { name: "Rookery Flue Care", industry: "general", kind: "chimney-sweep", offer: "chimney sweeping and chimney inspection for homes", services: [], notOffer: "no masonry rebuilding", audience: "homeowners", audiences: undefined };
+  const flue = [G("c-s1", "chimney sweep elmford ca"), G("c-s2", "chimney sweep oakton ca"), G("c-i1", "chimney inspection elmford ca"), G("c-m1", "masonry rebuilding elmford ca")];
+  const sweep = mk("sweep", { groups: flue, towns: ["Elmford", "Oakton"], business: SWEEP, captures: [], shown: [], suggestions: [] });
+  const told = (x) => x.r.status + " " + x.order.join() + " " + JSON.stringify(x.sm?.leftOut) + " " + x.out.slice(0, 900) + "\n" + x.sum.slice(0, 1500);
+  check("G1: nothing was measured: the plan is not empty, each page is kept and says its demand is not checked yet", sweep.r.status === 0 && ["c-s1", "c-s2", "c-i1"].every((id) => sweep.pageOf(id)?.demand === "not checked yet") && /not checked yet[^\n]*how many people search/.test(sweep.sum), told(sweep));
+  check("G2: what the record says it does not sell is still no page", sweep.r.status === 0 && !sweep.pageOf("c-m1") && sweep.left("c-m1")?.kind === "not offered", told(sweep));
+  const seen = mk("sweepseen", { groups: flue, towns: ["Elmford", "Oakton"], business: SWEEP, captures: [], shown: [["chimney sweep elmford ca", 80]], suggestions: ["chimney inspection elmford ca"], snapshot: ["/", "/chimney-sweep/elmford/", "/contact/"] });
+  check("G3: once people's searches were read, a search nobody makes is left out and the others stand", seen.r.status === 0 && !!seen.pageOf("c-s1") && !!seen.pageOf("c-i1") && !seen.pageOf("c-s2") && /^too few/.test(seen.left("c-s2")?.reason || "") && !seen.pageOf("c-s1").demand, told(seen));
+  check("G4: a page the client has for a need no table knows is improved, not built twice", seen.pageOf("c-s1")?.path === "/chimney-sweep/elmford/" && seen.pageOf("c-s1").isNew === false && seen.pageOf("c-i1")?.isNew === true, JSON.stringify(seen.sm?.pages.map((p) => [p.cluster, p.path, p.isNew])));
+  const generic = mk("sweepgeneric", { groups: flue, towns: ["Elmford", "Oakton"], business: SWEEP, captures: [], shown: [["chimney sweep elmford ca", 3]], suggestions: ["chimney sweep near me", "chimney sweep cost"] });
+  check("G6: suggestions that name no town, and a few showings, are no proof that nobody in the town searches", generic.pageOf("c-s1")?.demand === "not checked yet" && generic.pageOf("c-s2")?.demand === "not checked yet", told(generic));
+  if (W1) {
+    const lists = W1.siteLists(path.join(dir, ".."), J(path.join(dir, "..", "rules", "industries", "general.json")));
+    const w = (d) => W1.winOf(CAP("q", d), { lists, own: "rookery.test" });
+    const mixed = w(["yelp.com", "bigbrand.test", "otherbrand.test", "thirdbrand.test"]);
+    check("G5: a trade with no list of its big names: a site is never called a small local firm; only known portals is closed", mixed.value === "unknown" && !/small local firm/.test(mixed.reason) && /bigbrand\.test/.test(mixed.reason) && w(["yelp.com"]).value === "closed", JSON.stringify([mixed, w(["yelp.com"])]));
+  }
 
   // ---- (6) the fallback ----
   const bare = mk("bare", { groups: [G("c-sell", SELL), G("c-cash", CASH)], worth: false, suggestions: [SELL, CASH] });
@@ -156,13 +175,16 @@ const MUTANTS = [
   M("a big brokerage counts as a small firm", L, "const small = hosts.filter((h) => !brokers.includes(h) && ", "const small = hosts.filter((h) => ", /^A3:/),
   M("a missing results page is called unknown", L, "if (!capture) return NOT_CHECKED();", 'if (!capture) return { value: "unknown", reason: "", source: null, date: null };', /^A8:/),
   M("a no is planned after all", L, 'if (r.sells.value === "no") return no("not offered", r.sells.reason);', "", /^B1:/),
-  M("a maybe is planned without the owner's answer", L, 'if (r.sells.value === "maybe") return no(MAYBE, r.sells.reason);', "", /^B2:/),
+  M("a maybe is not marked as a draft", L, "if (drafts.has(c.id)) pg.draft = drafts.get(c.id);", "", /^B2:/),
+  M("not checked yet counts as nobody searches", L, 'if (!demandRead(g.primaryQuery)) { unread.add(g.id); return carry("demand not checked yet"); }', "", /^G1:/),
+  M("a trade with no list of big names calls every site a small firm", L, "if (small.length && lists.complete === false)", "if (false)", /^G5:/),
+  M("a page for a need no table knows is built twice", L, "(!!want.known || (!!want.need && have.need === want.need))", "!!want.known", /^G4:/),
   M("a partner's business makes our page", L, 'if (r.sells.value === "no, partner") return no("partner business", r.sells.reason);', "", /^B4:/),
-  M("the place to win comes before nearness", L, "[near < 0 ? NEARS.length : near, WINS[pg.judged.win.value] ?? 2,", "[WINS[pg.judged.win.value] ?? 2, near < 0 ? NEARS.length : near,", /^B5:/),
+  M("the place to win comes before nearness", L, "near < 0 ? NEARS.length : near, WINS[pg.judged.win.value] ?? 2,", "WINS[pg.judged.win.value] ?? 2, near < 0 ? NEARS.length : near,", /^B5:/),
   M("a search with no town outranks a town search", L, "readOne(c.primaryQuery).town.length ? 0 : 1,", "0,", /^B6:/),
   M("the client's worth order is not read", L, "-earns(phrases),", "0,", /^B11:/),
   M("one showing is enough", L, "export const MIN_SHOWINGS = 50,", "export const MIN_SHOWINGS = 1,", /^C1:/),
-  M("a carried page still needs the old data rules", P, 'd.support = ["people seen searching"];', "d.support = [];", /^C2:/),
+  M("a carried page still needs the old data rules", P, "d.support = [worth.carry];", "d.support = [];", /^C2:/),
   M("an old results page is not marked", L, "> freshDays;", "> 9999;", /^D[12]:/),
   M("the old list still says what she has", L, 'if (c.targetPage !== "new" && !paths.includes(normPath(c.targetPage))) c.targetPage = "new";', "", /^E3:/),
   M("a page she has is planned as new", L, "if (!first) { g.existingAt = at; taken.set(at, g); continue; }", "if (!first) continue;", /^E1:/),
