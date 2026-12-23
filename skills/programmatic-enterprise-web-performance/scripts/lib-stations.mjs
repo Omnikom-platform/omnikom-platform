@@ -15,7 +15,7 @@
 // Not to judge: RUN; SKIPPED with a `rule` (the manifest's own skip, kind "by-rule"); NOT RUN (nothing happened yet: it only keeps its station OPEN).
 // Never ruled away: an approval (isApproval: it is signed) and a row that only waits (waitsOnly: judge the steps it waits for instead).
 // A ruling is { ruling: "not gathered", why, by, at, state, detail } (state and detail are the row's at ruling time). It counts only while the row still has that state and detail.
-// A station is CLOSED when every step is RUN, skipped by rule, or to judge with a ruling that counts.
+// A station is CLOSED when every step is RUN, skipped by rule, PARTIAL where the manifest says partialSettles, or to judge with a ruling that counts.
 import { RULE_IDS } from "./lib-position.mjs";
 
 // The `rule` value of a step the runner skipped because every source it depends on was ruled "not gathered" (AB-11: tools/omnikom-cli/lib/seo-run.mjs writes it, scripts/client-profile.mjs reads it).
@@ -55,7 +55,9 @@ export const waitsOnly = (row, stateOf) => (row?.state === "BLOCKED" && String(r
 export const rulingCounts = (ruling, row, def, stateOf) => Boolean(ruling) && kindOf(row) === "judge" && !(def && isApproval(def)) && !waitsOnly(row, stateOf) && ruling.ruling === "not gathered" && ruling.state === row.state && ruling.detail === row.detail;
 const closes = (row, ruling, def, stateOf) => {
   const kind = kindOf(row);
-  return kind === "done" || kind === "by-rule" || (kind === "judge" && rulingCounts(ruling, row, def, stateOf));
+  // a step that ended PARTIAL and whose manifest entry says partialSettles gave what it has: nobody has to judge it (HEAD 2026-12-23 4:02 AM); it stays listed on the sheet with its line
+  const settled = row.state === "PARTIAL" && def?.partialSettles === true;
+  return kind === "done" || kind === "by-rule" || settled || (kind === "judge" && rulingCounts(ruling, row, def, stateOf));
 };
 const listed = (row) => kindOf(row) !== "done" && kindOf(row) !== "by-rule";
 const rulingText = (row, ruling, def, stateOf) => (kindOf(row) !== "judge" || !ruling ? "no ruling" : rulingCounts(ruling, row, def, stateOf) ? `not gathered: ${ruling.why}` : "ruling out of date");

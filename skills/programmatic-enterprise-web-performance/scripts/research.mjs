@@ -580,7 +580,8 @@ await runCli(import.meta.url, "node research.mjs <url | repo path> [--dry] [--ye
   try { r = await run(ctx, o); } catch (e) { if (e instanceof NeedsApproval) { console.log(e.text); process.exitCode = 3; return; } throw e; }
   for (const s of r.steps) console.log(`  ${s.status.toUpperCase().padEnd(8)} ${s.step}${s.note ? ": " + s.note : ""}${s.unblock ? "\n           BLOCKED: " + s.unblock : ""}${s.error ? "\n           ERROR: " + s.error : ""}`);
   if (r.status !== "ok") { process.exitCode = 1; return; } // exitCode, not process.exit(): see research-lib.mjs runCli
-  if (r.steps.some((s) => s.status === "failed")) { console.log(`PARTIAL: ${r.steps.filter((s) => s.status === "failed").length} step(s) FAILED (see above); targets written from what ran`); }
   console.log(`DONE ${r.clusters} clusters -> ${r.targets}\n     report ${r.report}\n     ${r.requests} results pages still to capture (research/capture-requests.json); ${r.validator}`);
-  if (r.steps.some((s) => s.status === "failed")) process.exitCode = 1;
+  // a broken part never hides the targets that were written: PARTIAL is the last line, exit 0, and the manifest lets it settle (HEAD 2026-12-23 4:02 AM)
+  const broken = r.steps.filter((s) => s.status === "failed");
+  if (broken.length) console.log(`PARTIAL: ${broken.length} step(s) FAILED (${broken.map((s) => s.step).join(", ")}); targets written from what ran`);
 });

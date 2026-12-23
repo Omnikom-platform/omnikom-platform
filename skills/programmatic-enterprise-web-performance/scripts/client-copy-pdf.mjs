@@ -61,7 +61,7 @@ export function checkPdf(buf) {
 }
 
 /** Prints the copy with the browser on the shared profile and puts the PDF at outPath only when it passed its checks. io: spawn, now, nap (tests). */
-export async function printCopy({ htmlPath, outPath, exe, profileDir, waitMs = 90000, stepMs = 1000 }, io = {}) {
+export async function printCopy({ htmlPath, outPath, exe, profileDir, waitMs = 300000, stepMs = 1000 }, io = {}) {
   const now = io.now || Date.now, nap = io.nap || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const part = outPath.replace(/\.pdf$/i, "") + ".part.pdf", drop = () => fs.rmSync(part, { force: true });
   const done = (state, line, o = {}) => ({ state, line, pages: 0, bytes: 0, ...o });

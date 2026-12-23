@@ -1459,6 +1459,7 @@
     "{pewp}/research/serp.json",
     "{pewp}/research/ai-citations.json"
    ],
+   "partialSettles": true,
    "dependsOn": [
     "capture-collect",
     "demand-bing",
@@ -1949,6 +1950,7 @@
     "{pewp}/authority/anchors.json",
     "{pewp}/authority/anchors.md"
    ],
+   "partialSettles": true,
    "dependsOn": [
     "authority"
    ],
@@ -1991,6 +1993,7 @@
    "outputs": [
     "{pewp}/authority/opportunities.json"
    ],
+   "partialSettles": true,
    "dependsOn": [
     "authority"
    ],
@@ -2029,6 +2032,7 @@
    "outputs": [
     "{pewp}/authority/vetting.json"
    ],
+   "partialSettles": true,
    "dependsOn": [
     "authority-classify"
    ],
@@ -2593,8 +2597,10 @@
     "{work}/verifier-table.md",
     "{work}/verifier-table.json"
    ],
+   "after": [
+    "analysis-judge"
+   ],
    "dependsOn": [
-    "analysis-judge",
     "report-live",
     "local",
     "authority-vet",
@@ -2709,9 +2715,6 @@
     "{pewp}/client-copy"
    ],
    "inputs": [
-    "{pewp}/analysis.json",
-    "{pewp}/analysis.checked.json",
-    "{pewp}/analysis.sheet.json",
     "{pewp}/writer.json",
     "{pewp}/writer.sheet.json",
     "{pewp}/writer.answer.json",
@@ -2722,8 +2725,10 @@
     "{pewp}/client-copy/numbers-*.tsv",
     "{pewp}/domain-facts/lead.json"
    ],
+   "after": [
+    "analysis-judge"
+   ],
    "dependsOn": [
-    "analysis-judge",
     "audit-writer",
     "verify"
    ],
@@ -2816,9 +2821,11 @@
     "{pewp}/plan/gaps.json",
     "{pewp}/plan/digest.json"
    ],
-   "dependsOn": [
-    "targets-validate",
+   "after": [
     "analysis-judge"
+   ],
+   "dependsOn": [
+    "targets-validate"
    ],
    "needsBrowser": "none",
    "needsAi": false,
