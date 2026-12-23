@@ -43,6 +43,14 @@ function snapshot(root, host, pages, { sitemap = null, robots = "User-agent: *\n
   return snap;
 }
 const cause = (rule) => ({ id: "C01", severity: "critical", rules: [rule], problem: rule + ": x", fix: "Meet " + rule, pages: 3, findings: [], scripts: [] });
+// review-chain-2: a site that turns our reader away, and a page list our reader was refused: neither is said to be the site's fault; a real 500 and a real 404 are
+{ const S = await load(dir, "lib-site-causes.mjs");
+  const ids = (name, status, mapStatus) => { const d = path.join(tmp, name), snap = snapshot(d, name + ".example", [{ slug: "home", path: "/", html: doc({ title: "Clinic", desc: "d" }) }, { slug: "team", path: "/team", status }], { sitemap: mapStatus ? null : ["/", "/team"] });
+    if (mapStatus) put(path.join(snap, "site", "sitemaps.json"), { fetched: [{ url: "https://" + name + ".example/sitemap.xml", status: mapStatus, entries: 0 }], urls: [] });
+    put(path.join(d, "work", "checker", ".checks", "causes.json"), [cause("IDX-001")]); return S.siteCauses(path.join(d, ".pewp")).rows.map((r) => r.id); };
+  await ok("a page that refuses our reader (403, 503) is not called closed; a 500 is", () => { const r = [ids("wall", 403), ids("busy", 503), ids("broken", 500)].map((l) => l.includes("closed")); return r.join() === "false,false,true" || r.join(); });
+  await ok("a page list that refused our reader is not called missing; a 404 is", () => { const r = [ids("mapwall", 200, 403), ids("nomap", 200, 404)].map((l) => l.includes("no-sitemap")); return r.join() === "false,true" || r.join(); });
+}
 const HOUSE = ["PRV-043", "PRV-045", "PRV-046", "SEC-010", "DSN-001", "PRF-006", "PRF-016", "MET-004"];
 const SIGNABLE = ["LNK-002", "MET-001", "MET-002", "SCH-001", "IDX-001"];
 

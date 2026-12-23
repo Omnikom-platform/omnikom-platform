@@ -39,7 +39,7 @@ export function actionsOf({ report, site, signed, google = null, fixes = [], cau
   const add = (a) => out.push({ fix: null, required: true, who: "Omnikom, in the site we draft", page: "every page named by the fact", ...a });
   const read = num(f.pagesChecked?.value);
 
-  const pages = Array.isArray(site?.pages) ? site.pages : [];
+  const pages = Array.isArray(site?.pages) ? site.pages : [], noSite = !read && !pages.some((p) => p.kept), drafted = (n) => "The website we draft holds a page for " + (n === 1 ? "it" : "each");   // no page was read: nothing is said to be missing on a website
   // the words people type for what he sells that stand on none of his pages (research/bing.json notOnPages): the row that wins the most, first
   const norm = (s) => String(s || "").toLowerCase().trim(), counted0 = new Set((typed?.counted0 || []).map(norm));   // a search Bing was asked about and nobody typed: no page is recommended for it
   const words = (typed?.notOnPages || []).filter((x) => x?.words && x.pagesRead > 0 && x.words.includes(" ")).sort((a, b) => (b.impressions || 0) - (a.impressions || 0)).slice(0, 3);
@@ -51,10 +51,10 @@ export function actionsOf({ report, site, signed, google = null, fixes = [], cau
   const asked = pages.filter((p) => /^searches people make/.test(p.search?.source || "")), want = signed ? asked.filter((p) => !p.kept && SEARCH_PAGE.has(p.kind) && !counted0.has(norm(p.search.phrase))) : [];
   if (want.length) {
     const names = want.slice(0, MAX_NAMES).map((p) => "'" + p.search.phrase + "'"), more = want.length - names.length;
-    add({ id: "new-searches", do: (want.length === 1 ? "Build a page for this search: " : "Build a page each for these searches: ") + names.join(", ") + (more > 0 ? " and " + more + " more" : ""), why: want.length + " of your " + asked.length + " searches " + (want.length === 1 ? "has" : "have") + " no page on your website", who: "Omnikom and you", page: want.map((p) => p.address).join(" "), fact: "plan/site.json#pages" });
+    add({ id: "new-searches", do: (want.length === 1 ? "Build a page for this search: " : "Build a page each for these searches: ") + names.join(", ") + (more > 0 ? " and " + more + " more" : ""), why: noSite ? drafted(want.length) : want.length + " of your " + asked.length + " searches " + (want.length === 1 ? "has" : "have") + " no page on your website", who: "Omnikom and you", page: want.map((p) => p.address).join(" "), fact: "plan/site.json#pages" });
   }
   const found = signed ? servicesWithNoPage(site) : [], missing = found.filter((x) => !x.on && !want.some((p) => p.address === x.page)), total = (site?.business?.services || []).length;
-  if (missing.length) add({ id: "new-pages", do: (missing.length === 1 ? "Build a page for " : "Build a page each for ") + joined(missing.map((x) => x.name)), why: missing.length + " of your " + total + " services " + (missing.length === 1 ? "has no page of its own" : "have no page of their own"), who: "Omnikom and you", page: missing.map((x) => x.page).join(" "), fact: "plan/site.json#pages" });
+  if (missing.length) add({ id: "new-pages", do: (missing.length === 1 ? "Build a page for " : "Build a page each for ") + joined(missing.map((x) => x.name)), why: noSite ? drafted(missing.length) : missing.length + " of your " + total + " services " + (missing.length === 1 ? "has no page of its own" : "have no page of their own"), who: "Omnikom and you", page: missing.map((x) => x.page).join(" "), fact: "plan/site.json#pages" });
   for (const x of found.filter((y) => y.on)) add({ id: "on-page", do: "Put " + x.name + " on your page " + x.on, why: "That page is there already and does not take it yet", who: "Omnikom and you", page: x.on, fact: "plan/site.json#pages" });
 
   // speed comes ONLY from Google's own phone test of the home page (psi), and only over its limit: our lab's numbers hang on how busy this computer was (8:24 AM, 23 Dec)
@@ -76,7 +76,7 @@ export function actionsOf({ report, site, signed, google = null, fixes = [], cau
   else dropped.push("card");
 
   const robots = Array.isArray(f.aiCrawlersBlocked?.value) ? f.aiCrawlersBlocked.value : null;
-  if (robots?.length && fix("ai-robots")) add({ id: "ai-robots", fix: "ai-robots", do: fix("ai-robots").fix.replace(/\.$/, ""), why: "Your site tells " + robots.length + " robots of search engines and AI assistants to stay away", fact: at("aiCrawlersBlocked") });
+  if (robots?.length && fix("ai-robots")) add({ id: "ai-robots", fix: "ai-robots", do: fix("ai-robots").fix.replace(/\.$/, ""), why: "Your site tells " + robots.length + (robots.length === 1 ? " robot" : " robots") + " of search engines and AI assistants to stay away", fact: at("aiCrawlersBlocked") });
   else if (robots) dropped.push("ai-robots");
 
   // two spellings of the address on his own pages (local/<day>/nap.json)

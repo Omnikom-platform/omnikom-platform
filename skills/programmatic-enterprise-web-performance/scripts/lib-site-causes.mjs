@@ -101,6 +101,7 @@ function linkFaults(site, test) {
 const found = (list, of, what) => (list.length ? { count: list.length, of: of.length, proof: what + ": " + some(list) } : null);
 const indexable = (site) => site.read.filter((p) => !p.noindex && !p.elsewhere);
 const DEAD = (s) => s === 404 || s === 410;
+const WALL = (s) => s === 403 || s === 429 || s === 503;   // the site turned our reader away: no proof that it is closed to anyone else
 
 const PROVE = {
   closed(site) {
@@ -110,8 +111,8 @@ const PROVE = {
       if (p.noindex && (named.has(p.url.pathname) || p.url.pathname === "/")) bad.set(p.url.pathname, "noindex");
       else if (named.has(p.url.pathname) && disallowed(site.robots, p.url.pathname)) bad.set(p.url.pathname, "robots.txt says Disallow");
     }
-    for (const r of site.records) if (named.has(r.url.pathname) && r.status >= 400 && r.status !== 429) bad.set(r.url.pathname, "answers " + r.status);
-    if (site.robotsStatus >= 500) bad.set("/robots.txt", "answers " + site.robotsStatus);
+    for (const r of site.records) if (named.has(r.url.pathname) && r.status >= 400 && !WALL(r.status)) bad.set(r.url.pathname, "answers " + r.status);
+    if (site.robotsStatus >= 500 && !WALL(site.robotsStatus)) bad.set("/robots.txt", "answers " + site.robotsStatus);
     const of = new Set([...site.read.map((p) => p.url.pathname), ...named]);
     return bad.size ? { count: bad.size, of: of.size, proof: some([...bad].map(([p, why]) => p + " " + why)) } : null;
   },
@@ -130,7 +131,7 @@ const PROVE = {
   },
   "no-sitemap"(site) {
     const got = site.sitemaps?.fetched;
-    if (!Array.isArray(got) || got.some((f) => f.status === 200 && f.entries > 0) || site.listed.length) return null;
+    if (!Array.isArray(got) || got.some((f) => (f.status === 200 ? f.entries > 0 : !DEAD(f.status))) || site.listed.length) return null;   // only a clear "not there" proves it
     return { count: 0, of: 0, proof: "no sitemap answered: " + (some(got.map((f) => f.url + " " + f.status)) || "none named") };
   },
   "slow-phone"(site, ctx) {

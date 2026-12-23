@@ -50,10 +50,13 @@ export function main(argv) {
     console.log("BLOCKED: there is no " + (report?.questions ? "client-copy/fixes.json" : "report.json of this run") + " | unblocks: run report-live first");
     return 3;
   }
+  fs.writeFileSync(outFile, "{}\n");   // a stop in the middle leaves no older list
   writeOwnPages(pewp);   // the words of his own pages, counted before the rows that name the short ones
   writeSiteCauses(pewp);   // the signed list of site faults, proven on the raw pages, before the rows that name them
   const towns = townWords(pewp), hasTown = (q) => /\bnear\b/i.test(q) || towns.some((t) => String(q).toLowerCase().includes(t));
-  const signed = fs.existsSync(path.join(pewp, "approved", "plan", "digest.json"));
+  // signed = the plan that lies there now; one made again after the signature is not
+  const signature = J(path.join(pewp, "approved", "plan", "digest.json")), planNow = J(path.join(pewp, "plan", "digest.json"));
+  const signed = !!signature && (!planNow || JSON.stringify(signature) === JSON.stringify(planNow));
   const doc = actionsOf({ report, site: J(path.join(pewp, "plan", "site.json")), signed, google: googleTest(pewp), fixes, causes: J(path.join(pewp, "site-causes.json")) || [], ownPages: J(path.join(pewp, "research", "own-pages.json")), opportunities: J(path.join(pewp, "authority", "opportunities.json")), typed: { notOnPages: J(path.join(pewp, "research", "bing.json"))?.notOnPages, counted0: (J(path.join(pewp, "targets.json"))?.clusters || []).filter((c) => c.volume?.value === 0 && !hasTown(c.primaryQuery)).map((c) => c.primaryQuery) }, spellings: spellingsOf(pewp) });   // no site-causes.json: no cause rows
   fs.writeFileSync(outFile, JSON.stringify(doc, null, 1) + "\n");
   console.log("ACTIONS OK: " + doc.actions.filter((a) => a.required).length + " to do, " + doc.actions.filter((a) => !a.required).length + " the writer may choose" + (signed ? "" : " (the plan is not signed: no new page is named)"));

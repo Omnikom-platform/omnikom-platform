@@ -12,6 +12,27 @@ const put = (dir, file, json) => { const p = path.join(dir, file); fs.mkdirSync(
 const L = await import(pathToFileURL(path.join(here, "lib-actions.mjs")).href);
 const FIXES = JSON.parse(fs.readFileSync(path.join(skill, "client-copy", "fixes.json"), "utf8"));
 const count = (value, of) => ({ value, of });
+// review-chain-2: firms the lines were not written for: no website, a shop, a clinic read on two days, a plan changed after its signature
+{ const G = await import(pathToFileURL(path.join(here, "lib-program-lines.mjs")).href), R = await import(pathToFileURL(path.join(here, "web-rivals.mjs")).href), A = await import(pathToFileURL(path.join(here, "actions.mjs")).href);
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "actions-firms-")), lines = (name, files) => { const pewp = path.join(root, name, ".pewp"); for (const [f, j] of Object.entries(files)) put(pewp, f, j); return G.programLines({ pewp, profile: {} }); };
+  const cap = (day) => ({ query: "eye test", capturedAt: day + "T09:00:00Z", location: { requested: "United States" }, organic: [{ url: "https://other.example/", title: "Other" }] });
+  const plan = { business: { services: [{ id: "s-a", name: "tyre fitting" }] }, pages: [{ address: "/", kept: false, kind: "home" }, { address: "/tyre-fitting/", kept: false, kind: "service", service: "s-a" }] };
+  ok("firm with no website: its website is not said to be missing from the searches", () => R.showingOf([cap("2026-12-23")], { name: "Tyre Van" }, []).ownSite === null);
+  ok("firm with no website: no line and no reason says what its website lacks", () => { const x = L.actionsOf({ report: { questions: [{ n: 1, facts: {} }] }, site: plan, signed: true, fixes: FIXES }).actions.find((y) => y.id === "new-pages"); return lines("nosite", { "plan/site.json": plan }).summary === null && x.do === "Build a page for tyre fitting" && x.why === "The website we draft holds a page for it"; });
+  ok("clinic: searches of two days are not said to be of the newest day; one day keeps its date", () => R.showingOf([cap("2026-11-20"), cap("2026-12-23")], { name: "Eye Clinic", domain: "eye.example" }, []).date === null && R.showingOf([cap("2026-12-23")], { name: "Eye Clinic", domain: "eye.example" }, []).date === "2026-12-23");
+  const showing = { searches: 10, townSearches: 0, ownSite: 1, date: "2026-12-23", firms: [], named: [] }, rival = (searchesOf) => ({ rows: [{ name: "Rival", domain: "rival.example", searches: 3, searchesOf }] });
+  const said = (name, of) => lines(name, { "research/web-rivals.json": { showing }, "approved/business.json": { kind: "clinic" }, "approved/competitors.json": rival(of) }).whoComesUp[0].text;
+  ok("firm with no town: a rival's count of an earlier run is not put beside today's", () => !said("oldcount", 12).includes("Rival") && said("samecount", 10).includes("Rival came up in 3 of the 10"));
+  ok("shop: no line says it does flower work", () => !/work/.test(lines("shop", { "research/web-rivals.json": { showing: { ...showing, townSearches: 4 } }, "approved/business.json": { kind: "flower shop" } }).whoComesUp[0].text));
+  ok("one robot is one robot", () => L.actionsOf({ report: { questions: [{ n: 1, facts: { aiCrawlersBlocked: { value: ["GPTBot"] } } }] }, fixes: FIXES }).actions.find((x) => x.id === "ai-robots").why.startsWith("Your site tells 1 robot of "));
+  const P = path.join(root, "signed", ".pewp"), go = () => { try { return A.main(["https://signed.example", "--cwd", root]); } catch { return "threw"; } };
+  const loc = (await import(pathToFileURL(path.join(here, "state.mjs")).href)).locate("https://signed.example", { cwd: root }).pewp;
+  put(loc, "report.json", { questions: [{ n: 1, facts: { pagesChecked: { value: 6 } } }] }); put(loc, "plan/site.json", plan); put(loc, "approved/plan/digest.json", { a: 1 });
+  const named = () => JSON.parse(fs.readFileSync(path.join(loc, "actions.json"), "utf8")).actions?.some((x) => x.id === "new-pages");
+  ok("a plan made again after the signature is not signed; the signed one is", () => { put(loc, "plan/digest.json", { a: 1 }); go(); const same = named(); put(loc, "plan/digest.json", { a: 2 }); go(); return same === true && named() === false; });
+  ok("a stop in the middle leaves no older list", () => { put(loc, "authority/opportunities.json", { opportunities: {} }); put(loc, "report.json", { questions: [{ n: 1, facts: { pagesChecked: { value: 6 } } }, { n: 4, facts: { inGraph: { value: false } } }] }); return go() === "threw" && fs.readFileSync(path.join(loc, "actions.json"), "utf8").trim() === "{}"; });
+  try { fs.rmSync(root, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the temp folder */ }
+}
 const report = (facts) => ({ questions: [{ n: 1, facts: { pagesChecked: { value: 6 }, ...facts } }] });
 const audit = (score, ms, key = "overallSavingsMs") => ({ score, ...(key === "metric" ? { metricSavings: { LCP: ms, FCP: 0 } } : { details: { overallSavingsMs: ms } }) });
 const page = (service, kept, kind = "service", address = "/" + service + "/") => ({ address, kept, kind, service, role: "x" });

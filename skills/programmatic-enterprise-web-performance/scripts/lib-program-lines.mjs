@@ -15,7 +15,7 @@ const plain = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
 // "plumbing company" -> "plumbing", "roofing" stays; a word for a person ("plumber") is no kind of work and is left out
 function tradeWords(kind) {
-  const k = String(kind || "").trim(), base = k.replace(/\s+(services?|company|firm|business|contractors?|shop|agency|studio)$/i, "");
+  const k = String(kind || "").trim(), base = k.replace(/\s+(services?|company|firm|business|contractors?|agency|studio)$/i, "");
   return base && (base !== k || /ing$/i.test(k)) ? base : "";
 }
 
@@ -51,7 +51,7 @@ function shortWho(read) {
   let label = (n === 1 ? "web search" : "web searches") + ran + ".";
   const values = [val(RIVALS, "showing.ownSite", s.ownSite), val(RIVALS, "showing.searches", n), ...(day ? [val(RIVALS, "showing.date", s.date)] : [])];
   // no search named a town: showing.firms counts town searches only, so the number is the signed rival's own, over all searches
-  const town = s.townSearches > 0, rows = town ? [] : signedRows(read), k = rows.findIndex((r) => r?.name && r.searches > 0 && r.searchesOf > 0), rival = rows[k];
+  const town = s.townSearches > 0, rows = town ? [] : signedRows(read), k = rows.findIndex((r) => r?.name && r.searches > 0 && r.searchesOf > 0 && r.searchesOf === n), rival = rows[k];
   if (rival) {
     const came = " came up in " + rival.searches + " of the " + rival.searchesOf;
     text += "; " + rival.name + came;
@@ -189,6 +189,7 @@ const short = (names) => { const first = names[0].split(" ")[0] + " "; return na
 function services(read) {
   const plan = read("plan/site.json"), pages = Array.isArray(plan?.pages) ? plan.pages : [], known = plan?.business?.services || [];
   const has = new Set(pages.filter((p) => p?.kept === true && p.kind !== "home" && p.kind !== "legal").map((p) => p.service));
+  if (!(siteFacts(read).pagesChecked?.value > 0) && !pages.some((p) => p?.kept === true)) return null;   // no page of a website was read: nothing is said to be missing on it
   const found = new Map();
   pages.forEach((p, i) => {
     const j = known.findIndex((s) => s?.id === p?.service);
