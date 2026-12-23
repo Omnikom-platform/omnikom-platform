@@ -30,7 +30,8 @@ function directoryOf(host) {
 }
 
 // town: { city, state } | null. The words of one search that name no one: its own words, its place, the usual trade words.
-function talk(query, town) {
+function talk(query, town, wide = []) {
+  const everyday = new Set(wide.flatMap(wordsOf).map(stem));   // the words of all the client's searches: no part of a name's own word
   const generic = new Set([...wordsOf(query).map(stem), ...GENERIC]), place = new Set(town ? [...wordsOf(town.city), ...wordsOf(town.state)] : []);
   const core = (s) => wordsOf(s).filter((w) => !SUFFIX.test(w));
   const distinct = (s) => core(s).filter((w) => w.length > 1 && !place.has(w) && !generic.has(stem(w)) && !/^\d+$/.test(w));
@@ -38,9 +39,10 @@ function talk(query, town) {
   // the domain holds the words that are the business's own, and a trade word of its name when it has one (four seasons plumbing is not fourseasons)
   // an address that is exactly the name counts when the link's own title says the trade (sootmaster.net, "Sootmaster Chimney Sweep")
   const carries = (domain, name, title = "") => {
-    const label = squash(String(domain).split(".")[0]), own = distinct(name).join(""), all = core(name).join(""), trade = core(name).filter((w) => generic.has(stem(w)));
+    const label = squash(String(domain).split(".")[0]), own = distinct(name).join(""), all = core(name).join(""), trade = core(name).filter((w) => generic.has(stem(w)) || everyday.has(stem(w)));
     if (label.length < 4 || !own) return false;
-    if (own.length >= 7 && label === own && trade.some((w) => wordsOf(title).some((x) => stem(x) === stem(w)))) return true;
+    const bare = distinct(name).filter((w) => !everyday.has(stem(w))).join("");
+    if (bare.length >= 7 && label === bare && trade.some((w) => wordsOf(title).some((x) => stem(x) === stem(w)))) return true;
     return label.includes(all) || (own.length >= 4 && label.includes(own) && (!trade.length || trade.some((w) => label.includes(stem(w)))));
   };
   return { core, isName, carries, place };
@@ -64,14 +66,17 @@ export function nameInDirectoryLink(link, t) {
   let p; try { p = decodeURIComponent(new URL(link.url).pathname); } catch { return null; }
   if (/\/(tloc|category|professionals|search|companylist\/[a-z]{2}\/[a-z]{2}\/[^/]+\/[^/]+\.htm$)/i.test(p) && !/-reviews(-\d+)?(\.htm)?$/i.test(p)) return null;
   const last = p.split("/").filter((x) => x && x !== "_").pop() || "", title = titleParts(link.title)[0];
-  if (title && BUSINESS_PAGE.test(p) && t.isName(title) && t.core(last).join("").includes(t.core(title).join(""))) return title;
+  if (title && BUSINESS_PAGE.test(p) && t.isName(title) && t.core(last).join("").includes(t.core(title).join(""))) return capitals(title);
   const m = /\/([a-z0-9'-]+?)-reviews(?:-\d+)?(?:\.html?)?$/i.exec(p) || /\/([a-z0-9-]+)\/service\/\d+/i.exec(p) || /^\/v\/([a-z0-9-]+)\//i.exec(p) || /\/biz\/([a-z0-9-]+)/i.exec(p) || /\/profile\/[^/]+\/([a-z0-9-]+?)-\d{4}-\d+/i.exec(p) || /\/mip\/([a-z0-9-]+?)-\d+$/i.exec(p);
   if (!m) return null;
   const w = m[1].split("-").filter(Boolean);
   while (w.length && (t.place.has(w.at(-1).toLowerCase()) || /^\d+$/.test(w.at(-1)))) w.pop();
   const slug = w.join(" ");
-  return t.isName(slug) ? slug : null;
+  return t.isName(slug) ? capitals(slug) : null;
 }
+
+// a name read from an address has no capitals: "scenic city chimney co" -> "Scenic City Chimney Co"
+const capitals = (s) => (/[A-Z]/.test(s) ? s : s.replace(/[a-z][a-z']*/g, (w, i) => (/^(llc|pllc|llp)$/.test(w) ? w.toUpperCase() : i && /^(and|of|the|in|for)$/.test(w) ? w : w[0].toUpperCase() + w.slice(1))));
 
 const townOf = (requested) => { const m = /^(.+?),\s*([A-Za-z .]+)$/.exec(String(requested || "")); return m ? { city: m[1].trim(), state: m[2].trim() } : null; };
 
@@ -100,7 +105,7 @@ function tidy(name, town) {
 }
 
 // Who came up in the held searches, counted (the report's own words come from here). Never a place on Google: the list holds no place.
-// ownSite counts all searches; listing, googleListing, firms and directoriesOnly count the searches that named a town.
+// ownSite counts all searches; listing, googleListing, firms (own site), named (a directory's page of that firm) and directoriesOnly count the searches that named a town.
 export function showingOf(caps, business, names) {
   const own = domainOf(business.domain || "") || null, me = coreName(business.name), local = caps.filter((c) => townOf(c.location?.requested));
   const has = (c, test) => c.organic.some((l) => hostOf(l?.url) && test(l, hostOf(l.url))), count = (list, test) => list.filter((c) => has(c, test)).length;
@@ -108,6 +113,7 @@ export function showingOf(caps, business, names) {
   return { source: "Claude's web search", date: caps.map((c) => c.capturedAt.slice(0, 10)).sort().pop() || null, searches: caps.length, townSearches: local.length, ownSite: count(caps, isOwn), ownSiteTown: count(local, isOwn),
     listing: count(local, (l, h) => directoryOf(h) && says(l)), googleListing: count(local, (l, h) => /(^|\.)google\./.test(h) && says(l)),
     firms: names.filter((f) => f.domain).map((f) => ({ name: f.name, domain: f.domain, searches: count(local, (l) => domainOf(l.url) === f.domain) })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
+    named: names.filter((f) => !f.domain).map((f) => ({ name: f.name, directories: f.directories, searches: local.filter((c) => { const town = townOf(c.location.requested), t = talk(c.query, town); return has(c, (l, h) => directoryOf(h) && !elsewhere(l.url, town) && coreName(nameInDirectoryLink(l, t) || "") === coreName(f.name)); }).length })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
     directoriesOnly: local.filter((c) => c.organic.length && c.organic.every((l) => directoryOf(hostOf(l?.url)))).length };
 }
 
@@ -127,7 +133,7 @@ export function namesFrom(caps, business) {
     else { const h = hostOf(link.url); if (!f.fromDirectory) { f.evidenceUrl = link.url; f.fromDirectory = true; } if (!f.directories.includes(h)) f.directories.push(h); directories.push({ directory: h, url: link.url, rival: f.name, query: c.query }); }
   };
   for (const c of caps) {
-    const t = talk(c.query, townOf(c.location?.requested));
+    const t = talk(c.query, townOf(c.location?.requested), caps.map((x) => x.query));
     for (const link of c.organic) {
       const host = hostOf(link?.url); if (!host) continue;
       if (directoryOf(host)) { const town = townOf(c.location?.requested); if (!town || elsewhere(link.url, town)) continue; /* a search that names no town shows articles and firms of anywhere */ const name = nameInDirectoryLink(link, t); if (name) add(name, t, c, link, null); continue; }

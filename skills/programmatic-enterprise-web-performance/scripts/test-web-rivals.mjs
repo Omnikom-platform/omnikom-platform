@@ -94,6 +94,10 @@ try {
     const s = stand(), r = await go(c, s), soot = cand(c).find((x) => /sootking/i.test(x.name));
     check("a firm's own site counts when its title says name, trade and town, though its address says no trade", soot?.name === "Sootking Chimney Sweep" && soot.domain === "sootking.example" && s.asked.length === 0, JSON.stringify([cand(c), s.asked]));
     const w = J(path.join(c.rdir, "web-rivals.json"))?.showing;
+    { const n = fixture("named", [], { biz }), page = L("quill river chimney fireplace co", "https://www.thumbtack.com/nc/quillford/chimney/quill-river-chimney-fireplace-co/service/42212898"), at = (i, organic) => W(path.join(n.pewp, "captures", "web", (i ? i : "q") + ".json"), { query: queries[i], engine: "web", capturedAt: "2026-12-23T09:00:00Z", location: { requested: "Quillford, NC" }, organic });
+      at(0, [page]); at(1, [L("www.thumbtack.com", page.url)]); at(2, [SOOT]); await go(n, stand());
+      const sh = J(path.join(n.rdir, "web-rivals.json"))?.showing;
+      check("a firm only directories name is counted over their pages too, and its name has capitals", JSON.stringify(sh?.named) === JSON.stringify([{ name: "Quill River Chimney Fireplace Co", directories: ["thumbtack.com"], searches: 2 }]) && sh.firms.length === 1, JSON.stringify(sh)); }
     check("who comes up is counted: searches, town searches, own site, listing, each firm's own site; directories apart", JSON.stringify(w && [w.searches, w.townSearches, w.ownSite, w.listing, w.googleListing, w.firms, w.directoriesOnly]) === JSON.stringify([4, 3, 0, 2, 2, [{ name: "Sootking Chimney Sweep", domain: "sootking.example", searches: 2 }], 1]) && r.showing?.source === "Claude's web search", JSON.stringify(w));
     const h = fixture("hotel", [L("Four Seasons Hotel Quillford NC", "https://fourseasons.example/quillford"), L("Four Seasons Plumbing", "https://angi.com/companylist/us/nc/quillford/four-seasons-plumbing-reviews-1.htm")]); await go(h, stand());
     check("a namesake of another trade stays out", cand(h).length === 1 && cand(h)[0].domain === null, JSON.stringify(cand(h))); }
