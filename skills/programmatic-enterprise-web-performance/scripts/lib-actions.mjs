@@ -80,6 +80,7 @@ export function actionsOf({ report, site, signed, google = null, fixes = [], cau
   else if (robots) dropped.push("ai-robots");
 
   // two spellings of the address on his own pages (local/<day>/nap.json)
+  if (spellings?.length > 1) dropped.push("address");   // one finding, one row
   if (spellings?.length > 1) add({ id: "one-address", do: "Write your address the same way on every page", why: 'It stands as "' + spellings[0].said + '" and as "' + spellings[1].said + '"', page: spellings.flatMap((x) => x.pages || []).join(" "), fact: "local/<day>/nap.json#site.addresses" });
 
   // one finding, one action: "Add" where nothing stands, with the number of pages that lack it, and how many were read

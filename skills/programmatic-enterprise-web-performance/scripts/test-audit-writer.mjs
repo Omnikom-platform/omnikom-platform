@@ -653,7 +653,7 @@ await run("case P1: a plan of nine rows is written and printed, each row with th
   const rows = [...table.matchAll(/<tr(?: class="first")?>\s*<td>(\d+)<\/td>([\s\S]*?)<\/tr>/g)];
   if (rows.length !== 9) bad.push("rows " + rows.length);
   // the page that holds each section's own words
-  const pageOf = (words) => Number((c.html.split(/(?=<section )/).find((p) => p.includes(words) && !p.includes('<table class="plan">') && !p.includes('class="cover"') && !p.includes('class="back"')) || "").match(/id="p(\d+)"/)?.[1]);
+  const pageOf = (words) => Number((c.html.split(/(?=<section )/).find((p) => p.includes(words) && !p.includes('id="p2"') /* page 2 names every part with its page */ && !p.includes('<table class="plan">') && !p.includes('class="cover"') && !p.includes('class="back"')) || "").match(/id="p(\d+)"/)?.[1]);
   const at = { demand: pageOf("What buyers search for"), assistants: pageOf("What AI assistants say"), local: pageOf("How you are seen on the map"), rivals: pageOf("What your rivals do") };
   rows.forEach((x, i) => { const cells = [...x[2].matchAll(/<td>([\s\S]*?)<\/td>/g)].map((z) => z[1].trim()); if (Number(cells[cells.length - 1]) !== at[NINE[i][1]]) bad.push("row " + (i + 1) + " says page " + cells[cells.length - 1] + ", its section is on " + at[NINE[i][1]]); });
   return [bad.length === 0, bad.join(" | ")];

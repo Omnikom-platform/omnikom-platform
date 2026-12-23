@@ -100,6 +100,6 @@ console.log(failed ? failed + " FAILED" : "ALL PASS");
   const d = L.actionsOf({ report: r, site: { business: { services: [] }, pages: [sp("yearly roof capacity"), sp("roof repair or replace")] }, signed: true, fixes: FIXES, typed, spellings: [{ said: "1 Mill Road", pages: ["/"] }, { said: "1 N Mill Road", pages: ["/x/"] }], opportunities: { opportunities: [{ domain: "giant.example", type: "unclassified", competitors: ["a", "b", "c"] }] } }).actions, by = (id) => d.find((x) => x.id === id);
   ok("the words people type and no page says stand first, the most typed first, with its own count", () => d[0].id === "typed-words" && d[0].do === 'Say on your pages what people type: "roof mender" and "tin liner"' && d[0].why === 'They stand on none of the 6 pages we read; "roof mender" was typed about 13,000 times in 90 days on Bing in the US');
   ok("a search counted 0 gets no new page", () => by("new-searches").do.includes("roof repair or replace") && !by("new-searches").do.includes("capacity"));
-  ok("two spellings of the address are one action", () => /1 Mill Road.*1 N Mill Road/.test(by("one-address").why));
+  ok("two spellings of the address are one action", () => /1 Mill Road.*1 N Mill Road/.test(by("one-address").why) && !by("address"));
   ok("a site nobody classified is never named as one to ask", () => by("links").do === "Get other websites to link to yours"); }
 process.exit(failed ? 1 : 0);
