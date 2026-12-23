@@ -134,6 +134,10 @@ try {
     const rows = R.bySearches?.([claudeRow("Zed", "zed.example"), claudeRow("Geeks", "www.geeks.example"), claudeRow("Call House", "callhouse.example")], web);
     check("each candidate carries its number, most first, 0 last; with no count on file nothing changes", JSON.stringify(rows?.map((x) => [x.name, x.searches, x.searchesOf])) === JSON.stringify([["Call House", 3, 3], ["Geeks", 2, 3], ["Zed", 0, 3]]) && JSON.stringify(R.bySearches?.([claudeRow("Zed", "zed.example")], null)) === JSON.stringify([claudeRow("Zed", "zed.example")]), JSON.stringify(rows)); }
 
+  { // ENGINE, 23 December: a photo firm, a website maker and a CRM stood as rivals of a firm that sells booked appointments: the same customer, not the same thing
+    const a = R.parseAnswer(JSON.stringify({ rows: [{ ...claudeRow("Call House", "callhouse.example"), sells: "outsourced calling that books appointments", sameThing: "yes" }, { ...claudeRow("Photo Works", "photo.example"), sells: "property photos", sameThing: "no" }, { ...claudeRow("Big List", "biglist.example"), kind: "marketplace", sells: "leads", sameThing: "no" }, claudeRow("Old Answer", "old.example")] }), BIZ);
+    check("a firm that sells something else to the same customer is left out by name, with what it sells; a marketplace stays for its own list", a.rows?.map((x) => x.name).join() === "Call House,Big List,Old Answer" && a.left[0]?.name === "Photo Works" && /sells property photos: the same customer, not the same thing/.test(a.left[0].why), JSON.stringify(a)); }
+
   { const words = ["Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper", "Larch"];
     const ctx = fixture("b", words.map((w) => L(w + " Plumbing LLC", "https://angi.com/companylist/us/nc/quillford/" + w.toLowerCase() + "-plumbing-llc-reviews-1.htm"))), s = stand(), r = await go(ctx, s);
     check("at most 8 second asks: the ninth name is not asked and not said to have no site", s.asked.length === 8 && !s.asked.some((q) => /^(juniper|larch)/i.test(q)) && cand(ctx).length === 8 && r.leftOut?.length === 2, JSON.stringify([s.asked.length, r.leftOut, r.error])); }
