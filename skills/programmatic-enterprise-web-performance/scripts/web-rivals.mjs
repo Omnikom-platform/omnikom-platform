@@ -107,6 +107,12 @@ function tidy(name, town) {
 
 // Who came up in the held searches, counted (the report's own words come from here). Never a place on Google: the list holds no place.
 // ownSite counts all searches; listing, googleListing, firms (own site), named (a directory's page of that firm) and directoriesOnly count the searches that named a town.
+// each site that is no directory, search engine or social network, in how many of ALL searches it came up (a business with no town has only this)
+function sitesOf(caps, own) {
+  const n = new Map();
+  for (const c of caps) for (const d of new Set(c.organic.map((l) => ({ h: hostOf(l?.url), d: domainOf(l?.url || "") })).filter((x) => x.h && x.d && x.d !== own && !directoryOf(x.h) && !NOT_OWN_SITE.test(x.d) && !/(^|\.)reddit\.com$/.test(x.h)).map((x) => x.d))) n.set(d, (n.get(d) || 0) + 1);
+  return [...n].map(([domain, searches]) => ({ domain, searches })).sort((a, b) => b.searches - a.searches || a.domain.localeCompare(b.domain));
+}
 export function showingOf(caps, business, names) {
   const own = domainOf(business.domain || "") || null, me = coreName(business.name), local = caps.filter((c) => townOf(c.location?.requested));
   const has = (c, test) => c.organic.some((l) => hostOf(l?.url) && test(l, hostOf(l.url))), count = (list, test) => list.filter((c) => has(c, test)).length;
@@ -115,7 +121,15 @@ export function showingOf(caps, business, names) {
     listing: count(local, (l, h) => directoryOf(h) && says(l)), googleListing: count(local, (l, h) => /(^|\.)google\./.test(h) && says(l)),
     firms: names.filter((f) => f.domain).map((f) => ({ name: f.name, domain: f.domain, searches: count(local, (l) => domainOf(l.url) === f.domain) })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
     named: names.filter((f) => !f.domain).map((f) => ({ name: f.name, directories: f.directories, searches: local.filter((c) => { const town = townOf(c.location.requested), t = talk(c.query, town); return has(c, (l, h) => directoryOf(h) && !elsewhere(l.url, town) && coreName(nameInDirectoryLink(l, t) || "") === coreName(f.name)); }).length })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
+    sites: sitesOf(caps, own),
     directoriesOnly: local.filter((c) => c.organic.length && c.organic.every((l) => directoryOf(hostOf(l?.url)))).length };
+}
+
+// The approved rivals' numbers from "showing" (also 0), and the sites in 3 searches or more that nobody approved: a person or the judge says what they are.
+export function rivalsShowing(showing, approved) {
+  const at = new Map((showing?.sites || []).map((s) => [s.domain, s.searches])), rivals = (approved || []).filter((r) => r.domain).map((r) => ({ name: r.name, domain: r.domain, searches: at.get(domainOf("https://" + String(r.domain).replace(/^https?:\/\//, ""))) || 0 }));
+  const known = new Set(rivals.map((r) => domainOf("https://" + String(r.domain).replace(/^https?:\/\//, ""))));
+  return { rivals, toJudge: (showing?.sites || []).filter((s) => s.searches >= 3 && !known.has(s.domain)) };
 }
 
 // every name the searches' links hold -> one entry each; the client's own is never one
@@ -188,7 +202,9 @@ export async function run(ctx, { now = Date.now(), run: command } = {}) {
     const others = (old || []).filter((r) => r.foundBy !== "web search");
     if (rows.length || others.length !== (old || []).length) W(file, { ...(doc && !Array.isArray(doc) ? doc : { by: "web-search", at: iso() }), rows: addUp(others, rows) });
   }
-  return done({ showing: showingOf(caps, business, names), asked: ask.length, rows, leftOut: [...left].map((f) => f.name), directories, why });
+  const showing = showingOf(caps, business, names), signed = J(path.join(ctx.pewp, "approved", "competitors.json"), null);
+  if (Array.isArray(signed?.rows)) showing.approved = rivalsShowing(showing, signed.rows);   // only on a later run: the rivals are signed after this step
+  return done({ showing, asked: ask.length, rows, leftOut: [...left].map((f) => f.name), directories, why });
 }
 
 await runCli(import.meta.url, "node web-rivals.mjs <url> [--cwd DIR]", [], async (a) => {

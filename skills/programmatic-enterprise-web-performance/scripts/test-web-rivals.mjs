@@ -114,6 +114,14 @@ try {
     await go(c, stand()); const nm = J(path.join(c.rdir, "web-rivals.json"))?.showing.named;
     check("a listing number at the end of a title is no part of the name, and a directory's mirror is that directory", JSON.stringify(nm?.map((x) => [x.name, x.directories, x.searches])) === JSON.stringify([["Quillford Chimney & Fireplace", ["mapquest.com"], 2]]), JSON.stringify(nm)); }
 
+  { // omnikom.io, 23 December: a business that sells everywhere had no "who comes up", because only searches with a town were counted
+    const c = fixture("nation", [], { biz: { name: "Alder Leads", domain: "alderleads.example" }, requested: null }), put = (i, hosts) => W(path.join(c.pewp, "captures", "web", (i ? i : "q") + ".json"), { query: "lead calling service " + i, engine: "web", capturedAt: "2026-12-23T09:00:00Z", location: { requested: "United States" }, organic: hosts.map((h) => L(h, "https://" + h + "/x")) });
+    put(0, ["callhouse.example", "www.callhouse.example", "yelp.com", "one.example"]); put(1, ["callhouse.example", "alderleads.example"]); put(2, ["callhouse.example", "reddit.com", "google.com"]);
+    W(path.join(c.pewp, "approved", "competitors.json"), { rows: [{ name: "Call House", domain: "callhouse.example" }, { name: "Zed", domain: "www.zed.example" }, { name: "No site", domain: null }] });
+    await go(c, stand()); const w = J(path.join(c.rdir, "web-rivals.json"))?.showing;
+    check("no town: every site that is no directory is counted over all searches, once per search, the client apart", JSON.stringify(w?.sites) === JSON.stringify([{ domain: "callhouse.example", searches: 3 }, { domain: "one.example", searches: 1 }]) && w.ownSite === 1, JSON.stringify(w));
+    check("an approved rival has its number, also 0; a site in 3 or more that nobody approved is to be judged", JSON.stringify(V.rivalsShowing?.(w, [{ name: "Call House", domain: "callhouse.example" }, { name: "Zed", domain: "www.zed.example" }, { name: "No site", domain: null }])) === JSON.stringify({ rivals: [{ name: "Call House", domain: "callhouse.example", searches: 3 }, { name: "Zed", domain: "www.zed.example", searches: 0 }], toJudge: [] }) && V.rivalsShowing?.(w, []).toJudge[0]?.domain === "callhouse.example" && w.approved?.rivals.length === 2, JSON.stringify(w)); }
+
 
   { const words = ["Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper", "Larch"];
     const ctx = fixture("b", words.map((w) => L(w + " Plumbing LLC", "https://angi.com/companylist/us/nc/quillford/" + w.toLowerCase() + "-plumbing-llc-reviews-1.htm"))), s = stand(), r = await go(ctx, s);
