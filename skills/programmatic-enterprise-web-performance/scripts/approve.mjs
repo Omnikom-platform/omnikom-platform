@@ -61,7 +61,8 @@ export function readLock(pewp) { return jr(path.join(approvedDir(pewp), "lock.js
 
 // HEAD's rule A (CHAIN-8): publishing live and anything sent to a client refuse a DRAFT signature (sign-by-rule.mjs writes lock[kind].draft); the run, a preview and a PDF for
 // us go on with one. signedByPerson is the one test; draftRefusal is the sentence a live door prints (null = no draft stands).
-export function signedByPerson(lock, kind) { const e = lock?.[kind]; return !!e && !e.draft; }
+// approve.mjs signs first and sign-by-rule.mjs writes .draft after it: a crash between the two leaves only the signer's words, so they count too.
+export function signedByPerson(lock, kind) { const e = lock?.[kind]; return !!e && !e.draft && !/\bdraft by rule\b/i.test(String(e.approvedBy ?? "")); }
 export function draftRefusal(pewp) {
   const lock = readLock(pewp), drafts = Object.keys(lock || {}).filter((k) => lock[k] && typeof lock[k] === "object" && !signedByPerson(lock, k));
   if (!drafts.length) return null;

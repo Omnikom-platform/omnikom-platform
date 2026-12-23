@@ -116,7 +116,7 @@ await kase(3, 'without CLOUDFLARE_API_TOKEN nothing is uploaded', () => {
 await kase(4, 'a signed folder that fails its stage check is refused, nothing deployed', () => {
   const t = copy(D, 't4', (d) => fs.writeFileSync(path.join(d, 'about', 'index.html'), read(d, 'about', 'index.html').replace(/<div class="omk-draft"[^]*?<\/div>/, '')));
   refused(deploy([t, '--clean', clean, '--mode', 'draft', '--to', 'preview', '--project', 'demo-site-preview']), 'a draft without its bar');
-  const r = deploy([D, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--project', 'demo-site']);
+  const r = deploy([D, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--no-research', '--project', 'demo-site']);
   refused(r, 'a draft deployed as live');
   assert.ok(r.err.includes('fails the live check'), `the refusal is not the live check's: ${r.err.slice(0, 300)}`);
 });
@@ -177,17 +177,31 @@ await kase(11, '--to production without --i-mean-production is refused first, be
 });
 // 10
 await kase(10, 'live: the live line is filled; a stage whose line is already filled is refused before the upload', () => {
-  const r = deploy([L, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--project', 'demo-site']);
+  const r = deploy([L, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--no-research', '--project', 'demo-site']);
   assert.equal(r.code, 0, `exit ${r.code}: ${r.err.slice(0, 300)}`);
   assert.equal(r.calls.length, 1);
   assert.deepStrictEqual(regLine('live').map((c) => [c[7], c[8]]), [['demo-site', 'ab12cd34']]);
   refused(deploy(sealedArgs(S)), 'the sealed-draft line is already filled');
 });
 // 12 (round 2)
+await kase('11b', 'production asks for the research folder: a plan signed by rule as a draft, no lock, or no answer at all is refused before the upload; a draft beside the build is found with --no-research too', () => {
+  const lockOf = (name, lock) => { const p = path.join(TMP, name, '.pewp'); fs.mkdirSync(path.join(p, 'approved'), { recursive: true }); if (lock) fs.writeFileSync(path.join(p, 'approved', 'lock.json'), JSON.stringify(lock)); return p; };
+  const person = { approvedBy: 'A Person', files: {} }, draft = { approvedBy: 'a rule', draft: 'by rule 2026-12-23', files: {} };
+  const D1 = lockOf('w-draft', { targets: person, plan: draft }), NONE = lockOf('w-none', null), HALF = lockOf('w-half', { targets: person });
+  const inside = path.join(TMP, 'w-draft', 'signed'); fs.cpSync(L, inside, { recursive: true });
+  const go = (folder, extra) => { let runs = 0; const errs = []; const code = tool.deploy([folder, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', ...extra, '--project', 'demo-site', '--register', REG], { env: { CLOUDFLARE_API_TOKEN: 'x' }, run: () => { runs++; throw new Error('uploaded'); }, probe: () => ({ status: 0, stdout: '', stderr: '' }), out: () => {}, err: (s) => errs.push(s) }); return { code, runs, text: errs.join(' ') }; };
+  for (const [why, folder, extra, re] of [['no answer', L, [], /REFUSED: a production upload needs --pewp/], ['a draft plan', L, ['--pewp', D1], /REFUSED: signed by rule as a draft; a person signs first/], ['no lock', L, ['--pewp', NONE], /REFUSED: .*not both signed/], ['no plan signed', L, ['--pewp', HALF], /REFUSED: .*not both signed/], ['a draft beside the build', inside, ['--no-research'], /REFUSED: signed by rule as a draft/]]) {
+    const r = go(folder, extra);
+    assert.equal(r.runs, 0, `${why}: it uploaded`); assert.equal(r.code, 1, why); assert.match(r.text, re, why);
+  }
+  const ok = go(L, ['--pewp', lockOf('w-signed', { targets: person, plan: person })]);
+  assert.doesNotMatch(ok.text, /signed by rule|not both signed|needs --pewp/, 'a plan a person signed passes the wall');
+});
+
 await kase(12, 'live: a passing --mode live --to production --i-mean-production run calls run once with the project and fills the newest live line', () => {
   const L2 = path.join(TMP, 'live2');
   cli('sign-site.mjs', ['--live', clean, '--out', L2, '--site', 'demo-site', '--client', 'Demo Client', '--date', today, '--host', 'demo-site.com']);
-  const r = deploy([L2, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--project', 'demo-site-live']);
+  const r = deploy([L2, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--no-research', '--project', 'demo-site-live']);
   assert.equal(r.code, 0, `exit ${r.code}: ${r.err.slice(0, 300)}`);
   assert.equal(r.calls.length, 1, `run was called ${r.calls.length} times`);
   assert.equal(r.calls[0].project, 'demo-site-live');
@@ -199,7 +213,7 @@ const TOKEN_LINE = 'REFUSED: the token was refused for project demo-site; the ke
 const liveArgv = (name) => {
   const d = path.join(TMP, name);
   cli('sign-site.mjs', ['--live', clean, '--out', d, '--site', 'demo-site', '--client', 'Demo Client', '--date', today, '--host', 'demo-site.com']);
-  return [d, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--project', 'demo-site'];
+  return [d, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--no-research', '--project', 'demo-site'];
 };
 // the REAL line project-api prints over a fake fetch that answers `status` with `errors` (an account set by name unless env says otherwise)
 const realLine = async (status, errors, env = { CLOUDFLARE_API_TOKEN: TOKEN, CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef' }) => {
@@ -257,7 +271,7 @@ await kase('D3', 'the project is read first and the upload follows; a local refu
     ['a usage error', [D, '--clean', clean, '--mode', 'nope', '--to', 'preview', '--project', 'demo-site'], ENV],
     ['a missing register', argv, { CLOUDFLARE_API_TOKEN: TOKEN }],
     ['a missing --i-mean-production', argv.filter((a) => a !== '--i-mean-production'), ENV],
-    ['a failed stage check', [D, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--project', 'demo-site'], ENV],
+    ['a failed stage check', [D, '--clean', clean, '--mode', 'live', '--to', 'production', '--i-mean-production', '--no-research', '--project', 'demo-site'], ENV],
   ];
   for (const [what, a, env] of bad) {
     const r = deploy(a, env);

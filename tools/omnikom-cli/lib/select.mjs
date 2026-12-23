@@ -74,6 +74,7 @@ export const STEPS = [
   S('site sign tests', 'tools/site-sign/sign-site.test.mjs'),
   S('site seal tests', 'tools/site-sign/seal-site.test.mjs'),
   S('site deploy tests', 'tools/site-sign/deploy-signed.test.mjs'),
+  S('publish draft wall', 'tools/omnikom-cli/test/publish-draft.mjs'),
   S('site project tests', 'tools/site-sign/project-api.test.mjs'),
   S('process guard tests', 'tools/proc-guard/test/run.mjs'),
   // PROVEN-LOCK: a proven function, its proof test or a row of proven/PROVEN.json changes only with a PROVEN-CHANGE line in a commit message of the range (always: a change anywhere can hit a proven function)

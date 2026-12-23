@@ -33,6 +33,11 @@ function publishRun(ctx) {
     versions = String(f.versions).split(',').map(Number);
     if (versions.length !== rows.length || !versions.every(n => Number.isInteger(n) && n >= 1)) throw new Usage('--versions needs one whole number per row');
   }
+  // HEAD's rule A: a site built from a plan signed by rule as a draft is not published (contracts/from-plan.mjs marks its contract)
+  const c = ctx.sql().rows(`select c.contract->'site'->'generatedFrom'->>'draft' as draft from site_contracts c join sites s on s.workspace_id = c.workspace_id where s.id = ${uuidLit(site.id)} and c.active`);
+  if (!c.ok) return fromSql(c, { as: id.name });
+  const draft = c.rows[0] && c.rows[0].draft;
+  if (draft) return result(false, 'S-DRAFT-PLAN', { as: id.name, error: `signed by rule as a draft; a person signs first: ${draft} (approve.mjs <target> targets, then plan, --by "<owner>"), then make the contract again and seed it` });
   const rowsSql = `array[${rows.map(uuidLit).join(',')}]`;
   const versionsSql = versions ? `array[${versions.join(',')}]::int[]`
     : `array(select (select max(n) from content_versions v where v.row_id = x.r) from unnest(${rowsSql}) with ordinality x(r, i) order by i)`;

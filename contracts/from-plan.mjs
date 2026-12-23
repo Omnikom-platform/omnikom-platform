@@ -36,7 +36,7 @@ function defaultSections(form) {
   ];
 }
 
-export function generate({ sitemap, business, existing, entities, planDir, note = () => {} }) {
+export function generate({ sitemap, business, existing, entities, planDir, note = () => {}, draft = null }) {
   const E = entities;
   const collections = {};
   for (const [id, d] of Object.entries(E.collections || {})) {
@@ -147,7 +147,7 @@ export function generate({ sitemap, business, existing, entities, planDir, note 
     core: CORE.coreVersion,
     site: {
       workspace: E.workspace, industry: business && (business.industry && business.industry !== 'general' ? business.industry : business.kind),   // general is a rules file, never a trade
-      generatedFrom: { plan: planDir, sitemapSha256: hash, planGeneratedAt: sitemap.generatedAt, entities: E.source || 'entities.json' },
+      generatedFrom: { plan: planDir, sitemapSha256: hash, planGeneratedAt: sitemap.generatedAt, entities: E.source || 'entities.json', ...(draft ? { draft } : {}) },
     },
     collections, pageTypes, pages, forms, placements,
     ...(E.crm ? { crm: E.crm } : {}),   // work order 20: the industry's lead type and status lists
@@ -198,7 +198,11 @@ if (isMain(import.meta.url)) {
   const entities = withCrm(read(o.entities), o.entities);
   const eerr = validateEntities(entities, sitemap);
   if (eerr.length) { for (const p of eerr) console.error(`${p.code}  ${p.path}  ${p.msg}`); console.error(`INVALID ENTITIES: ${eerr.length} problem(s)`); process.exit(1); }
+  // a plan signed by rule as a draft (lock.json; the same test as signedByPerson in the skill's approve.mjs) marks its contract, and omnikom publish refuses it
+  const lockPath = [o.plan, join(o.plan, '..'), join(o.plan, 'approved')].map(d => join(d, 'lock.json')).find(existsSync), lock = lockPath ? read(lockPath) : {};
+  const draft = ['targets', 'plan'].filter(k => lock[k] && (lock[k].draft || /\bdraft by rule\b/i.test(String(lock[k].approvedBy ?? '')))).join(', ') || null;
   const contract = generate({
+    draft,
     sitemap, business: bizPath && read(bizPath), existing: existsSync(exPath) ? read(exPath) : null,
     entities, planDir: o.plan.replace(/\\/g, '/'), note: (l) => console.log(l),
   });

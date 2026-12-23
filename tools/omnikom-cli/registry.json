@@ -176,13 +176,15 @@
     "site deploy": {
       "script": "tools/site-sign/deploy-signed.mjs", "test": "tools/site-sign/deploy-signed.test.mjs",
       "summary": "Upload a signed or sealed build to its Pages project after its checks; fill its register line",
-      "usage": "omnikom site deploy <folder> --clean <clean> --mode draft|sealed|live|handover --to preview|production [--i-mean-production] --project <pages project> [--in <signed draft>] [--functions <lead.js>] [--register <file>]",
+      "usage": "omnikom site deploy <folder> --clean <clean> --mode draft|sealed|live|handover --to preview|production [--i-mean-production (--pewp <research folder> | --no-research)] --project <pages project> [--in <signed draft>] [--functions <lead.js>] [--register <file>]",
       "args": "<folder>: the signed folder, or with --mode sealed the sealed one; folders are absolute paths; reads the project with the token before any upload (CLOUDFLARE_API_TOKEN, and CLOUDFLARE_ACCOUNT_ID when the token sees more than one account)",
       "flags": {
         "clean": { "value": true, "help": "the clean build it was signed from" },
         "mode": { "value": true, "help": "draft, sealed, live or handover (live and handover: the owner's go only)" },
         "to": { "value": true, "help": "required, no default: preview for draft and sealed, production for live and handover" },
         "i-mean-production": { "value": false, "help": "required with --to production: the owner's go for a live or handover upload" },
+        "pewp": { "value": true, "help": "with --to production: the client's .pewp research folder; refused while its targets or plan are a draft signed by rule" },
+        "no-research": { "value": false, "help": "with --to production: the site was made without a research folder" },
         "project": { "value": true, "help": "the Cloudflare Pages project" },
         "in": { "value": true, "help": "with --mode sealed: the signed draft it was sealed from" },
         "functions": { "value": true, "help": "a lead form function, deployed as functions/api/lead.js" },

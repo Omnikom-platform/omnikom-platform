@@ -82,6 +82,8 @@ project and deployment cells are still `-`; with no such line it refuses before 
   check of the sealed folder against the signed draft and sign-site's draft check of the signed draft against the clean build
   must both pass; the functions folder is `<sealed>-functions` and holds exactly `omk-key.js`.
 - `draft` and `sealed` take only `--to preview`, `live` and `handover` only `--to production`; anything else is exit 2.
+- `--to production` also needs `--pewp <research folder>` (refused while a person has not signed its targets and plan) or
+  `--no-research` for a site made without one.
 - `--to production` also needs the switch `--i-mean-production` (live and handover deploys are the owner's go only); without it
   the deploy is refused first, before the register, the token, any check or the upload.
 - the register is `--register <file>` or `SIGN_SITE_REGISTER`; it needs `CLOUDFLARE_API_TOKEN` (read by name, never printed; and `CLOUDFLARE_ACCOUNT_ID` when the token sees more than one account) and reads the project first: a refused token is one line, the key file loaded may be the wrong one; the last line says how many seconds the upload took;

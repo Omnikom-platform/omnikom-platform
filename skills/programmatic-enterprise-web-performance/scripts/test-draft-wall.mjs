@@ -31,6 +31,10 @@ function signed(draftKinds) {
 const WALL = /signed by rule as a draft; a person signs first: node scripts\/approve\.mjs --pewp "[^"]+" targets --by "<owner>"/;
 const gate = (f, ...more) => run('gate.mjs', [f.pewp, path.join(FIX, 'site-clean'), '--out', path.join(f.root, 'out'), '--only', 'GT-001', ...more]);
 
+test('W5: the moment between approve.mjs signing and sign-by-rule.mjs writing .draft (a crash there): the signer\'s own words already make it a draft', () => {
+  assert.equal(A.signedByPerson({ plan: { approvedBy: 'head of operations, draft by rule of 2026-12-23' } }, 'plan'), false);
+});
+
 test('W1: signedByPerson is true only for an entry without .draft', () => {
   assert.equal(A.signedByPerson({ targets: { approvedBy: 'A Person' } }, 'targets'), true);
   assert.equal(A.signedByPerson({ targets: { draft: 'by rule 2026-12-23' } }, 'targets'), false);

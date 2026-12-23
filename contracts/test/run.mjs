@@ -619,6 +619,17 @@ check('public data: internal fields never reach the site', !('order' in publicDa
     const bo = (b.stderr || '') + (b.stdout || '');
     return bo.includes('E-PAGE-CLUSTER') && bo.includes('INVALID ENTITIES') ? true : 'no validateEntities reason: ' + (b.stderr || '').slice(0, 160);
   });
+  t('from-plan: a plan signed by rule as a draft marks its contract, one a person signed does not', () => {
+    need();
+    const d = mkdtempSync(resolve(tmpdir(), 'efp-draft-')); mkdirSync(resolve(d, 'plan'));
+    writeFileSync(resolve(d, 'plan/sitemap.json'), JSON.stringify(SM));
+    const sp = (f, a) => spawnSync('node', [f, ...a], { encoding: 'utf8', timeout: 60000 });
+    sp(EFPF, ['--plan', resolve(d, 'plan'), '--pack', 'local-generic', '--workspace', 'test-l5']);
+    const mark = (lock, plan = d) => { writeFileSync(resolve(d, 'lock.json'), JSON.stringify(lock)); const g = sp(FROM, ['--plan', plan, '--entities', resolve(d, 'plan/entities.json'), '--out', resolve(d, 'c.json')]); if (g.status !== 0) throw new Error('from-plan exit ' + g.status + ' ' + (g.stdout + g.stderr).slice(-160)); return JSON.parse(readFileSync(resolve(d, 'c.json'), 'utf8')).site.generatedFrom.draft; };
+    const person = { approvedBy: 'A Person' };
+    const got = [mark({ targets: person, plan: { approvedBy: 'x', draft: 'by rule 2026-12-23' } }), mark({ targets: { approvedBy: 'x, draft by rule of 2026-12-23' }, plan: person }), mark({ targets: person, plan: { draft: 'by rule' } }, resolve(d, 'plan')), mark({ targets: person, plan: person })];
+    return JSON.stringify(got) === JSON.stringify(['plan', 'targets', 'plan', undefined]) ? true : JSON.stringify(got);
+  });
 }
 
 
