@@ -35,5 +35,18 @@ test("the signed plan's file carries the time of the signature (Windows keeps th
 test("rivals runs again when the web search found names after its list was made", () => {
   const p = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "pipeline.json"), "utf8")).steps.find((s) => s.id === "rivals");
   assert.deepEqual(p.staleOn, ["{pewp}/research/web-rivals.json"]);
+
   assert.ok(p.after.includes("web-rivals"));
+});
+test("a held step runs again when its own program or what it reads is newer: nobody deletes a file for that (Rock City's fourth pass printed the old text)", async () => {
+  const { inputNewer, evidenceState } = await import("./lib-pipeline.mjs");
+  const steps = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "pipeline.json"), "utf8")).steps, w = steps.find((s) => s.id === "audit-writer");
+  for (const f of ["{skill}/scripts/audit-writer.mjs", "{pewp}/research/web-rivals.json", "{pewp}/research/bing.json", "{pewp}/report.json"]) assert.ok(w.staleOn.includes(f), f);
+  for (const id of ["web-rivals", "research", "local", "report-live", "client-copy"]) assert.ok(steps.find((s) => s.id === id).staleOn.some((f) => f.startsWith("{skill}/scripts/")), id);
+  const at = new Map(), T = 1.7e12, io = { existsSync: (p) => at.has(p), statSync: (p) => { if (!at.has(p)) { const e = new Error("ENOENT"); e.code = "ENOENT"; throw e; } return { mtimeMs: at.get(p), size: 9, isFile: () => true, isDirectory: () => false }; }, readdirSync: () => [], readFileSync: () => "{}" };
+  const vars = { pewp: "/r/.pewp", skill: "/s" }, files = [{ path: "/r/.pewp/writer.json", out: true, glob: "g", mtimeMs: T }];
+  at.set("/s/scripts/audit-writer.mjs", T - 60000);
+  assert.equal(inputNewer(w, vars, files, { io }), null);
+  at.set("/s/scripts/audit-writer.mjs", T + 60000);
+  assert.match(String(inputNewer(w, vars, files, { io })?.input), /audit-writer\.mjs$/);
 });
