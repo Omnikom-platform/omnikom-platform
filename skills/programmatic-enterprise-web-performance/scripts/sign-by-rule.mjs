@@ -252,6 +252,7 @@ function run(a) {
   const who = draft || rule;
   lock[kind].byRule = { ruledBy: who.ruledBy, ruledOn: who.ruledOn, signer: who.signer };
   if (draft) { lock[kind].draft = "by rule " + draft.ruledOn; lock[kind].looked = cut.looked; }
+  try { const t = new Date(); fs.utimesSync(path.join(approvedDir(pewp), spec.dst), t, t); } catch {}   // Windows keeps the old time on a copied file: a run took the signed plan for one of an earlier run
   fs.writeFileSync(path.join(approvedDir(pewp), "lock.json"), JSON.stringify(lock, null, 1) + "\n");
   say("SIGNED BY RULE: " + kind + " (" + who.signer + ", " + (draft ? "DRAFT by rule of " + who.ruledOn + ": " + cut.looked.signed + " signed, " + cut.looked.notSigned.length + " not signed" : "owner's rule of " + who.ruledOn) + ")");
   throw new Done(0);

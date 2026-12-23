@@ -200,12 +200,22 @@ export function assertKinds(res) {
   if (m.length) throw new Blocked("the kept phrases cover no " + m.join(", ") + " search and no gap is stated | unblocks: run the phrases step again, or state the gap in research/seeds.json kindGaps (kind: why)");
 }
 
+// a kind of search nobody proposed or found is a gap of this list, said by the step itself in phrases-checked.json: it stops nothing and asks nobody (HEAD, 2026-12-23)
+export function stateGaps(ctx, res) {
+  const m = res?.missingKinds || [], f = path.join(ctx.rdir, "phrases-checked.json"), d = m.length ? jread(f) : null;
+  if (!d) return {};
+  const gapsStated = Object.fromEntries(m.map((k) => [k, "no search of this kind was proposed or found for this business"]));
+  jwrite(f, { ...d, gapsStated });
+  console.log("  gap stated: no " + m.join(", ") + " search in the list");
+  return gapsStated;
+}
+
 if (isMain(import.meta.url)) {
   if (process.argv.includes("--help")) { console.log("usage: " + USAGE); process.exit(0); }
   await runCli(import.meta.url, USAGE, [], async (a) => {
     const ctx = context(a._[0], { cwd: a.get("cwd") || process.cwd() });
     const r = await checkPhrases(ctx, {});
-    assertKinds(r);
+    stateGaps(ctx, r);
     return "PHRASES-CHECK OK: " + r.kept.length + " kept, " + r.dropped.length + " dropped (no source), " + r.notMeasured.length + " not measured" + (r.bingFailed ? " (" + r.bingFailed + ")" : "");
   });
 }

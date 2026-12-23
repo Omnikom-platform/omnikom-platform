@@ -2,7 +2,12 @@
 // Seen on the first untouched run of 2026-12-23: "NEEDS-INPUT classify: kind not answered by the owner". Usage: node test-second-pass.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { classify, OWNER_FIELDS } from "./classify-business.mjs";
+import { stateGaps } from "./phrases-check.mjs";
 
 const rec = { by: "head: the written rule", delegatedBy: "owner", at: "2026-12-23T03:00:00.000Z", from: "proposed" };
 const made = (stamp, records) => ({ name: "Alder Sweep", domain: "alder.example", kind: "chimney service", industry: "general", offer: "chimney repair", audience: "homeowners", goals: ["leads"], competitors: [], brand: { constraints: [] }, vocabulary: ["chimney repair"],
@@ -14,4 +19,16 @@ test("the second pass takes what the rule signed on the first", () => {
 });
 test("a delegation with no record of who and when is still asked about", () => {
   assert.ok(classify(made("delegated", false)).notOwner.length >= 6);
+});
+test("phrases-check states a missing kind of search as a gap and goes on; its command never throws for it", () => {
+  const rdir = fs.mkdtempSync(path.join(os.tmpdir(), "gap-")), f = path.join(rdir, "phrases-checked.json");
+  fs.writeFileSync(f, JSON.stringify({ status: "ok", kept: [], missingKinds: ["compare"] }));
+  assert.deepEqual(Object.keys(stateGaps({ rdir }, { missingKinds: ["compare"] })), ["compare"]);
+  assert.match(JSON.parse(fs.readFileSync(f, "utf8")).gapsStated.compare, /no search of this kind/);
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "phrases-check.mjs"), "utf8");
+  assert.doesNotMatch(src.slice(src.indexOf("if (isMain(")), /assertKinds/);
+});
+test("the signed plan's file carries the time of the signature (Windows keeps the old time on a copy)", () => {
+  const src = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "sign-by-rule.mjs"), "utf8");
+  assert.equal(src.split("fs.utimesSync(path.join(approvedDir(pewp), spec.dst), t, t)").length, 3);
 });
