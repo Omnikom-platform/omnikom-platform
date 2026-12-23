@@ -211,7 +211,9 @@ let pages = clusters.map((c) => {
 // group that makes no page is listed with its reason (plan/sitemap.json leftOut and merged, plan/summary.md): the plan gates accept a listed group and
 // fail a missing one. Too little data for the first audience stops the plan here, before anything is written.
 const optJson = (f) => { try { return j(path.join(pewp, f)); } catch { return null; } };
-const serp = optJson("research/serp.json"), checked = optJson("research/phrases-checked.json"), records = optJson("plan/programmatic-data.json")?.records || {};
+const serp = optJson("research/serp.json"), checked = optJson("research/phrases-checked.json"), records = { ...(optJson("plan/programmatic-data.json")?.records || {}) };
+// given-facts.json: what a document of the client says, by page, each fact with its source and date (the same shape); it is newer than the pages it corrects
+for (const [at, r] of Object.entries(optJson("given-facts.json")?.records || {})) records[at] = { ...(records[at] || {}), facts: [...(records[at]?.facts || []), ...(r?.facts || [])] };
 // research-lib's demandCaptures (where the run has it) also reads the Google pages taken from outside the area, for demand only
 const results = research.demandCaptures ? research.demandCaptures(serp, business) : serp?.captures || [];
 const signed = new Set((pm?.rows || []).filter((r) => r.fix?.kind === "improve-page").map((r) => normPath(r.fix.target)));
@@ -487,7 +489,7 @@ fs.mkdirSync(path.join(planDir, "briefs"), { recursive: true });
 const writeJson = (f, o) => fs.writeFileSync(path.join(planDir, f), JSON.stringify(o, null, 1) + "\n");
 const pathOfGroup = new Map(pages.filter((x) => x.cluster).map((x) => [x.cluster.id, x.path]));
 const leftOut = [...chosen.leftOut.map(({ intent, ...x }) => x), ...aiClusters.map((c) => ({ id: c.id, phrase: c.primaryQuery, kind: "ai-question", reason: "an AI assistant's question: a page answers it, it is not a page of its own" }))];
-const merged = chosen.merged.map((m) => ({ ...m, intoPath: pathOfGroup.get(m.into) }));
+const merged = chosen.merged.map((m) => ({ ...m, intoPath: m.intoPath ?? pathOfGroup.get(m.into) }));
 // every signed search has its place: a page, the page it went into, or the reason it has none (HEAD, 2026-12-23 8:35 AM: none is dropped silently)
 const searches = targets.clusters.map((c) => { const at = pathOfGroup.get(c.id), m = merged.find((x) => x.id === c.id), l = leftOut.find((x) => x.id === c.id); return { search: c.primaryQuery, page: at || m?.intoPath || null, why: at ? "its page" : m?.intoPath ? m.reason : l?.reason || m?.reason || "NO REASON HELD" }; });
 for (const pg of pages) pg.brief = `plan/briefs/${pg.slug}.md`;
@@ -496,7 +498,7 @@ for (const pg of pages) fs.writeFileSync(path.join(pewp, pg.brief), briefMd(pg) 
 writeJson("sitemap.json", {
   version: 1, business: business.domain, generatedAt: OPTS.today, source: "targets.json", basis,
   summary: { pages: pages.length, clusterPages: pages.filter((x) => x.cluster).length, supportPages: pages.filter((x) => !x.cluster).length, links: links.length, aiQuestionsLeftOut: aiLeftOut, programmaticPages: pages.filter((x) => x.programmatic).length },
-  pages: pages.map((pg) => ({ path: pg.path, slug: pg.slug, cluster: pg.cluster ? pg.cluster.id : null, role: pg.role, kind: pg.kind, parent: pg.parent, children: children(pg), primaryQuery: pg.cluster ? pg.cluster.primaryQuery : null, intent: pg.cluster ? pg.cluster.intent : null, location: pg.cluster?.location || null, title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, schema: pg.schema, programmatic: pg.programmatic, isNew: pg.isNew, wordRange: pg.wordRange, brief: pg.brief, ...(pg.cluster?.secondaryQueries?.length ? { secondaryPhrases: pg.cluster.secondaryQueries } : {}), ...(pg.audienceUnsure ? { audienceUnsure: true } : {}), ...(pg.judged ? { judged: pg.judged } : {}), ...(pg.draft ? { draft: pg.draft } : {}), ...(pg.demand ? { demand: pg.demand } : {}), ...(pg.oldResultsPage ? { oldResultsPage: pg.oldResultsPage } : {}), ...(pg.prompts?.length ? { prompts: pg.prompts.map((r) => r.id) } : {}) })),
+  pages: pages.map((pg) => ({ path: pg.path, slug: pg.slug, cluster: pg.cluster ? pg.cluster.id : null, role: pg.role, kind: pg.kind, parent: pg.parent, children: children(pg), primaryQuery: pg.cluster ? pg.cluster.primaryQuery : null, intent: pg.cluster ? pg.cluster.intent : null, location: pg.cluster?.location || null, title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, ...(pg.ownHeadline ? { ownHeadline: true } : {}), schema: pg.schema, programmatic: pg.programmatic, isNew: pg.isNew, wordRange: pg.wordRange, brief: pg.brief, ...(pg.cluster?.secondaryQueries?.length ? { secondaryPhrases: pg.cluster.secondaryQueries } : {}), ...(pg.audienceUnsure ? { audienceUnsure: true } : {}), ...(pg.judged ? { judged: pg.judged } : {}), ...(pg.draft ? { draft: pg.draft } : {}), ...(pg.demand ? { demand: pg.demand } : {}), ...(pg.oldResultsPage ? { oldResultsPage: pg.oldResultsPage } : {}), ...(pg.prompts?.length ? { prompts: pg.prompts.map((r) => r.id) } : {}) })),
   links, leftOut, merged, unmeasured: chosen.unmeasured, unmatchedAudiences: chosen.unmatched,
 });
 
@@ -602,7 +604,8 @@ try { aiDoc = j(path.join(pewp, "research", "ai-oneshot.json")); } catch { aiDoc
 const aiAdds = planAdds(aiDoc);   // the assistants' own "missing" lines: each one is a page or a fact to add
 const gapLines = [
   ...aiAdds,
-  ...pages.flatMap((pg) => (pg.mustSay || []).map((m) => `the word "${m.word}": typed ${m.times} times in ${m.days} days (${m.engine}, ${m.area}), ${m.today}: it stands in the title, the heading and the text of ${pg.path}`)),
+  ...pages.flatMap((pg) => (pg.mustSay || []).filter((m) => m.times).map((m) => `the word "${m.word}": typed ${m.times} times in ${m.days} days (${m.engine}, ${m.area}), ${m.today}: it stands in the title, the heading and the text of ${pg.path}`)),
+  ...settled.given.filter((g) => !g.on.length).map((g) => `a fact that was given has no place: "${g.text}": ${g.page} is not in the plan, or it is full`), ...settled.given.flatMap((g) => g.lost.map((t) => `a line that a given fact of ${g.page} replaces stands on no page that was read: "${t}"`)),
   `every signed search has its place: ${searches.filter((s) => s.page).length} of ${searches.length} on a page, ${searches.filter((s) => !s.page).length} on none, each with its reason`,
   ...(svcList ? svcMissing.map((s) => `service with no page: ${s}`) : ["services: checked against the page queries only (business.json has no services list)"]),
   ...(kept ? [`${pages.length} pages for ${kept.length} kept phrases`, ...phraseMissing.map((p) => `kept phrase with no page: ${p}`)] : ["phrases: not checked (no phrases-check output)"]),

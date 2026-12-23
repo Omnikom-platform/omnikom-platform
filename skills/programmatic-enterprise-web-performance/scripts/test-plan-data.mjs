@@ -117,6 +117,7 @@ async function scenarios(dir) {
   // a trade with no file of its own: a service of the signed record keeps its page whatever its results page shares (HEAD, 2026-12-23 8:35 AM)
   const four = ["drain sweep elmford ca", "drain cleaning elmford ca", "drain repair elmford ca", "drain repair pipes elmford ca"], serviceOf = (q) => (/cleaning/.test(q) ? "drain cleaning" : /repair elm/.test(q) ? "drain repair" : /sweep/.test(q) ? "" : null);
   const town4 = (o) => run(four.map((q, i) => G("s" + i, q, { priority: 9 - i })), { results: four.map((q) => RES(q, "1", "2", "3", "4", "5", "6")) }, { intents: undefined, ...o }), apart4 = town4({ serviceOf }), one4 = town4({});
+  check("address: a new page's address says the town without the word near; near me stays", L.pageWords("Drain cleaning near Elmford") === "drain cleaning elmford" && L.pageWords("open house near me") === "open house near me", L.pageWords("Drain cleaning near Elmford"));
   check("M15: two services, and the trade itself, stay three pages though their results pages are the same; another search joins the page whose words are nearest", ids(apart4.pages) === "s0,s1,s2" && apart4.merged.length === 1 && apart4.merged[0].id === "s3" && apart4.merged[0].into === "s2" && one4.pages.length === 1, JSON.stringify([ids(apart4.pages), apart4.merged, ids(one4.pages)]));
 
   // ---- rivals (requirement 5) ----
@@ -210,6 +211,7 @@ const MUTANTS = [
   M("results rows with no address count as shared pages", ".map((o) => o.url).filter(Boolean).map(", ".map((o) => o.url).map(", /^M12:/),
   M("a read results page with bare domains is no data", 'phrases.some((p) => ix.results.has(p)) && "results page"', 'd.urls.size > 0 && "results page"', /^U9:/),
   M("a bare domain counts as a shared page", ".map((o) => o.url).filter(Boolean).map(", ".map((o) => o.url || o.domain).filter(Boolean).map(", /^M15:/),
+  M("the address keeps the word near", "(?!me\\b|my\\b|you\\b|an?\\b|the\\b)/", "(?!\\w)/", /^address:/),
   M("two services become one page", "const apart = (h, d) => (d.service ?", "const apart = (h, d) => (false ?", /^M15:/),
   M("the same words merge without any intents", "byWords && a.key", "a.key", /^M13:/),
   M("home and about count for the audience", "!isUtility(d.g) && (", "(", /^B6:/),

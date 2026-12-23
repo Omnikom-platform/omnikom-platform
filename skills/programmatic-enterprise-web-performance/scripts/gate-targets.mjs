@@ -20,7 +20,7 @@ export function run(ctx) {
   if (inp.lock.exists) { for (const p of inp.lock.problems) bad.push(`L-001 lock: ${p}`); for (const s of inp.lock.stale) bad.push(`L-002 lock: ${s}`); }
   if (ctx.strict && !(inp.approved.targets && inp.approved.plan)) bad.push(`L-003 targets and plan are not both approved (approve.mjs targets, then plan-site.mjs, then approve.mjs plan): the launch gate needs signed files`);
   else if (!inp.approved.targets || !inp.approved.plan) warn.push(`WARN not approved yet (${inp.approved.targets ? "plan" : "targets and plan"}): the gate ran on the working files`);
-  const draft = draftRefusal(ctx.pewp); // the launch gate (--strict) is the live door of search-gate, the overhaul gate and the launch ledger
+  const draft = ctx.pewp ? draftRefusal(ctx.pewp) : null; // the launch gate (--strict) is the live door of search-gate, the overhaul gate and the launch ledger
   if (draft) (ctx.strict ? bad : warn).push(ctx.strict ? "L-004 " + draft : "WARN " + draft);
   const vt = validate(ctx.targets), vb = validateBusiness(ctx.business);
   for (const e of [...vt.errors, ...vb.errors]) bad.push(`${e.rule} ${e.path}: ${e.message}`);
@@ -44,7 +44,7 @@ export function run(ctx) {
       const joined = clusters.filter((x) => listed.get(x.id)?.into === c.id); // the groups merged into this page bring their questions
       for (const q of [...new Set([c, ...joined].flatMap((x) => x.questions || []))]) if (!b.questions.some((x) => x.toLowerCase() === q.toLowerCase())) bad.push(`P-005 ${p.path}: brief lacks question "${q}"`);
       // P-006 follows TR-231 (06-growth): the planned title and H1 contain the primary query's head term (or one of the cluster's queries); the meta description is held to the same rule because TGT-004 checks it on the built page. (Was: >= 80% token overlap.)
-      for (const [name, text] of [["title", p.title], ["h1", p.h1], ["meta description", p.metaDescription]]) if (!carriesQuery(text, c, { locale: ctx.locale })) bad.push(`P-006 ${p.path}: planned ${name} does not carry the primary query "${c.primaryQuery}" (head term or one of the cluster's queries)`);
+      for (const [name, text] of [["title", p.title], ["h1", p.ownHeadline ? null : p.h1], ["meta description", p.metaDescription]]) if (text !== null && !carriesQuery(text, c, { locale: ctx.locale })) bad.push(`P-006 ${p.path}: planned ${name} does not carry the primary query "${c.primaryQuery}" (head term or one of the cluster's queries)`);
     }
     if (!b.outline.length) bad.push(`P-007 ${p.path}: brief has no outline`);
     for (const [name, text] of [["title", p.title], ["H1", p.h1]]) {

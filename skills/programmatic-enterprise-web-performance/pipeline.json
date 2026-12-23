@@ -3002,6 +3002,7 @@
     "{pewp}/answers/plan-answers.json",
     "{pewp}/research/phrase-worth.json",
     "{pewp}/research/bing.json",
+    "{pewp}/given-facts.json",
     "{skill}/scripts/lib-plan-site-file.mjs",
     "{skill}/scripts/lib-plan-data.mjs"
    ],

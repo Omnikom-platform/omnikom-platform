@@ -68,7 +68,7 @@
    "role": "home",
    "kind": "home",
    "title": "Chimney Sweep in Springfield, IL | Invented Flues",
-   "h1": "Chimney Sweep in Springfield, IL: Chimney sweeping and repair",
+   "h1": "Chimney Sweep in Springfield, IL",
    "metaDescription": "Invented Flues offers chimney sweeping and repair in Springfield, IL. Invented Flues sweeps and repairs chimneys in Springfield.",
    "search": {
     "phrase": "chimney sweep springfield",
@@ -185,6 +185,7 @@
     }
    ],
    "mustSay": [],
+   "heroLine": "Chimney sweeping and repair",
    "green": false,
    "note": null
   },
@@ -304,6 +305,7 @@
     }
    ],
    "mustSay": [],
+   "heroLine": null,
    "green": false,
    "note": null
   },
@@ -378,6 +380,7 @@
     }
    ],
    "mustSay": [],
+   "heroLine": null,
    "green": false,
    "note": null
   },
@@ -443,6 +446,7 @@
     }
    ],
    "mustSay": [],
+   "heroLine": null,
    "green": false,
    "note": null
   },
@@ -524,6 +528,7 @@
     }
    ],
    "mustSay": [],
+   "heroLine": null,
    "green": false,
    "note": null
   },
@@ -554,6 +559,7 @@
    ],
    "facts": [],
    "mustSay": [],
+   "heroLine": null,
    "green": false,
    "note": null
   }

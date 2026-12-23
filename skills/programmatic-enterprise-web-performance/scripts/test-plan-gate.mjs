@@ -614,7 +614,7 @@ async function suite(scriptsDir, { full }) {
       const ht = J(path.join(hp, "targets.json")); ht.clusters[0].targetPage = "new"; fs.writeFileSync(path.join(hp, "targets.json"), JSON.stringify(ht));
       node("plan-site.mjs", [hp, ...PLAN_FLAGS]);
       const home1 = J(path.join(hp, "plan", "sitemap.json")).pages.find((p) => p.path === "/");
-      check("R: a home page with no cluster is titled with the brand once, and its description does not stutter", home1.title === "Sample Valley Realty" && home1.h1 === "Sample Valley Realty" && !/Sample Valley Realty: Sample Valley Realty/.test(home1.metaDescription) && /^Sample Valley Realty helps/.test(home1.metaDescription), JSON.stringify(home1));
+      check("R: a home page with no cluster is titled with the brand once, and its description does not stutter", home1.title === "Sample Valley Realty | Real Estate Agent in Roseville" && home1.h1 === "Residential real estate sales and purchases in Roseville, CA" && home1.metaDescription === "Sample Valley Realty offers residential real estate sales and purchases in Roseville, CA.", JSON.stringify(home1));
       const hp2 = fresh("home"); cp(hp, hp2); jedit(hp2, "business.json", (b) => { b.offer = "home sales"; });
       node("plan-site.mjs", [hp2, ...PLAN_FLAGS]);
       check("R: a short offer makes a descriptive brand title for a cluster-less home (Brand | Offer)", J(path.join(hp2, "plan", "sitemap.json")).pages.find((p) => p.path === "/").title === "Sample Valley Realty | Home Sales");
@@ -713,7 +713,7 @@ async function suite(scriptsDir, { full }) {
       const fb = spawnSync(process.execPath, [path.join(FIX, "build-fixtures.mjs"), "--out", regen], { encoding: "utf8", timeout: 600_000 });
       // freshness-sites.mjs is a generator (test-freshness), not output; bing-junk/ and competitors/ are copies of real responses and reports
       // (evidence fixtures of the 2026-10-25 overhaul: test-research, test-approve), hand-made, never generated here
-      const HAND_MADE = /^(bing-junk|competitors|serp-html)[\\/]/; // serp-html: reduced real result pages (test-capture, G23)
+      const HAND_MADE = /^(bing-junk|competitors|serp-html|plan-rows)[\\/]/; // serp-html: reduced real result pages (test-capture, G23); plan-rows: test-plan-site-file writes it and keeps it fresh
       const files = walkFiles(FIX).filter((f) => f !== "build-fixtures.mjs" && f !== "freshness-sites.mjs" && !HAND_MADE.test(f));
       const stale = files.filter((f) => !fs.existsSync(path.join(regen, f)) || fs.readFileSync(path.join(regen, f), "utf8") !== fs.readFileSync(path.join(FIX, f), "utf8"));
       check("S: committed fixtures equal what build-fixtures.mjs writes now (none stale)", fb.status === 0 && stale.length === 0 && walkFiles(regen).length === files.length, `${fb.stderr} stale: ${stale.join(", ")}`);

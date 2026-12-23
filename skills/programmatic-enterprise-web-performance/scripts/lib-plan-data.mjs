@@ -24,8 +24,8 @@ function splitPlace(label) {
   return { city: /[A-Z]/.test(city) ? city : titleCase(city), code, name: STATE_NAMES[code] || "" };
 }
 
-// the search's words as a person writes them: a new page's address is made of these, as its title is
-export const pageWords = (q) => normQuery(q).replace(BEST_VERB, "");
+// the search's words as a person writes them: a new page's address is made of these, as its title is. People type "near" before a town; the business stands in it ("near me" stays)
+export const pageWords = (q) => normQuery(q).replace(BEST_VERB, "").replace(/\bnear(?:by)? (?!me\b|my\b|you\b|an?\b|the\b)/, "");
 
 // The title of a group's page: the search's words, then "in <town>, <ST>" once. A search that names no town keeps its words.
 export function pageTitle({ primaryQuery, location }, places = []) {
