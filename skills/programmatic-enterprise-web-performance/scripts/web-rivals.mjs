@@ -36,9 +36,11 @@ function talk(query, town) {
   const distinct = (s) => core(s).filter((w) => w.length > 1 && !place.has(w) && !generic.has(stem(w)) && !/^\d+$/.test(w));
   const isName = (s) => { const w = core(s); return !!s && !NOT_A_NAME.test(s) && w.length > 0 && w.length <= 7 && !w.some((x) => /\d{3}|[a-z]\d/.test(x)) && distinct(s).length > 0; };
   // the domain holds the words that are the business's own, and a trade word of its name when it has one (four seasons plumbing is not fourseasons)
-  const carries = (domain, name) => {
+  // an address that is exactly the name counts when the link's own title says the trade (sootmaster.net, "Sootmaster Chimney Sweep")
+  const carries = (domain, name, title = "") => {
     const label = squash(String(domain).split(".")[0]), own = distinct(name).join(""), all = core(name).join(""), trade = core(name).filter((w) => generic.has(stem(w)));
     if (label.length < 4 || !own) return false;
+    if (own.length >= 7 && label === own && trade.some((w) => wordsOf(title).some((x) => stem(x) === stem(w)))) return true;
     return label.includes(all) || (own.length >= 4 && label.includes(own) && (!trade.length || trade.some((w) => label.includes(stem(w)))));
   };
   return { core, isName, carries, place };
@@ -89,6 +91,26 @@ export function tradeOf(caps) {
   return [...n].filter(([w, k]) => k >= queries.size / 4 && (k === most || !ACTION.has(w))).map(([w]) => w);
 }
 
+// "Sootmaster Chimney Sweep Chattanooga TN" -> without the town and state at its end
+function tidy(name, town) {
+  if (!name || !town) return name;
+  const w = name.trim().split(/[\s,]+/), end = [...wordsOf(town.city), ...wordsOf(town.state)];
+  if (w.length <= end.length || w.slice(-end.length).join(" ").toLowerCase() !== end.join(" ")) return name;
+  return w.slice(0, -end.length).join(" ").replace(/\s+(in|of|near)$/i, "");
+}
+
+// Who came up in the held searches, counted (the report's own words come from here). Never a place on Google: the list holds no place.
+// ownSite counts all searches; listing, googleListing, firms and directoriesOnly count the searches that named a town.
+export function showingOf(caps, business, names) {
+  const own = domainOf(business.domain || "") || null, me = coreName(business.name), local = caps.filter((c) => townOf(c.location?.requested));
+  const has = (c, test) => c.organic.some((l) => hostOf(l?.url) && test(l, hostOf(l.url))), count = (list, test) => list.filter((c) => has(c, test)).length;
+  const isOwn = (l) => !!own && domainOf(l.url) === own, says = (l) => { let p = ""; try { p = decodeURIComponent(new URL(l.url).pathname); } catch { /* a bad address */ } return me.length >= 5 && (coreName(p).includes(me) || coreName(l.title).includes(me)); };
+  return { source: "Claude's web search", date: caps.map((c) => c.capturedAt.slice(0, 10)).sort().pop() || null, searches: caps.length, townSearches: local.length, ownSite: count(caps, isOwn), ownSiteTown: count(local, isOwn),
+    listing: count(local, (l, h) => directoryOf(h) && says(l)), googleListing: count(local, (l, h) => /(^|\.)google\./.test(h) && says(l)),
+    firms: names.filter((f) => f.domain).map((f) => ({ name: f.name, domain: f.domain, searches: count(local, (l) => domainOf(l.url) === f.domain) })).filter((f) => f.searches).sort((a, b) => b.searches - a.searches),
+    directoriesOnly: local.filter((c) => c.organic.length && c.organic.every((l) => directoryOf(hostOf(l?.url)))).length };
+}
+
 // every name the searches' links hold -> one entry each; the client's own is never one
 export function namesFrom(caps, business) {
   const found = new Map(), own = domainOf(business.domain || "") || null, me = coreName(business.name);
@@ -112,7 +134,7 @@ export function namesFrom(caps, business) {
       const domain = domainOf(link.url);
       if (NOT_OWN_SITE.test(domain) || (own && domain === own)) continue;
       sites.push(domain);
-      const name = townOf(c.location?.requested) && titleParts(link.title).find((x) => t.isName(x) && t.carries(domain, x));
+      const name = townOf(c.location?.requested) && tidy(titleParts(link.title).find((x) => t.isName(x) && t.carries(domain, x, link.title)), townOf(c.location?.requested));
       if (name) add(name, t, c, link, domain);
     }
   }
@@ -125,7 +147,7 @@ function ownSite(links, f, own) {
   for (const l of links) {
     const host = hostOf(l.url); if (!host || directoryOf(host)) continue;
     const domain = domainOf(l.url), said = l.title + " " + l.url, state = /,\s*([A-Z]{2})\b/.exec(l.title);
-    if (NOT_OWN_SITE.test(domain) || domain === own || !f.t.carries(domain, f.name)) continue;
+    if (NOT_OWN_SITE.test(domain) || domain === own || !f.t.carries(domain, f.name, l.title)) continue;
     if (!squash(said).includes(squash(f.town.city)) || (state && f.town.state.length === 2 && state[1] !== f.town.state.toUpperCase())) continue;
     return domain;
   }
@@ -136,7 +158,7 @@ export async function run(ctx, { now = Date.now(), run: command } = {}) {
   const done = (doc) => { const out = { asked: 0, rows: [], leftOut: [], directories: [], why: null, ...doc }; writeStep(ctx, "web-rivals", out); return out; };
   const business = J(path.join(ctx.pewp, "approved", "business.json"), null);
   if (!business?.name) return done({ why: "approved/business.json holds no name: no rival name is taken (the business itself could not be told apart)" });
-  const { names, directories } = namesFrom(captures(ctx.pewp, now), business);
+  const caps = captures(ctx.pewp, now), { names, directories } = namesFrom(caps, business);
 
   const used = (J(path.join(ctx.rdir, "web-read.json"), null)?.rows || []).filter((r) => !r.fromCache).length;
   const room = Math.max(0, Math.min(MAX_NAMES, MAX_SEARCHES - used)), open = names.filter((f) => !f.domain && f.town), ask = open.slice(0, room), left = new Set(open.slice(room));
@@ -158,7 +180,7 @@ export async function run(ctx, { now = Date.now(), run: command } = {}) {
     const others = (old || []).filter((r) => r.foundBy !== "web search");
     if (rows.length || others.length !== (old || []).length) W(file, { ...(doc && !Array.isArray(doc) ? doc : { by: "web-search", at: iso() }), rows: addUp(others, rows) });
   }
-  return done({ asked: ask.length, rows, leftOut: [...left].map((f) => f.name), directories, why });
+  return done({ showing: showingOf(caps, business, names), asked: ask.length, rows, leftOut: [...left].map((f) => f.name), directories, why });
 }
 
 await runCli(import.meta.url, "node web-rivals.mjs <url> [--cwd DIR]", [], async (a) => {

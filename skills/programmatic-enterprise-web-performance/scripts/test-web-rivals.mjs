@@ -84,6 +84,21 @@ try {
     const o = trade("tr3", ["chimney sweep quillford nc"], [L("Harbor Appliance", "https://harborappliance.example/"), L("Mesa Hearth | Chimney sweeps", "https://mesahearth.example/")]); await go(o, stand());
     check("the same for a firm's own site: its title or address says the trade", cand(o).map((x) => x.name).join() === "Mesa Hearth", JSON.stringify(cand(o).map((x) => x.name))); }
 
+  { // Rock City, 23 December: the strongest rival, its own site in 7 of 16 town searches, was left out because its address holds no trade word
+    const queries = ["chimney sweep quillford nc", "chimney repair quillford nc", "chimney inspection quillford nc"], SOOT = L("Sootking Chimney Sweep Quillford NC", "https://www.sootking.example/?p=9797"), biz = { name: "Alder Chimney", domain: "alderchimney.example" };
+    const c = fixture("soot", [], { biz }), put = (i, query, requested, organic) => W(path.join(c.pewp, "captures", "web", (i ? i : "q") + ".json"), { query, engine: "web", capturedAt: "2026-12-23T09:00:00Z", location: { requested }, organic });
+    put(0, queries[0], "Quillford, NC", [SOOT, L("Select Page", "https://sootking.example/?p=2"), L("business.google.com", "https://business.google.com/v/alder-chimney-llc/015/39/_"), L("Alder Chimney", "https://angi.com/companylist/us/nc/quillford/alder-chimney-reviews-4.htm")]);
+    put(1, queries[1], "Quillford, NC", [L("Select Page", "https://sootking.example/?p=3"), L("business.google.com", "https://business.google.com/v/alder-chimney-llc/015/39/_")]);
+    put(2, queries[2], "Quillford, NC", [L("chimney inspection", "https://www.angi.com/companylist/us/nc/quillford/chimney-inspection.htm")]);
+    put(3, "what is creosote", null, [L("What is creosote", "https://articles.example/creosote")]);
+    const s = stand(), r = await go(c, s), soot = cand(c).find((x) => /sootking/i.test(x.name));
+    check("a firm's own site counts when its title says name, trade and town, though its address says no trade", soot?.name === "Sootking Chimney Sweep" && soot.domain === "sootking.example" && s.asked.length === 0, JSON.stringify([cand(c), s.asked]));
+    const w = J(path.join(c.rdir, "web-rivals.json"))?.showing;
+    check("who comes up is counted: searches, town searches, own site, listing, each firm's own site; directories apart", JSON.stringify(w && [w.searches, w.townSearches, w.ownSite, w.listing, w.googleListing, w.firms, w.directoriesOnly]) === JSON.stringify([4, 3, 0, 2, 2, [{ name: "Sootking Chimney Sweep", domain: "sootking.example", searches: 2 }], 1]) && r.showing?.source === "Claude's web search", JSON.stringify(w));
+    const h = fixture("hotel", [L("Four Seasons Hotel Quillford NC", "https://fourseasons.example/quillford"), L("Four Seasons Plumbing", "https://angi.com/companylist/us/nc/quillford/four-seasons-plumbing-reviews-1.htm")]); await go(h, stand());
+    check("a namesake of another trade stays out", cand(h).length === 1 && cand(h)[0].domain === null, JSON.stringify(cand(h))); }
+
+
   { const words = ["Birch", "Cedar", "Dogwood", "Elm", "Fir", "Ginkgo", "Hazel", "Ivy", "Juniper", "Larch"];
     const ctx = fixture("b", words.map((w) => L(w + " Plumbing LLC", "https://angi.com/companylist/us/nc/quillford/" + w.toLowerCase() + "-plumbing-llc-reviews-1.htm"))), s = stand(), r = await go(ctx, s);
     check("at most 8 second asks: the ninth name is not asked and not said to have no site", s.asked.length === 8 && !s.asked.some((q) => /^(juniper|larch)/i.test(q)) && cand(ctx).length === 8 && r.leftOut?.length === 2, JSON.stringify([s.asked.length, r.leftOut, r.error])); }
