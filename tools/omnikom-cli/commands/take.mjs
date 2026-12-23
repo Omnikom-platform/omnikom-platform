@@ -219,6 +219,8 @@ export function intakeAnswersOf(answers, name) {
     if (a) put(key, a, a.value); else out[key] = { value: key === 'market.country' ? 'US' : 'en', answeredBy: 'default' };
   }
   for (const key of INTAKE_KEYS) { const a = one(key); if (a && !out[key]) put(key, a, a.value); }
+  // HEAD, 2026-12-23 4:02 AM: the typed trade and phone (intake picks the trade file from the words of 'kind'; a given kind stands)
+  for (const [q, key] of [['position.type', 'kind'], ['business.phone', 'phone']]) { const a = one(q); if (a && !out[key]) put(key, a, a.value); }
   const last = list.reduce((m, a) => (!m || a.confirmed_at > m.confirmed_at ? a : m), null);
   if (txt(name) && last) put('name', last, name);
   return out;

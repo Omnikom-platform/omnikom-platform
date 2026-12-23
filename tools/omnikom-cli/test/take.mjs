@@ -89,6 +89,11 @@ export async function takeTests({ check, cli }) {
   // HEAD, 2026-12-23 3:36 AM: the line to the database breaks at the end of a run: run_end is tried again after 10, 20, 40, 60 s
   { const w = world([RUN], { dropEnd: 2 }), waits = []; const r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, runner(0), { sleep: async ms => { waits.push(ms); } });
     said('a run_end the line drops is tried again and the run ends done', r.exit === 0 && waits.join() === '10000,20000' && w.sql.filter(s => /service\.run_end\(/.test(s)).length === 3, JSON.stringify([r.exit, waits, r.all.slice(0, 200)])); }
+  // HEAD, 2026-12-23 4:02 AM: the typed trade and phone reach intake; a confirmed kind stands over the typed trade
+  { const { intakeAnswersOf } = await import('../commands/take.mjs');
+    const a = (question, value) => ({ question, value, confirmed_at: '2026-12-23T01:00:00Z', confirmed_by_name: 'Test Staff' });
+    const got = intakeAnswersOf([a('position.type', 'chimney sweep'), a('business.phone', '555-0100')], 'Harbour Bakery'), kept = intakeAnswersOf([a('kind', 'bakery'), a('position.type', 'chimney sweep')], 'Harbour Bakery');
+    said('the typed trade and phone reach intake (kind, phone); a given kind stands', got.kind?.value === 'chimney sweep' && got.phone?.value === '555-0100' && kept.kind?.value === 'bakery', JSON.stringify([got, kept])); }
   // a run that waits for a person: the database answers waiting_person to the end, and that is the state reported (never done)
   { const w = world([RUN], { endAnswer: 'waiting_person' }), r = await go(['--once', '--target', 'staging', '--worker', 'w1'], w, runner(0));
     said('a run that waits for a person is reported waiting_person, not done (exit 0)', r.exit === 0 && r.json.data.took.length === 1 && r.json.data.took[0].state === 'waiting_person' && /waiting_person/.test(r.json.data.text) && !/: done/.test(r.json.data.text), r.all.slice(0, 300)); }
