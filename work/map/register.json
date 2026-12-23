@@ -3271,17 +3271,19 @@
    "owner": "seo-and-audits",
    "state": "by-hand",
    "verdict": "keep",
-   "why": "Read on one live client's held phrases on 2026-12-22 by hand; no pipeline step runs the command yet, and the page plan does not read its file.",
+   "why": "Read on one live client's held phrases on 2026-12-22 by hand; the page plan reads its file since 2026-12-23 and orders, keeps and leaves out pages by it.",
    "run": "node skills/programmatic-enterprise-web-performance/scripts/phrase-worth.mjs <run folder> --no-model",
    "code": [
     "skills/programmatic-enterprise-web-performance/scripts/lib-phrase-worth.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-plan-worth.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/phrase-worth.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/site-towns.mjs",
     "skills/programmatic-enterprise-web-performance/playbooks/needs.md",
     "skills/programmatic-enterprise-web-performance/rules/regions/"
    ],
    "tests": [
-    "skills/programmatic-enterprise-web-performance/scripts/test-phrase-worth.mjs"
+    "skills/programmatic-enterprise-web-performance/scripts/test-phrase-worth.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/test-plan-worth.mjs"
    ],
    "reads": [
     {

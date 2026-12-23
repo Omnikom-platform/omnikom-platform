@@ -34,6 +34,7 @@ import { pageTitle, pageWords, planFromData, needOf } from "./lib-plan-data.mjs"
 import * as planRows from "./lib-plan-rows.mjs";
 import { newestExport, exportDays, byDayOf, automatedIn } from "./lib-loop-needs.mjs";
 import { automatedPhrases } from "./lib-machine-showings.mjs";
+import { loadWorth } from "./lib-plan-worth.mjs";
 import * as research from "./research-lib.mjs";
 import { checkLists, markCommand } from "./list-audience.mjs";
 const { knownPlaces } = research;
@@ -195,6 +196,9 @@ const aiLeftOut = aiClusters.length;
 // a page slug over 80 characters: cut at a word end, plus the first 8 hex of the sha1 of the full slug (two long slugs never collide)
 const capSlug = (s) => (s.length <= 80 ? s : s.slice(0, 80).replace(/-[^-]*$/, "") + "-" + crypto.createHash("sha1").update(s).digest("hex").slice(0, 8));
 const clusters = targets.clusters.filter((c) => !aiSet.has(aiKey(c.primaryQuery))).map((c) => ({ ...c, location: effLocation(c) }));
+// PHRASE-WORTH: what the worth check, the held results pages and the newest snapshot say (lib-plan-worth.mjs)
+const worth = loadWorth(pewp, { today: OPTS.today });
+worth.forgetGone(clusters);
 const usedPaths = new Set();
 const uniquePath = (p) => { let x = p, n = 2; while (usedPaths.has(x)) x = p.replace(/\/$/, "") + `-${n++}/`; usedPaths.add(x); return x; };
 let pages = clusters.map((c) => {
@@ -238,6 +242,7 @@ const chosen = planFromData({
   rivals: [...(business.competitors || []), ...(optJson("research/competitors.json")?.sites || []).map((s) => ({ domain: s.domain }))],
   audience: basis.audiences[0]?.value || formAudience, served: basis.audiences.map((x) => x.value), unsure: readDoc?.read?.second?.state === "unsure",
   keep: pages.filter((x) => signed.has(x.path)).map((x) => x.cluster.id),
+  gate: worth.gate,
 });
 const unmatched = chosen.unmatched.map((w) => `audience none of the searches matches, so nothing is left out for it: ${w}`);
 // chain-6: the business's own live pages are a plan too. With no new page that data supports, they are written all the same and the step ends PARTIAL with the searches that are missing
@@ -263,10 +268,12 @@ if (Object.keys(answered.store.no).length && !chosen.pages.some((g) => liveAt(g)
 const refusedAt = planRows.refusedAt(answered, chosen.leftOut.filter((x) => x.kind === "you-said-no").map((x) => ({ reason: x.reason, paths: pages.filter((p) => p.cluster.id === x.id).flatMap((p) => [p.path, p.want]) })));
 const refusedTowns = pages.filter((x) => x.kind === "city-landing" && chosen.leftOut.some((l) => l.id === x.cluster.id && l.kind === "you-said-no")).length;
 const chosenById = new Map(chosen.pages.map((g) => [g.id, g]));
+worth.existing(chosen, chosenById, clusters);
 pages = pages.filter((x) => chosenById.has(x.cluster.id)).map((x) => {
   const g = chosenById.get(x.cluster.id), joined = chosen.merged.filter((m) => m.into === g.id).map((m) => clusters.find((c) => c.id === m.id));
   return { ...x, rowId: rowId.get(x.cluster.id), audienceUnsure: g.audienceUnsure, cluster: { ...x.cluster, secondaryQueries: g.secondaryPhrases, questions: uniq([x.cluster, ...joined].flatMap((c) => c.questions || [])) } };
 });
+for (const x of pages) { const at = chosenById.get(x.cluster.id).existingAt; if (at) Object.assign(x, { isNew: false, want: at, path: at }); }
 // addresses again, now that some groups are gone: live and signed pages first, so a new page takes its plain address when only a merged or left-out group held it
 usedPaths.clear();
 for (const x of pages) if (!x.isNew || signed.has(x.path)) x.path = uniquePath(x.isNew ? x.path : x.want), x.set = true;
@@ -363,6 +370,8 @@ for (const pg of pages) {
   pg.slug = pg.path === "/" ? "home" : capSlug(slugify(pg.path));
 }
 
+worth.judgePages(pages); // the three judgments of each page, and the order they put the pages in
+
 // ---- internal-link plan (CODE-NEEDS-SEO §5) ----
 const linkKey = new Set(), links = [];
 const stateTok = new Set(["ca", "tx", "fl", "ny", "wa", "or", "az", "nv", "co", "ut"]);
@@ -380,7 +389,7 @@ function addLink(from, to, type) {
   if (linkKey.has(k)) return;
   linkKey.add(k); links.push({ from: from.path, to: to.path, anchor: anchorFor(from, to), type });
 }
-const byPrio = (a, b) => (b.cluster?.priority ?? 0) - (a.cluster?.priority ?? 0) || a.path.localeCompare(b.path);
+const byPrio = (a, b) => ((a.worthRank ?? 1e9) - (b.worthRank ?? 1e9)) || (b.cluster?.priority ?? 0) - (a.cluster?.priority ?? 0) || a.path.localeCompare(b.path);
 const others = pages.filter((x) => x !== home).sort(byPrio);
 const homeTargets = others.length <= OPTS.homeMax ? others : [...others.filter((x) => x.role === "hub"), ...others.filter((x) => x.role !== "hub")].slice(0, OPTS.homeMax);
 for (const t of homeTargets) addLink(home, t, "home");
@@ -481,7 +490,7 @@ for (const pg of pages) fs.writeFileSync(path.join(pewp, pg.brief), briefMd(pg) 
 writeJson("sitemap.json", {
   version: 1, business: business.domain, generatedAt: OPTS.today, source: "targets.json", basis,
   summary: { pages: pages.length, clusterPages: pages.filter((x) => x.cluster).length, supportPages: pages.filter((x) => !x.cluster).length, links: links.length, aiQuestionsLeftOut: aiLeftOut, programmaticPages: pages.filter((x) => x.programmatic).length },
-  pages: pages.map((pg) => ({ path: pg.path, slug: pg.slug, cluster: pg.cluster ? pg.cluster.id : null, role: pg.role, kind: pg.kind, parent: pg.parent, children: children(pg), primaryQuery: pg.cluster ? pg.cluster.primaryQuery : null, intent: pg.cluster ? pg.cluster.intent : null, location: pg.cluster?.location || null, title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, schema: pg.schema, programmatic: pg.programmatic, isNew: pg.isNew, wordRange: pg.wordRange, brief: pg.brief, ...(pg.cluster?.secondaryQueries?.length ? { secondaryPhrases: pg.cluster.secondaryQueries } : {}), ...(pg.audienceUnsure ? { audienceUnsure: true } : {}), ...(pg.prompts?.length ? { prompts: pg.prompts.map((r) => r.id) } : {}) })),
+  pages: pages.map((pg) => ({ path: pg.path, slug: pg.slug, cluster: pg.cluster ? pg.cluster.id : null, role: pg.role, kind: pg.kind, parent: pg.parent, children: children(pg), primaryQuery: pg.cluster ? pg.cluster.primaryQuery : null, intent: pg.cluster ? pg.cluster.intent : null, location: pg.cluster?.location || null, title: pg.title, h1: pg.h1, metaDescription: pg.metaDescription, schema: pg.schema, programmatic: pg.programmatic, isNew: pg.isNew, wordRange: pg.wordRange, brief: pg.brief, ...(pg.cluster?.secondaryQueries?.length ? { secondaryPhrases: pg.cluster.secondaryQueries } : {}), ...(pg.audienceUnsure ? { audienceUnsure: true } : {}), ...(pg.judged ? { judged: pg.judged } : {}), ...(pg.oldResultsPage ? { oldResultsPage: pg.oldResultsPage } : {}), ...(pg.prompts?.length ? { prompts: pg.prompts.map((r) => r.id) } : {}) })),
   links, leftOut, merged, unmeasured: chosen.unmeasured, unmatchedAudiences: chosen.unmatched,
 });
 
@@ -552,7 +561,7 @@ const tercile = (v) => (v >= prios[Math.floor(prios.length * 2 / 3)] ? 3 : v >= 
 const items = pages.map((pg) => {
   const impact = pg.cluster ? tercile(pg.cluster.priority) : 1;
   const effort = pg.programmatic ? (pg === progPages[0] ? 3 : 1) : pg.isNew ? 2 : 1;
-  return { id: pg.cluster ? pg.cluster.id : "support-" + pg.slug, kind: "page", what: `${pg.isNew ? "Build" : "Improve"} ${pg.path}`, page: pg.path, impact, effort, clusterPriority: pg.cluster?.priority ?? 0 };
+  return { id: pg.cluster ? pg.cluster.id : "support-" + pg.slug, kind: "page", what: `${pg.isNew ? "Build" : "Improve"} ${pg.path}`, page: pg.path, impact, effort, clusterPriority: pg.cluster?.priority ?? 0, ...(pg.worthRank ? { worthRank: pg.worthRank } : {}) };
 });
 const off = [
   { id: "offsite-links", kind: "offsite", what: "Link gap outreach: lists, directories, local press", impact: 3, effort: 3, clusterPriority: 0 },
@@ -560,8 +569,8 @@ const off = [
   { id: "ai-visibility", kind: "ai", what: "Entity consistency, sameAs, llms.txt, robots for AI crawlers", impact: 2, effort: 1, clusterPriority: 0 },
 ];
 const order = [...items, ...off].map((x) => ({ ...x, score: Math.round((x.impact / x.effort) * 100) / 100, quickWin: x.effort === 1 && x.impact >= 2 }))
-  .sort((a, b) => Number(b.quickWin) - Number(a.quickWin) || b.score - a.score || b.clusterPriority - a.clusterPriority || a.id.localeCompare(b.id)).map((x, i) => ({ rank: i + 1, ...x }));
-writeJson("priorities.json", { version: 1, generatedAt: OPTS.today, rule: "quick wins (effort 1, impact >= 2) first, then impact / effort, then the cluster priority from targets.json", items: order });
+  .sort((a, b) => ((a.worthRank ?? 1e9) - (b.worthRank ?? 1e9)) || Number(b.quickWin) - Number(a.quickWin) || b.score - a.score || b.clusterPriority - a.clusterPriority || a.id.localeCompare(b.id)).map((x, i) => ({ rank: i + 1, ...x }));
+writeJson("priorities.json", { version: 1, generatedAt: OPTS.today, rule: (worth.present ? "pages in the order of the worth check (nearness, place to win, demand); then " : "") + "quick wins (effort 1, impact >= 2) first, then impact / effort, then the cluster priority from targets.json", items: order });
 
 // header menu, and the gaps between the plan and the business's services and kept phrases (job PAGE-PLAN-B)
 const menuPage = (x) => ({ label: x.title, path: x.path });
@@ -632,6 +641,9 @@ writePlanDigest(planDir); // last write into plan/: the one file the person sign
 // self-check: the plan itself must satisfy the rules the gate applies to pages
 const warn = noLook ? [noLook] : [];
 for (const pg of pages) if (pg.cluster) { if (overlap(pg.cluster.primaryQuery, pg.title) < 0.8 && pg.title.length > 0) warn.push(`${pg.path}: title does not carry the primary query`); if (overlap(pg.cluster.primaryQuery, pg.metaDescription) < 0.8) warn.push(`${pg.path}: meta description does not carry the primary query`); }
+// PHRASE-WORTH: the plan's first lines and its judgments, then the digest again: it is the last write into plan/
+worth.finishSummary(path.join(planDir, "summary.md"), { pages, leftOut });
+writePlanDigest(planDir);
 try { if (fs.existsSync(path.join(pewp, "state.json"))) state.markStage(state.locate(path.dirname(pewp)), "plan", { sitemap: "plan/sitemap.json", programmatic: "plan/programmatic.json", offsite: "plan/offsite.json", priorities: "plan/priorities.json" }); } catch {}
 console.log(`PASS plan ${pages.length} pages (${pages.filter((x) => x.cluster).length} clusters, ${hub ? "1 hub" : "no hub"}), ${links.length} links, ${progPages.length} programmatic, wrote ${planDir}${pm ? `, prompt map ${promptLine}` : ""}; ${leftOut.length} group(s) left out, ${merged.length} merged (each with its reason in the summary)`);
 for (const w of [...unmatched, ...warn]) console.log(`  WARN ${w}`);

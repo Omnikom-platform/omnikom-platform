@@ -2860,7 +2860,8 @@
     "{pewp}/approved/competitors.json",
     "{pewp}/research/ai-oneshot-prompt.json",
     "{pewp}/list-audience-marks.json",
-    "{pewp}/answers/plan-answers.json"
+    "{pewp}/answers/plan-answers.json",
+    "{pewp}/research/phrase-worth.json"
    ],
    "outputs": [
     "{pewp}/plan/sitemap.json",

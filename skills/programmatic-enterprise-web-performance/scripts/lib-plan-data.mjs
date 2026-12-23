@@ -217,7 +217,7 @@ export function listedGroups(sm) {
 // places: knownPlaces(business). intents: the industry file's "intents" (none: merge on shared results and same words only). rivals: [{domain, name}].
 // audience: the first audience's words. served: every audience of the business read (none: there is no read, nothing is left out for the audience).
 // unsure: the read is unsure of the second audience. keep: the ids of the groups a signed prompt-map row names.
-export function planFromData({ groups, data = {}, places = [], intents: table = {}, rivals = [], audience = "", served = [], unsure = false, keep = [] }) {
+export function planFromData({ groups, data = {}, places = [], intents: table = {}, rivals = [], audience = "", served = [], unsure = false, keep = [], gate = null }) {
   // the industry's table also holds needs only the phrase judgments use ("plan": false, job PHRASE-WORTH): they group, count and drop no page here
   const intents = forPlan(table);
   const ix = { ...dataIndex(data), suggestions: suggestionsOf(data.suggestions, places, intents) }, kept = new Set(keep), rival = rivalFinder(rivals, places, intents);
@@ -230,12 +230,16 @@ export function planFromData({ groups, data = {}, places = [], intents: table = 
   // an unsure second audience, or one no intent matches, may be the one a page is for: then nothing is left out, the pages are marked instead
   const narrow = !unsure && !read.some((w) => unmatched.includes(w));
   const out = (d, kind, reason) => leftOut.push({ id: d.g.id, phrase: d.g.primaryQuery, kind, reason, intent: d.intent });
+  // gate (lib-plan-worth.mjs): what the worth check says of a group that would be a new page
   groups.forEach((g, at) => {
     const d = { ...describe(g, ix, places, intents), at };
     d.protected = isUtility(g) || isExisting(g) || kept.has(g.id);
     d.support = supportOf(d, ix, kept);
+    const worth = d.protected ? null : gate?.(g);
+    if (worth === "carried" && !d.support.length) d.support = ["people seen searching"];
     if (!d.protected && rival(d)) out(d, "rival", "a rival's name or domain is never a page");
     else if (!d.protected && narrow && outside(d)) out(d, "audience", "not for the audiences this business serves (" + read.join(", ") + ")");
+    else if (worth?.kind) out(d, worth.kind, worth.reason);
     else if (!d.protected && !d.support.length) { const why = leftOutOf(d, ix); out(d, why.kind, why.reason); }
     else live.push(d);
   });

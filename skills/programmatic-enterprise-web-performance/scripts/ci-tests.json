@@ -35,6 +35,7 @@
   { "file": "test-phrases-readers-c.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 62 },
   { "file": "test-phrases-check-fit.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 1 },
   { "file": "test-phrase-worth.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 2 },
+  { "file": "test-plan-worth.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 40 },
   { "file": "test-pdf-runs-alone.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 20 },
   { "file": "test-step-contracts.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 372 },
   { "file": "test-plan-site-file.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 60 },
