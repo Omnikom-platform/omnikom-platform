@@ -34,7 +34,8 @@ async function scenarios(dir, mu = null) {
   const deps = (ps && ps.dependsOn) || [];
   const pargs = (ps && ps.args) || [];
   check("S1: page-plan comes right after client-copy-pdf, in station report, and approve-plan is the last step", ps !== null && steps.indexOf(ps) === at + 1 && steps.length === at + 3 && steps[at + 2].id === "approve-plan" && ps.station === "report", "steps: " + steps.map((s) => s.id).join(","));
-  check("S1b: page-plan depends on analysis-judge and targets-validate and has no skipWhen (a site-none business still runs it)", deps.includes("analysis-judge") && deps.includes("targets-validate") && !(ps && ps.skipWhen), JSON.stringify(deps));
+  const waits = (ps && ps.after) || []; // since 2026-12-23 the plan is made also when the judging of the analysis stopped: it waits for its end, whatever its state, and for the signature of the targets
+  check("S1b: page-plan depends on targets-validate, starts after analysis-judge and approve-targets have ended, and has no skipWhen (a site-none business still runs it)", deps.includes("targets-validate") && waits.includes("analysis-judge") && waits.includes("approve-targets") && !(ps && ps.skipWhen), JSON.stringify([deps, waits]));
   check("S1c: page-plan runs plan-site.mjs with --require-approved-business and --as-step", ps !== null && ps.script === "scripts/plan-site.mjs" && pargs.includes("--require-approved-business") && pargs.includes("--require-business-read") && pargs.includes("--as-step"), JSON.stringify(pargs));
 
   const tmp = mkTmp("pageplan");
@@ -203,7 +204,7 @@ async function scenarios(dir, mu = null) {
 }
 
 const MUTANTS = [
-  { name: "page-plan dependsOn without analysis-judge", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.dependsOn = p.dependsOn.filter((d) => d !== "analysis-judge"); }, expect: [/^S1b:/] },
+  { name: "page-plan does not wait for analysis-judge", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.after = (p.after || []).filter((d) => d !== "analysis-judge"); }, expect: [/^S1b:/] },
   { name: "site-none skips the step", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.skipWhen = ["site-none"]; }, expect: [/^S1b:/, /^S6c:/] },
   { name: "page-plan skipped so the run ends without the plan", patches: [], manifest: (st) => { const p = st.find((s) => s.id === "page-plan"); if (p) p.skipWhen = ["site-none"]; }, expect: [/^S7: one run ends with client-copy-pdf and page-plan both done/] },
   { name: "summary count off by one", patches: [{ file: "plan-site.mjs", from: "`${pages.length} pages: ", to: "`${pages.length + 1} pages: " }], expect: [/^S2b:/, /^S6:/] },

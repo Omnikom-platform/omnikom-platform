@@ -126,13 +126,15 @@ export function statementsOf({ sentences: S }) {
       put(run.join("; "), run.length > 1 ? 1 : 3); continue;
     }
     const say = s.text.replace(/^(?:yes|no)[.,]\s+(?=[A-Z0-9$])/, "").replace(/^(?:then|and|but|so|also),?\s+(\w)/i, (_, c) => c.toUpperCase()), n = count(say), num = /\d/.test(say);
+    const prev = out.at(-1); // "We also serve Huntsville. These cities include Madison, Decatur ...": names and numbers that lean on the sentence before them stay with it
+    if (HANGS.test(say) && s.b !== undefined && prev?.b === s.b && prev.i === i - 1 && (/\d/.test(say) || proper(say)) && /[.!]$/.test(say) && count(prev.text) + n <= 60) { prev.text += " " + say; prev.say += " " + say; prev.i = i; continue; }
     if (n < 3 || n > 45 || /[?:]$|^"/.test(say) || HANGS.test(say) || (/^(?:I|My)\b/.test(say) && !/\b(?:founder|owner|founded|started|own)\b/i.test(say)) || /^(?:call|text|e-?mail|phone)\b/i.test(say) || (CALL.test(say) && n < 8 && !num) || (!/[.!]$/.test(say) && !num) || (n < 5 && !num && !/^(?:no|never|all|every|only|free)\b/i.test(say))) { sub = null; continue; } // "I had my chimney rebuilt" is a customer speaking
-    put(say);
+    put(say); if (out.at(-1)?.say === say) Object.assign(out.at(-1), { b: s.b, i });
   }
   return out;
 }
 // the site's own furniture and a page maker's sample text say nothing about the business; its phone, address and hours stand in the record, not among the facts
-const FURNITURE = /\bcookies?\b|\ball rights reserved\b|\bcopyright\b|\u00a9|\bpowered by\b|\bprivacy policy\b|\bterms (?:of|and)\b|\benjoy (?:our|this|the) (?:web ?)?site\b|\bdrop us a line\b|\bmuch to see here\b|\blook around\b|\bsign up to (?:hear|receive|get)\b|\bsubscribe\b|\bjavascript\b|\bfeel free to\b/i;
+const FURNITURE = /\bcookies?\b|\ball rights reserved\b|\bcopyright\b|\u00a9|\bpowered by\b|\bprivacy policy\b|\bterms (?:of|and)\b|\benjoy (?:our|this|the) (?:web ?)?site\b|\bdrop us a line\b|\bmuch to see here\b|\blook around\b|\bsign up to (?:hear|receive|get)\b|\bsubscribe\b|\bjavascript\b|\bfeel free to\b|\[[a-z][\w .-]*\]/i; // "[yourwebsite.com]": a sample text nobody filled in
 const CONTACT = /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|[\w.+-]+@[\w-]+\.\w|^\d+ [A-Z][\w. ]*\b(?:road|rd|street|st|avenue|ave|suite|ste|drive|dr|boulevard|blvd|lane|ln|highway|hwy|way|court|ct)\b|^(?:opening |business )?hours\b/i;
 const says0 = (t) => !FURNITURE.test(t) && !CONTACT.test(t);
 const digits = (s) => (s.match(/\d[\d,.]*/g) || []).map((x) => x.replace(/[,.]+$/, "")).sort().join("|");
@@ -161,6 +163,13 @@ export function factsOf(live, { brand, towns = [], services = [], records = {} }
     if (text && f.source && f.date) out.push({ text, kind: "number", say: text, weak: false, form: "record", words: new Set(tokens(text)), at: new Set(), town: null, page: at, source: { what: String(f.source), ...(f.url ? { url: f.url } : { file: "plan/programmatic-data.json" }), date: String(f.date).slice(0, 10) } });
   }
   return out;
+}
+// A legal page of the business keeps, word for word, what it says about text messages: the phone companies ask for these lines and no legal text of ours knows them (seen 2026-12-23: the page "SMS Terms Of Service" was built without one word on texts)
+const TEXTS = /\bSMS\b|\btext messag|\bopt(?:ing|ed)?[ -]?(?:in|out)\b|\bmessage (?:frequency|and data)\b/i;
+export function termsOf(l) {
+  const lines = l.sentences.filter((s) => !s.head && (count(s.text) >= 5 || (count(s.text) >= 3 && /[.!]$/.test(s.text)))), by = new Map(), at = new Set(lines.filter((s) => TEXTS.test(s.text)).map((s) => s.b));
+  for (const s of lines) if (at.has(s.b) && !/\[[^\]]*\]/.test(s.text)) by.set(s.b, [...(by.get(s.b) || []), s.text]);
+  return [...by.values()].map((x) => x.join(" ").replace(/[\s,;:]+$/, ".")).map((text) => ({ text, say: text, kind: "law", weak: false, form: "terms", words: new Set(tokens(text)), at: new Set([l.path]), town: null, page: l.path, source: { what: "the client's own page", url: l.url, date: l.date } }));
 }
 // What the signed record says stands first on the home page, in the record's own words: what the business does, for whom, where (HEAD, 2026-12-23 4:18 AM: one refused home page and no plan is signed)
 export function recordFacts(business, { places = [], audience = null, date = null } = {}) {
@@ -282,7 +291,7 @@ export function settle({ business, pages, live, chosen, places = [], records = {
   }
   const paths = new Set(list.map((v) => v.path));
   for (const v of list) {
-    Object.assign(v.pg, { facts: v.facts.slice(0, MAX_FACTS), purpose: v.purpose, townOf: v.town });
+    Object.assign(v.pg, { facts: v.purpose === "legal" && v.pg.own ? termsOf(v.pg.own) : v.facts.slice(0, MAX_FACTS), purpose: v.purpose, townOf: v.town });
     v.pg.also = v.isNew || NO_FACTS.has(v.purpose) ? [] : facts.filter((f) => f.form === "sentence" && f.at.has(v.path) && list.some((x) => x !== v && x.facts.includes(f))).slice(0, MAX_ALSO); // said here today, at home elsewhere: the page may name it and links there
     v.pg.factLinks = [...new Set([...v.pg.also.map((f) => list.find((x) => x.facts.includes(f))), ...list.filter((x) => x !== v && x.facts.some((f) => f.at.has(v.path)))].map((x) => x.path))].slice(0, MAX_ALSO);
     if (v.pg.sells && v.isNew) v.pg.ask = [v.facts.some((f) => f.kind === "price") ? null : "What does " + v.pg.sells + " cost with you, from and to?", "How long does " + v.pg.sells + " take?", "Tell us one real job of " + v.pg.sells + ": where, what was wrong, what you did."].filter(Boolean);
@@ -298,6 +307,8 @@ const clip = (t, n) => (t.length <= n ? t : t.slice(0, n + 1).replace(/\s+\S*$/,
 const fitting = (list, n) => list.reduce((all, t) => (all ? (all.length + 1 + t.length <= n ? all + " " + t : all) : t.length <= n ? t : ""), "");
 // what the business does in one line: its offer, a long list of services up to where it still fits
 function offerLine(offer, n = 80) {
+  const all = offer.split(/,\s*(?:and\s+)?|\s+and\s+/).map((p) => p.trim()).filter(Boolean), w = (all[0] || "").split(" ")[0]; // "chimney cleaning, chimney repair, chimney inspection": the word they share is said once
+  if (all.length > 2 && all.every((p) => p.includes(" ") && p.split(" ").length <= 4 && p.toLowerCase().startsWith(w.toLowerCase() + " "))) offer = all.slice(0, -1).map((p, i) => (i ? p.slice(w.length + 1) : p)).join(", ") + " and " + all.at(-1).slice(w.length + 1);
   if (offer.length <= n) return offer;
   const parts = offer.split(/,\s*(?:and\s+)?/); if (parts.length < 3 || parts.some((p) => p.split(" ").length > 4)) return clip(offer, n);
   const l = []; for (const p of parts) if ([...l, p].join(", ").length <= n) l.push(p); else break;
@@ -322,11 +333,11 @@ export function dress(pg, { business, places = [] }) {
   const kept = !!o && says(o.title) && (!q || isHome || bare(o.title, brand).split(/\s+/).length >= 4 || overlap(q, o.title) >= THRESHOLD);
   if (kept) pg.title = o.title;
   if (o && says(o.h1) && (kept || isHome || !q)) pg.h1 = o.h1;
-  const facts = (pg.facts || []).filter((f) => f.form === "sentence" || (f.form === "record" && !isHome)).map((f) => f.text), tel = business.phone || o?.contacts?.tel?.[0];
+  const facts = (pg.facts || []).filter((f) => f.form === "sentence" || (f.form === "record" && !isHome)).map((f) => (f.text.length > 155 ? f.text.split(/(?<=[.!?]) (?=\p{Lu})/u)[0] : f.text)), tel = business.phone || o?.contacts?.tel?.[0];
   const does = brand + " offers " + lower(offerLine(offer, 100)) + (town && !names(offer, town) ? " in " + at : "") + ".";
   pg.metaDescription = o && says(o.description) && o.description.length >= 40 ? o.description
     : isHome ? fitting([does, ...facts], 155) || clip(does, 155) : pg.purpose === "contact" ? "Contact " + brand + (at ? " in " + at : "") + "." + (tel ? " Phone: " + tel + "." : "") : pg.purpose === "legal" ? pg.h1 + ": " + brand + "."
-    : fitting(facts, 155) || (facts[0] ? clip(facts[0], 155) : fitting((pg.facts || []).filter((f) => f.form === "list").map((f) => f.text), 155) || (pg.own ? pg.h1 + ": " + brand + "." : pg.metaDescription));
+    : (pg.isNew && !pg.sells && pg.h1.length < 90 && fitting(facts, 153 - pg.h1.length) && pg.h1 + ": " + fitting(facts, 153 - pg.h1.length)) || fitting(facts, 155) || (facts[0] ? clip(facts[0], 155) : fitting((pg.facts || []).filter((f) => f.form === "list").map((f) => f.text), 155) || (pg.own ? pg.h1 + ": " + brand + "." : pg.metaDescription));
 }
 
 // ---- the file ----
@@ -358,7 +369,7 @@ export function siteDoc({ business, pages, links = [], places = [], live = [], a
   });
   const cr = business.credentials || {}, line = (f) => ({ kind: "line", text: f.text, source: f.source }), found = (re) => { const n = new Map(); for (const l of live) for (const m of l.contacts?.[re] || []) n.set(m, (n.get(m) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || null; };
   const B = { name: brand, trade: { file: business.industry || GENERAL, words: String(tradeOf(business) || "").replace(/-/g, " ") || null }, services, towns,
-    legal: [...(cr.licenseNumber ? [{ kind: "licence", text: [cr.state, "licence", cr.licenseNumber].filter(Boolean).join(" "), source: record }] : []), ...facts.filter((f) => f.kind === "law").map(line)],
+    legal: [...(cr.licenseNumber ? [{ kind: "licence", text: [cr.state, "licence", cr.licenseNumber].filter(Boolean).join(" "), source: record }] : []), ...facts.filter((f) => f.kind === "law" && f.form !== "terms").map(line)],
     brand: { colours: business.brand?.colours || business.brand?.colors || seen(look?.colours), logo: look?.logo?.file && look.logo.source ? look.logo : null, fonts: business.brand?.fonts || seen(look?.fonts) }, phone: business.phone || found("tel"), email: business.email || found("mail"), hours: business.hours || found("hours"),
     address: (business.locations || []).map((l) => l.address).find(Boolean) || null, social: (business.existing?.socials || []).map((url) => ({ name: (String(url).match(/^https?:\/\/(?:www\.)?([^./]+)/i) || [])[1] || String(url), url, source: record })), pictures: [] };
   return { version: 1, planId: planId || "plan-" + crypto.createHash("sha256").update(JSON.stringify(P)).digest("hex").slice(0, 12), madeAt, business: B, pages: P };
