@@ -4,6 +4,7 @@
 // with ai: off; client-copy depends on verify, never on verify-ai. No network, no browser.
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { isMain } from "./lib-main.mjs";
@@ -75,6 +76,29 @@ async function scenarios(dir, mu) {
 
     const ai = await import(pathToFileURL(path.join(dir, "verify-ai.mjs")).href + "?" + Math.random());
     const skillDir = path.join(dir, "..");
+    // the raw files are counted again (HEAD, ENGINE, 2026-12-23): a file of the run that agrees with itself is no proof
+    const oak = (name, { said, sheet, listed = null }) => {
+      const x = fx(name, CAP), snap = path.join(x.root, "snapshots", "2026-12-20"), html = { home: "<html><head><title>Oak</title><meta name=\"description\" content=\"Oak\"></head><body><main>Oak Roofing, 12 North Elm Road, Springfield. Call (217) 555-0142 now</main></body></html>", about: "<html><head><title>About</title></head><body><main>Oak Roofing. Call (217) 555-0142</main></body></html>" };
+      W(path.join(snap, "_site.json"), { finishedAt: "2026-12-20", pages: Object.keys(html).map((s) => ({ slug: s, url: "https://oak.test/" + (s === "home" ? "" : s), finalUrl: "https://oak.test/" + (s === "home" ? "" : s) })) });
+      W(path.join(snap, "site", "sitemap-1.xml"), "<sitemapindex><sitemap><loc>https://oak.test/s2.xml</loc></sitemap></sitemapindex>"); W(path.join(snap, "site", "sitemap-2.xml"), "<urlset><url><loc>https://oak.test/</loc></url><url><loc>https://oak.test/about/</loc></url><url><loc>https://oak.test/about</loc></url></urlset>");
+      for (const [s, h] of Object.entries(html)) { fs.mkdirSync(path.join(snap, "pages", s), { recursive: true }); fs.writeFileSync(path.join(snap, "pages", s, "raw.html.gz"), zlib.gzipSync(h)); }
+      W(path.join(x.pewp, "approved", "business.json"), { name: "Oak Roofing", domain: "oak.test", locations: [{ address: "12 N Elm Road, Springfield, IL" }] });
+      W(path.join(x.pewp, "local", "nap.json"), { site: said });
+      W(path.join(x.pewp, "captures", "web", "a.web.json"), { query: "roofing springfield", organic: [{ url: "https://pine.test/a", title: "Pine" }] }); W(path.join(x.pewp, "research", "web-rivals.json"), { showing: { ownSite: 0, searches: 1 } });
+      W(path.join(x.pewp, "writer.sheet.json"), { rows: [...sheet.map(([where, value]) => ({ at: "$." + where, file: "local/nap.json", where, value })), { at: "$.own", file: "research/web-rivals.json", where: "showing.ownSite", value: 0 }, ...(listed === null ? [] : [{ at: "$.list", file: "report.json", where: "q.facts.sitemapUrls.value", value: listed }])] });
+      if (listed !== null) { const rep = J(path.join(x.pewp, "report.json")); W(path.join(x.pewp, "report.json"), { ...rep, q: { facts: { sitemapUrls: { value: listed, source: "sitemap", cacheFile: "captures/speed.json", where: "pages" } } } }); }
+      return { ...x, r: run("verify.mjs", ["k", "--pewp", x.pewp, "--work", x.work]), t: J(path.join(x.work, "verifier-table.json")) };
+    };
+    const wrong = oak("raw-wrong", { said: { pages: 2, pagesWithNap: 2, distinct: { addresses: 1, phones: 1 } }, sheet: [["site.pages", 2], ["site.pagesWithNap", 2], ["site.distinct.addresses", 1]] });
+    check("raw: a printed number its own file agrees with, and the saved pages do not, is a MISMATCH with the number counted again, and the step is BLOCKED", wrong.r.status === 3 && /^BLOCKED: 1 printed number is not what the raw files hold: printed 2, counted again 1 \(local\/nap\.json#site\.pagesWithNap\) \| unblocks: /m.test(wrong.r.stdout) && wrong.t?.rows.find((x) => x.where === "site.pagesWithNap")?.captured === 1 && wrong.t.counts.MISMATCH === 2, "exit " + wrong.r.status + " " + wrong.r.stdout + JSON.stringify(wrong.t?.recount));
+    const right = oak("raw-right", { said: { pages: 2, pagesWithNap: 1, distinct: { addresses: 1, phones: 1 } }, sheet: [["site.pages", 2], ["site.pagesWithNap", 1], ["site.distinct.addresses", 1], ["site.distinct.phones", 1]], listed: 2 });
+    check("raw: numbers the raw files agree with pass, and a zero counted again is a number too", right.r.status === 0 && /^VERIFY/m.test(right.r.stdout) && right.t?.recount.checked === 6 && right.t.recount.wrong.length === 0, "exit " + right.r.status + " " + right.r.stdout + JSON.stringify(right.t?.recount));
+    const stale = oak("raw-stale", { said: { pages: 2, pagesWithNap: 1, distinct: { addresses: 1, phones: 1 } }, sheet: [["site.pagesWithNap", 2]] });
+    check("raw: the copy still prints the number of an earlier count: BLOCKED too, though the run's file is right by now", stale.r.status === 3 && /printed 2, counted again 1 /.test(stale.r.stdout), "exit " + stale.r.status + " " + stale.r.stdout);
+    const bare = fx("raw-none", CAP); W(path.join(bare.pewp, "local", "nap.json"), { site: { pagesWithNap: 4 } }); W(path.join(bare.pewp, "writer.sheet.json"), { rows: [{ at: "$.a", file: "local/nap.json", where: "site.pagesWithNap", value: 4 }] });
+    const br = run("verify.mjs", ["k", "--pewp", bare.pewp, "--work", bare.work]);
+    check("raw: with no raw file kept nothing is called wrong", br.status === 0 && J(path.join(bare.work, "verifier-table.json"))?.recount.checked === 0, "exit " + br.status + " " + br.stdout);
+
     const mark = { playbook: "playbooks/verify-ai.md", modelKey: "analysis-judge", runner: "verify" };
     W(path.join(a.pewp, "position.json"), { ai: "off" });
     const o = await ai.runClaudeStep({ mark, skillDir, pewp: a.pewp, env, timeoutMs: 5000 });
@@ -110,7 +134,11 @@ const MUTANTS = [
   { name: "client-copy waits for verify-ai again", patches: [{ file: "../pipeline.json", from: '"audit-writer",\n    "verify"\n   ]', to: '"audit-writer",\n    "verify",\n    "verify-ai"\n   ]' }], expect: [/^manifest: client-copy/] },
   { name: "the folder above .pewp is not looked in", patches: [{ file: "verify.mjs", from: 'path.join(pewp, "..", file)', to: 'path.join(pewp, file)' }], expect: [/^above: a fact/] },
   { name: "any path that climbs out is read", patches: [{ file: "verify.mjs", from: '!file.split("/").includes("..")', to: 'true' }], expect: [/^above: a path/] },
-  { name: "the writer's sheet is not read", patches: [{ file: "verify.mjs", from: '  sheetRows("writer", "writer.sheet.json");\n', to: '' }], expect: [/^writer:/] },
+  { name: "the writer's sheet is not read", patches: [{ file: "verify.mjs", from: '  sheetRows("writer", "writer.sheet.json", true);\n', to: '' }], expect: [/^writer:/] },
+  { name: "the raw files are not counted again", patches: [{ file: "verify.mjs", from: 'sheetRows("writer", "writer.sheet.json", true);', to: 'sheetRows("writer", "writer.sheet.json");' }], expect: [/^raw: a printed number/] },
+  { name: "the printed number itself is not compared, only the run's file", patches: [{ file: "verify.mjs", from: "num(again) !== num(r.value)", to: "num(again) !== num(got)" }], expect: [/^raw: the copy still prints/] },
+  { name: "a number counted wrong does not stop the copy", patches: [{ file: "verify.mjs", from: "if (bad.length) {", to: "if (false) {" }], expect: [/^raw: a printed number/] },
+  { name: "no raw page means no page has it", patches: [{ file: "lib-recount.mjs", from: "&& addresses().on.size) {", to: ") {" }], expect: [/^raw: with no raw file/] },
   { name: "a run that matched nothing says OK", patches: [{ file: "verify.mjs", from: 't.counts.MATCH ? "VERIFY OK: "', to: 'true ? "VERIFY OK: "' }], expect: [/^last line: with nothing matched/] },
 ];
 

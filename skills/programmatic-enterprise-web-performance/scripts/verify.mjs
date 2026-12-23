@@ -4,13 +4,16 @@
 // <work>/verifier-table.json and verifier-table.md: one row per claim with MATCH, MISMATCH, OVERSTATED, NO SOURCE or UNPROVEN.
 // A claim the program cannot check stays UNPROVEN and is listed; verify-ai (an AI step) reviews only those rows. No model, no network unless --remeasure
 // (a fact with {remeasure:{kind:"status", url}} is read again, 1 request per POLITE_GAP_MS). Speed (PageSpeed median of 3) needs a browser: not done here, UNPROVEN.
-// Exit 0 with the table written (the last line says VERIFY OK only when at least one number was matched, else VERIFY: NOTHING MATCHED); exit 3 "BLOCKED: INPUT_MISSING ... | unblocks: ..." when report.json is missing or not JSON.
+// The numbers the client's copy prints are also counted again from the RAW files (lib-recount.mjs: saved pages, cached answers, captures): one that differs is a MISMATCH and the step is BLOCKED, so no copy is
+// printed with it (a file of the run can agree with itself and still be wrong: "your address is on 6 pages", the raw pages show it on 2).
+// Exit 0 with the table written (the last line says VERIFY OK only when at least one number was matched, else VERIFY: NOTHING MATCHED); exit 3 "BLOCKED: INPUT_MISSING ... | unblocks: ..." when report.json is missing or not JSON, and "BLOCKED: <n> printed numbers ..." with the table written.
 import fs from "node:fs";
 import path from "node:path";
 import { isMain } from "./lib-main.mjs";
 import { parsePath, walk } from "./client-copy-data.mjs";
 import { isKnownAbove } from "./analysis-check.mjs";
 import { POLITE_GAP_MS } from "./lib-polite.mjs";
+import { recounter } from "./lib-recount.mjs";
 
 export const TOLERANCE = 0.05;   // a claim above its capture by more than this share is OVERSTATED; within it a rounded figure still MATCHES
 export const VERDICTS = ["MATCH", "MISMATCH", "OVERSTATED", "NO SOURCE", "UNPROVEN"];
@@ -58,7 +61,8 @@ export async function verifyRun({ pewp, remeasure = null, sleep = async () => {}
   const cache = new Map(), rows = [];
   let paced = false;
   const push = (r) => rows.push({ claim: r.claim, source: r.source ?? null, where: r.where ?? null, claimed: r.claimed ?? null, captured: r.captured ?? null, verdict: r.verdict, note: r.note || "" });
-  const sheetRows = (name, file) => {
+  const raw = recounter(pewp), recount = { checked: 0, wrong: [] };
+  const sheetRows = (name, file, printed = false) => {
     const sheet = jread(path.join(pewp, file));
     for (const r of Array.isArray(sheet?.rows) ? sheet.rows : []) {
       const base = { claim: name + " " + (r.at ?? "?"), source: r.file ?? null, where: r.where ?? null, claimed: r.value };
@@ -66,10 +70,13 @@ export async function verifyRun({ pewp, remeasure = null, sleep = async () => {}
       if (cap.error) { push({ ...base, verdict: "NO SOURCE", note: cap.error }); continue; }
       const got = pick(cap, r.where);
       if (got === undefined || got === null || typeof got === "object") { push({ ...base, verdict: "NO SOURCE", note: "the path leads to no single value in the file" }); continue; }
+      const again = printed ? raw(r.file, r.where) : undefined;
+      if (again !== undefined) recount.checked++;
+      if (again !== undefined && num(again) !== num(r.value)) { recount.wrong.push({ file: r.file, where: r.where, printed: r.value, raw: again }); push({ ...base, captured: again, verdict: "MISMATCH", note: "counted again from the raw files: " + again + "; the run's file says " + got }); continue; }
       push({ ...base, captured: got, verdict: compareValues(r.value, got) });
     }
   };
-  sheetRows("writer", "writer.sheet.json");
+  sheetRows("writer", "writer.sheet.json", true);
   for (const { id, fact } of factsOf(report)) {
     const base = { claim: "report.json " + id, source: fact.cacheFile ?? fact.source ?? null, where: fact.where ?? null, claimed: fact.value };
     if (!fact.cacheFile) { push({ ...base, verdict: "NO SOURCE", note: "the number names no file of the run" }); continue; }
@@ -90,7 +97,7 @@ export async function verifyRun({ pewp, remeasure = null, sleep = async () => {}
   }
   sheetRows("analysis", "analysis.sheet.json");
   const counts = Object.fromEntries(VERDICTS.map((v) => [v, rows.filter((r) => r.verdict === v).length]));
-  return { rows, counts, unproven: rows.filter((r) => r.verdict === "UNPROVEN").map((r) => r.claim) };
+  return { rows, counts, recount, unproven: rows.filter((r) => r.verdict === "UNPROVEN").map((r) => r.claim) };
 }
 
 export function tableMd(t) {
@@ -112,6 +119,8 @@ async function main() {
   fs.mkdirSync(work, { recursive: true });
   fs.writeFileSync(path.join(work, "verifier-table.json"), JSON.stringify(t, null, 1) + "\n");
   fs.writeFileSync(path.join(work, "verifier-table.md"), tableMd(t));
+  const bad = [...new Map(t.recount.wrong.map((x) => [x.file + "#" + x.where, x])).values()];
+  if (bad.length) { console.log("BLOCKED: " + bad.length + " printed number" + (bad.length > 1 ? "s are" : " is") + " not what the raw files hold: " + bad.slice(0, 5).map((x) => "printed " + x.printed + ", counted again " + x.raw + " (" + x.file + "#" + x.where + ")").join("; ") + (bad.length > 5 ? "; and " + (bad.length - 5) + " more" : "") + " | unblocks: run the step that writes that file again (mend it when it still counts wrong), then the writer and verify"); process.exit(3); }
   console.log((t.counts.MATCH ? "VERIFY OK: " : "VERIFY: NOTHING MATCHED, no number of this run was proved against its file: ") + t.rows.length + " claims; " + VERDICTS.map((v) => v + " " + t.counts[v]).join(", "));
 }
 if (isMain(import.meta.url)) main();

@@ -4057,6 +4057,7 @@
    "run": "omnikom seo run <url> --client <slug> --only verify",
    "code": [
     "skills/programmatic-enterprise-web-performance/scripts/verify.mjs",
+    "skills/programmatic-enterprise-web-performance/scripts/lib-recount.mjs",
     "skills/programmatic-enterprise-web-performance/scripts/verify-ai.mjs",
     "skills/programmatic-enterprise-web-performance/playbooks/verify-ai.md"
    ],
