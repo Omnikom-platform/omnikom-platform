@@ -193,7 +193,7 @@ export function readRulings(pewp) {
   return { rulings: v, problem: null };
 }
 const rulingOf = (rulings, id) => (Object.hasOwn(rulings, id) ? rulings[id] : undefined);
-const failedOf = rows => rows.filter(r => r.state === 'FAILED').length;   // a FAILED step that is ruled not gathered still fails the run: the ruling closes the station, it does not undo the failure
+const failedOf = (rows, rulings) => rows.filter(r => r.state === 'FAILED' && !(r.ruling && rulingOf(rulings, r.id)?.by === AUTO_BY)).length;   // HEAD, 2026-12-23 3:36 AM: a broken source ruled "not gathered" by the written rule does not fail the run (it stays FAILED on the sheet); a ruling a person or agent wrote closes the station and does not undo the failure
 
 // ---- VE-3a (B1): a step whose evidence was adopted and not run now says so, with the age of the evidence against the step's limit: "adopted, 3.0 days old (limit 7)". The age is read when the table is made (now minus the
 // evidence date the log keeps as evidenceAt); the limit is the manifest's maxAgeDays, never changed here. A step that ran now has no `adopted` in its entry and says nothing. A log entry written before evidenceAt existed says what it said before.
@@ -252,7 +252,7 @@ export function statusSeo({ manifest, skillDir, data, url, client }) {
   const entries = new Map((log ? log.steps : []).map(e => [e.id, e]));
   const { rulings, problem } = readRulings(vars.pewp);
   const rows = steps.map(s => rowOf(s, entries.get(s.id), skillDir, undefined, rulingOf(rulings, s.id), id => entries.get(id)?.state ?? NOT_RUN));
-  return { url, client: log ? log.client : null, host: vars.host, runStartedAt: log ? log.runStartedAt : null, updatedAt: log ? log.updatedAt : null, logFile, hasLog: Boolean(log), order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows), ...(problem ? { rulingsProblem: problem } : {}) };
+  return { url, client: log ? log.client : null, host: vars.host, runStartedAt: log ? log.runStartedAt : null, updatedAt: log ? log.updatedAt : null, logFile, hasLog: Boolean(log), order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows, rulings), ...(problem ? { rulingsProblem: problem } : {}) };
 }
 
 // ---- run and resume
@@ -644,5 +644,5 @@ export async function runSeo(o) {
   let dbLine = null;   // job 5a: run-level files, then the flush; a call left in the outbox fails the run (the taker ends it failed with this line)
   if (o.writer) { await o.writer.runDocuments(['seo-run.json', 'position.json']); dbLine = (await o.writer.finish()).line; }
   const rows = steps.map(s => rowFor(s.id));
-  return { mode, discarded, url, client, host: vars.host, runStartedAt: log.runStartedAt, updatedAt: log.updatedAt, logFile, hasLog: true, order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows) + (dbLine ? 1 : 0), ...(dbLine ? { dbOutbox: dbLine } : {}), position: positionData, ...(rulingsProblem ? { rulingsProblem } : {}) };
+  return { mode, discarded, url, client, host: vars.host, runStartedAt: log.runStartedAt, updatedAt: log.updatedAt, logFile, hasLog: true, order: steps.map(s => s.id), steps: rows, ...summarize(steps, rows), failed: failedOf(rows, rulings) + (dbLine ? 1 : 0), ...(dbLine ? { dbOutbox: dbLine } : {}), position: positionData, ...(rulingsProblem ? { rulingsProblem } : {}) };
 }

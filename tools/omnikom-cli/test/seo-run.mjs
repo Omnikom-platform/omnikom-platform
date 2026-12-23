@@ -1152,6 +1152,7 @@ export async function seoRunTests({ check, cli, CLI_ROOT, REPO_ROOT, lib }) {
       check('seo rulings R5: before the ruling the failed step holds its dependents back and the run exits 1', rd(r, 'fx-f').state === 'FAILED' && rd(r, 'fx-two').state === 'BLOCKED' && r.exit === 1, `${r.exit} ${JSON.stringify(states(r))}`);
       await ruleIt(se, 'fx-f');
       r = await resume(se);
+      // HEAD, 2026-12-23 3:36 AM: only the written rule's ruling leaves the exit at 0 (seo-dead-source D5); this one is by hand, so the run still exits 1
       check('seo rulings R5: fx-f ruled: it is still FAILED (ruling on its row), its dependent with another gathered source RUNS, the run\'s exit code is still 1',
         rd(r, 'fx-f').state === 'FAILED' && rd(r, 'fx-f').ruling === 'not gathered' && rd(r, 'fx-two').state === 'RUN' && starts(se, 'fx-two') === 1 && r.exit === 1, `${r.exit} ${JSON.stringify(states(r))}`);
       check('seo rulings R5: the dependent whose only source is the ruled FAILED step is SKIPPED by D, never started', rd(r, 'fx-sole').state === 'SKIPPED' && rd(r, 'fx-sole').detail === 'SKIPPED: its source fx-f was ruled not gathered' && starts(se, 'fx-sole') === 0, JSON.stringify(rd(r, 'fx-sole')));

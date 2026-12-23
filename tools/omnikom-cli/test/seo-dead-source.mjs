@@ -71,6 +71,7 @@ export async function seoDeadSourceTests({ check, cli, CLI_ROOT }) {
     r = await go(s, 'run');
     ru = rulings(s);
     check('seo dead source D5: a FAILED source step is ruled "broken", and the run goes on to client-copy [seo-dead-source]', states(r)['client-copy'] === 'RUN' && states(r).psi === 'FAILED' && ru.psi && /^broken: /.test(ru.psi.why), JSON.stringify([states(r), ru]));
+    check('seo dead source D5: a broken source ruled by the written rule leaves the run done, exit 0; the step stays FAILED (HEAD, 2026-12-23 3:36 AM) [seo-dead-source]', r.exit === 0 && r.json.data.failed === 0 && states(r).psi === 'FAILED', JSON.stringify([r.exit, r.json.data.failed, states(r)]));
     const t = await go(s, 'status', []);
     check('seo dead source D5: the last lines name it as broken, not as missing data [seo-dead-source]', /^broken \(a program failed, this is not missing data\): psi$/m.test(t.stdout), t.stdout.slice(-700));
 
