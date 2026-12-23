@@ -264,9 +264,11 @@
    "why": "The dashboard-to-engine link.",
    "run": "omnikom seo take [--once] --target staging",
    "code": [
-    "tools/omnikom-cli/commands/take.mjs"
+    "tools/omnikom-cli/commands/take.mjs",
+    "tools/omnikom-cli/taker.mjs"
    ],
    "tests": [
+    "tools/omnikom-cli/test/taker.test.mjs",
     "tools/omnikom-cli/test/take.mjs",
     "tools/omnikom-cli/test/take-db.mjs",
     "tools/omnikom-cli/test/take-keys.mjs",
