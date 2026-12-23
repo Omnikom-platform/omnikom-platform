@@ -11,8 +11,11 @@
 // The floor: fewer gathered stations among TOPICS than MIN_SECTIONS: exit 4 "SKIPPED: ..." with NO model call; nothing is written but {pewp}/judge/run.json (outcome "skipped").
 // The model may only read: tools Read, Grep, Glob; its folder and its one added folder are {pewp}; no permission mode that accepts edits. The answer is taken from the CLI's
 // JSON ("result"), never from a file the model wrote.
+// A second refusal BY THE CHECK is not the end (lib-take-out.mjs, the writer's own cut): a flagged verdict, title or lede is asked for once more, that sentence alone; every flagged line
+// left is then taken out, or gives way to the program's own line, and the check runs on the rest (run.json: cut, the flagged paths; refused.txt holds both asks). BLOCKED only when that fails too.
+// With no place on the list the first prompt says so: no words on where the business stands.
 // An answer the judge refuses itself (not JSON, not an object, or any line of checkShape) or the check refuses (exit 1) gets ONE more ask: the same
-// prompt plus its last answer and the refusal lines (at most 40), with the order to change only what was refused. A second refusal: exit 3 BLOCKED, refused.txt written, no checked file. Never a third ask.
+// prompt plus its last answer and the refusal lines (at most 40), with the order to change only what was refused. A second refusal that the cut below does not cure: exit 3 BLOCKED, refused.txt written, no checked file. Never a third ask for the whole answer.
 // The floor of pages (AB-8c): the sections must fill 2 analysis pages at least half full (checkShape gives one line for it). A second answer refused for that line and nothing else is exit 4
 // "SKIPPED: too little for a client's report: ...": the answer stays in analysis.json, no checked file, no refused.txt, run.json outcome "skipped". The floor line alone as the FIRST refusal and any
 // refusal of the second answer is also exit 4 SKIPPED (the line says the first analysis filled n pages and the second was refused), refused.txt holding both asks. Any other second refusal is BLOCKED as above. A model that cannot start, ends with a
@@ -27,6 +30,8 @@ import { isMain } from "./lib-main.mjs";
 import { ask as askModel, modelRow } from "./lib-model.mjs";
 import { readModels } from "./lib-pipeline.mjs";
 import { locate } from "./state.mjs";
+import { buildPlaces, placeLines } from "./lib-read-area.mjs";
+import { REQUIRED, copyOf, setAt, sentenceAt, oncePrompt, takeOut } from "./lib-take-out.mjs";
 import { TOPICS, MIN_SECTIONS, MAX_SECTIONS, MIN_PAGES, PLAIN_TOPIC, checkShape, fullPages, isFloorLine, fileTopicsOf, fixesProblem } from "./analysis-shape.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -38,6 +43,10 @@ const MAX_REFUSAL_LINES = 40;
 const MAX_ANSWER_CHARS = 20000; // the last answer goes back to the model with its refusal (the first real run rewrote everything and made new faults)
 const OUTPUTS = ["analysis.checked.json", "analysis.sheet.json"];
 const USAGE = "usage: node judge.mjs <url or profile:slug> [--cwd DIR] [--model sonnet] [--effort high] [--timeout-min 15]";
+const NO_PLACE = "\nNo place is on the list of places: write no words on where the business stands (\"does not show\", \"is found\", \"ranks\"); a sentence with them is refused.\n";
+// the program's own words, for when the refused sentence has no line with a figure to give way to: they claim nothing
+const PLAIN = { verdict: "This report lists what we read about your business and what to fix first.", lede: (topic) => "What we read about " + PLAIN_TOPIC[topic] + " is listed here." };
+const WROTE = "You wrote the analysis of a client's report from the gathered files of this folder. A check refused one sentence of it.";
 const floorOnly = (lines) => lines.length === 1 && isFloorLine(lines[0]);
 const norm = (p) => String(p).replace(/\\/g, "/");
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
@@ -113,18 +122,31 @@ export async function judge(io, argv) {
   if (older) return blocked("the profile is older than the judge (it names no jsonFiles)", "run client-profile again");
   clearOutputs();
   const fixIds = io.fixes().map((f) => f.id), fixEvidence = Object.fromEntries(io.fixes().map((f) => [f.id, f.evidence])), fileTopics = fileTopicsOf(profile);
-  const prompt = fill(io.brief(), pewp, filesOf(profile), topicStations, io.fixes());
+  const places = buildPlaces({ pewp, today: profile.generatedAt });
+  const prompt = fill(io.brief(), pewp, filesOf(profile), topicStations, io.fixes()) + (places.rows.length ? "" : NO_PLACE);
   const opts = { model, effort, ...JUDGE_ASK, cwd: pewp, addDirs: [pewp], timeoutMs: Math.round(minutes * 60_000) };
   const asks = [], refusals = [];
-  let outcome = "failed", values = null, lastAnswer = "", code = 3, last = null, lastObject = null, firstObject = null;
+  let cut = null, byCheck = false;   // cut: the paths taken out or replaced after the last refusal; byCheck: the last refusal came from analysis-check
+  let outcome = "failed", values = null, lastAnswer = "", code = 3, lastObject = null, firstObject = null;
   const finish = () => {
-    const record = { model, effort, startedAt, endedAt: new Date(io.now()).toISOString(), attempts: asks.length, outcome, values, notGatheredTopics, asks, refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)) };
+    const record = { model, effort, startedAt, endedAt: new Date(io.now()).toISOString(), attempts: asks.length, outcome, values, notGatheredTopics, asks, ...(cut ? { cut } : {}), refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)) };
     fs.mkdirSync(path.join(pewp, "judge"), { recursive: true });
     fs.writeFileSync(path.join(pewp, "judge", "run.json"), JSON.stringify(record, null, 1) + "\n");
   };
   const failed = (reason) => { outcome = "failed"; finish(); return blocked("the model did not answer (" + reason + ")", 'run it again; if it repeats, run "claude --version" in a terminal'); };
 
   const failedWith = (what, unblocks) => { outcome = "failed"; finish(); return blocked(what, unblocks); };
+
+  // analysis-check over one object: it is written to analysis.json and checked by a child process
+  const runCheck = (object) => {
+    fs.writeFileSync(path.join(pewp, "analysis.json"), JSON.stringify(object, null, 1) + "\n");
+    const c = spawnSync(process.execPath, [path.join(here, "analysis-check.mjs"), key, "--cwd", cwd], { encoding: "utf8", timeout: 120_000, windowsHide: true });
+    const text = (c.stdout || "") + (c.stderr || "");
+    return { status: c.status, text, lastLine: text.split(/\r?\n/).filter((l) => l.trim() !== "").pop() };
+  };
+  const passed = (lastLine) => { outcome = "checked"; values = Number((/^ANALYSIS OK: (\d+) values/.exec(lastLine || "") || [])[1]); if (!Number.isFinite(values)) values = null; code = 0; };
+  const flaggedIn = (lines) => [...new Map(lines.map((l) => /^(\$[^\s:]*): (.*)$/.exec(l)).filter(Boolean).map((m) => [m[1], { at: m[1], why: m[2] }])).values()];
+  const shapeOf = (object, floor) => checkShape(object, { gatheredStations, fixIds, fixEvidence, fileTopics, floor });
 
   for (let ask = 1; ask <= MAX_ASKS; ask++) {
     const text = ask === 1 ? prompt : prompt + "\n\nYour last answer:\n" + lastAnswer.slice(0, MAX_ANSWER_CHARS) + "\n\nYour answer was refused:\n" + refusals[ask - 2].slice(0, MAX_REFUSAL_LINES).join("\n") + "\nKeep every other part as it was. Every text stays at 160 characters or fewer.\nGive the whole answer again and change only what these lines refuse.\n";
@@ -146,18 +168,17 @@ export async function judge(io, argv) {
     lastAnswer = cli.result; row.answerChars = lastAnswer.length;
 
     let lines = [];
+    byCheck = false;
     const look = ownLook(lastAnswer);
     lastObject = look.object || null;
     if (ask === 1) firstObject = lastObject;
     if (look.lines) lines = look.lines;
     else if ((lines = checkShape(look.object, { gatheredStations, fixIds, fixEvidence, fileTopics })).length) { /* the shape is refused: the lines are the refusal */ }
     else {
-      fs.writeFileSync(path.join(pewp, "analysis.json"), JSON.stringify(look.object, null, 1) + "\n");
-      const c = spawnSync(process.execPath, [path.join(here, "analysis-check.mjs"), key, "--cwd", cwd], { encoding: "utf8", timeout: 120_000, windowsHide: true });
-      const cl = ((c.stdout || "") + (c.stderr || "")).split(/\r?\n/).filter((l) => l.trim() !== "");
-      if (c.status === 0) { outcome = "checked"; values = Number((/^ANALYSIS OK: (\d+) values/.exec(cl[cl.length - 1] || "") || [])[1]); if (!Number.isFinite(values)) values = null; code = 0; last = cl[cl.length - 1]; break; }
+      const c = runCheck(look.object);
+      if (c.status === 0) { passed(c.lastLine); break; }
       if (c.status !== 1) { clearOutputs(); return failed("the check could not run, it ended with code " + c.status); }
-      lines = checkLines((c.stdout || "") + (c.stderr || ""));
+      lines = checkLines(c.text); byCheck = true;
     }
     refusals.push(lines);
   }
@@ -175,6 +196,44 @@ export async function judge(io, argv) {
     fs.writeFileSync(path.join(pewp, "judge", "refused.txt"), refusals.map((l, i) => "ask " + (i + 1) + ":\n" + l.join("\n")).join("\n\n") + "\n");
     out("SKIPPED: too little for a client's report: the first analysis filled " + fullPages(firstObject.sections) + " analysis page(s) at least half full (it needs " + MIN_PAGES + ") and the second was refused; the run stays an internal draft" + missingPart());
     return 4;
+  }
+  // after the last refusal by the check nothing flagged is printed (lib-take-out.mjs, the same cut as the writer's): no report waits for a person over a sentence
+  if (code !== 0 && byCheck && lastObject) {
+    let cur = lastObject, left = flaggedIn(refusals[refusals.length - 1]);
+    const gone = left.map((b) => b.at);
+    for (const b of left.filter((x) => REQUIRED.test(x.at))) {   // once more, that sentence alone
+      const p = oncePrompt(b.at, sentenceAt(cur, b.at), b.why, placeLines(places), WROTE);
+      let r; try { r = await askModel({ ...opts, prompt: p, io: io.model, now: io.now }); } catch (e) { r = { exitCode: null }; }
+      const s = r.exitCode === 0 && isObj(r.cli) && r.cli.is_error !== true && typeof r.cli.result === "string" ? r.cli.result.trim() : "";
+      asks.push({ seconds: r.seconds, exitCode: typeof r.exitCode === "number" ? r.exitCode : null, promptChars: p.length, answerChars: s.length, usage: r.cli?.usage ?? null, costUsd: r.costUsd });
+      if (!s || /\n|^\{\s*"|^\u0060/.test(s)) continue;
+      const t = copyOf(cur); setAt(t, b.at, s);
+      if (shapeOf(t, false).some((l) => l.startsWith(b.at + ":"))) continue;
+      const c = runCheck(t);
+      if (c.status !== 0 && c.status !== 1) continue;
+      if (flaggedIn(c.text.split(/\r?\n/)).some((x) => x.at === b.at)) continue;
+      cur = t; left = left.filter((x) => x !== b);
+    }
+    for (let round = 0; round < 3 && code !== 0; round++) {
+      const t = takeOut(cur, left, places, PLAIN);
+      if (!t || shapeOf(t.answer, false).length) break;
+      const c = runCheck(t.answer);
+      cur = t.answer;
+      if (c.status === 0) passed(c.lastLine);
+      else if (c.status !== 1) break;
+      else left = flaggedIn(c.text.split(/\r?\n/));
+    }
+    if (code === 0) {
+      cut = gone; lastObject = cur;
+      // the cut may leave too little for a report: then it is the floor's stop, not a printed report
+      if (shapeOf(cur, true).some(isFloorLine)) {
+        clearOutputs(); outcome = "skipped"; finish();
+        out("SKIPPED: too little for a client's report: without the refused sentences the analysis fills " + fullPages(cur.sections) + " analysis page(s) at least half full (it needs " + MIN_PAGES + "); the run stays an internal draft" + missingPart());
+        return 4;
+      }
+      fs.mkdirSync(path.join(pewp, "judge"), { recursive: true });
+      fs.writeFileSync(path.join(pewp, "judge", "refused.txt"), refusals.map((l, i) => "ask " + (i + 1) + ":\n" + l.join("\n")).join("\n\n") + "\n");
+    }
   }
   if (code !== 0) {
     clearOutputs(); outcome = "refused"; finish();

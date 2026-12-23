@@ -164,6 +164,27 @@ async function scenarios(dir) {
       const long = Shape.checkShape({ ...GOOD, numbers: [{ value: S("research/a.json", "rows[0].count") + " " + "x".repeat(36), label: "words your home page sends" }] }, given);
       check("5b: a figure of two pointers and a word is within 40 characters (a pointer counts as six); a pointer and 37 more characters is refused with the count", ok.length === 0 && long.length === 1 && /^\$\.numbers\[0\]\.value: must be 1 to 40 characters, a pointer counting as 6 \(it has 43\)$/.test(long[0]), JSON.stringify({ ok, long })); }
 
+    // ---- 26-28: after the last refusal nothing flagged is printed (judge-cut): an optional line leaves, a verdict, title or lede is asked for once more alone and else gets the program's own line
+    { const stand = "Your shop does not show when buyers search for bread.", m = mk(), bad = [];
+      const r = await go(m, [text({ ...GOOD, verdict: stand }), text({ ...GOOD, verdict: stand }), stand]);
+      const ck = readJ(m.ck), an = readJ(path.join(m.pewp, "analysis.json")), run = readJ(m.run), p1 = r.calls[0]?.prompt || "", p3 = r.calls[2]?.prompt || "";
+      if (r.code !== 0 || r.calls.length !== 3) bad.push("exit " + r.code + ", calls " + r.calls.length + " " + r.last()?.slice(0, 200));
+      if (!p3.startsWith("ONE SENTENCE AGAIN") || !p3.includes(stand) || !/standing/.test(p3)) bad.push("the third ask is not that sentence alone with the reason: " + p3.slice(0, 200));
+      if (!ck || an?.verdict !== "Words your home page sends: " + GOOD.numbers[0].value) bad.push("verdict " + an?.verdict);
+      for (const k of ["business", "numbers", "have", "back", "sections", "plan"]) if (JSON.stringify(an?.[k]) !== JSON.stringify(GOOD[k])) bad.push(k + " changed");
+      if (run?.outcome !== "checked" || run?.cut?.join() !== "$.verdict") bad.push("run.json " + JSON.stringify(run)?.slice(0, 200));
+      check("26: a verdict refused twice, the rest fine: exit 0; it is asked for once more alone; still refused, the program's own line stands and every other part stays", bad.length === 0, bad.join(" | "));
+      check("29: with no place on the list the first prompt says in one line: no words on where the business stands", /No place is on the list[^\n]*does not show[^\n]*is found[^\n]*ranks/.test(p1), p1.slice(-300)); }
+    { const o = JSON.parse(JSON.stringify(GOOD)); o.sections[1].points[2] = "Your shop does not show when buyers search for bread.";
+      const m = mk(), r = await go(m, [text(o), text(o)]), an = readJ(path.join(m.pewp, "analysis.json")), ck = readJ(m.ck), want = JSON.parse(JSON.stringify(GOOD)), bad = [];
+      want.sections[1].points.splice(2, 1);
+      if (r.code !== 0 || r.calls.length !== 2) bad.push("exit " + r.code + ", calls " + r.calls.length + " " + r.last()?.slice(0, 200));
+      if (!ck || JSON.stringify(an) !== JSON.stringify(want)) bad.push("not only that point is gone: " + JSON.stringify(an?.sections?.[1]?.points));
+      check("27: a point refused twice: only that point is gone, no third ask", bad.length === 0, bad.join(" | ")); }
+    { const o = { ...GOOD, verdict: "Your shop does not show when buyers search for bread." }, again = "Your site gives search engines little text to read.";
+      const m = mk(), r = await go(m, [text(o), text(o), again]), an = readJ(path.join(m.pewp, "analysis.json"));
+      check("28: the sentence asked for once more passes the check: it is printed", r.code === 0 && an?.verdict === again, r.code + " " + an?.verdict + " " + r.last()?.slice(0, 160)); }
+
     // ---- 4: two refusals (both are the judge's own shape refusals, so only the judge can have removed an older checked file)
     { const m = mk(); writeFile(m.ck, "{}"); writeFile(path.join(m.pewp, "analysis.sheet.json"), "{}");
       const r = await go(m, [text({ ...GOOD, extra: "x" }), text({ ...GOOD, other: "y" }), text(GOOD)]);
@@ -176,16 +197,16 @@ async function scenarios(dir) {
       if (exists(m.ck) || exists(path.join(m.pewp, "analysis.sheet.json"))) bad.push("a checked file exists");
       if (run?.attempts !== 2 || run?.outcome !== "refused") bad.push("run.json " + JSON.stringify(run)?.slice(0, 200));
       check("4: two refused answers: exit 3 with the BLOCKED line; refused.txt holds both; analysis.checked.json absent (also when one was there before the run); exactly TWO calls", bad.length === 0, bad.join(" | ")); }
-    { const m = mk(), r = await go(m, [text({ ...GOOD, verdict: "Your site sends 3 times fewer words than rivals do." }), text({ ...GOOD, verdict: "Your site sends 4 times fewer words than rivals do." }), text(GOOD)]);
+    { const m = mk(), r = await go(m, [text({ ...GOOD, business: S("research/a.json", "nope3") }), text({ ...GOOD, business: S("research/a.json", "nope4") }), text(GOOD)]);
       const ref = exists(m.refused) ? fs.readFileSync(m.refused, "utf8") : "";
-      check("4: two refusals by the check (a bare digit twice): exit 3, the BLOCKED line holds the last ask's first refusal line, refused.txt holds both, no checked file, TWO calls", r.code === 3 && r.calls.length === 2 && r.last().startsWith("BLOCKED: the model's analysis was refused twice ($.verdict: digits 4: a number must be a slot, never typed) | unblocks: read ") && /digits 3/.test(ref) && /digits 4/.test(ref) && !exists(m.ck), r.code + " " + r.last().slice(0, 200)); }
+      check("4: two refusals by the check of a line nothing can stand in for (the business name): exit 3, the BLOCKED line holds the last ask's first refusal line, refused.txt holds both, no checked file, TWO calls", r.code === 3 && r.calls.length === 2 && r.last().startsWith("BLOCKED: the model's analysis was refused twice ($.business: " + S("research/a.json", "nope4") + ": the path leads to nothing) | unblocks: read ") && /nope3/.test(ref) && /nope4/.test(ref) && !exists(m.ck), r.code + " " + r.last().slice(0, 200)); }
 
     // ---- 4b: the refusal lines of both asks are in run.json (JUDGE-FEED: the board reads run.json, not refused.txt)
-    { const m = mk(), r = await go(m, [text({ ...GOOD, verdict: "Your site sends 3 times fewer words than rivals do." }), text({ ...GOOD, verdict: "Your site sends 4 times fewer words than rivals do." }), text(GOOD)]);
+    { const m = mk(), r = await go(m, [text({ ...GOOD, business: S("research/a.json", "nope3") }), text({ ...GOOD, business: S("research/a.json", "nope4") }), text(GOOD)]);
       const run = readJ(m.run), rf = run?.refusals, bad = [];
       if (r.code !== 3) bad.push("exit " + r.code);
       if (!Array.isArray(rf) || rf.length !== 2 || !Array.isArray(rf[0]) || !Array.isArray(rf[1])) bad.push("refusals " + JSON.stringify(rf)?.slice(0, 200));
-      else { if (!/digits 3/.test(rf[0].join("\n")) || !/digits 4/.test(rf[1].join("\n"))) bad.push("lines " + JSON.stringify(rf).slice(0, 200)); if (rf.some((l) => l.length > 40)) bad.push("more than 40 lines in one ask"); }
+      else { if (!/nope3/.test(rf[0].join("\n")) || !/nope4/.test(rf[1].join("\n"))) bad.push("lines " + JSON.stringify(rf).slice(0, 200)); if (rf.some((l) => l.length > 40)) bad.push("more than 40 lines in one ask"); }
       check("4b: two refusals by the check: run.json holds the refusal lines of both asks (refusals: [[ask 1 lines], [ask 2 lines]], at most 40 each)", bad.length === 0, bad.join(" | ")); }
 
     // ---- 5: the shape refusals, each through the real judge, each with the one retry
@@ -464,6 +485,8 @@ const MUTANTS = [
   { name: "run.json drops the refusal lines", patches: [{ file: "judge.mjs", from: "refusals: refusals.map((l) => l.slice(0, MAX_REFUSAL_LINES)) }", to: "refusals: [] }" }], expect: [/^4b:/, /^19:/] },
   { name: "judge falls back to a built-in model", patches: [{ file: JM, from: 'opt("--model", row?.model), effort = opt("--effort", row?.effort)', to: 'opt("--model", row?.model ?? "claude-sonnet-5-5"), effort = opt("--effort", row?.effort ?? "high")' }], expect: [/^S4: the judge's ask/] },
   { name: "the second ask is removed", patches: [{ file: JM, from: "const MAX_ASKS = 2;", to: "const MAX_ASKS = 1;" }], expect: [/^3:/, /^4:/, /^5:/] },
+  { name: "nothing is cut after the second refusal", patches: [{ file: JM, from: "if (code !== 0 && byCheck && lastObject) {", to: "if (false) {" }], expect: [/^26:/, /^27:/, /^28:/] },
+  { name: "the prompt does not say the rule on standing", patches: [{ file: JM, from: "(places.rows.length ? \"\" : NO_PLACE)", to: "\"\"" }], expect: [/^29:/] },
   { name: "a third ask is allowed", patches: [{ file: JM, from: "const MAX_ASKS = 2;", to: "const MAX_ASKS = 3;" }], expect: [/^4:/] },
   { name: "the second ask does not carry the first answer", patches: [{ file: JM, from: "lastAnswer.slice(0, MAX_ANSWER_CHARS)", to: '""' }], expect: [/^3:/] },
   { name: "the word page before a figure is let through", patches: [{ file: "analysis-shape.mjs", from: "if (PAGE_FIGURE.test(v))", to: "if (false)" }], expect: [/^5c:/] },

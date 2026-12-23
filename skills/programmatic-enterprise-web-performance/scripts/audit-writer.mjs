@@ -29,6 +29,7 @@ import { CHART_KINDS } from "./client-copy-charts.mjs";
 import { buildPlaces, writePlaces, placeLines, mapPoints } from "./lib-read-area.mjs";
 import { freeSentences, readerPrompt, readReply, flagged, noteInternal, noteLeft, readStamp } from "./lib-second-reader.mjs";
 import { withdrawCopies } from "./client-copy-final.mjs";
+import { REQUIRED, copyOf, setAt, sentenceAt, oncePrompt, takeOut } from "./lib-take-out.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const skillDir = path.resolve(here, "..");
@@ -61,55 +62,6 @@ const fill = (brief, playbook, pewp, files, topics, fixes, charts, places) => br
   .split("{{TOPICS}}").join(topics.map((s) => "- " + s.id + ": " + s.what).join("\n")).split("{{CHARTS}}").join(charts.length ? charts.map((k) => "- " + k + ": " + CHART_WORDS[k]).join("\n") : "(none: no kind with a chart was gathered)")
   .split("{{FIXES}}").join(fixes.map((f) => "- " + f.id + ": " + f.fix + " (may rest on: " + (f.evidence || []).map((t) => PLAIN_TOPIC[t]).join(", ") + ")").join("\n"))
   .split("{{MINMAX}}").join(topics.length === 1 ? "1" : "2 to " + WRITER_MAX_SECTIONS).split("{{PAGES}}").join(MIN_REPORT_PAGES + " to " + MAX_REPORT_PAGES);
-
-// After the writer's last return (HEAD 2026-12-23): nothing flagged is printed, and no report waits for a person over a sentence. An optional one is taken out; a required one
-// (verdict, title, lede) is asked for once more, that sentence alone; still flagged, the program's own plain line stands there, made of what already holds a figure.
-const REQUIRED = /^\$\.(?:verdict|sections\[\d+\]\.(?:title|lede))$/, FIGURE = /\{\{[^{}]+#[^{}]+\}\}|\{place:[^{}]+\}/;
-const copyOf = (o) => JSON.parse(JSON.stringify(o));
-const upper = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-const filesIn = (s) => [...String(s).matchAll(/\{\{([^{}#]+)#/g)].map((m) => m[1]);
-const setAt = (o, at, v) => { const keys = at.slice(2).split(/[.[\]]+/).filter(Boolean), last = keys.pop(); keys.reduce((x, k) => x[k], o)[last] = v; };
-const oncePrompt = (at, sentence, why, places) => ["ONE SENTENCE AGAIN", "You wrote a client report from the gathered files of this folder. A second reader refused one sentence of it.", "Place in the report: " + at, "The sentence: " + sentence, "Why: " + why,
-  "Write that one sentence again, in English. Every figure and name stays a {{file#path}} pointer. It says how the business stands only with one of these marks:", places, "Answer with the sentence alone: no quotes, no JSON, no other word."].join("\n") + "\n";
-
-/** The answer with no flagged sentence: { answer, mine } (mine: where the program's own line stands), or null when a place must be filled and nothing holds a figure for it. */
-function takeOut(answer, bad, places) {
-  const a = copyOf(answer), gone = bad.map((b) => b.at), mine = [];
-  const hit = (at) => gone.some((g) => g === at || g.startsWith(at + ".") || g.startsWith(at + "["));
-  const keep = (l, at) => (Array.isArray(l) ? l.filter((_, i) => !hit(at + "[" + i + "]")) : l);
-  const sections = (answer.sections || []).map((s, i) => ({ s, at: "$.sections[" + i + "]" }));
-  // the lines that passed, sentences first (the gate and the reader took them as they stand), then a number card read as one line
-  const passed = [...sections.flatMap(({ s, at }) => s.points.map((v, j) => [at + ".points[" + j + "]", v])), ...(answer.back || []).map((v, i) => ["$.back[" + i + "]", v]), ...(answer.numbers || []).map((n, i) => ["$.numbers[" + i + "]", upper(n.label + ": " + n.value)])]
-    .filter(([at, v]) => !hit(at) && FIGURE.test(v)).map(([, v]) => v);
-  const mark = places.rows.find((r) => !r.stale && r.place === null) || places.rows.find((r) => !r.stale), place = mark ? "What we saw: {place:" + mark.id + "}" : null;
-  const stand = (min, max, files = null) => passed.find((v) => v.length >= min && v.length <= max && (!files || filesIn(v).some((f) => files.includes(f)))) || null;
-  const own = (at, v) => { mine.push(at); return v; };
-
-  a.have = keep(a.have, "$.have");
-  a.charts = keep(a.charts, "$.charts");
-  a.numbers = keep(a.numbers, "$.numbers");
-  if (!a.numbers.length) return null;
-  a.back = keep(a.back, "$.back");
-  if (!a.back.length) { const v = stand(1, 200); if (!v) return null; a.back = [own("$.back[0]", v)]; }
-  a.plan = keep(a.plan, "$.plan");
-  if (!a.plan.length) { const why = stand(1, 200, filesIn(answer.plan[0].why)); if (!why) return null; a.plan = [{ fix: answer.plan[0].fix, why: own("$.plan[0].why", why) }]; }
-  for (const [i, { s, at }] of sections.entries()) {
-    const t = a.sections[i], about = filesIn([s.lede, ...s.points].join(" ")), local = ["search", "local"].includes(s.topic);
-    t.points = keep(t.points, at + ".points");
-    if (t.table) { t.table.rows = keep(t.table.rows, at + ".table.rows"); if (!t.table.rows.length) delete t.table; }
-    if (!t.points.length) { const v = stand(1, 200, about) || (local && place); if (!v) return null; t.points = [own(at + ".points[0]", v)]; }
-    if (hit(at + ".title")) t.title = own(at + ".title", upper(PLAIN_TOPIC[s.topic]));
-    if (hit(at + ".lede")) {
-      // a point of its own moves up, so that it is not printed twice; else another line that passed about the same files
-      const j = t.points.length > 1 ? t.points.findIndex((v) => FIGURE.test(v) && v.length >= 20 && v.length <= 200) : -1;
-      const v = j >= 0 ? t.points.splice(j, 1)[0] : stand(20, 200, about) || (local && place);
-      if (!v) return null;
-      t.lede = own(at + ".lede", v);
-    }
-  }
-  if (hit("$.verdict")) { const v = stand(20, 140) || place; if (!v) return null; a.verdict = own("$.verdict", v); }
-  return { answer: a, mine };
-}
 
 // The gate's own lines name their places ("$.sections[3].lede: ..."). Every one a sentence, a row or a card: they are taken out and the rest is checked again, at most four times.
 // A line about the whole ("a gathered topic has no section") names nothing to take out: null, and the answer stays refused.
@@ -218,7 +170,7 @@ export async function write(io, argv) {
     if (reader.returns >= READER_RETURNS || gateRefused >= MAX_ASKS) {   // no ask is left either way: what the reader flags is taken out now
       let cur = l.object, left = bad; const mine = new Set();
       for (const b of bad.filter((x) => REQUIRED.test(x.at))) {   // once more, that sentence alone
-        const p = oncePrompt(b.at, b.at.slice(2).split(/[.[\]]+/).filter(Boolean).reduce((o, k) => o?.[k], cur), why(b), placeLines(places));
+        const p = oncePrompt(b.at, sentenceAt(cur, b.at), why(b), placeLines(places));
         let r; try { r = await io.ask({ ...opts, prompt: p }); } catch (e) { r = { exitCode: null }; }
         const s = r.exitCode === 0 && isObj(r.cli) && r.cli.is_error !== true && typeof r.cli.result === "string" ? r.cli.result.trim() : "";
         asks.push({ seconds: r.seconds, exitCode: typeof r.exitCode === "number" ? r.exitCode : null, promptChars: p.length, answerChars: s.length, usage: r.cli?.usage ?? null, costUsd: r.costUsd });
