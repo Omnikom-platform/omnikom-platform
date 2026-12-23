@@ -438,6 +438,10 @@ export async function run(ctx, o = {}) {
   W(path.join(ctx.rdir, "summary.json"), { generatedAt: iso(), steps, clusterWhy: why, unmeasured: unmeasured.length, ...(noVolumeFallback ? { noVolumeFallback: true } : {}), sharedClusters: clusters.filter((c) => c.sharedWith?.length).map((c) => ({ primaryQuery: c.primaryQuery, sharedWith: c.sharedWith })), refusedSections: (S.existing?.refused || []).filter((r) => r.section), droppedTemplates: [...(S.existing?.droppedTemplates || []), ...(S.seeds?.droppedTemplates || []), ...(S.clusters?.droppedTemplates || [])], tierEstimateClusters: clusters.filter((c) => c.volume.rank).map((c) => c.primaryQuery), checks: { own: errs, validator } });
   if (errs.length) { console.error(`targets.json FAILED its checks:\n- ${errs.join("\n- ")}`); return { status: "invalid", errs, steps }; }
   markStage(ctx.loc, "research", { "targets.json": tfile, "report.md": path.join(ctx.rdir, "report.md") }, { partial: steps.some((s) => s.status === "blocked"), blocked: steps.filter((s) => s.status === "blocked").map((s) => s.step) });
+  // the worth step judged before this list existed: what Bing, suggestions and the captures added is judged now, kept answers are not asked again (else the rule signs none of them)
+  if (fs.existsSync(path.join(ctx.rdir, "phrase-worth.json"))) {
+    try { await (await import("./phrase-worth.mjs")).judgeRun(ctx.pewp, { skillDir: path.join(HERE, "..") }); } catch (e) { console.log("  NOTE the new searches were not judged for worth: " + String(e.message).slice(0, 200)); }
+  }
   return { status: "ok", targets: tfile, report: path.join(ctx.rdir, "report.md"), clusters: targets.clusters.length, steps, validator, requests: req.items.length };
 }
 
