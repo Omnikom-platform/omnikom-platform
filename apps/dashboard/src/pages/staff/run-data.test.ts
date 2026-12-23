@@ -102,9 +102,8 @@ describe('readRun', () => {
     const { db, calls } = fakeDb({ audit_runs: [run('done')], audit_run_steps: [STEP], audit_documents: [DOC] });
     const d = await readRun('ws1', db);
     expect(d.run?.id).toBe('r1'); expect(d.steps).toEqual([STEP]); expect(d.docs).toEqual([DOC]);
-    // the runs' ids, then the files of the results from every one of them
-    expect(calls.map(c => c.table)).toEqual(['audit_runs', 'audit_runs', 'audit_run_steps', 'audit_documents', 'business_answers', 'audit_documents', 'audit_documents']);
-    calls.splice(1, 1);
+    // one read of the runs, then the files of the results from every one of them
+    expect(calls.map(c => c.table)).toEqual(['audit_runs', 'audit_run_steps', 'audit_documents', 'business_answers', 'audit_documents', 'audit_documents']);
     expect(calls[3]!.eq).toEqual([['workspace_id', 'ws1']]);
     expect(calls[0]!.eq).toEqual([['workspace_id', 'ws1']]); expect(calls[1]!.eq).toEqual([['run_id', 'r1']]); expect(calls[2]!.eq).toEqual([['run_id', 'r1']]);
     expect(calls[2]!.cols).toContain('step'); expect(calls[2]!.cols).toContain('storage_path'); expect(calls[2]!.cols).toContain('sha256');
@@ -153,4 +152,35 @@ describe('readSignalDocs: the signals documents of every run of the client (AUDI
     expect(asked).toContainEqual(['audit_documents', 'kind', 'signals']);
   });
   it('a client with no run has no documents', async () => { expect(await readSignalDocs('w', db([], [{ body: { at: '1', axes: [] } }]))).toEqual([]); });
+});
+
+describe('readRun: the results are those of the newest run that ended done (AUDIT-7AM look 4)', () => {
+  const at = (id: string, state: RunRow['state'], day: number) => ({ ...run(state), id, created_at: '2026-12-' + day + 'T10:00:00Z' });
+  const pdf = (id: string, run_id: string, day: number) => ({ ...DOC, id, run_id, created_at: '2026-12-' + day + 'T11:00:00Z' });
+  /** a fake that answers by run id, as the database does */
+  const db = (runs: unknown[], docs: { run_id: string; kind: string }[]) => ({ from: (table: string) => {
+    let ids: string[] | null = null, col = '', val: unknown;
+    const q: Record<string, unknown> = {};
+    for (const k of ['select', 'order', 'limit']) q[k] = () => q;
+    q.eq = (k: string, v: unknown) => { if (k === 'run_id') ids = [v as string]; return q; };
+    q.in = (k: string, v: string[]) => { if (k === 'run_id') ids = v; else { col = k; val = v; } return q; };
+    q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ error: null, data: table === 'audit_runs' ? runs
+      : table === 'audit_run_steps' ? [{ ...STEP, detail: ids![0] }]
+      : table === 'audit_documents' ? docs.filter(d => (!ids || ids.includes(d.run_id)) && (!col || (val as string[]).includes((d as never)[col]))) : [] }).then(ok);
+    return q as never;
+  } });
+  const runs = [at('new', 'failed', 23), at('good', 'done', 22), at('first', 'failed', 21)];
+  const docs = [pdf('p-new', 'new', 23), pdf('p-good', 'good', 22), pdf('p-first', 'first', 21)];
+  it('a failed later run gives neither its files nor its states to the results', async () => {
+    const d = await readRun('w', db(runs, docs));
+    expect(d.run?.id).toBe('new');
+    expect(d.docs.map(x => x.id)).toEqual(['p-new']);
+    expect(d.held!.map(x => x.id)).toEqual(['p-first', 'p-good']);
+    expect([d.results?.run.id, d.results?.steps[0]?.detail]).toEqual(['good', 'good']);
+  });
+  it('when the newest run ended done it is its own result', async () => {
+    const d = await readRun('w', db(runs.slice(1), docs.slice(1)));
+    expect(d.results).toBeUndefined();
+    expect(d.held!.map(x => x.id)).toEqual(['p-first', 'p-good']);
+  });
 });

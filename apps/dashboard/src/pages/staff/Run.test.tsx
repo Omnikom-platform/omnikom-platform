@@ -362,3 +362,14 @@ describe('the steps by station (RUNORDER)', () => {
     expect(text(walk(tree).find(e => e.props['data-team'] !== undefined)!)).toContain('Google Maps grid');
   });
 });
+
+describe('one place for the team (AUDIT-7AM look 4)', () => {
+  it('a run with a raw reason, step notes and documents says "Details for our team" once', () => {
+    const tree = view({ run: run('failed', { error: 'something odd happened' }), steps: [step('doctor', 'failed', { detail: 'raw words' })], docs: [{ id: 'd1', kind: 'evidence', name: 'x', step: 'doctor', body: 'w', storage_path: null, sha256: null }] });
+    expect(walk(tree).filter(e => e.type === 'summary' && text(e) === 'Details for our team')).toHaveLength(1);
+    const box = walk(tree).find(e => e.props['data-team'] !== undefined)!;
+    expect(walk(box).some(e => e.props['data-doc'] === 'd1')).toBe(true);
+    expect(walk(box).some(e => e.props['data-raw-reason'] !== undefined)).toBe(true);
+    expect(walk(box).some(e => e.props['data-raw'] !== undefined)).toBe(true);
+  });
+});

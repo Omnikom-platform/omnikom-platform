@@ -251,9 +251,9 @@ describe('signalsView', () => {
   it('gathered shows the count and the date, and no Gather unless it is short', () => {
     const x = one('maps', [counted('maps')]);
     expect([x.signal, x.word, x.line, x.button]).toEqual(['gathered', 'Gathered', '12 of 40, Dec 20, 2026', null]);
-    const s = one('maps', [counted('maps', { short: 'Short of 28 places' })]);
+    const s = one('speed', [counted('speed', { short: 'Short of 28 places' })]);
     expect(s.short?.text).toBe('Short of 28 places');
-    expect(s.button?.family).toBe('maps');
+    expect(s.button?.family).toBe('speed');
   });
   it('a later run that was walled or empty never hides the earlier count', () => {
     const x = one('maps', [counted('maps')], [fact('capture-maps', 'blocked', 'BLOCKED: Google showed a robot check')]);
@@ -317,7 +317,7 @@ describe("signalsView with the runner's signals documents", () => {
     const [social, forums, ads, speed] = ['social', 'forums', 'ads', 'speed'].map(f => sig(f, docs));
     expect([social!.signal, social!.line, social!.button, social!.noButton]).toEqual(['walled', 'Walled by Instagram', null, null]);
     expect([forums!.signal, forums!.line, forums!.noButton]).toEqual(['missing', 'Nothing was found.', 'It cannot be gathered on its own yet.']);
-    expect([ads!.signal, ads!.line, ads!.button, ads!.noButton]).toEqual(['left-out', 'Left out by our own rule.', null, null]);
+    expect([ads!.signal, ads!.line, ads!.button, ads!.noButton]).toEqual(['left-out', 'Not read yet: ads are found on Google, which stops programs.', null, null]);
     expect([speed!.line, speed!.button?.family]).toEqual(['This part went wrong on our side.', 'speed']);
   });
   it("a count from a document never stands beside the bar of the database's count", () => {
@@ -345,5 +345,87 @@ describe('a tile without a signals document reads the steps of every run', () =>
     expect(t.line).toBe('This part went wrong on our side.');
     expect(t.raw).toContain('psi.json');
     expect(t.raw).not.toContain('E:');
+  });
+});
+
+// AUDIT-7AM look 4: a tile says what was really read, a left out source says why, and only a real gap is called one.
+const RULE = 'SKIPPED (capture-collect): SKIPPED: Not read by a program for now: Google, maps, assistants and directories are read by a person or not at all (HEAD, 23 December 2026). (engine-parts.json)';
+const BETA = 'SKIPPED (forums): SKIPPED: Reddit is not in the beta (owner 2026-12-06); it comes back when the beta key is removed from engine-parts.json';
+const ok = (family: string, extra: object = {}) => counted(family, { state: 'OK', have: null, of: 20, ...extra });
+
+describe('a web search is never called Google, and Bing numbers are not what Bing shows', () => {
+  const web = [fact('web-read', 'done', null), fact('capture-collect', 'skipped', 'Not read by a program for now', 'script')];
+  it('the results tile is named for a web search and says where it was read, in part', () => {
+    const t = one('serp', [ok('serp')], web);
+    expect([t.words, t.word, t.line]).toEqual(['Who shows up in a web search', 'Gathered in part', 'Read from a web search, not from Google, Dec 20, 2026']);
+    expect(t.bar.of).toBe(0);
+  });
+  it('with Google left unread and no web-read step on record, what the database holds is still not Google', () => {
+    expect(one('serp', [ok('serp')], [web[1]!]).line).toBe('Read from a web search, not from Google, Dec 20, 2026');
+    expect(one('serp', [], [web[1]!]).signal).toBe('left-out');
+  });
+  it('a web search stands even when the database has no row for it', () => {
+    expect(one('serp', [], web).line).toBe('Read from a web search, not from Google');
+  });
+  it('a page Google itself answered is plain Gathered', () => {
+    expect(one('serp', [ok('serp')], [fact('capture-collect', 'done', null)]).word).toBe('Gathered');
+  });
+  it('Bing: only its search numbers were read, so the tile says so', () => {
+    const t = one('bing', [ok('bing')], [fact('demand-bing', 'done', null), fact('index-import', 'skipped', 'not read by a program', 'script')]);
+    expect([t.word, t.line, t.bar.of]).toEqual(['Gathered in part', "Bing's search numbers only, not what its results show, Dec 20, 2026", 0]);
+    expect(one('bing', [ok('bing')], [fact('demand-bing', 'done', null), fact('index-import', 'done', null)]).word).toBe('Gathered');
+  });
+  it('a gathered tile with no count draws no empty bar', () => {
+    expect(one('site-phrases', [ok('site-phrases')]).bar.of).toBe(0);
+  });
+});
+
+describe('a source left out by rule is one state with its true reason', () => {
+  it('forums: left out, never missing, and never the first thing missing', () => {
+    const tiles = real.signalsView([], [], [], [doc('2026-12-23T00:00:00Z', ax('forums', 'missing', 0, null, BETA), ax('site', 'gathered', 14))]);
+    const t = tiles.find(x => x.family === 'forums')!;
+    expect([t.signal, t.word, t.line, t.noButton]).toEqual(['left-out', 'Left out', 'Not read yet: Reddit is not part of the beta.', null]);
+    expect(real.heroView(tiles.filter(x => x.family === 'forums' || x.family === 'site'), null).firstBreak).toBe('No break');
+  });
+  it('each tile the rule leaves out says why in its own words', () => {
+    const by = Object.fromEntries(['serp', 'trends', 'maps', 'reviews', 'ai', 'ads', 'index', 'social'].map(f => {
+      const step = real.AXES.find(a => a.family === f)!.steps[0]!;
+      return [f, one(f, [], [fact(step, 'skipped', RULE, 'script')]).line];
+    }));
+    const hand = 'Not read yet: Google and maps stop programs. We read this by hand.';
+    expect(by).toEqual({
+      serp: hand, maps: hand, reviews: hand,
+      trends: 'Not read yet: the seasons come from Google, which stops programs.',
+      ai: 'Not read yet: assistants are asked by a person, not by a program.',
+      ads: 'Not read yet: ads are found on Google, which stops programs.',
+      index: 'Not read yet: it comes from the search engines, which stop programs.',
+      social: 'Not read yet: the profiles are found through Google, which stops programs.',
+    });
+  });
+  it('the tiles the screen calls left out are still left out in the engine table', () => {
+    const parts = JSON.parse(readFileSync(new URL('../../../../../skills/programmatic-enterprise-web-performance/schemas/engine-parts.json', import.meta.url), 'utf8')) as { parts?: unknown[] } | unknown[];
+    const list = (Array.isArray(parts) ? parts : parts.parts) as { id: string; beta?: string; betaSteps?: object }[];
+    for (const f of Object.keys(real.LEFT_WHY)) { const p = list.find(x => x.id === f)!; expect(p.beta === 'off' || Object.keys(p.betaSteps ?? {}).length > 0, f).toBe(true); }
+  });
+});
+
+describe('what is still missing is said in a few words, or not at all', () => {
+  const lacks = (family: string, short: string, state = 'GAP') => one(family, [counted(family, { short, state })]).lacks;
+  it('names the gap', () => {
+    expect(lacks('demand', '1 of 3 services have under 20 searcher phrases (a 2)')).toBe('Some services have too few search phrases');
+    expect(lacks('bing', '4 keywords with a volume; 3 seeds skipped by the call budget; site: count not read')).toBe('Some search words were not looked up');
+    expect(lacks('competitors', '4 named competitors with a site or a profile')).toBe('Fewer competitors than we need');
+    expect(lacks('speed', '2 PageSpeed pages (mobile, desktop); CrUX 0 rows')).toBe('No speed numbers from real visitors');
+    expect(lacks('speed', '2 PageSpeed pages (mobile); CrUX 4 rows')).toBe('Not enough speed tests yet');
+    expect(lacks('authority', '5 of 7 domains found in the link data')).toBe('Not every site is in the link data');
+    expect(lacks('site-phrases', 'roofing: 1 of 5')).toBe('The site does not hold every top search yet');
+  });
+  it('says nothing when only a left out source is behind it, or nothing is short', () => {
+    expect(lacks('demand', '10 phrases from 1 source kinds')).toBeNull();
+    expect(lacks('bing', '10 keywords with a volume; 0 seeds skipped by the call budget; site: count not read')).toBeNull();
+    for (const f of ['serp', 'trends', 'maps', 'reviews', 'ai', 'ads', 'index', 'social']) expect(lacks(f, 'anything'), f).toBeNull();
+    expect(lacks('speed', '4 PageSpeed pages; CrUX 2 rows', 'OK')).toBeNull();
+    expect(one('competitors', [counted('competitors', { state: 'OK', short: '6 named competitors with a site or a profile' })]).lacks).toBeNull();
+    expect(one('bing', [counted('bing', { short: '10 keywords with a volume; 0 seeds skipped by the call budget; site: count not read' })]).button).toBeNull();
   });
 });

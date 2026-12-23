@@ -2,7 +2,8 @@
 // Plain functions of the run's rows. Nothing is invented: a field that is not there is left out, and a part that is not there yet says why.
 import { t } from '../../plan';
 import FIXES from '../../../../../skills/programmatic-enterprise-web-performance/client-copy/fixes.json';
-import { plainReason, stepLabel, type DocRow, type RunRow, type StepRow } from './run-view';
+import { isActive, plainReason, stepLabel, type DocRow, type RunRow, type StepRow } from './run-view';
+import type { RunData } from './run-data';
 
 /** the one table of what each part reads: document names (the run writer's <step>/<path>) and kinds, and the step each part waits for */
 export const FILES = {
@@ -30,6 +31,9 @@ export const WORDS = {
   waits: t('DP-1.7-30', 'Waits for'), waitsSite: t('DP-1.7-30', 'Waits for the site to be built'),
   from: t('DP-1.7-30', 'From the run of'), wasChecked: t('DP-1.7-30', 'was checked'), wereChecked: t('DP-1.7-30', 'were checked'),
   directories: t('DP-1.7-30', 'directories, not competitors'), noneKept: t('DP-1.7-30', 'none was kept'),
+  newerFailed: t('DP-1.7-30', 'A newer run did not finish. These are the results of'), newerGoing: t('DP-1.7-30', 'A newer run is still going. These are the results of'),
+  noneDone: t('DP-1.7-30', 'No run has finished yet. These are the results made so far.'), whole: t('DP-1.7-30', 'Open the whole run'), unread: t('DP-1.7-30', 'The results could not be read.'),
+  beforeLive: t('DP-1.7-30', 'Before this site can go live:'),
   getPdf: t('DP-1.7-30', 'Get the file'), getSite: t('DP-1.7-30', 'Get the site files'), openSite: t('DP-1.7-30', 'Open the site'),
   onePage: t('DP-1.7-30', 'page'), pages: t('DP-1.7-30', 'pages'), picture: t('DP-1.7-30', 'Picture of the page'), noLink: t('DP-1.7-30', 'The file link could not be made'),
 };
@@ -159,6 +163,42 @@ function todoRows(body: Obj): Todo[] {
 /** [] = no plan file holds a written row yet */
 export function todos(docs: DocRow[]): Todo[] {
   return bodies(docs, FILES.todo).map(todoRows).find(rows => rows.length) ?? [];
+}
+
+const WHEN = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+/** the one line about which run the results are of; null when they are the newest run's own */
+export function resultsLine(data: RunData): string | null {
+  const { run, results } = data;
+  if (!run) return null;
+  if (!results) return run.state !== 'done' && !isActive(run.state) && (data.held ?? data.docs ?? []).length ? WORDS.noneDone : null;
+  const at = new Date(results.run.finished_at ?? results.run.created_at);
+  return (isActive(run.state) ? WORDS.newerGoing : WORDS.newerFailed) + ' ' + WHEN.format(at) + '.';
+}
+/** who the business is, in one line: what it is, where, what it sells */
+export const whoLine = (docs: DocRow[]): string => whoFacts(docs).filter(f => f.label !== WORDS.name).map(f => sentence(f.value).replace(/\.+$/, '')).join('. ');
+
+// the site step's own notes (factory/gen/from-run.mjs) as lines a person can act on: no file name, one line each
+const NOTES: [RegExp, (m: RegExpExecArray) => string[]][] = [
+  [/^no logo:/, () => [t('DP-1.7-30', 'No logo was found')]],
+  [/^not yet signed: (\d+) page/, m => [m[1] + ' ' + (m[1] === '1' ? t('DP-1.7-30', 'page is not signed yet') : t('DP-1.7-30', 'pages are not signed yet'))]],
+  [/^the legal pages are drafts/, () => [t('DP-1.7-30', 'A person reads the legal pages, which are drafts')]],
+  [/^no legal drafts:/, () => [t('DP-1.7-30', 'The legal pages have no draft yet')]],
+  [/^left out of the site: (\S+) \((.*)\)$/, m => [t('DP-1.7-30', 'The page') + ' ' + m[1] + ' ' + t('DP-1.7-30', 'is left out:') + ' ' + m[2]!]],
+  [/^legal lines to answer before the site goes live: (.*)$/, m => m[1]!.split(' | ').map(q => q.replace(/\s*Its words file records no yes of both$/, ''))],
+  [/^a draft: the site is noindex/, () => [t('DP-1.7-30', 'Search engines do not list it, and its form sends nothing until an address for leads is given')]],
+  [/^the writer failed on (\d+) page/, m => [t('DP-1.7-30', 'Pages whose words could not be written:') + ' ' + m[1]]],
+  [/^legal text of (\S+) is not on the site/, m => [t('DP-1.7-30', 'The legal text is not complete on the page') + ' ' + m[1]]],
+  [/^read for fair housing[^:]*: (\S+)/, m => [t('DP-1.7-30', 'A person checks the fair housing words of the page') + ' ' + m[1]]],
+  [/^the logo and colours of the site were not read/, () => [t('DP-1.7-30', 'The logo and colours of the current site were not read')]],
+  [/^(notes on the legal drafts|no section where there is nothing to show)/, () => []],
+];
+export function beforeLive(notes: string[]): string[] {
+  const said = notes.flatMap(n => n.split('\n')).map(s => s.trim()).filter(Boolean).flatMap(line => {
+    for (const [re, words] of NOTES) { const m = re.exec(line); if (m) return words(m); }
+    // a line with no words of its own stands as written, unless it names a file
+    return /\.(json|md|mjs)\b/.test(line) ? [] : [line];
+  });
+  return [...new Set(said.map(s => s.trim()).filter(Boolean))];
 }
 
 export const pdfOf = (docs: DocRow[]): DocRow | null => [...docs].reverse().find(d => d.kind === KINDS.pdf && d.storage_path) ?? null;

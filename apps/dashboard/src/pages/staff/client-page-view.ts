@@ -113,7 +113,7 @@ export interface Axis { family: string; words: string; steps: string[]; signals:
 export const AXES: Axis[] = [
   { family: 'demand', words: t('DP-1.7-26', 'What people search'), steps: ['autocomplete-import', 'demand-bing', 'search-console', 'capture-collect'], signals: ['demand', 'suggestions', 'search-console'], alone: false, by: 'Google' },
   { family: 'trends', words: t('DP-1.7-26', 'How searches change over the year'), steps: ['trends-import'], signals: ['trends'], alone: false, by: t('DP-1.7-26', 'Google Trends') },
-  { family: 'serp', words: t('DP-1.7-26', 'Who Google shows for those searches'), steps: ['capture-collect'], signals: ['results'], alone: false, by: 'Google' },
+  { family: 'serp', words: t('DP-1.7-26', 'Who shows up in a web search'), steps: ['capture-collect'], signals: ['results'], alone: false, by: 'Google' },
   { family: 'bing', words: t('DP-1.7-26', 'What Bing shows'), steps: ['demand-bing', 'index-import'], signals: [], alone: true, by: 'Bing' },
   { family: 'maps', words: t('DP-1.7-26', 'Places on the map'), steps: ['local-grid-plan', 'capture-maps', 'local-grid-import', 'local'], signals: ['map-results'], alone: true, by: t('DP-1.7-26', 'Google Maps') },
   { family: 'competitors', words: t('DP-1.7-26', 'Competitors'), steps: ['competitors', 'approve-competitors'], signals: ['competitors-pages'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
@@ -151,11 +151,47 @@ export const SIGNAL_LINES = {
   notNeeded: t('DP-1.7-26', 'This business does not need it.'),
   notAlone: t('DP-1.7-29', 'It cannot be gathered on its own yet.'),
   runActive: t('DP-1.7-29', 'A run is active, so the Gather buttons are off.'),
+  inPart: t('DP-1.7-26', 'Gathered in part'),
+  webSearch: t('DP-1.7-26', 'Read from a web search, not from Google'),
+  bingNumbers: t('DP-1.7-26', "Bing's search numbers only, not what its results show"),
 };
+
+const BY_HAND = t('DP-1.7-26', 'Not read yet: Google and maps stop programs. We read this by hand.');
+/** why the engine's own rule leaves a source out (schemas/engine-parts.json, betaSteps and beta off), in the tile's words; the test holds every name here to that table */
+export const LEFT_WHY: Record<string, string> = {
+  serp: BY_HAND, maps: BY_HAND, reviews: BY_HAND,
+  trends: t('DP-1.7-26', 'Not read yet: the seasons come from Google, which stops programs.'),
+  ai: t('DP-1.7-26', 'Not read yet: assistants are asked by a person, not by a program.'),
+  ads: t('DP-1.7-26', 'Not read yet: ads are found on Google, which stops programs.'),
+  index: t('DP-1.7-26', 'Not read yet: it comes from the search engines, which stop programs.'),
+  social: t('DP-1.7-26', 'Not read yet: the profiles are found through Google, which stops programs.'),
+  forums: t('DP-1.7-26', 'Not read yet: Reddit is not part of the beta.'),
+};
+/** the words of the engine's rule; a tile left out for another reason keeps the general line */
+const RULE = /not read by a program|not run by a program|not in the beta|engine-parts|^(beta|source-ruled)$/i;
+const leftLine = (family: string, raw: string): string => (RULE.test(raw) ? LEFT_WHY[family] ?? PLAIN.leftOut : PLAIN.leftOut);
+
+/** the families whose only missing part is a source the rule leaves out: nothing of theirs is called still missing */
+const ONLY_LEFT = ['serp', 'trends', 'maps', 'reviews', 'ai', 'ads', 'index', 'social'];
+/** the database's line about what is short (lib-board.mjs) said in a few words; null = only a left out source is behind it */
+const LACKS: Record<string, (short: string) => string | null | undefined> = {
+  demand: s => (/services have under/.test(s) ? t('DP-1.7-26', 'Some services have too few search phrases') : /source kinds/.test(s) ? null : undefined),
+  bing: s => (/(?<!\d)[1-9]\d* seeds skipped/.test(s) ? t('DP-1.7-26', 'Some search words were not looked up') : /count not read/.test(s) ? null : undefined),
+  competitors: s => (/named competitors/.test(s) ? t('DP-1.7-26', 'Fewer competitors than we need') : undefined),
+  speed: s => (/CrUX 0 rows/.test(s) ? t('DP-1.7-26', 'No speed numbers from real visitors') : /CrUX/.test(s) ? t('DP-1.7-26', 'Not enough speed tests yet') : undefined),
+  authority: s => (/in the link data/.test(s) ? t('DP-1.7-26', 'Not every site is in the link data') : undefined),
+  'site-phrases': s => (/ of \d|no page found/.test(s) ? t('DP-1.7-26', 'The site does not hold every top search yet') : undefined),
+};
+function lacksOf(family: string, row: FamilyRow | undefined): string | null {
+  // a row that is fine carries a short line too (the engine's detail): only a gap is called one
+  if (!row?.short || /^(OK|NOT BUILT|CANNOT CHECK|NOT APPLICABLE)$/.test(row.state) || ONLY_LEFT.includes(family)) return null;
+  const said = LACKS[family]?.(row.short);
+  return said === undefined ? SIGNAL_LINES.short : said;
+}
 
 /** a reason that names a wall: a robot check, a sign-in, a refusal (403, 429) or no way in from the right country */
 const WALL = /captcha|robot|unusual traffic|sign[- ]?in|log[- ]?in|consent wall|\b(403|429)\b|rate[- ]?limit|forbidden|access denied|refused|walled|no US exit/i;
-const BARRED = /left out|not read by a program/i;
+const BARRED = (reason: string): boolean => /left out/i.test(reason) || plainReason(reason) === PLAIN.leftOut;
 const SETTLED = ['done', 'skipped', 'blocked', 'failed'];
 /** the newest settled fact of each step of an axis; a step kept from an earlier run (skipped 'held') says nothing new, so the older fact stands */
 function newestOf(steps: string[], facts: StepFact[]): StepFact[] {
@@ -196,15 +232,33 @@ function heldSignals(axis: Axis, docs: SignalDoc[]) {
     date: found?.date ?? null,
     wallBy: walled ? named(/walled by ([^:]+)/i.exec(walled.reason)![1]!.trim()) : null,
     walled: empty.find(a => a.state === 'walled')?.reason.replace(/^walled by ([^:]+)/i, (_, who: string) => named(who.trim())).replace(/^walled: /i, '') ?? null,
-    barred: empty.find(a => BARRED.test(a.reason))?.reason ?? null,
-    why: empty.find(a => a.state !== 'walled' && !BARRED.test(a.reason))?.reason ?? null,
+    barred: empty.find(a => BARRED(a.reason))?.reason ?? null,
+    why: empty.find(a => a.state !== 'walled' && !BARRED(a.reason))?.reason ?? null,
   };
 }
 
 export interface SignalTile extends Tile {
-  words: string; signal: Signal; word: string; line: string; more: string | null; raw: string | null;
+  words: string; signal: Signal; word: string; line: string; more: string | null; raw: string | null; lacks: string | null;
   button: null | { family: string; label: string; name: string }; noButton: string | null;
 }
+
+const ran = (facts: StepFact[], step: string) => facts.find(f => f.step === step && (f.state === 'done' || (f.state === 'skipped' && f.skip_reason === 'held')) && !/^(PARTIAL|BLOCKED)/.test(f.detail ?? ''));
+/** the two tiles whose source was read only in part: the results (a web search stood in for Google) and Bing (keyword numbers, no results page) */
+function partOf(family: string, facts: StepFact[], signal: Signal): { line: string; at: string | null | undefined } | null {
+  if (family === 'serp') {
+    if (ran(facts, 'capture-collect')) return null;
+    const web = ran(facts, 'web-read');
+    // no web-read on record: Google left unread and something still held is not Google's either
+    const unread = signal === 'gathered' && facts.find(f => f.step === 'capture-collect' && f.state === 'skipped' && BARRED(f.detail ?? f.skip_reason ?? ''));
+    return web || unread ? { line: SIGNAL_LINES.webSearch, at: web ? web.finished_at : null } : null;
+  }
+  if (family === 'bing' && signal === 'gathered' && !ran(facts, 'index-import')) {
+    const numbers = ran(facts, 'demand-bing');
+    return numbers ? { line: SIGNAL_LINES.bingNumbers, at: numbers.finished_at } : null;
+  }
+  return null;
+}
+const counted = (row: FamilyRow | undefined): boolean => (row?.have ?? 0) > 0;
 
 /** every axis, whatever the run has written: the runner's signals documents first, else its row (the newest read the database keeps) and the step facts of every run. A count that is held is shown, whatever a later run met. */
 export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[] = [], docs: SignalDoc[] = []): SignalTile[] {
@@ -213,9 +267,9 @@ export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[]
     const row = rows.find(r => r.family === axis.family);
     const tile = tilesView([row ?? { family: axis.family, n: i + 1, state: 'UNKNOWN', have: null, of: null, fixedBy: axis.steps, short: null, detail: null }], open)[0]!;
     const trouble = newestOf(axis.steps, facts).filter(f => f.state !== 'done').map(reasonOf).filter(Boolean);
-    const wall = trouble.find(r => WALL.test(r) && !BARRED.test(r));
-    const barred = trouble.find(r => BARRED.test(r));
-    const why = trouble.find(r => !WALL.test(r) && !BARRED.test(r));
+    const wall = trouble.find(r => WALL.test(r) && !BARRED(r));
+    const barred = trouble.find(r => BARRED(r));
+    const why = trouble.find(r => !WALL.test(r) && !BARRED(r));
     const held = heldSignals(axis, newestFirst);
     const has = held ? undefined : holding(axis, facts);
     let signal: Signal, line: string, more: string | null = null, raw: string | null = null;
@@ -240,14 +294,23 @@ export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[]
       more = wall ? `${SIGNAL_LINES.lastWalled} ${wallName(wall, axis.by)}.` : null;
     }
     else if (held?.walled) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${held.wallBy ?? wallName(held.walled, axis.by)}`; raw = held.walled; }
-    else if (held?.barred && !held.why) { signal = 'left-out'; line = PLAIN.leftOut; raw = held.barred; }
+    else if (held?.barred && !held.why) { signal = 'left-out'; raw = held.barred; line = leftLine(axis.family, raw); }
     else if (held) { signal = 'missing'; raw = held.why; line = raw ? plainReason(raw) : SIGNAL_LINES.none; }
     else if (wall) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${wallName(wall, axis.by)}`; raw = wall; }
-    else if (barred && !why) { signal = 'left-out'; line = PLAIN.leftOut; raw = barred; }
-    else { raw = why ?? row?.missing ?? null; line = raw ? plainReason(raw) : SIGNAL_LINES.never; signal = line === PLAIN.leftOut ? 'left-out' : 'missing'; }
-    const wanted = signal === 'missing' || (signal === 'gathered' && Boolean(row?.short));
+    else if (barred && !why) { signal = 'left-out'; raw = barred; line = leftLine(axis.family, raw); }
+    else { raw = why ?? row?.missing ?? null; line = raw ? plainReason(raw) : SIGNAL_LINES.never; signal = line === PLAIN.leftOut ? 'left-out' : 'missing'; if (raw && signal === 'left-out') line = leftLine(axis.family, raw); }
+    let word = SIGNAL_WORDS[signal];
+    // what was really read: a web search is not Google, and Bing's keyword numbers are not what Bing shows
+    const real = signal === 'not-needed' ? null : partOf(axis.family, facts, signal);
+    if (real) {
+      signal = 'gathered'; word = SIGNAL_LINES.inPart; raw = null;
+      line = [real.line, day(row?.read_on ?? row?.written_at ?? real.at)].filter(Boolean).join(', ');
+    }
+    if (signal === 'gathered' && (real || (!counted(row) && /^Read/.test(line)))) tile.bar = { have: 0, of: 0, pct: 0 };
+    const lacks = signal === 'gathered' ? lacksOf(axis.family, row) : null;
+    const wanted = signal === 'missing' || lacks !== null;
     return {
-      ...tile, words: axis.words, signal, word: SIGNAL_WORDS[signal], line, more, raw: raw ? cutPaths(raw) : null,
+      ...tile, words: axis.words, signal, word, line, more, lacks, raw: raw ? cutPaths(raw) : null,
       button: wanted && axis.alone ? { family: axis.family, label: GATHER_WORD, name: `${GATHER_WORD}: ${axis.words}` } : null,
       noButton: signal === 'missing' && !axis.alone ? SIGNAL_LINES.notAlone : null,
     };

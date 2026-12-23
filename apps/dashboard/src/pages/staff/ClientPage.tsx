@@ -8,7 +8,9 @@ import { UNREACHABLE } from '../../lib/problems';
 import { Skeleton } from '../../Skeleton';
 import { EntriesSection } from './PartsBoard';
 import { CompetitorsEditor } from './competitors-edit';
-import { approvedRivals } from './run-results';
+import { approvedRivals, WORDS as RESULT_WORDS } from './run-results';
+import { ClientResults } from './RunResults';
+import { runCalls } from './run-calls';
 import { partsCalls } from './parts-calls';
 import { canGather, WORDS } from './parts-view';
 import { readRun, readSignalDocs, readStepFacts } from './run-data';
@@ -111,6 +113,7 @@ export function ClientPage() {
           </div>
         </section>
         )}
+        {run.isError ? <p role="alert" data-plan="DP-1.7-30">{RESULT_WORDS.unread}</p> : run.data ? <ClientResults ws={ws} data={run.data} link={runCalls(ws, staffBeta).fileLink} /> : null}
         <div className={css.gatherRow}>
           <button type="button" id={g.id} className={css.gatherButton} disabled={g.disabled} data-plan="DP-1.7-28" onClick={press}>{g.label}</button>
           {g.disabled && g.reason ? <p className={css.muted} data-plan="DP-1.7-28">{g.reason}</p> : null}
@@ -130,7 +133,7 @@ export function ClientPage() {
                   {x.signal === 'gathered' && x.bar.of ? <div className={css.bar}><span className={css.fill} style={{ width: `${x.bar.pct}%` }} /></div> : null}
                   <p className={css.line} data-plan="DP-1.7-26">{x.line}</p>
                   {x.more ? <p className={css.more} data-plan="DP-1.7-26">{x.more}</p> : null}
-                  {x.signal === 'gathered' && x.short ? <a className={css.shortLink} href={x.short.href} data-plan="DP-1.7-26">{SIGNAL_LINES.short}</a> : null}
+                  {x.lacks && x.short ? <a className={css.shortLink} href={x.short.href} data-plan="DP-1.7-26">{x.lacks}</a> : null}
                   {x.button ? <button type="button" className={css.tileGather} disabled={running} aria-label={x.button.name} data-plan="DP-1.7-29" onClick={() => pressTile(x.button!.family)}>{x.button.label}</button> : null}
                   {x.noButton ? <p className={css.more} data-plan="DP-1.7-29">{x.noButton}</p> : null}
                   {queued?.family === x.family ? <p role="status" className={css.line} data-plan="DP-1.7-29">{queued.text}</p> : null}

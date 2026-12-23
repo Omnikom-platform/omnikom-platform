@@ -151,3 +151,46 @@ describe('the faults the owner would see', () => {
     expect(text(data(docs))).toContain('2 were checked (Angi, Thumbtack): directories, not competitors');
   });
 });
+
+describe('the site notes are a short list a person can act on (AUDIT-7AM look 4)', () => {
+  const note = ["no logo: plan/site.json names no file that is there and the run's snapshot holds no logo file",
+    'not yet signed: 7 page(s) of the site (green is false in plan/site.json)',
+    'the legal pages are drafts: a person reads them before the site goes live',
+    'notes on the legal drafts for the staff: staff/legal-review.md',
+    'left out of the site: /cookies/ (no text for it)',
+    'legal lines to answer before the site goes live: What is the license number? | Have a licensed lawyer and the client approved this page? Its words file records no yes of both | Have a licensed lawyer and the client approved this page? Its words file records no yes of both',
+    'a draft: the site is noindex and its form sends nothing until an address for leads is given'].join('\n');
+  it('one line each, plain words, no file name and no line twice', () => {
+    const h = html(data([doc('site', { url: null, pages: 9, note }, 'site-preview')], [], 'done'));
+    expect(h).toContain('Before this site can go live:');
+    const lines = [...h.matchAll(/<li data-note[^>]*>([^<]*)<\/li>/g)].map(m => m[1]!.replace(/&#x27;/g, "'"));
+    expect(lines).toEqual([
+      'No logo was found', '7 pages are not signed yet', 'A person reads the legal pages, which are drafts', 'The page /cookies/ is left out: no text for it',
+      'What is the license number?', 'Have a licensed lawyer and the client approved this page?',
+      'Search engines do not list it, and its form sends nothing until an address for leads is given',
+    ]);
+    expect(h).not.toMatch(/plan\/site\.json|green is false|legal-review|words file|noindex/);
+  });
+});
+
+describe('the results come from the newest run that ended done (AUDIT-7AM look 4)', () => {
+  const older = { id: 'r0', state: 'done' as RunState, waiting_for: null, error: null, created_at: '2026-12-22T10:00:00Z', started_at: null, finished_at: '2026-12-22T11:00:00Z' };
+  const when = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(older.finished_at));
+  const d = (state: RunState): RunData => ({ ...data([], [step('client-copy-pdf', 'failed')], state), held: full(), results: { run: older, steps: [] } });
+  it('a later failed run says one line and never hides them', () => {
+    const t = text(d('failed'));
+    expect(t).toContain('A newer run did not finish. These are the results of ' + when + '.');
+    expect(t).toContain('Get the file');
+  });
+  it('a later run that is going says so', () => {
+    expect(text(d('running'))).toContain('A newer run is still going. These are the results of ' + when + '.');
+  });
+  it('a part the good run did not make is explained by that run, not by the newer one', () => {
+    const t = text({ ...d('failed'), held: [] });
+    expect(t).toContain('Not made by this run');
+    expect(t).not.toContain('Report PDF');
+  });
+  it('with no run that ended done, a failed run says the results are not a finished run', () => {
+    expect(text({ ...data(full(), [], 'failed') })).toContain('No run has finished yet. These are the results made so far.');
+  });
+});

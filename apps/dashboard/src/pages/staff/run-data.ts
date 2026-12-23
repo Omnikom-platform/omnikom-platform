@@ -8,9 +8,10 @@ import type { AnswerRow } from './profile-confirm';
 import { AXES, type SignalDoc, type StepFact } from './client-page-view';
 
 export const POLL_MS = 5000;
-export interface RunData { run: RunRow | null; steps: StepRow[]; docs: DocRow[]; /** the files of the results, from every run of the client, the oldest first */ held?: DocRow[]; /** the places and the profile answers (business_answers); absent = none */ answers?: AnswerRow[] }
+export interface RunData { run: RunRow | null; steps: StepRow[]; docs: DocRow[]; /** the files of the results, from the run they come from and the runs before it, the oldest first */ held?: DocRow[]; /** the run the results come from, when it is not the newest one: the newest run that ended done */ results?: { run: RunRow; steps: StepRow[] }; /** the places and the profile answers (business_answers); absent = none */ answers?: AnswerRow[] }
 type Reader = { from: (t: string) => any };   // eslint-disable-line @typescript-eslint/no-explicit-any
-const AXIS_STEPS = [...new Set(AXES.flatMap(a => a.steps))];
+// web-read is no axis step of the engine's contract: it is read to say that the results came from a web search
+const AXIS_STEPS = [...new Set([...AXES.flatMap(a => a.steps), 'web-read'])];
 
 const RUN_COLS = 'id,state,waiting_for,error,created_at,started_at,finished_at';
 const STEP_COLS = 'step,station,part,state,skip_reason,detail';
@@ -19,28 +20,36 @@ const RESULT_NAMES: string[] = Object.values(FILES).flat();
 const RESULT_KINDS: string[] = Object.values(KINDS);
 const ANSWER_COLS = 'id,question,item,value,confirmed_at';
 
-/** the newest run of a client with its steps and documents; the reads are the caller's own, so RLS decides what comes back */
+const stepsOf = (run: string, db: Reader) => db.from('audit_run_steps').select(STEP_COLS).eq('run_id', run).order('started_at', { ascending: true, nullsFirst: false }).order('step');
+
+/** the newest run of a client with its steps and documents; the reads are the caller's own, so RLS decides what comes back.
+ *  The results are those of the newest run that ended done, with what the runs before it left: a later run that failed or is going neither hides them nor adds to them. */
 export async function readRun(ws: string, db: Reader = supabase): Promise<RunData> {
-  const runs = await db.from('audit_runs').select(RUN_COLS).eq('workspace_id', ws).order('created_at', { ascending: false }).limit(1);
+  const runs = await db.from('audit_runs').select(RUN_COLS).eq('workspace_id', ws).order('created_at', { ascending: false }).limit(20);
   if (runs.error) throw runs.error;
-  const run = (runs.data?.[0] ?? null) as RunRow | null;
+  const all20 = (runs.data ?? []) as RunRow[];
+  const run = all20[0] ?? null;
   if (!run) return { run: null, steps: [], docs: [] };
-  const ids = await runIds(ws, db);
-  const [steps, docs, answers, byName, byKind] = await Promise.all([
-    db.from('audit_run_steps').select(STEP_COLS).eq('run_id', run.id).order('started_at', { ascending: true, nullsFirst: false }).order('step'),
+  const good = all20.find(r => r.state === 'done');
+  const ids = all20.slice(good ? all20.indexOf(good) : 0).map(r => r.id);
+  const [steps, docs, answers, byName, byKind, goodSteps] = await Promise.all([
+    stepsOf(run.id, db),
     db.from('audit_documents').select(DOC_COLS).eq('run_id', run.id).order('created_at', { ascending: true }),
     db.from('business_answers').select(ANSWER_COLS).eq('workspace_id', ws).in('question', ['position.place', 'confirm.profile']),
     db.from('audit_documents').select(DOC_COLS).in('run_id', ids).in('name', RESULT_NAMES),
     db.from('audit_documents').select(DOC_COLS).in('run_id', ids).in('kind', RESULT_KINDS),
+    good && good !== run ? stepsOf(good.id, db) : null,
   ]);
+  if (goodSteps?.error) throw goodSteps.error;
   if (byName.error) throw byName.error;
   if (byKind.error) throw byKind.error;
-  const all = [...(byName.data ?? []), ...(byKind.data ?? []), ...(docs.data ?? [])] as DocRow[];
+  const all = [...(byName.data ?? []), ...(byKind.data ?? []), ...(ids.includes(run.id) ? docs.data ?? [] : [])] as DocRow[];
   const held = [...new Map(all.map(d => [d.id, d])).values()].sort((a, b) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''))).map(asData);
   if (steps.error) throw steps.error;
   if (docs.error) throw docs.error;
   if (answers.error) throw answers.error;
-  return { run, steps: (steps.data ?? []) as StepRow[], docs: ((docs.data ?? []) as DocRow[]).map(asData), answers: (answers.data ?? []) as AnswerRow[], held };
+  return { run, steps: (steps.data ?? []) as StepRow[], docs: ((docs.data ?? []) as DocRow[]).map(asData), answers: (answers.data ?? []) as AnswerRow[], held,
+    ...(good && good !== run ? { results: { run: good, steps: (goodSteps?.data ?? []) as StepRow[] } } : {}) };
 }
 
 /** the client's newest 20 runs, the newest first */

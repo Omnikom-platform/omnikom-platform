@@ -1,6 +1,11 @@
 /* The results at the top of the run screen: one column, the staff page's spacing tokens. */
 .results { display: flex; flex-direction: column; gap: var(--s-5, 24px); }
-.results h2, .results p, .results dl, .results dd { margin: 0; }
+.results h2, .results p, .results dl, .results dd, .client h2, .client p { margin: 0; }
+.client { display: flex; flex-direction: column; gap: var(--s-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s-5); min-width: 0; }
+.notes { display: flex; flex-direction: column; gap: var(--s-1); margin: 0; padding: 0 0 0 var(--s-5); }
+.first { margin: 0; padding: 0; list-style: none; width: min(100%, 320px); }
+.first li { display: flex; flex-direction: column; gap: var(--s-1); }
+.first img { display: block; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: var(--radius-control); }
 .part { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s-2); overflow-wrap: anywhere; }
 .list, .facts { align-self: stretch; margin: 0; padding: 0; list-style: none; }
 .row { display: flex; flex-direction: column; gap: var(--s-1); padding: var(--s-3) 0; border-top: 1px solid var(--line); }
@@ -16,4 +21,5 @@
 
 @media (max-width: 600px) {
   .file { width: 100%; }
+  .client { padding: var(--s-4); }
 }

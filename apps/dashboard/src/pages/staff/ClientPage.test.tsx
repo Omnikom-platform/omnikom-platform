@@ -162,7 +162,7 @@ describe('the gather button is off while the score loads or fails (SSBL gather f
 describe('the Gather button of a short tile goes through pressGatherTile (GATHER-PER-FAMILY)', () => {
   it('a press sends queue_run with kind missing and the family of that tile once, a second press while it flies sends nothing', async () => {
     reset();
-    const short = { ...fam(4), state: 'GAP', short: 'Short of 7 seeds' };
+    const short = { ...fam(4), state: 'GAP', short: 'Short of 7 seeds' };   // no rule knows these words, so the general line stands
     now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: [...rows14.filter(r => r.n !== 4), short], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
     (staffBeta as unknown as { mockClear: () => void }).mockClear();
     const tree = ClientPage();
@@ -180,7 +180,7 @@ describe('the signals on the client page (AUDIT-7AM)', () => {
   it('the database\'s own line about what is short is never shown on a closed tile', () => {
     reset();
     const raw = 'no phrase file holds a phrase; research/serp.json: the main session captures it';
-    now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: [{ ...fam(4), short: raw }], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
+    now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: [{ ...fam(4), state: 'GAP', short: raw }], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
     const html = page();
     expect(html).not.toContain('serp.json');
     expect(html).toContain('Part of this is still missing');
@@ -217,5 +217,39 @@ describe('the signals on the client page (AUDIT-7AM)', () => {
     const html = page();
     expect(html).toContain('The data families could not be read.');
     expect(html).not.toContain('data-family=');
+  });
+});
+
+describe('the PDF and the site stand on the client page itself (AUDIT-7AM look 4)', () => {
+  const file = (id: string, name: string, kind: string, body: unknown = null, storage_path: string | null = 'ws/' + id) => ({ id, kind, name, step: null, body, storage_path, sha256: null, created_at: '2026-12-23T03:00:00Z' });
+  const held = [
+    file('b', 'classify/business.json', 'evidence', { kind: 'chimney service', locations: [{ name: 'Chattanooga, TN' }], offer: 'chimney cleaning' }, null),
+    file('p', 'client-copy-pdf/audit.pdf', 'client-copy-pdf'),
+    file('h', '/', 'site-picture'), file('z', 'site.zip', 'site-zip'),
+    file('s', 'site-preview', 'site-preview', { url: null, pages: 9, note: 'no logo: plan/site.json names no file that is there' }, null),
+  ];
+  const run = (state: string, id = 'r1') => ({ id, state, waiting_for: null, error: null, created_at: '2026-12-23T02:00:00Z', started_at: null, finished_at: '2026-12-23T03:00:00Z' });
+  const set = (extra: object) => { reset(); now.run = { data: { run: run('done'), steps: [{ state: 'done' }], docs: held, held, ...extra }, isLoading: false, isError: false }; };
+  const top = () => { const h = page(); return h.slice(h.indexOf('data-results'), h.indexOf('Data families')); };
+
+  it('under the score and before the tiles: the PDF, the site, who the business is and the link to the whole run', () => {
+    set({});
+    const h = page(), t = top();
+    expect(h.indexOf(HERO)).toBeLessThan(h.indexOf('data-results'));
+    expect(h.indexOf('data-results')).toBeLessThan(h.indexOf('Data families'));
+    for (const want of ['The PDF', 'Get the file', 'The site', '9 pages', 'Get the site files', 'Who this business is', 'Chimney service. Chattanooga, TN. Chimney cleaning', 'Open the whole run']) expect(t).toContain(want);
+    expect(t).not.toContain('Open the site');
+    expect(t).not.toContain('plan/site.json');
+    expect(t).not.toContain('did not finish');
+  });
+  it('a later run that failed is said in one line and hides nothing', () => {
+    set({ run: run('failed', 'r2'), steps: [{ step: 'client-copy-pdf', state: 'failed' }], results: { run: run('done'), steps: [] } });
+    const t = top();
+    expect(t).toContain('A newer run did not finish. These are the results of Dec 2');
+    expect(t).toContain('Get the file');
+  });
+  it('a client with no run draws no results', () => {
+    reset(); now.run = { data: { run: null, steps: [], docs: [] }, isLoading: false, isError: false };
+    expect(page()).not.toContain('data-results');
   });
 });
