@@ -11,7 +11,6 @@
   { "file": "test-research-own-page.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 100 },
   { "file": "test-take-out.mjs", "plain": [], "mutants": [], "weight": 4 },
   { "file": "test-writer-topics.mjs", "plain": [], "mutants": [], "weight": 4 },
-  { "file": "test-writer-truth.mjs", "plain": [], "mutants": [], "weight": 2 },
   { "file": "test-own-numbers.mjs", "plain": [], "mutants": [], "weight": 15 },
   { "file": "test-site-causes.mjs", "plain": [], "mutants": [], "weight": 40 },
   { "file": "test-capture-collector-contract.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 2 },

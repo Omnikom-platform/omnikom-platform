@@ -2793,7 +2793,8 @@
     "{pewp}/actions.json"
    ],
    "after": [
-    "approve-plan"
+    "approve-plan",
+    "report-live"
    ],
    "dependsOn": [
     "report-live"
