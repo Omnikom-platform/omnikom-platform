@@ -1009,14 +1009,14 @@ const MUTANTS = [
   ['offsite45: done follows what is off now, not what the build shipped', 'and not (j.snapshot ? c.id::text);', 'and (c.deleted_at is not null or c.off_site_at is not null);'],
   ['offsite45: a late reconcile undoes a newer job', "n.state = 'done' and n.finished_at > j.finished_at", 'false'],
   ['offsite45: a preview job counts as a newer job', ' and not n.preview', ''],
-  // DRAFT-WALL (migration 74): tenancy.test.sql T74. Run only these: --only "draft74"
-  ['draft74: a draft plan is no draft', "(sc.contract -> 'site' -> 'generatedFrom') ? 'draft'", 'false'],   // T74b
-  ['draft74: an odd mark is open', "(sc.contract -> 'site' -> 'generatedFrom') ? 'draft'", "coalesce(sc.contract -> 'site' -> 'generatedFrom' ->> 'draft', '') not in ('', 'false', '{}')"],   // T74b
-  ['draft74: an older contract counts too', "sc.workspace_id = p_workspace and sc.active and (sc.contract", "sc.workspace_id = p_workspace and (sc.contract"],   // T74a
-  ['draft74: the press does not ask', 'if private.plan_is_draft(ws) then', 'if false then'],   // T74b
-  ['draft74: the build does not ask', 'if not j.preview and private.plan_is_draft(j.workspace_id) then', 'if false then'],   // T74g
-  ['draft74: the build of a preview is refused', 'if not j.preview and private.plan_is_draft(j.workspace_id) then', 'if private.plan_is_draft(j.workspace_id) then'],   // T74d
-  ['draft74: anyone may call the rule', 'revoke all on function private.plan_is_draft(uuid) from public, anon, authenticated, service_role, omnikom_fn;', 'grant execute on function private.plan_is_draft(uuid) to omnikom_fn;'],   // T74h
+  // DRAFT-WALL (migration 75): tenancy.test.sql T75. Run only these: --only "draft75"
+  ['draft75: a draft plan is no draft', "(sc.contract -> 'site' -> 'generatedFrom') ? 'draft'", 'false'],   // T75b
+  ['draft75: an odd mark is open', "(sc.contract -> 'site' -> 'generatedFrom') ? 'draft'", "coalesce(sc.contract -> 'site' -> 'generatedFrom' ->> 'draft', '') not in ('', 'false', '{}')"],   // T75b
+  ['draft75: an older contract counts too', "sc.workspace_id = p_workspace and sc.active and (sc.contract", "sc.workspace_id = p_workspace and (sc.contract"],   // T75a
+  ['draft75: the press does not ask', 'if private.plan_is_draft(ws) then', 'if false then'],   // T75b
+  ['draft75: the build does not ask', 'if not j.preview and private.plan_is_draft(j.workspace_id) then', 'if false then'],   // T75g
+  ['draft75: the build of a preview is refused', 'if not j.preview and private.plan_is_draft(j.workspace_id) then', 'if private.plan_is_draft(j.workspace_id) then'],   // T75d
+  ['draft75: anyone may call the rule', 'revoke all on function private.plan_is_draft(uuid) from public, anon, authenticated, service_role, omnikom_fn;', 'grant execute on function private.plan_is_draft(uuid) to omnikom_fn;'],   // T75h
   // ---- E12 (migration 46): retention rules and budgets; tests T42. Run only these: --only "growth46" ----
   ['growth46: a growing table needs no rule (leads)', "  ('leads', null, 'head of operations (the owner may revise)', '2026-11-12', 'kept until the owner deletes one (service.delete_lead, migration 26); no period', 35),\n", ''],
   ['growth46: a rule may have no budget', 'coalesce(budget_mb > 0, false)', 'true'],

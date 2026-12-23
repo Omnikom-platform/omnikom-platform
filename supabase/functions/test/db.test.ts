@@ -88,7 +88,7 @@ t('db: refusal() maps the platform codes to statuses and never echoes the databa
   for (const [msg, status] of want) { const r = refusal(msg); assert(r, msg); eq(r.status, status, msg); assert(!r.msg.includes('licence'), 'no echo'); }
   const nr = refusal('I-NOT-READY: 0000 status required');   // migration 11: the database refused a row that is not ready; the words are fixed, the field is not named
   eq(nr?.code, 'I-NOT-READY', 'I-NOT-READY keeps its code'); eq(nr?.msg, 'Some items are not ready to publish.', 'I-NOT-READY has plain words and names no field');
-  const draft = refusal('S-DRAFT-PLAN: x');   // migration 74: a wall, with the words the publish sheet shows
+  const draft = refusal('S-DRAFT-PLAN: x');   // migration 75: a wall, with the words the publish sheet shows
   eq(draft?.code, 'S-DRAFT-PLAN', 'S-DRAFT-PLAN keeps its code'); eq(draft?.kind, 'refused', 'S-DRAFT-PLAN is a wall');
   eq(draft?.msg, "This site's plan is not signed by a person yet. Sign the plan first.", 'S-DRAFT-PLAN has plain words');
   eq(refusal('boom: something else'), null, 'an unknown error is not a refusal');
