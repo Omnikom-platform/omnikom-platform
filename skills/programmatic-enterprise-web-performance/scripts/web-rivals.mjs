@@ -6,7 +6,7 @@
 // Usage: node web-rivals.mjs <url> [--cwd DIR]. Exit 0 also when nothing is found or answered (research/web-rivals.json says why); 3 with no approved business name.
 import fs from "node:fs";
 import path from "node:path";
-import { J, W, iso, context, runCli, writeStep, domainOf } from "./research-lib.mjs";
+import { J, W, iso, context, runCli, writeStep, domainOf, US_STATE_CODES } from "./research-lib.mjs";
 import { directoryEntry } from "./lib-growth.mjs";
 import { webReadAll, MAX_SEARCHES } from "./lib-web-read.mjs";
 import { addUp, coreName, NOT_OWN_SITE } from "./competitors-discover.mjs";
@@ -46,12 +46,23 @@ function talk(query, town) {
 
 const titleParts = (t) => String(t ?? "").split(/\s+[-\u2013\u2014:]\s+|\s*[|\u00b7]\s*/).map((x) => x.replace(/\s+reviews?(\s+\d+)?$/i, "").replace(/\s+logo$/i, "").trim()).filter(Boolean);
 
+const BUSINESS_PAGE = /-reviews(-\d+)?(\.html?)?$|\/service\/\d+|^\/v\/|\/(biz|profile|mip|bp|pro|attorneys)\/|-\d{5,}(\.html?)?$/i;
+// the address itself says another town or state; a firm listed under a suburb is left out too (unsure: left out)
+function elsewhere(url, town) {
+  if (!town) return false;
+  const p = new URL(url).pathname.toLowerCase(), said = town.state.toLowerCase(), codes = Object.values(US_STATE_CODES).map((x) => x.toLowerCase()), st = (US_STATE_CODES[said] || said).toLowerCase();
+  const a = /^\/(?:[a-z]+\/)?us\/([a-z]{2})\/([^/]+)\//.exec(p) || /^\/([a-z]{2})\/([^/]+)\//.exec(p);
+  if (a && codes.includes(a[1])) return a[1] !== st || squash(a[2]) !== squash(town.city);
+  const b = /^\/us\/([a-z-]{3,})\//.exec(p), full = Object.keys(US_STATE_CODES).find((n) => US_STATE_CODES[n].toLowerCase() === st);
+  return !!b && !!full && b[1].replace(/-/g, " ") !== full.toLowerCase();
+}
+
 // the name a directory link holds: its title when the last part of the address says the same, else the name part of a business page's address
 export function nameInDirectoryLink(link, t) {
   let p; try { p = decodeURIComponent(new URL(link.url).pathname); } catch { return null; }
   if (/\/(tloc|category|professionals|search|companylist\/[a-z]{2}\/[a-z]{2}\/[^/]+\/[^/]+\.htm$)/i.test(p) && !/-reviews(-\d+)?(\.htm)?$/i.test(p)) return null;
   const last = p.split("/").filter((x) => x && x !== "_").pop() || "", title = titleParts(link.title)[0];
-  if (title && t.isName(title) && t.core(last).join("").includes(t.core(title).join(""))) return title;
+  if (title && BUSINESS_PAGE.test(p) && t.isName(title) && t.core(last).join("").includes(t.core(title).join(""))) return title;
   const m = /\/([a-z0-9'-]+?)-reviews(?:-\d+)?(?:\.html?)?$/i.exec(p) || /\/([a-z0-9-]+)\/service\/\d+/i.exec(p) || /^\/v\/([a-z0-9-]+)\//i.exec(p) || /\/biz\/([a-z0-9-]+)/i.exec(p) || /\/profile\/[^/]+\/([a-z0-9-]+?)-\d{4}-\d+/i.exec(p) || /\/mip\/([a-z0-9-]+?)-\d+$/i.exec(p);
   if (!m) return null;
   const w = m[1].split("-").filter(Boolean);
@@ -72,9 +83,9 @@ function captures(pewp, now) {
 export function namesFrom(caps, business) {
   const found = new Map(), own = domainOf(business.domain || "") || null, me = coreName(business.name);
   const isClient = (name, domain) => { const k = coreName(name); return (own && domain === own) || k === me || (Math.min(k.length, me.length) >= 8 && (k.startsWith(me) || me.startsWith(k))); };
-  const directories = [], sites = [];
+  const directories = [], sites = [], local = (business.locations || []).some((l) => l && (l.name || (l.serviceArea || []).length)) && (!business.reach || business.reach === "local");
   const add = (name, t, c, link, domain) => {
-    if (isClient(name, domain)) return;
+    if (isClient(name, domain) || (own && t.carries(own, name))) return;
     const k = coreName(name);
     let f = found.get(k);
     if (!f) found.set(k, (f = { name, domain: null, evidenceUrl: link.url, fromDirectory: false, date: c.capturedAt.slice(0, 10), town: townOf(c.location?.requested), t, directories: [] }));
@@ -85,11 +96,12 @@ export function namesFrom(caps, business) {
     const t = talk(c.query, townOf(c.location?.requested));
     for (const link of c.organic) {
       const host = hostOf(link?.url); if (!host) continue;
-      if (directoryOf(host)) { const name = nameInDirectoryLink(link, t); if (name) add(name, t, c, link, null); continue; }
+      if (directoryOf(host)) { const town = townOf(c.location?.requested); if (!town || elsewhere(link.url, town)) continue; /* a search that names no town shows articles and firms of anywhere */ const name = nameInDirectoryLink(link, t); if (name) add(name, t, c, link, null); continue; }
       const domain = domainOf(link.url);
       if (NOT_OWN_SITE.test(domain) || (own && domain === own)) continue;
       sites.push(domain);
-      const name = titleParts(link.title).find((x) => t.isName(x) && t.carries(domain, x));
+      // a local business: a site from a search that named no town may stand anywhere (a cost guide, an encyclopedia); a business with no town keeps them
+      const name = (townOf(c.location?.requested) || !local) && titleParts(link.title).find((x) => t.isName(x) && t.carries(domain, x));
       if (name) add(name, t, c, link, domain);
     }
   }
@@ -123,7 +135,7 @@ export async function run(ctx, { now = Date.now(), run: command } = {}) {
 
   const rows = names.filter((f) => !left.has(f)).map((f) => {
     const siteReason = f.domain ? null : f.why || (f.town ? "no own site found" : "no own site found: the search named no town, so none was looked up");
-    return { name: f.name, domain: f.domain, handle: null, platform: "web", kind: "other", evidenceUrl: f.evidenceUrl, closeness: 3,
+    return { name: f.name, domain: f.domain, handle: null, platform: "web", kind: "other", evidenceUrl: f.domain ? "https://" + f.domain + "/" : f.evidenceUrl, closeness: 3,
       note: ["web search, " + f.date, f.directories.length ? "named by " + f.directories.join(", ") : null, siteReason].filter(Boolean).join("; "), foundBy: "web search", ...(siteReason ? { siteReason } : {}) };
   });
 

@@ -136,6 +136,11 @@ export async function checkRivals(ctx, { timeoutMs = 15000, fetchFn = fetch, edg
   out.rows = out.rows.filter((y) => !unchecked(y));
   for (const x of out.rows) delete x.barred;
   if (!out.rows.length && !out.dropped.length) for (const m of out.marketplaces || []) out.dropped.push({ name: m.name || m.domain, why: "a marketplace: listed apart, never a rival to compare" });
+  // a firm only named by directories (WEB-READ 1b): one whose page did not show it is left out with the reason; with no other rival the names stand as left out, so the list can be signed
+  const failed = (n) => { const c = states.get(String(n.name).toLowerCase()); return c && ["town-not-shown", "not-found", "name-missing"].includes(c.state) ? c : null; };
+  for (const n of out.noSite || []) { const c = failed(n); if (c) out.dropped.push({ name: n.name, why: c.state + ": " + c.reason }); }
+  if (out.noSite) out.noSite = out.noSite.filter((n) => !failed(n));
+  if (!out.rows.length && !out.dropped.length) for (const n of out.noSite || []) out.dropped.push({ name: n.name, why: "named by directories only, no own site found" });
   if (!out.rows.length && out.dropped.length) out.allLeftOut = true;   // approve.mjs signs an empty list only with this mark and the names
   out.needsEvidence = [];
   W(outJson, out);
