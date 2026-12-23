@@ -67,7 +67,7 @@ if (A.includes("--mutants")) {
     { id: "r4-site-alone-has-no-report", file: "analysis-shape.mjs", from: '(topics.length === 1 && topics[0] === "site" ? 1 : MIN_SECTIONS)', to: "(MIN_SECTIONS)", red: "case S1:" },
     { id: "r4-one-thin-source-stops-the-report", file: "analysis-shape.mjs", from: 'topics.includes("site") && topics.length < 4 ? 1 : MIN_PAGES', to: "MIN_PAGES", red: "case S1:" },
     { id: "r4-our-own-machine-is-the-website", file: L, from: ' && !TOOL_STEPS.has(sp.id));', to: ");", red: "case E3:" },
-    { id: "r4-a-label-that-ends-in-page-stops-the-print", file: "client-copy-gates.mjs", from: "if (apart && xs.match(", to: "if (false && xs.match(", red: "case S1:" },
+    { id: "r4-a-label-that-ends-in-page-stops-the-print", file: "client-copy-gates.mjs", from: "(+x >= 1 && +x <= secs.length ? all :", to: "(true ? all :", red: "case S1:" },
     { id: "r4-a-score-is-a-time", file: "analysis-check.mjs", from: "(n >= 100 && keys.some((k) => TIME_KEY.test(k)))", to: "keys.some((k) => TIME_KEY.test(k))", red: "case D2:" },
     { id: "r4-a-rivals-rating-is-yours", file: "lib-read-area.mjs", from: "if (wrong) return {", to: "if (false) return {", red: "case V2:" },
     { id: "r4-an-unproven-listing-is-yours", file: "lib-read-area.mjs", from: 'if (file === "captures/local/profile.json" && !(', to: "if (false && !(", red: "case V2:" },
