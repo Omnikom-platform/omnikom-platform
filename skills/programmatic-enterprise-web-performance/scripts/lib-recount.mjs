@@ -1,6 +1,7 @@
 // Counts again, from the RAW files of a run alone, what a report prints: pages, words, addresses, phones, the rivals' home pages and address lists, searches, speed, Bing's counts.
 // The verify step holds every printed number against its file of the run; those files are the engine's own answers, so a wrong count agreed with itself ("your address is on 6 pages": the raw pages
 // show it on 2). A file of the run is opened here only to learn WHICH page, firm or search a number speaks of, never for its value. No network, no model. (HEAD and ENGINE, 2026-12-23 8:06 AM)
+// Two readers: the writer's gate (wrongCounts: the sentence with a wrong count is refused at its place, the cut takes it out and the report goes on) and verify (the wall behind it: no copy is printed).
 // recounter(pewp) -> (file, where) -> the number the raw files hold | a sentence when the raw file is another firm's page | undefined when no raw file could prove it
 import fs from "node:fs";
 import path from "node:path";
@@ -18,6 +19,12 @@ const HAS = {
   Canonical: /<link[^>]+rel=["']?canonical/i,
   StructuredData: /application\/ld\+json/i,
 };
+
+// rows [{ at, file, where, value }]: the pointers a text or a card stands on -> those the raw files count otherwise [{ at, file, where, printed, raw }]
+export function wrongCounts(pewp, rows) {
+  const again = recounter(pewp), n = (v) => (/^-?[\d,]+(\.\d+)?$/.test(String(v ?? "").trim()) ? Number(String(v).replace(/,/g, "")) : null);
+  return (rows || []).map((r) => ({ at: r.at, file: r.file, where: r.where, printed: r.value, raw: again(r.file, r.where) })).filter((x) => x.raw !== undefined && n(x.raw) !== n(x.printed));
+}
 
 export function recounter(pewp) {
   const memo = new Map(), once = (k, make) => { if (!memo.has(k)) memo.set(k, make()); return memo.get(k); };

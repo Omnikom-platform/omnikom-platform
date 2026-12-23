@@ -13,6 +13,7 @@ import { gapWord } from "./client-copy-gates.mjs";
 import { buildPlaces, mapPoints } from "./lib-read-area.mjs";
 import { CHART_KINDS as CHART_TOPIC } from "./client-copy-charts.mjs";
 import { notOwnLines, ownCards, truthOwnLines } from "./lib-own-facts.mjs";
+import { wrongCounts } from "./lib-recount.mjs";
 
 const EXCUSE = /\b(?:no data|we have no\b|(?:not enough|too little|insufficient|missing|limited) data|data (?:is|are|was|were) (?:missing|limited|not)|not (?:yet )?(?:gathered|measured|checked|collected|available|analy[sz]ed|assessed)|(?:(?:could|did|can)(?: not|n't)|cannot) (?:be )?(?:check(?:ed)?|measure(?:d)?|gather(?:ed)?|collect(?:ed)?|verif(?:y|ied)|access(?:ed)?)|(?:was|were) (?:unable|not able) to|we do(?: not|n't) have|unavailable)\b/i;
 export const MIN_REPORT_PAGES = 5, MAX_REPORT_PAGES = 8, FIXED_PAGES = 4;   // the cover, the summary, the plan and the pipeline page are fixed
@@ -193,6 +194,7 @@ export function checkWriter({ pewp, profile, answer, fixIds = [], fixEvidence = 
   // T1, T3, T5: every pointer resolves, no digit outside one
   const r = checkAnalysis({ pewp, profile, analysis: answer });
   for (const p of r.problems) say(p.at, p.what + ": " + p.reason);
+  for (const x of wrongCounts(pewp, r.rows)) say(x.at, "prints " + x.printed + ", and the raw pages and answers hold " + x.raw + " (" + x.file + "#" + x.where + "): leave it out");
 
   // REPORT-ONE-PASS 7: no excuse either. What was not gathered stays on the internal sheet, so the report does not speak of it (read before the values are filled: a gathered title is not our excuse)
   (function walk(v, at) {
