@@ -229,6 +229,7 @@ const places = knownPlaces(business).filter((p) => !/\b(office|branch|headquarte
 // a Yes on a maybe holds its page like a signed prompt row does
 const wanted = new Set(planRows.wantedGroups(answered, clusters));
 for (const x of pages) if (wanted.has(x.cluster.id)) signed.add(x.path);
+const people = optJson("research/bing.json"), judged = new Map((optJson("research/phrase-worth.json")?.phrases || []).map((r) => [String(r.phrase).toLowerCase().trim(), r])), homes = siteFile.homesOf(business, { places, typed: people?.national, judged });
 const chosen = planFromData({
   groups: clusters,
   data: {
@@ -242,7 +243,7 @@ const chosen = planFromData({
   rivals: [...(business.competitors || []), ...(optJson("research/competitors.json")?.sites || []).map((s) => ({ domain: s.domain }))],
   audience: basis.audiences[0]?.value || formAudience, served: basis.audiences.map((x) => x.value), unsure: readDoc?.read?.second?.state === "unsure",
   keep: pages.filter((x) => signed.has(x.path)).map((x) => x.cluster.id),
-  gate: worth.gate,
+  gate: worth.gate, serviceOf: homes.of,
   signed: (optJson("approved/targets.json")?.clusters || []).filter((c) => clusters.some((x) => x.id === c.id && x.primaryQuery === c.primaryQuery)).map((c) => c.id),
 });
 const unmatched = chosen.unmatched.map((w) => `audience none of the searches matches, so nothing is left out for it: ${w}`);
@@ -282,10 +283,10 @@ for (const x of pages) { const held = !x.set && planRows.heldAddress(answered, x
 for (const x of pages) if (!x.set) x.path = uniquePath(x.want);
 let home = pages.find((x) => x.path === "/");
 if (!home) { usedPaths.add("/"); home = { cluster: null, path: "/", kind: "home", isNew: false, role: "home", rowId: planRows.supportId(answered, "home", "/") }; pages.unshift(home); } else home.role = "home";
-const cityPages = pages.filter((x) => x.kind === "city-landing");
+const cityPages = pages.filter((x) => x.kind === "city-landing"), townsOf = (l) => new Set(l.map((x) => x.cluster.location)).size; // four services in one town are no list of towns
 let hub = null;
 // a No on a town takes that page only: the list of towns stands as long as it would have stood with it
-const hubId = cityPages.length && cityPages.length + refusedTowns >= OPTS.hubMin ? planRows.supportId(answered, "areas-hub", "/areas-we-serve/") : null;
+const hubId = cityPages.length && townsOf(cityPages) + refusedTowns > 1 && cityPages.length + refusedTowns >= OPTS.hubMin ? planRows.supportId(answered, "areas-hub", "/areas-we-serve/") : null;
 if (hubId && !planRows.saidNo(answered, hubId)) { hub = { cluster: null, path: uniquePath("/areas-we-serve/"), kind: "hub", isNew: true, role: "hub", rowId: hubId }; pages.push(hub); }
 // prompt rows: improve-page rows join the brief of the page they name, new-page rows become `situation` / `comparison` pages (no cluster, a support page under home)
 const squash = (s) => String(s ?? "").replace(/\s+/g, " ").trim();
@@ -305,6 +306,7 @@ if (pm) {
 }
 // chain-6: the business's own pages stay at their own address, each fact gets one home, and with --own-facts a new page with too few of its own leaves here, before links, menu and briefs
 const settled = siteFile.settle({ business, pages, live: ownPages, chosen, places, records, audience: basis.audiences[0]?.value || formAudience || null, day: OPTS.today, floor: args.includes("--own-facts"), no: (id) => planRows.saidNo(answered, id),
+  judged, homes, typed: people?.national || [], missing: people?.missingWords || [],
   rowIdOf: (p) => planRows.assignIds(answered.store, [{ need: "own page " + p, town: null, address: p, live: true, phrases: [] }], answered.claimed)[0].id });
 pages = settled.pages; chosen.leftOut.push(...settled.leftOut.map(({ row, ...x }) => { if (row) rowId.set(x.id, row); return x; }));
 cityPages.splice(0, cityPages.length, ...pages.filter((x) => x.kind === "city-landing"));
@@ -332,7 +334,7 @@ const children = (p) => pages.filter((x) => x.parent === p.path).map((x) => x.pa
 
 // ---- titles, descriptions, outline, schema ----
 const bizCta = (kind) => (kind === "guide" ? "Ask us a question" : CTA[business.goals[0]] || "Contact us");
-const progGroupOf = (pg) => (pg.kind === "city-landing" && cityPages.length >= 2 ? "g-city" : null);
+const progGroupOf = (pg) => (pg.kind === "city-landing" && cityPages.length >= 2 && townsOf(cityPages) > 1 ? "g-city" : null);
 for (const pg of pages) {
   const c = pg.cluster;
   const City = c?.location ? c.location.split(",")[0].trim() : (business.locations[0]?.serviceArea[0] || business.locations[0]?.name || "your area");
@@ -486,6 +488,8 @@ const writeJson = (f, o) => fs.writeFileSync(path.join(planDir, f), JSON.stringi
 const pathOfGroup = new Map(pages.filter((x) => x.cluster).map((x) => [x.cluster.id, x.path]));
 const leftOut = [...chosen.leftOut.map(({ intent, ...x }) => x), ...aiClusters.map((c) => ({ id: c.id, phrase: c.primaryQuery, kind: "ai-question", reason: "an AI assistant's question: a page answers it, it is not a page of its own" }))];
 const merged = chosen.merged.map((m) => ({ ...m, intoPath: pathOfGroup.get(m.into) }));
+// every signed search has its place: a page, the page it went into, or the reason it has none (HEAD, 2026-12-23 8:35 AM: none is dropped silently)
+const searches = targets.clusters.map((c) => { const at = pathOfGroup.get(c.id), m = merged.find((x) => x.id === c.id), l = leftOut.find((x) => x.id === c.id); return { search: c.primaryQuery, page: at || m?.intoPath || null, why: at ? "its page" : m?.intoPath ? m.reason : l?.reason || m?.reason || "NO REASON HELD" }; });
 for (const pg of pages) pg.brief = `plan/briefs/${pg.slug}.md`;
 for (const pg of pages) fs.writeFileSync(path.join(pewp, pg.brief), briefMd(pg) + planRows.noteText(answered, pg.rowId));
 
@@ -598,6 +602,8 @@ try { aiDoc = j(path.join(pewp, "research", "ai-oneshot.json")); } catch { aiDoc
 const aiAdds = planAdds(aiDoc);   // the assistants' own "missing" lines: each one is a page or a fact to add
 const gapLines = [
   ...aiAdds,
+  ...pages.flatMap((pg) => (pg.mustSay || []).map((m) => `the word "${m.word}": typed ${m.times} times in ${m.days} days (${m.engine}, ${m.area}), ${m.today}: it stands in the title, the heading and the text of ${pg.path}`)),
+  `every signed search has its place: ${searches.filter((s) => s.page).length} of ${searches.length} on a page, ${searches.filter((s) => !s.page).length} on none, each with its reason`,
   ...(svcList ? svcMissing.map((s) => `service with no page: ${s}`) : ["services: checked against the page queries only (business.json has no services list)"]),
   ...(kept ? [`${pages.length} pages for ${kept.length} kept phrases`, ...phraseMissing.map((p) => `kept phrase with no page: ${p}`)] : ["phrases: not checked (no phrases-check output)"]),
 ];
@@ -638,7 +644,7 @@ fs.writeFileSync(path.join(planDir, planRows.PAGES_FILE), pagesText);
 // logo, colours, fonts and services of the business's own site, read from the saved pages by SITES' reader when it is there (siteLook); without it these stay empty, never a guess
 const lookFile = path.join(path.dirname(fileURLToPath(import.meta.url)), "lib-page-facts.mjs"); let look = null, noLook = null;
 if (ownPages.length && fs.existsSync(lookFile)) try { look = await (await import(pathToFileURL(lookFile).href)).siteLook(ownPages[0].snapshot); } catch (e) { noLook = "the look of the business's own site was not read: " + String(e.message).split("\n")[0]; }
-writeJson(siteFile.SITE_FILE, siteFile.siteDoc({ look, business, pages, links, places, live: ownPages, audience: basis.audiences[0]?.value || formAudience || null, planId: pagesDoc.planId, madeAt: pagesDoc.madeAt, rowOf: (pg) => pagesDoc.rows.find((r) => r.id === pg.rowId) || null }));
+writeJson(siteFile.SITE_FILE, siteFile.siteDoc({ look, business, pages, links, places, live: ownPages, audience: basis.audiences[0]?.value || formAudience || null, planId: pagesDoc.planId, madeAt: pagesDoc.madeAt, rowOf: (pg) => pagesDoc.rows.find((r) => r.id === pg.rowId) || null, searches }));
 writePlanDigest(planDir); // last write into plan/: the one file the person signs (plan/digest.json)
 
 // self-check: the plan itself must satisfy the rules the gate applies to pages

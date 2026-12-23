@@ -23,8 +23,9 @@
 import path from "node:path";
 import { tierFromSuggestion } from "./research-autocomplete.mjs";
 import { clusterByOverlap } from "./lib-growth.mjs";
-import { headTerm, tokens as textTokens } from "./lib-text.mjs";
+import { headTerm, tokens as textTokens, typedTimes } from "./lib-text.mjs";
 import { placesIn } from "./lib-growth.mjs";
+import { GENERAL } from "./lib-industry.mjs";
 import { hasPlaceholder, Blocked, context, needBusiness, runCli, readStep, writeStep, knownPlaces, allPlaces, placeInQuery, normQuery, sameQuery, sameService, labelNamedIn, isLocalBusiness, demandCaptures, otherDeal, US_STATE_CODES, normUrl, slug, factor, notMeasured, localeOf } from "./research-lib.mjs";
 
 // A result is identified by its URL. A legacy capture holds only domains: a niche domain then stands for its one page (it rarely ranks two
@@ -123,7 +124,8 @@ export function mergeTokenOverlap(raw, { rows, placeOf }) {
   const out = raw.filter((c) => !gone.has(c));
   return out.sort((a, b) => volOf.get(b.primary) - volOf.get(a.primary) || cmpCode(a.primary, b.primary));
 }
-export function clusterQueries({ universe, captures, engine = "google", shared = 4, maxClusters = 80, places = [], locale = "en-US" }) {
+// For a trade with no file of its own (the others have their own rules): ownPages, the services the business sells, each a page of its own; typed, how often people typed a search by its words without the town (lib-text.mjs)
+export function clusterQueries({ universe, captures, engine = "google", shared = 4, maxClusters = 80, places = [], locale = "en-US", ownPages = [], typed = () => null }) {
   const stateless = (q) => { const m = q.match(/^(.*) ([a-z]{2})$/); return m && Object.values(US_STATE_CODES).includes(m[2]) ? m[1] : q; };
   const capOf = new Map(), far = (c) => c.use === "demand"; // a page read in the town always goes before one read from outside, also a newer one
   for (const c of captures.filter((c) => c.status !== "BLOCKED").sort((a, b) => far(a) - far(b) || String(b.capturedAt).localeCompare(String(a.capturedAt)))) {
@@ -138,7 +140,7 @@ export function clusterQueries({ universe, captures, engine = "google", shared =
   const demandKey = (q, cap, o) => (cap.use !== "demand" ? null : `${placeInQuery(q, places)?.label || ""}|${/^https?:\/\/[^/]+\/?$/.test(o.url || "") ? `${o.domain}|${String(o.title || "").toLowerCase()}` : resultKey(o, portals)}`);
   const portals = portalDomains(captures.filter((c) => c.engine === engine || c.engine === "web")); // a web row is here only for a query with no held Google page
   const byQuery = new Map(universe.map((u) => [u.query, u]));
-  const rows = universe.map((u) => { const cap = capFor(u.query, u.seed && u.location); return { query: u.query, seed: !!u.seed, service: u.service || null, location: u.location || null, volume: score(u.volume), difficulty: typeof u.difficulty?.value === "number" ? u.difficulty.value : null, top10: cap ? cap.organic.slice(0, 10).map((o) => demandKey(u.query, cap, o) ?? resultKey(o, portals)) : null, cap }; });
+  const rows = universe.map((u) => { const cap = capFor(u.query, u.seed && u.location); return { query: u.query, seed: !!u.seed, service: u.service || null, location: u.location || null, volume: score(typed(u.query) ? { value: typed(u.query).times } : u.volume), difficulty: typeof u.difficulty?.value === "number" ? u.difficulty.value : null, top10: cap ? cap.organic.slice(0, 10).map((o) => demandKey(u.query, cap, o) ?? resultKey(o, portals)) : null, cap }; });
   const heads = new Map();
   // The head term (9.1: "joins the captured query whose head term equals its own") has place names removed, so taken alone it would pour "realtor in manteca ca" into the
   // cluster of "realtor in tracy ca" whenever Manteca has no capture, and a local site needs a page per city (06 TR-232 builds families out of clusters that differ only by place).
@@ -153,9 +155,13 @@ export function clusterQueries({ universe, captures, engine = "google", shared =
   const grouped = [...keyed.values()].map((g) => g.slice().sort((a, b) => b.volume - a.volume || a.query.length - b.query.length || cmpCode(a.query, b.query)));
   const asRaw = (g) => ({ primary: g[0].query, serp: g.some((r) => r.top10), members: g.map((r, i) => ({ query: r.query, volume: r.volume, difficulty: r.difficulty, serp: !!r.top10, via: i === 0 ? "primary" : "seed-of-same-service-and-place" })) });
   const seedClusters = grouped.map(asRaw);
+  // In a small town the same sites stand on every results page of a trade, so shared results say nothing on whether two services are one page (seen 2026-12-23: "chimney repair" went into the
+  // group of "chimney inspection", and the plan had no page for repairs). The services come first: a search for no service of its own joins theirs, never the other way round.
+  const sold = new Set(ownPages.map(normQuery)), soldIn = (c) => c.members.map((m) => normQuery(rowOf.get(m.query).service || "")).filter((s) => sold.has(s)), apart = (a, b) => new Set([...soldIn(a), ...soldIn(b)]).size > 1;
+  seedClusters.sort((a, b) => Number(soldIn(b).length > 0) - Number(soldIn(a).length > 0));
   for (let i = 0; i < seedClusters.length; i++) for (let j = i + 1; j < seedClusters.length; j++) { // two LOCALIZED captures that share enough results join their clusters (the only way two services or cities merge)
     const tops = (c) => c.members.map((m) => rowOf.get(m.query).top10).filter(Boolean), A = tops(seedClusters[i]), B = tops(seedClusters[j]);
-    if (A.some((a) => B.some((b) => b.filter((k) => a.includes(k)).length >= shared))) { seedClusters[i].members.push(...seedClusters[j].members.map((m) => ({ ...m, via: "serp-overlap" }))); seedClusters[i].serp = true; seedClusters.splice(j, 1); j--; }
+    if (!apart(seedClusters[i], seedClusters[j]) && A.some((a) => B.some((b) => b.filter((k) => a.includes(k)).length >= shared))) { seedClusters[i].members.push(...seedClusters[j].members.map((m) => ({ ...m, via: "serp-overlap" }))); seedClusters[i].serp = true; seedClusters.splice(j, 1); j--; }
   }
   const free = rows.filter((r) => !(r.seed && r.service)); // a seed with no service of its own (--query, --file, an industry pack) clusters the old way, but its cluster is never cut either
   const overlapped = mergeTokenOverlap(clusterByOverlap(free, { overlap: shared, headOf: headKey }), { rows: free, placeOf });
@@ -198,7 +204,7 @@ export async function run(ctx, { engine = "google", shared = 4, maxClusters = 80
   const serp = readStep(ctx, "serp");
   const captures = serp?.status === "ok" ? demandCaptures(serp, b) : [];
   const places = allPlaces(ctx, (n) => readStep(ctx, n));
-  const clusters = clusterQueries({ universe, captures, engine, shared, maxClusters, places, locale: localeOf(ctx.market) });
+  const clusters = clusterQueries({ universe, captures, engine, shared, maxClusters, places, locale: localeOf(ctx.market), ...((b.industry || GENERAL) === GENERAL ? { ownPages: (Array.isArray(b.services) ? b.services : []).map((s) => String(s?.name ?? s)), typed: typedTimes(readStep(ctx, "bing")?.national, knownPlaces(b).map((p) => p.city)) } : {}) });
   const portals = portalDomains(captures.filter((c) => c.engine === engine || c.engine === "web")); // a web row is here only for a query with no held Google page
   const cut = universe.length - clusters.reduce((n, c) => n + c.queries.length, 0);
   return writeStep(ctx, "clusters", { engine, shared, universe: universe.length, droppedTemplates: all.dropped || [], notSold: refused, withCapture: clusters.filter((c) => c.captureOfHead).length, droppedByCap: cut, portals, clusters });

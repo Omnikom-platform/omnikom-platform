@@ -199,7 +199,7 @@ export function containsPhrase(text, phrase) {
   return p.length > 0 && hasRun(w, p);
 }
 export function carriesQuery(text, cluster, { locale = "en-US" } = {}) {
-  const head = headTerm(cluster.primaryQuery, { locale });
+  const h = headTerm(cluster.primaryQuery, { locale }), far = h.words.filter((w) => !/^(?:near|nearby|me)$/.test(w)), head = far.length ? { ...h, words: far } : h; // "Chimney Cleaning in Springfield" carries "chimney cleaning near springfield"
   if (containsHeadTerm(text, head, { locale })) return true;
   return [cluster.primaryQuery, ...(cluster.queries || [])].some((q) => containsPhrase(text, q));
 }

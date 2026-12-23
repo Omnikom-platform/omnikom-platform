@@ -4,7 +4,7 @@
 // listed with its reason; too little for the first audience stops the plan and names the exact searches to gather.
 import { tokens, serviceTokens, placeInQuery, normQuery, domainOf, US_STATE_CODES } from "./research-lib.mjs";
 import { normResultUrl } from "./lib-growth.mjs";
-import { titleCase } from "./lib-text.mjs";
+import { titleCase, overlap } from "./lib-text.mjs";
 import { audienceKey } from "./lib-phrase-sheet.mjs";
 
 export const MIN_AUDIENCE_PAGES = 2; // one page for the first audience is a landing page, not a plan: there is nothing to link it with and nothing to choose between
@@ -218,7 +218,7 @@ export function listedGroups(sm) {
 // places: knownPlaces(business). intents: the industry file's "intents" (none: merge on shared results and same words only). rivals: [{domain, name}].
 // audience: the first audience's words. served: every audience of the business read (none: there is no read, nothing is left out for the audience).
 // unsure: the read is unsure of the second audience. keep: the ids of the groups a signed prompt-map row names. signed: the ids of the groups in the signed targets.
-export function planFromData({ groups, data = {}, places = [], intents: table = {}, rivals = [], audience = "", served = [], unsure = false, keep = [], signed = [], gate = null }) {
+export function planFromData({ groups, data = {}, places = [], intents: table = {}, rivals = [], audience = "", served = [], unsure = false, keep = [], signed = [], gate = null, serviceOf = null }) {
   // the industry's table also holds needs only the phrase judgments use ("plan": false, job PHRASE-WORTH): they group, count and drop no page here
   const intents = forPlan(table);
   const ix = { ...dataIndex(data), signed: new Set(signed), suggestions: suggestionsOf(data.suggestions, places, intents) }, kept = new Set(keep), rival = rivalFinder(rivals, places, intents);
@@ -233,7 +233,7 @@ export function planFromData({ groups, data = {}, places = [], intents: table = 
   const out = (d, kind, reason) => leftOut.push({ id: d.g.id, phrase: d.g.primaryQuery, kind, reason, intent: d.intent });
   // gate (lib-plan-worth.mjs): what the worth check says of a group that would be a new page
   groups.forEach((g, at) => {
-    const d = { ...describe(g, ix, places, intents), at };
+    const d = { ...describe(g, ix, places, intents), at, service: serviceOf ? serviceOf(g.primaryQuery) : null };
     d.protected = isUtility(g) || isExisting(g) || kept.has(g.id);
     d.support = supportOf(d, ix, kept);
     const worth = d.protected ? null : gate?.(g);
@@ -246,9 +246,12 @@ export function planFromData({ groups, data = {}, places = [], intents: table = 
   });
   // the page a group joins: an existing or protected one first, then one whose words name the town, then priority, volume and order
   const hosts = [], byWords = byIntent;
-  const rank = (a, b) => b.protected - a.protected || (b.town && b.phrases[0].includes(b.town)) - (a.town && a.phrases[0].includes(a.town)) || (b.g.priority || 0) - (a.g.priority || 0) || volumeOf(b.g) - volumeOf(a.g) || a.at - b.at;
+  // serviceOf (lib-plan-site-file.mjs homesOf): a service of the signed record keeps its page whatever its results page shares; what the home page is for ("") never goes into a service's page; any other search joins the page whose words are nearest
+  const apart = (h, d) => (d.service ? h.service !== d.service : d.service === "" && !!h.service);
+  const rank = (a, b) => b.protected - a.protected || Number(!!b.service) - Number(!!a.service) || (b.town && b.phrases[0].includes(b.town)) - (a.town && a.phrases[0].includes(a.town)) || (b.g.priority || 0) - (a.g.priority || 0) || volumeOf(b.g) - volumeOf(a.g) || a.at - b.at;
   for (const d of [...live].sort(rank)) {
-    const host = d.protected ? null : hosts.find((h) => samePage(h, d, byWords));
+    const fits = d.protected ? [] : hosts.filter((h) => !apart(h, d) && samePage(h, d, byWords));
+    const host = (serviceOf ? fits.sort((x, y) => overlap(d.g.primaryQuery, y.g.primaryQuery) - overlap(d.g.primaryQuery, x.g.primaryQuery) || sharedResults(y, d) - sharedResults(x, d)) : fits)[0];
     if (!host) { hosts.push({ ...d, secondary: [] }); continue; }
     merged.push({ id: d.g.id, phrase: d.g.primaryQuery, into: host.g.id, reason: samePage(host, d, byWords) });
     host.secondary.push(...phrasesOf(d.g));

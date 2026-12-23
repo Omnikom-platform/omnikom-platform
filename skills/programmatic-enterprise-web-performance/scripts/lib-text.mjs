@@ -44,6 +44,18 @@ export function showsQuestion(question, blockSets) {
   const n = new Set(tokens(question)).size;
   return blockSets.some((t) => t.size <= n * 2 + 4 && overlap(question, t) >= THRESHOLD);
 }
+// ---- what a search is about ----
+// words that name no subject: "chimney sweep near me", "best chimney sweep" and "chimney sweep springfield" (towns: the business's) are one need
+export const ANY = new Set(tokens("near nearby me my area best top local cheap company companies contractor contractors service services professional affordable"));
+export const subjectOf = (towns = []) => { const T = towns.flatMap((t) => tokens(t)); return (q) => [...new Set(tokens(q))].filter((w) => !ANY.has(w) && !T.includes(w)); };
+export const sameWords = (a, b) => a.length > 0 && a.length === b.length && a.every((w) => b.includes(w));
+// How often people typed a search, all its wordings together (rows: research/bing.json national). A search with a town is always 0 in the count of a whole country and says nothing there: it is judged by its words
+// without the town (HEAD, 2026-12-23 8:35 AM: "chimney repair near springfield" is "chimney repair near me"). -> (search) -> { times, top (the wording typed most) } or null
+export function typedTimes(rows, towns = []) {
+  const about = subjectOf(towns), key = (q) => about(q).sort().join(" "), by = new Map();
+  for (const r of rows || []) { const k = key(r.query), had = by.get(k); if (!k || !(r.impressions > 0)) continue; by.set(k, { times: (had?.times || 0) + r.impressions, top: had && had.top.impressions >= r.impressions ? had.top : r }); }
+  return (q) => by.get(key(q)) || null;
+}
 export const words = (s) => String(s ?? "").match(/[\p{L}\p{N}][\p{L}\p{N}'\u2019-]*/gu) || [];
 export const GENERIC_ANCHORS = new Set(["click here", "click", "here", "read more", "learn more", "more", "see more", "this page", "this link", "link", "read", "continue", "continue reading", "details", "info", "go", "view", "visit"]);
 export const isGenericAnchor = (a) => { const t = String(a ?? "").toLowerCase().replace(/[^a-z ]+/g, " ").replace(/\s+/g, " ").trim(); return !t || GENERIC_ANCHORS.has(t); };

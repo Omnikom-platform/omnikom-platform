@@ -1528,7 +1528,8 @@
    ],
    "staleOn": [
     "{pewp}/captures/web/",
-    "{skill}/scripts/research.mjs"
+    "{skill}/scripts/research.mjs",
+    "{skill}/scripts/research-cluster.mjs"
    ],
    "outputs": [
     "{pewp}/targets.json",
@@ -2999,7 +3000,10 @@
     "{pewp}/research/ai-oneshot-prompt.json",
     "{pewp}/list-audience-marks.json",
     "{pewp}/answers/plan-answers.json",
-    "{pewp}/research/phrase-worth.json"
+    "{pewp}/research/phrase-worth.json",
+    "{pewp}/research/bing.json",
+    "{skill}/scripts/lib-plan-site-file.mjs",
+    "{skill}/scripts/lib-plan-data.mjs"
    ],
    "outputs": [
     "{pewp}/plan/sitemap.json",
