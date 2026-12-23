@@ -101,26 +101,33 @@ export function pressGatherAll(queueRun: QueueRun, parts: BoardPart[], activeRun
 // THE SIGNALS (AUDIT-7AM, DP-1.7-26 and DP-1.7-29): every axis of the audit is gathered (count, date), walled (by whom), missing (why), left out or not needed.
 // The one table of the axes (the families of migration 67): the words a stranger reads, the engine steps that fill an axis, whether a run of this axis alone starts, and who can wall it.
 // client-page-view.test.ts holds family, steps and alone to the engine's client-board-contract.json (fixedBy, gather.live), so a change there is seen here.
-export interface Axis { family: string; words: string; steps: string[]; alone: boolean; by: string }
+// signals = the axis names of the runner's signals.json (signals.mjs), written as axisKey gives them, that this tile shows; a name stands on one tile. Three axes have no family and a tile of their own.
+export interface Axis { family: string; words: string; steps: string[]; signals: string[]; alone: boolean; by: string }
 export const AXES: Axis[] = [
-  { family: 'demand', words: t('DP-1.7-26', 'What people search'), steps: ['autocomplete-import', 'demand-bing', 'search-console', 'capture-collect'], alone: false, by: 'Google' },
-  { family: 'trends', words: t('DP-1.7-26', 'How searches change over the year'), steps: ['trends-import'], alone: false, by: t('DP-1.7-26', 'Google Trends') },
-  { family: 'serp', words: t('DP-1.7-26', 'Who Google shows for those searches'), steps: ['capture-collect'], alone: false, by: 'Google' },
-  { family: 'bing', words: t('DP-1.7-26', 'What Bing shows'), steps: ['demand-bing', 'index-import'], alone: true, by: 'Bing' },
-  { family: 'maps', words: t('DP-1.7-26', 'Places on the map'), steps: ['local-grid-plan', 'capture-maps', 'local-grid-import', 'local'], alone: true, by: t('DP-1.7-26', 'Google Maps') },
-  { family: 'competitors', words: t('DP-1.7-26', 'Competitors'), steps: ['competitors', 'approve-competitors'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
-  { family: 'reviews', words: t('DP-1.7-26', 'Reviews'), steps: ['capture-directories', 'reputation-import'], alone: true, by: t('DP-1.7-26', 'the review site') },
-  { family: 'ai', words: t('DP-1.7-26', 'What AI assistants answer'), steps: ['ai-prompt', 'ai-lock', 'ai-ask', 'ai-count', 'ai-import'], alone: true, by: t('DP-1.7-26', 'the assistant') },
-  { family: 'ads', words: t('DP-1.7-26', 'Ads that are running'), steps: ['ads-import'], alone: false, by: t('DP-1.7-26', 'the ad library') },
-  { family: 'index', words: t('DP-1.7-26', 'Pages the search engines hold'), steps: ['index-import'], alone: false, by: t('DP-1.7-26', 'the search engine') },
-  { family: 'social', words: t('DP-1.7-26', 'Social media profiles'), steps: ['social-import'], alone: false, by: t('DP-1.7-26', 'the social network') },
-  { family: 'speed', words: t('DP-1.7-26', 'Site speed'), steps: ['psi', 'crux'], alone: true, by: 'Google' },
-  { family: 'authority', words: t('DP-1.7-26', 'Other sites that link here'), steps: ['authority', 'authority-anchors', 'authority-classify', 'authority-vet'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
-  { family: 'site-phrases', words: t('DP-1.7-26', 'What the site itself says'), steps: ['verify'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
+  { family: 'demand', words: t('DP-1.7-26', 'What people search'), steps: ['autocomplete-import', 'demand-bing', 'search-console', 'capture-collect'], signals: ['demand', 'suggestions', 'search-console'], alone: false, by: 'Google' },
+  { family: 'trends', words: t('DP-1.7-26', 'How searches change over the year'), steps: ['trends-import'], signals: ['trends'], alone: false, by: t('DP-1.7-26', 'Google Trends') },
+  { family: 'serp', words: t('DP-1.7-26', 'Who Google shows for those searches'), steps: ['capture-collect'], signals: ['results'], alone: false, by: 'Google' },
+  { family: 'bing', words: t('DP-1.7-26', 'What Bing shows'), steps: ['demand-bing', 'index-import'], signals: [], alone: true, by: 'Bing' },
+  { family: 'maps', words: t('DP-1.7-26', 'Places on the map'), steps: ['local-grid-plan', 'capture-maps', 'local-grid-import', 'local'], signals: ['map-results'], alone: true, by: t('DP-1.7-26', 'Google Maps') },
+  { family: 'competitors', words: t('DP-1.7-26', 'Competitors'), steps: ['competitors', 'approve-competitors'], signals: ['competitors-pages'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
+  { family: 'reviews', words: t('DP-1.7-26', 'Reviews'), steps: ['capture-directories', 'reputation-import'], signals: ['reviews-and-listing', 'directories'], alone: true, by: t('DP-1.7-26', 'the review site') },
+  { family: 'ai', words: t('DP-1.7-26', 'What AI assistants answer'), steps: ['ai-prompt', 'ai-lock', 'ai-ask', 'ai-count', 'ai-import'], signals: ['ai-answers'], alone: true, by: t('DP-1.7-26', 'the assistant') },
+  { family: 'ads', words: t('DP-1.7-26', 'Ads that are running'), steps: ['ads-import'], signals: ['ads'], alone: false, by: t('DP-1.7-26', 'the ad library') },
+  { family: 'index', words: t('DP-1.7-26', 'Pages the search engines hold'), steps: ['index-import'], signals: [], alone: false, by: t('DP-1.7-26', 'the search engine') },
+  { family: 'social', words: t('DP-1.7-26', 'Social media profiles'), steps: ['social-import'], signals: ['social'], alone: false, by: t('DP-1.7-26', 'the social network') },
+  { family: 'speed', words: t('DP-1.7-26', 'Site speed'), steps: ['psi', 'crux'], signals: ['speed'], alone: true, by: 'Google' },
+  { family: 'authority', words: t('DP-1.7-26', 'Other sites that link here'), steps: ['authority', 'authority-anchors', 'authority-classify', 'authority-vet'], signals: ['links'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
+  { family: 'site-phrases', words: t('DP-1.7-26', 'What the site itself says'), steps: ['verify'], signals: [], alone: false, by: t('DP-1.7-26', 'the site that was read') },
+  { family: 'site', words: t('DP-1.7-26', 'The pages of the site'), steps: ['snapshot'], signals: ['site'], alone: false, by: t('DP-1.7-26', 'the site that was read') },
+  { family: 'forums', words: t('DP-1.7-26', 'Questions people ask in forums'), steps: ['forums'], signals: ['forums'], alone: false, by: t('DP-1.7-26', 'the forum') },
+  { family: 'town-facts', words: t('DP-1.7-26', 'Facts about the towns'), steps: [], signals: ['town-facts'], alone: false, by: t('DP-1.7-26', 'the source') },
 ];
 
 /** one step of one run, the newest run first (run-data.ts readStepFacts) */
 export interface StepFact { step: string; state: string; skip_reason: string | null; detail: string | null }
+/** one axis of a run's signals document, and the document (run_document kind 'signals', the runner's signals.json) */
+export interface SignalAxis { axis: string; state: 'gathered' | 'walled' | 'missing'; count: number; date: string | null; reason: string | null }
+export interface SignalDoc { at: string; axes: SignalAxis[] }
 export type Signal = 'gathered' | 'walled' | 'missing' | 'left-out' | 'not-needed';
 export const SIGNAL_WORDS: Record<Signal, string> = {
   gathered: t('DP-1.7-26', 'Gathered'), walled: t('DP-1.7-26', 'Walled'), missing: t('DP-1.7-26', 'Missing'),
@@ -140,7 +147,7 @@ export const SIGNAL_LINES = {
 
 /** a reason that names a wall: a robot check, a sign-in, a refusal (403, 429) or no way in from the right country */
 const WALL = /captcha|robot|unusual traffic|sign[- ]?in|log[- ]?in|consent wall|\b(403|429)\b|rate[- ]?limit|forbidden|access denied|refused|walled|no US exit/i;
-const BARRED = /left out/i;
+const BARRED = /left out|not read by a program/i;
 const SETTLED = ['done', 'skipped', 'blocked', 'failed'];
 /** the newest settled fact of each step of an axis; a step kept from an earlier run (skipped 'held') says nothing new, so the older fact stands */
 function newestOf(steps: string[], facts: StepFact[]): StepFact[] {
@@ -149,17 +156,46 @@ function newestOf(steps: string[], facts: StepFact[]): StepFact[] {
   return [...seen.values()];
 }
 const reasonOf = (f: StepFact): string => (f.detail ?? f.skip_reason ?? '').replace(/^(BLOCKED|PARTIAL):\s*/, '');
-const wallName = (reason: string, by: string): string => (/google maps/i.test(reason) ? t('DP-1.7-26', 'Google Maps') : [['Google', /google/i], ['Bing', /bing/i], ['Yelp', /yelp/i], ['Zillow', /zillow/i], ['Facebook', /facebook/i]].find(([, re]) => (re as RegExp).test(reason))?.[0] as string | undefined) ?? by;
+const wallName = (reason: string, by: string): string => (/google maps/i.test(reason) ? t('DP-1.7-26', 'Google Maps') : [['Google', /google/i], ['Bing', /bing/i], ['Yelp', /yelp/i], ['Zillow', /zillow/i], ['Facebook', /facebook/i], ['Instagram', /instagram/i]].find(([, re]) => (re as RegExp).test(reason))?.[0] as string | undefined) ?? by;
 const DAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', year: 'numeric', month: 'short', day: 'numeric' });
 const day = (value: string | null | undefined): string | null => { const d = value ? new Date(value) : null; return d && !Number.isNaN(d.getTime()) ? DAY.format(d) : null; };
+
+/** the runner writes a source in small letters (google, instagram): a known name as it is written */
+const named = (who: string): string => wallName(who, who);
+/** an axis name of signals.json without spaces and marks ("competitors' pages" = competitors-pages) */
+const axisKey = (name: string): string => name.toLowerCase().replace(/[^a-z]+/g, '-');
+/** a signals reason without the runner's state and step in front of it */
+const plain = (reason: string): string => reason.replace(/^(?:(?:SKIPPED|BLOCKED|FAILED|WAITING|PARTIAL)(?:\s*\([\w-]+\))?:\s*)+/, '');
+
+/** what the signals documents (newest first) say of one tile: per axis the newest word, and the newest count above 0, so a later empty run never takes a count away. Null when no document names the tile. */
+function heldSignals(axis: Axis, docs: SignalDoc[]) {
+  const per = axis.signals.flatMap(name => {
+    const said = docs.flatMap(d => d.axes.filter(a => axisKey(a.axis) === name));
+    return said.length ? [{ last: said[0]!, kept: said.find(a => a.count > 0) }] : [];
+  });
+  if (!per.length) return null;
+  const lasts = per.map(p => ({ ...p.last, reason: plain(p.last.reason ?? '') }));
+  const walled = lasts.find(a => /walled by /i.test(a.reason));
+  const found = per.find(p => p.kept)?.kept;   // the first of the tile's axes that holds a count: unlike things are never added
+  const empty = lasts.filter(a => a.state !== 'gathered' && a.reason);
+  return {
+    count: found?.count ?? 0,
+    date: found?.date ?? null,
+    wallBy: walled ? named(/walled by ([^:]+)/i.exec(walled.reason)![1]!.trim()) : null,
+    walled: empty.find(a => a.state === 'walled')?.reason.replace(/^walled by ([^:]+)/i, (_, who: string) => named(who.trim())).replace(/^walled: /i, '') ?? null,
+    barred: empty.find(a => BARRED.test(a.reason))?.reason ?? null,
+    why: empty.find(a => a.state !== 'walled' && !BARRED.test(a.reason))?.reason ?? null,
+  };
+}
 
 export interface SignalTile extends Tile {
   words: string; signal: Signal; word: string; line: string; more: string | null;
   button: null | { family: string; label: string; name: string }; noButton: string | null;
 }
 
-/** every axis, whatever the run has written: its row (the newest read the database keeps) and the step facts of every run. A count that is held is shown, whatever a later run met. */
-export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[] = []): SignalTile[] {
+/** every axis, whatever the run has written: the runner's signals documents first, else its row (the newest read the database keeps) and the step facts of every run. A count that is held is shown, whatever a later run met. */
+export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[] = [], docs: SignalDoc[] = []): SignalTile[] {
+  const newestFirst = [...docs].sort((a, b) => String(b.at).localeCompare(String(a.at)));
   return AXES.map((axis, i) => {
     const row = rows.find(r => r.family === axis.family);
     const tile = tilesView([row ?? { family: axis.family, n: i + 1, state: 'UNKNOWN', have: null, of: null, fixedBy: axis.steps, short: null, detail: null }], open)[0]!;
@@ -167,15 +203,26 @@ export function signalsView(rows: FamilyRow[], facts: StepFact[], open: string[]
     const wall = trouble.find(r => WALL.test(r) && !BARRED.test(r));
     const barred = trouble.find(r => BARRED.test(r));
     const why = trouble.find(r => !WALL.test(r) && !BARRED.test(r));
+    const held = heldSignals(axis, newestFirst);
     let signal: Signal, line: string, more: string | null = null;
     if (/^NOT.APPLICABLE$/.test(row?.state ?? '')) { signal = 'not-needed'; line = SIGNAL_LINES.notNeeded; }
+    else if (held && held.count > 0) {
+      signal = 'gathered';
+      line = [`${held.count} ${SIGNAL_LINES.found}`, day(held.date)].filter(Boolean).join(', ');
+      tile.bar = { have: 0, of: 0, pct: 0 };   // the database's bar counts other things than the document's count
+      more = held.wallBy ? `${SIGNAL_LINES.lastWalled} ${held.wallBy}.` : null;
+    }
     else if (row && ((row.have ?? 0) > 0 || row.state === 'OK')) {
       signal = 'gathered';
       const count = (row.have ?? 0) > 0 ? (row.of ? `${row.have} ${TILE_WORDS.of} ${row.of}` : `${row.have} ${SIGNAL_LINES.found}`) : null;
       const on = day(row.read_on ?? row.written_at);
       line = count ? [count, on].filter(Boolean).join(', ') : [SIGNAL_LINES.read, on].filter(Boolean).join(' ');
-      more = wall ? `${SIGNAL_LINES.lastWalled} ${wallName(wall, axis.by)}.` : null;
+      const by = held?.wallBy ?? (wall ? wallName(wall, axis.by) : null);
+      more = by ? `${SIGNAL_LINES.lastWalled} ${by}.` : null;
     }
+    else if (held?.walled) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${held.walled}`; }
+    else if (held?.barred && !held.why) { signal = 'left-out'; line = held.barred; }
+    else if (held) { signal = 'missing'; line = held.why ?? SIGNAL_LINES.none; }
     else if (wall) { signal = 'walled'; line = `${SIGNAL_LINES.walledBy} ${wallName(wall, axis.by)}: ${wall}`; }
     else if (barred && !why) { signal = 'left-out'; line = barred; }
     else { signal = 'missing'; line = why ?? row?.missing ?? (row || newestOf(axis.steps, facts).length ? SIGNAL_LINES.none : SIGNAL_LINES.never); }

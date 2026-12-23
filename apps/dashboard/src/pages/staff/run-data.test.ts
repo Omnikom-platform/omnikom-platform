@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../supabase', () => ({ supabase: {} }));
-import { POLL_MS, readRun, readStepFacts, watchRun, type RunData } from './run-data';
+import { POLL_MS, readRun, readSignalDocs, readStepFacts, watchRun, type RunData } from './run-data';
 import type { DocRow, RunRow, StepRow } from './run-view';
 
 const run = (state: RunRow['state']): RunRow => ({ id: 'r1', state, waiting_for: null, error: null, created_at: '2026-12-05T10:00:00Z', started_at: null, finished_at: null });
@@ -134,4 +134,21 @@ describe('readStepFacts: the steps of every run of the client, newest run first 
     expect(out.map(x => x.detail)).toEqual(['a', 'b']);
   });
   it('a client with no run has no facts', async () => { expect(await readStepFacts('w', ['psi'], db([], [{ run_id: 'x' }]))).toEqual([]); });
+});
+
+describe('readSignalDocs: the signals documents of every run of the client (AUDIT-7AM)', () => {
+  const db = (runs: unknown[], docs: unknown[], asked: unknown[][] = []) => ({ from: (table: string) => {
+    const q: Record<string, unknown> = {};
+    for (const k of ['select', 'order', 'limit', 'in']) q[k] = () => q;
+    q.eq = (...a: unknown[]) => { asked.push([table, ...a]); return q; };
+    q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: table === 'audit_runs' ? runs : docs, error: null }).then(ok);
+    return q as never;
+  } });
+  it("asks for the kind signals and gives each body that holds axes", async () => {
+    const asked: unknown[][] = [];
+    const out = await readSignalDocs('w', db([{ id: 'r1' }], [{ body: { at: '2', axes: [] } }, { body: null }, { body: { at: '3' } }], asked));
+    expect(out).toEqual([{ at: '2', axes: [] }]);
+    expect(asked).toContainEqual(['audit_documents', 'kind', 'signals']);
+  });
+  it('a client with no run has no documents', async () => { expect(await readSignalDocs('w', db([], [{ body: { at: '1', axes: [] } }]))).toEqual([]); });
 });

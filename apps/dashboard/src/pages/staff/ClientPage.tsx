@@ -10,7 +10,7 @@ import { EntriesSection } from './PartsBoard';
 import { CompetitorsEditor } from './competitors-edit';
 import { partsCalls } from './parts-calls';
 import { canGather, WORDS } from './parts-view';
-import { readRun, readStepFacts } from './run-data';
+import { readRun, readSignalDocs, readStepFacts } from './run-data';
 import { clientTabs } from './client-tabs';
 import { gatherAllView, heroView, pressGatherAll, pressGatherTile, signalsView, toggleTile, TILE_WORDS, HERO_WORDS, SIGNAL_LINES, stepCounts } from './client-page-view';
 import { RAIL_WORDS, railEntry, railOrder, type RailRow } from './rail-view';
@@ -66,6 +66,8 @@ export function ClientPage() {
   const run = useQuery({ queryKey: ['client-run', ws], retry: false, queryFn: () => readRun(ws) });
   // the signals: what each step last met, over every run of the client (a later empty run hides nothing)
   const facts = useQuery({ queryKey: ['client-signals', ws], retry: false, queryFn: () => readStepFacts(ws) });
+  // and the runner's signals documents: state, count, date and reason of every axis
+  const signals = useQuery({ queryKey: ['client-signal-docs', ws], retry: false, queryFn: () => readSignalDocs(ws) });
   const [open, setOpen] = useState<string[]>([]);
   const [queued, setQueued] = useState<{ family: string; text: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -84,8 +86,8 @@ export function ClientPage() {
   const press = () => { if (g.disabled) return; void pressGatherAll(k => calls.queueRun(k).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), row.parts, row.last_run, flight).then(r => setNote(r.notice)); };
   const pressTile = (family: string) => { void pressGatherTile(k => calls.queueRun(k, family).then(r => { void qc.invalidateQueries({ queryKey: ['client-board'] }); return r; }), family, row.parts, row.last_run, flight).then(r => setQueued({ family, text: r.notice })); };
   const running = !canGather(row.parts, row.last_run).ok && canGather(row.parts, row.last_run).reason === WORDS.gatherActive;
-  const tiles = signalsView(data.data?.rows ?? [], Array.isArray(facts.data) ? facts.data : [], open);
-  const readFailed = data.isError || facts.isError;
+  const tiles = signalsView(data.data?.rows ?? [], Array.isArray(facts.data) ? facts.data : [], open, Array.isArray(signals.data) ? signals.data : []);
+  const readFailed = data.isError || facts.isError || signals.isError;
   return (
     <div className={css.layout}>
       <ClientRail rows={railRows(all.data ?? [])} current={ws} />
@@ -115,7 +117,7 @@ export function ClientPage() {
         <section className={css.group}>
           <h2 data-plan="DP-1.7-26">{TILE_WORDS.heading}</h2>
           {!readFailed && running ? <p className={css.muted} data-plan="DP-1.7-29">{SIGNAL_LINES.runActive}</p> : null}
-          {readFailed ? <p role="alert" data-plan="DP-1.7-26">{t('DP-1.7-26', 'The data families could not be read.')}</p> : data.isLoading || facts.isLoading ? <Skeleton /> : (
+          {readFailed ? <p role="alert" data-plan="DP-1.7-26">{t('DP-1.7-26', 'The data families could not be read.')}</p> : data.isLoading || facts.isLoading || signals.isLoading ? <Skeleton /> : (
             <ul className={css.tiles}>
               {tiles.map(x => (
                 <li key={x.family} className={x.spanRow ? `${css.tile} ${css.span}` : css.tile} data-family={x.family}>

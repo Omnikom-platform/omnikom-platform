@@ -222,8 +222,9 @@ const one = (family: string, r: object[] = [], facts: Fact[] = []) => real.signa
 describe('the one table of the axes matches the engine contract', () => {
   it('the 14 families in order, with the steps and the live switch of client-board-contract.json', () => {
     const contract = JSON.parse(readFileSync(new URL('../../../../../skills/programmatic-enterprise-web-performance/scripts/client-board-contract.json', import.meta.url), 'utf8')) as { rows: { id: string; fixedBy: string[]; gather?: { live?: boolean } }[] };
-    expect(real.AXES.map(a => a.family)).toEqual(FAMILY_IDS);
-    expect(real.AXES.map(a => [a.family, a.steps, a.alone])).toEqual(contract.rows.map(r => [r.id, r.fixedBy, r.gather?.live === true]));
+    const families = real.AXES.filter(a => FAMILY_IDS.includes(a.family));
+    expect(families.map(a => a.family)).toEqual(FAMILY_IDS);
+    expect(families.map(a => [a.family, a.steps, a.alone])).toEqual(contract.rows.map(r => [r.id, r.fixedBy, r.gather?.live === true]));
   });
   it('every axis has words a stranger reads, never the family id or a step id', () => {
     for (const a of real.AXES) { expect(a.words, a.family).toMatch(/^[A-Z]/); expect(a.words).not.toMatch(/-[a-z]+$|serp|demand/); }
@@ -231,9 +232,9 @@ describe('the one table of the axes matches the engine contract', () => {
 });
 
 describe('signalsView', () => {
-  it('a new client with nothing: 14 axes, all missing and saying why; Gather only where one axis can be gathered alone', () => {
+  it('a new client with nothing: 17 tiles, all missing and saying why; Gather only where one axis can be gathered alone', () => {
     const out = real.signalsView([], []);
-    expect(out.map(x => x.family)).toEqual(FAMILY_IDS);
+    expect(out.map(x => x.family)).toEqual([...FAMILY_IDS, 'site', 'forums', 'town-facts']);
     expect(new Set(out.map(x => x.signal))).toEqual(new Set(['missing']));
     expect(out.every(x => x.line === 'No run has looked for it yet.')).toBe(true);
     expect(out.filter(x => x.button).map(x => x.family)).toEqual(['bing', 'maps', 'reviews', 'ai', 'speed']);
@@ -271,5 +272,53 @@ describe('signalsView', () => {
   it('a family the business does not need says so, with no Gather', () => {
     const x = one('maps', [{ ...counted('maps'), state: 'NOT APPLICABLE', have: null, of: null }]);
     expect([x.signal, x.word, x.button]).toEqual(['not-needed', 'Not needed', null]);
+  });
+});
+
+// AUDIT-7AM: the runner's signals.json reaches the page as one document of kind "signals" per run (lib-run-writer.mjs); 17 axes, each on one tile.
+const SIGNAL_AXES = ['site', 'speed', 'search console', 'demand', 'suggestions', 'trends', 'results', 'map results', 'reviews and listing', 'directories', 'links', 'ai answers', 'forums', 'social', 'ads', 'town facts', "competitors' pages"];
+const ax = (axis: string, state: 'gathered' | 'walled' | 'missing', count: number, date: string | null = null, reason: string | null = null) => ({ axis, state, count, date, reason });
+const doc = (at: string, ...axes: ReturnType<typeof ax>[]) => ({ at, axes });
+const sig = (family: string, docs: ReturnType<typeof doc>[], r: object[] = [], facts: Fact[] = []) => real.signalsView(r as never, facts, [], docs).find(x => x.family === family)!;
+
+describe("signalsView with the runner's signals documents", () => {
+  it('the one table holds the 17 axes of the file, each once; the three axes with no family have a tile of their own', () => {
+    expect(real.AXES.flatMap(a => a.signals).sort()).toEqual(SIGNAL_AXES.map(n => n.toLowerCase().replace(/[^a-z]+/g, '-')).sort());
+    expect(real.AXES.filter(a => !FAMILY_IDS.includes(a.family)).map(a => [a.family, a.signals, a.alone])).toEqual([['site', ['site'], false], ['forums', ['forums'], false], ['town-facts', ['town-facts'], false]]);
+  });
+  it('a tile reads the file\'s own names, spaces and marks included', () => {
+    const docs = [doc('2026-12-22T00:00:00Z', ax("competitors' pages", 'gathered', 2), ax('map results', 'gathered', 3), ax('town facts', 'gathered', 4))];
+    expect(['competitors', 'maps', 'town-facts'].map(f => sig(f, docs).line)).toEqual(['2 found', '3 found', '4 found']);
+  });
+  it("gathered: the count and date of the tile's first axis that holds one (unlike things are never added), a part that was walled said under it", () => {
+    const t = sig('demand', [doc('2026-12-23T02:00:00Z', ax('demand', 'gathered', 10, '2026-12-20T01:00:00Z'), ax('suggestions', 'gathered', 5, '2026-12-22', 'partly walled by google: consent wall (1 not read)'), ax('search console', 'missing', 0, null, 'not run'))]);
+    expect([t.signal, t.line, t.more]).toEqual(['gathered', '10 found, Dec 20, 2026', 'The last try was walled by Google.']);
+  });
+  it('a count is never overwritten by a later empty document, whatever order they come in; the later wall is said under it', () => {
+    const old = doc('2026-12-01T00:00:00Z', ax('reviews and listing', 'gathered', 4, '2026-12-01'));
+    const late = doc('2026-12-22T00:00:00Z', ax('reviews and listing', 'walled', 0, null, 'walled by Yelp: robot check'));
+    for (const docs of [[old, late], [late, old]]) {
+      const t = sig('reviews', docs);
+      expect([t.signal, t.line, t.more, t.button]).toEqual(['gathered', '4 found, Dec 1, 2026', 'The last try was walled by Yelp.', null]);
+    }
+  });
+  it('walled, missing and left out take the reason of the newest document; only a missing axis that goes alone has Gather', () => {
+    const docs = [doc('2026-12-01T00:00:00Z', ax('forums', 'missing', 0, null, 'not run')), doc('2026-12-22T00:00:00Z',
+      ax('social', 'walled', 0, null, 'walled by instagram: login wall'), ax('forums', 'missing', 0, null, 'ran and holds nothing'),
+      ax('ads', 'missing', 0, null, 'SKIPPED (collect-ads): Not read by a program for now: a person reads it'), ax('speed', 'missing', 0, null, 'FAILED (psi): timed out'))];
+    const [social, forums, ads, speed] = ['social', 'forums', 'ads', 'speed'].map(f => sig(f, docs));
+    expect([social!.signal, social!.line, social!.button, social!.noButton]).toEqual(['walled', 'Walled by Instagram: login wall', null, null]);
+    expect([forums!.signal, forums!.line, forums!.noButton]).toEqual(['missing', 'ran and holds nothing', 'It cannot be gathered on its own yet.']);
+    expect([ads!.signal, ads!.line, ads!.button, ads!.noButton]).toEqual(['left-out', 'Not read by a program for now: a person reads it', null, null]);
+    expect([speed!.line, speed!.button?.family]).toEqual(['timed out', 'speed']);
+  });
+  it("a count from a document never stands beside the bar of the database's count", () => {
+    const t = sig('competitors', [doc('2026-12-22T00:00:00Z', ax("competitors' pages", 'gathered', 23))], [counted('competitors')]);
+    expect([t.line, t.bar.of]).toEqual(['23 found', 0]);
+  });
+  it('a count the database keeps is not lost to an empty document, and a tile the documents say nothing of stays on the steps', () => {
+    const docs = [doc('2026-12-22T00:00:00Z', ax('speed', 'missing', 0, null, 'not run'))];
+    expect([sig('speed', docs, [counted('speed')]).signal, sig('speed', docs, [counted('speed')]).line]).toEqual(['gathered', '12 of 40, Dec 20, 2026']);
+    expect(sig('maps', docs, [], [fact('capture-maps', 'blocked', 'BLOCKED: a captcha stopped the read')]).line).toBe('Walled by Google Maps: a captcha stopped the read');
   });
 });

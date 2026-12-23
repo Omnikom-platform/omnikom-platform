@@ -5,7 +5,7 @@ import { supabase } from '../../supabase';
 import { isActive, type DocRow, type RunRow, type StepRow } from './run-view';
 import { asData } from './run-results';
 import type { AnswerRow } from './profile-confirm';
-import { AXES, type StepFact } from './client-page-view';
+import { AXES, type SignalDoc, type StepFact } from './client-page-view';
 
 export const POLL_MS = 5000;
 export interface RunData { run: RunRow | null; steps: StepRow[]; docs: DocRow[]; /** the places and the profile answers (business_answers); absent = none */ answers?: AnswerRow[] }
@@ -34,15 +34,29 @@ export async function readRun(ws: string, db: Reader = supabase): Promise<RunDat
   return { run, steps: (steps.data ?? []) as StepRow[], docs: ((docs.data ?? []) as DocRow[]).map(asData), answers: (answers.data ?? []) as AnswerRow[] };
 }
 
-/** The steps of every run of a client (the newest 20), the newest run first: what each step last met, whatever a later run did. Only the steps asked for. */
-export async function readStepFacts(ws: string, steps: string[] = AXIS_STEPS, db: Reader = supabase): Promise<(StepFact & { run_id: string })[]> {
+/** the client's newest 20 runs, the newest first */
+async function runIds(ws: string, db: Reader): Promise<string[]> {
   const runs = await db.from('audit_runs').select('id').eq('workspace_id', ws).order('created_at', { ascending: false }).limit(20);
   if (runs.error) throw runs.error;
-  const ids = ((runs.data ?? []) as { id: string }[]).map(r => r.id);
+  return ((runs.data ?? []) as { id: string }[]).map(r => r.id);
+}
+
+/** The steps of every run of a client (the newest 20), the newest run first: what each step last met, whatever a later run did. Only the steps asked for. */
+export async function readStepFacts(ws: string, steps: string[] = AXIS_STEPS, db: Reader = supabase): Promise<(StepFact & { run_id: string })[]> {
+  const ids = await runIds(ws, db);
   if (!ids.length) return [];
   const got = await db.from('audit_run_steps').select('run_id,step,state,skip_reason,detail').in('run_id', ids).in('step', steps);
   if (got.error) throw got.error;
   return ((got.data ?? []) as (StepFact & { run_id: string })[]).slice().sort((a, b) => ids.indexOf(a.run_id) - ids.indexOf(b.run_id));
+}
+
+/** The signals documents (the runner's signals.json, kind 'signals') of the same runs; a body without axes is not one. */
+export async function readSignalDocs(ws: string, db: Reader = supabase): Promise<SignalDoc[]> {
+  const ids = await runIds(ws, db);
+  if (!ids.length) return [];
+  const got = await db.from('audit_documents').select('body').in('run_id', ids).eq('kind', 'signals');
+  if (got.error) throw got.error;
+  return ((got.data ?? []) as { body: SignalDoc | null }[]).flatMap(r => Array.isArray(r.body?.axes) ? [r.body] : []);
 }
 
 export interface Watch { hidden?: () => boolean; ms?: number }

@@ -12,6 +12,7 @@ const now = vi.hoisted(() => ({
   run: { data: undefined, isLoading: false, isError: false } as { data: unknown; isLoading: boolean; isError: boolean },
   send: undefined as unknown,
   facts: { data: [], isLoading: false, isError: false } as { data: unknown; isLoading: boolean; isError: boolean },
+  docs: { data: [], isLoading: false, isError: false } as { data: unknown; isLoading: boolean; isError: boolean },
 }));
 vi.mock('react', async orig => ({ ...(await orig<object>()), useEffect: () => {}, useState: (i: unknown) => [i, () => {}], useRef: (i: unknown) => ({ current: i }) }));
 vi.mock('../../supabase', () => ({ supabase: {} }));
@@ -19,7 +20,7 @@ vi.mock('../../api', () => ({ staffBeta: vi.fn(async () => null) }));
 vi.mock('./client-page-view', async orig => { const real = await orig<typeof import('./client-page-view')>(); return { ...real, pressGatherAll: vi.fn(real.pressGatherAll) }; });
 vi.mock('../../data', async orig => ({ ...(await orig<object>()), useClientBoard: () => ({ data: [board], isLoading: false, error: null }), useClientData: () => now.data }));
 vi.mock('@tanstack/react-router', () => ({ Link: ({ children }: { children?: unknown }) => createElement('a', {}, children as never), useParams: () => ({ ws: 'ws-1' }), useNavigate: () => () => {} }));
-vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries() {} }), useQuery: (o: { queryKey: string[] }) => (o.queryKey[0] === 'client-signals' ? now.facts : now.run) }));
+vi.mock('@tanstack/react-query', () => ({ useQueryClient: () => ({ invalidateQueries() {} }), useQuery: (o: { queryKey: string[] }) => (o.queryKey[0] === 'client-signals' ? now.facts : o.queryKey[0] === 'client-signal-docs' ? now.docs : now.run) }));
 import { ClientPage } from './ClientPage';
 import { staffBeta } from '../../api';
 import * as view from './client-page-view';
@@ -30,7 +31,8 @@ const fam = (n: number) => ({ family: FAMILY_IDS[n - 1] ?? 'not-a-family-' + n, 
 const rows14 = Array.from({ length: 14 }, (_, i) => fam(14 - i));
 const HERO = 'aria-label="' + HERO_WORDS.score + '"';
 const page = () => renderToStaticMarkup(createElement(ClientPage, {}));
-const reset = () => { now.facts = { data: [], isLoading: false, isError: false }; now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: rows14, golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false }; now.run = { data: { run: { id: 'r1' }, steps: [{ state: 'done' }, { state: 'done' }, { state: 'pending' }] }, isLoading: false, isError: false }; };
+const TILE_IDS = [...FAMILY_IDS, 'site', 'forums', 'town-facts'];
+const reset = () => { now.docs = { data: [], isLoading: false, isError: false }; now.facts = { data: [], isLoading: false, isError: false }; now.data = { data: { client: { pct: 37, firstBreak: 'serp' }, rows: rows14, golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false }; now.run = { data: { run: { id: 'r1' }, steps: [{ state: 'done' }, { state: 'done' }, { state: 'pending' }] }, isLoading: false, isError: false }; };
 
 describe('the hero of the client page tells the truth (DP-1.7-25)', () => {
   it('full: the score, the first break, the steps run, one gather button and the 14 tiles in n order', () => {
@@ -42,7 +44,7 @@ describe('the hero of the client page tells the truth (DP-1.7-25)', () => {
     expect(html).toContain('2 done, 0 skipped of 3');
     expect(html).not.toContain('Audit steps run');
     expect(html.split(GATHER_ALL_LABEL).length - 1).toBe(1);
-    expect([...html.matchAll(/data-family="([^"]+)"/g)].map(m => m[1])).toEqual(FAMILY_IDS);
+    expect([...html.matchAll(/data-family="([^"]+)"/g)].map(m => m[1])).toEqual(TILE_IDS);
     expect(FAMILY_IDS).toHaveLength(14);
     expect(rows14.map(r => r.family).sort()).toEqual([...FAMILY_IDS].sort());
   });
@@ -159,10 +161,16 @@ describe('the signals on the client page (AUDIT-7AM)', () => {
   it('a new client with nothing still shows every axis, each with its words and why it is missing', () => {
     reset(); now.data = { data: { client: null, rows: [], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
     const html = page();
-    expect([...html.matchAll(/data-family="([^"]+)"/g)].map(m => m[1])).toEqual(FAMILY_IDS);
+    expect([...html.matchAll(/data-family="([^"]+)"/g)].map(m => m[1])).toEqual(TILE_IDS);
     for (const a of view.AXES) expect(html).toContain(a.words.replace(/'/g, '&#x27;'));
     expect(html).toContain('No run has looked for it yet.');
     expect(gathers()).toHaveLength(5);
+  });
+  it("the run's signals document fills the tiles, and a failed read of it says so", () => {
+    reset(); now.docs = { data: [{ at: '2026-12-22T00:00:00Z', axes: [{ axis: 'town facts', state: 'gathered', count: 3, date: '2026-12-22', reason: null }] }], isLoading: false, isError: false };
+    expect(page()).toContain('3 found, Dec 22, 2026');
+    now.docs = { data: undefined, isLoading: false, isError: true };
+    expect(page()).toContain('The data families could not be read.');
   });
   it('a walled axis says by whom', () => {
     reset(); now.data = { data: { client: null, rows: [], golive: null, deploys: [], deploys_total: 0, requests: [], requests_total: 0, measures: [] }, isLoading: false, isError: false };
