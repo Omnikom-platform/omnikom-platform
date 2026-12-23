@@ -466,7 +466,7 @@ const MUTANTS = [
   ['land lock wait: the 180 minute cap is off [small-fixes]', 'commands/land.mjs', "if (!(lockWaitMinutes >= 0) || lockWaitMinutes > MAX_LOCK_WAIT_MINUTES) throw new Usage(", "if (!(lockWaitMinutes >= 0)) throw new Usage(", 'unit'],
   ['land early check: the not-a-fast-forward refusal waits for ci first [small-fixes]', 'commands/land.mjs', "if (early && !git.run(['merge-base', '--is-ancestor', early, sha]).ok) {", "if (false) {", 'unit'],
   ['land release: the lock delete is never tried again after a network failure [small-fixes]', 'commands/land.mjs', "if (del.ok || tries > RELEASE_WAITS_MS.length || !looksLikeNetworkFailure(del.err || del.out)) break;", "break;", 'unit'],
-  ['land release: a lease refusal is tried again too [small-fixes]', 'commands/land.mjs', "export const looksLikeNetworkFailure = text => !LEASE_REFUSED.test(String(text)) && !AUTH_FAILED.test(String(text)) && NETWORK_FAILED.test(String(text));", "export const looksLikeNetworkFailure = text => NETWORK_FAILED.test(String(text)) || LEASE_REFUSED.test(String(text));", 'unit'],
+  ['land release: a lease refusal is tried again too [small-fixes]', 'lib/ghrun.mjs', "export const looksLikeNetworkFailure = text => !LEASE_REFUSED.test(String(text)) && !AUTH_FAILED.test(String(text)) && !REAL_ANSWER.test(String(text)) && NETWORK_FAILED.test(String(text));", "export const looksLikeNetworkFailure = text => NETWORK_FAILED.test(String(text)) || LEASE_REFUSED.test(String(text));", 'unit'],
   ['land release: the tries are not bounded by the wait list [small-fixes]', 'commands/land.mjs', "tries > RELEASE_WAITS_MS.length ||", "tries > 99 ||", 'unit'],
   ['land release: the retry does not wait [small-fixes]', 'commands/land.mjs', "await ctx.sleep(RELEASE_WAITS_MS[tries - 1]);", "", 'unit'],
   ['land release: the warning does not say how many tries were made [small-fixes]', 'commands/land.mjs', "${tries === 1 ? '' : ` after ${tries} tries`}", "", 'unit'],
@@ -1405,6 +1405,10 @@ const MUTANTS = [
   ["gate1: the kit step does not say it needs gitleaks", "lib/select.mjs", ", needs: ['gitleaks'] }),", " }),", 'unit', ['selectTests']],
   ["gate1: a step runs without the program it needs", "lib/select.mjs", "for (const tool of s.needs || []) {", "for (const tool of []) {", 'unit', ['selectTests']],
   ["tools ensure: a 403, 408 or 429 is not tried again", "lib/tools.mjs", " && ![403, 408, 429].includes(res.status)) break; ", ") break; ", 'unit'],
+  ['gh retry: a lost read is not asked again [gh-retry]', 'lib/ghrun.mjs', 'if (!ghReads(args)) return r;', 'return r;', 'unit', ['ghRetryTests']],
+  ['gh retry: a call that changes something on GitHub is asked again [gh-retry]', 'lib/ghrun.mjs', 'if (!ghReads(args)) return r;', '', 'unit', ['ghRetryTests']],
+  ['gh retry: an answer of GitHub is read as a lost connection [gh-retry]', 'lib/ghrun.mjs', ' && !REAL_ANSWER.test(String(text))', '', 'unit', ['ghRetryTests']],
+  ['gh retry: the time the tries took does not count toward the 5 minutes [gh-retry]', 'commands/land.mjs', 'unknownMs = Math.max(unknownMs, (ctx.now() - lostSince) * 1000);', '', 'unit', ['ghRetryTests']],
 ];
 
 // every mutant names its suite: a layered mutant ([[a, b], [c, d]]) still has the replacement slot (undefined) before it. One without it read 'unit' as the replacement and the

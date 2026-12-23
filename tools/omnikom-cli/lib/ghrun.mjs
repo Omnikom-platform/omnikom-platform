@@ -23,9 +23,38 @@ export function repoFromUrl(url) {
   throw new Blocked(`the remote url ${WITHOUT_USER(u) || '(none)'} is not a github.com repository, so its ci runs cannot be read`, 'push to the github.com remote (backup-gh)');
 }
 
-// gh, run for real (a test replaces it through ctx.gh). Never throws.
-export function defaultGh(args) {
-  const r = spawnSync('gh', args, { encoding: 'utf8', timeout: 120000, maxBuffer: 1 << 26, windowsHide: true, env: { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' } });
+// Words that mean the NETWORK lost the call (git's and gh's), as against an answer: a refused lease or login, an HTTP 4xx (408 is a timeout),
+// something GitHub could not find and a rate limit are answers and never become true by waiting.
+const LEASE_REFUSED = /stale info|\[rejected\]/i;
+const AUTH_FAILED = /authentication|\b40[13]\b|not logged in/i;   // a refused login never becomes true by waiting, even when git adds "unable to access"
+const REAL_ANSWER = /\bHTTP 4(?!08)\d\d\b|could not resolve to an?\b|rate limit/i;
+const NETWORK_FAILED = /failed to connect|could not resolve|unable to access|connection (timed out|reset|refused|closed)|timed out|timeout|\btls\b|\bssl|\b443\b|\b408\b|network is unreachable|early eof|remote end hung up|dial tcp|i\/o timeout|no such host|\beof\s*$|\b50[234]\b|bad gateway|service unavailable|error connecting to|forcibly closed|connectex|wsarecv|wsasend|etimedout|econnreset|econnrefused|network failure after/im;
+export const looksLikeNetworkFailure = text => !LEASE_REFUSED.test(String(text)) && !AUTH_FAILED.test(String(text)) && !REAL_ANSWER.test(String(text)) && NETWORK_FAILED.test(String(text));
+
+// A lost READ is asked again after each of these short waits (6 tries). A call that changes something on GitHub is asked once: a lost
+// answer does not prove that the call did not arrive.
+export const GH_WAITS_MS = [2000, 3000, 5000, 8000, 10000];
+const GH_READ = /^(run|issue|pr|workflow|release|secret|variable|label) (list|view)$/;
+const API_WRITE = /^(-[fFX]|--(method|field|raw-field|input)\b)/;
+export const ghReads = args => (args[0] === 'api' ? args[1] !== 'graphql' && !args.some(a => API_WRITE.test(a)) : GH_READ.test(args.slice(0, 2).join(' ')));
+const sleepSync = ms => { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); };
+
+// gh, run for real (a test replaces it through ctx.gh, or hands a stand-in process as spawn). Never throws. The one place gh is started, so
+// every command gets the retry.
+export function defaultGh(args, { spawn = spawnSync, wait = sleepSync } = {}) {
+  let r = ghOnce(args, spawn);
+  if (!ghReads(args)) return r;
+  for (const ms of GH_WAITS_MS) {
+    if (r.ok || !looksLikeNetworkFailure(r.err)) return r;
+    wait(ms);
+    r = ghOnce(args, spawn);
+  }
+  // the words come first: a caller cuts the line, and gh puts a long url before "dial tcp"
+  return r.ok || !looksLikeNetworkFailure(r.err) ? r : { ...r, err: `network failure after ${GH_WAITS_MS.length + 1} tries: ${r.err}` };
+}
+
+function ghOnce(args, spawn) {
+  const r = spawn('gh', args, { encoding: 'utf8', timeout: 120000, maxBuffer: 1 << 26, windowsHide: true, env: { ...process.env, GH_PROMPT_DISABLED: '1', GH_NO_UPDATE_NOTIFIER: '1' } });
   if (r.error) return { ok: false, out: '', err: r.error.code === 'ENOENT' ? 'gh is not installed (not found on PATH)' : String(r.error.message) };
   return { ok: r.status === 0, out: String(r.stdout || '').trim(), err: String(r.stderr || '').trim() };
 }

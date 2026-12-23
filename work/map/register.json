@@ -11903,6 +11903,7 @@
    "tests": [
     "tools/omnikom-cli/test/push.mjs",
     "tools/omnikom-cli/test/train.mjs",
+    "tools/omnikom-cli/test/gh-retry.mjs",
     "tools/omnikom-cli/test/impact-stamp-hooks.mjs",
     "tools/omnikom-cli/test/fake-gh.mjs"
    ],

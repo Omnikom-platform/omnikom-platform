@@ -42,7 +42,7 @@ import { Usage, Blocked } from '../lib/errors.mjs';
 import { result } from '../lib/ctx.mjs';
 import { makeGit } from '../lib/git.mjs';
 import { redact } from '../lib/redact.mjs';
-import { ciVerdict, jobNamesAt } from '../lib/ghrun.mjs';
+import { ciVerdict, jobNamesAt, looksLikeNetworkFailure } from '../lib/ghrun.mjs';
 import { trainTail, TRAIN_BRANCH } from '../lib/trainpid.mjs';
 import { repoOfRemote } from './hooks.mjs';
 import { LOCK_BRANCH, LOCK_REF, STALE_LOCK_MINUTES } from '../lib/landlock.mjs';
@@ -140,11 +140,8 @@ async function takeLock(ctx, git, remote, { branch, sha, department }, lines) {
 // (seen 2026-11-01 19:14: "Failed to connect to github.com:443 after 21179 ms" left a lock held after a green land). A lease refusal
 // (stale info: the ref is not our lock any more) is never tried again: it cannot become true by waiting.
 export const RELEASE_WAITS_MS = [10000, 30000];
-const LEASE_REFUSED = /stale info|\[rejected\]/i;
-const AUTH_FAILED = /authentication|\b40[13]\b|not logged in/i;   // a refused login never becomes true by waiting, even when git adds "unable to access"
-const NETWORK_FAILED = /failed to connect|could not resolve|unable to access|connection (timed out|reset|refused|closed)|timed out|timeout|\btls\b|\bssl|\b443\b|\b408\b|network is unreachable|early eof|remote end hung up|dial tcp|i\/o timeout|no such host|\beof\s*$|\b50[234]\b|bad gateway|service unavailable/im;
-export const looksLikeNetworkFailure = text => !LEASE_REFUSED.test(String(text)) && !AUTH_FAILED.test(String(text)) && NETWORK_FAILED.test(String(text));
-
+// (the words of a network failure: lib/ghrun.mjs looksLikeNetworkFailure, shared with gh's own retry)
+export { looksLikeNetworkFailure };
 // A read that fails on the network is asked again after each wait of `waits` (through ctx.sleep), one line per retry in `lines`. Only a Blocked
 // whose words looksLikeNetworkFailure is tried again; any other failure, and the failure after the last wait, goes up as it is.
 export const READ_WAITS_MS = [10000, 30000, 60000];
@@ -355,16 +352,20 @@ async function waitForCi(ctx, git, { branch, department, charter, sha, remote, u
 
   // wait for the ci run
   const waitMs = waitMinutes * 60000;
-  let elapsed = 0, noneMs = 0, unknownMs = 0, unknownShown = false, last = '', v;
+  let elapsed = 0, noneMs = 0, unknownMs = 0, unknownShown = false, lostSince = null, last = '', v;
   for (;;) {
+    const asked = ctx.now();
     try {
       v = await ciVerdict(ctx, { repo, sha, jobNames });
-      unknownMs = 0; unknownShown = false;
+      unknownMs = 0; unknownShown = false; lostSince = null;
     } catch (e) {
       // gh could not reach GitHub: the verdict is unknown, which is never green. Polling goes on; a Blocked that is not the network ends the land at once.
       if (!(e instanceof Blocked) || !looksLikeNetworkFailure(e.message)) throw e;
       if (!unknownShown) { unknownShown = true; lines.push(`land: ci unknown: ${firstLine(e.message)}`); }
-      if (unknownMs >= CI_UNKNOWN_LIMIT_MS) throw new Blocked(`ci for ${sha} stayed unknown for ${unknownMs / 60000} minutes because GitHub could not be reached; the last error: ${firstLine(e.message)}`, 'check the network, then run land again');
+      // gh's own tries take minutes on a dead line: that time counts toward the bound too, not only the sleeps between polls
+      lostSince ??= asked;
+      unknownMs = Math.max(unknownMs, (ctx.now() - lostSince) * 1000);
+      if (unknownMs >= CI_UNKNOWN_LIMIT_MS) throw new Blocked(`ci for ${sha} stayed unknown for ${Math.round(unknownMs / 60000)} minutes because GitHub could not be reached; the last error: ${firstLine(e.message)}`, 'check the network, then run land again');
       if (elapsed >= waitMs) throw new Blocked(`ci for ${sha} is still unknown after ${waitMinutes} minutes because GitHub could not be reached; the last error: ${firstLine(e.message)}`, 'check the network, then run land again');
       await ctx.sleep(POLL_MS);
       elapsed += POLL_MS;
