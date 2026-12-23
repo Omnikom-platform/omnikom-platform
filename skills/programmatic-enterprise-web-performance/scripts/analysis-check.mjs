@@ -71,6 +71,8 @@ export function printedForm(value, segs = []) {
   const u = /^(?:https?:\/\/(?:www\.)?|www\.)([^\/?#\s]+)([^?#\s]*)(?:[?#]\S*)?$/i.exec(value);
   return u ? u[1] + u[2].replace(/\/+$/, "") : value;
 }
+// writer-truth 2: a search inside a sentence stands in quote marks
+const SEARCH_KEY = /^(phrase|query|search|keyword)$/i, QUOTE = /["'\u201c\u201d\u2018\u2019]/;
 /** { error } or { value, measured }: what a slot's path leads to. */
 function valueOf(pewp, file, p, cache) {
   if (!cache.has(file)) {
@@ -141,7 +143,9 @@ export function checkAnalysis({ pewp, profile, analysis }) {
       const area = slotProblem({ pewp, client, file, segs: v.segs, json: v.json, value: v.value });
       if (area.refuse) { if (area.place) badPlace(raw, area.refuse); else slotBad(area.refuse); continue; }
       // a chart draws its bars from the number itself; every other place prints the readable form
-      const shown = CHART_NUMBER.test(at) ? v.value : printedForm(v.value, v.segs);
+      let shown = CHART_NUMBER.test(at) ? v.value : printedForm(v.value, v.segs);
+      // a search alone in a cell or a label is a name; inside a sentence it is what was typed
+      if (SEARCH_KEY.test(String(v.segs[v.segs.length - 1]?.key)) && !CHART_NUMBER.test(at) && s.trim() !== raw && !(QUOTE.test(s[a - 1] ?? "") && QUOTE.test(s[i] ?? ""))) shown = '"' + shown + '"';
       slots.push({ file, segs: v.segs, value: v.value, shown, json: v.json }); shape += slotWord(client, slots[slots.length - 1]);
       if (!isPageWording(file)) said += v.value;
       if (shown === v.value && v.value > 0 && v.value < 1 && PERCENT.test(s.slice(i))) slotBad("this value is a part of one, not a percentage: write no percent after it");

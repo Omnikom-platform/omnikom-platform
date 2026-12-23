@@ -156,9 +156,16 @@ export function page(html, finalUrl, detect = LICENCE_DEFAULT) {
     platform: /\/wp-content\/|\/wp-json\//i.test(html) ? "WordPress" : /static\.wixstatic\.com/i.test(html) ? "Wix" : /static1\.squarespace\.com/i.test(html) ? "Squarespace" : /webflow\.js/i.test(html) ? "Webflow" : /cdn\.shopify\.com/i.test(html) ? "Shopify" : /\/_next\/static\//.test(html) ? "Next.js" : /lpcdn|luxurypresence/i.test(html) ? "Luxury Presence" : "unknown",
   };
 }
+const BLOG_FOLDER = /\/(blog|news|articles|resources|posts?|learn)(\/|$)/i;
+// the counts of the pages by kind, as a report says them: an article is a page under a blog folder; one only guessed from its address is counted with the other pages (HEAD 2026-12-23: 272 under the folder, 439 by guess)
+export function kindCounts(paths) {
+  const out = {};
+  for (const pa of paths) { let k = classify(pa); if (k === "blog" && !BLOG_FOLDER.test(pa)) k = "other"; out[k] = (out[k] || 0) + 1; }
+  return out;
+}
 export function classify(pathname) {
   let p = pathname.toLowerCase(); try { p = decodeURIComponent(p); } catch {}
-  if (/\/(blog|news|articles|resources|posts?|learn)(\/|$)/.test(p)) return "blog";
+  if (BLOG_FOLDER.test(p)) return "blog";
   const slug = p.replace(/\/+$/, "").split("/").pop() || "", parts = slug.split("-").length;
   const article = parts >= 7 || /-vs-|-or-|-versus-/.test(slug) || /^(what|why|how|when|can|do|does|is|are|should|top|best|\d+)-/.test(slug);
   const place = /-ca$|-[a-z]{2}$/.test(slug) && /-in-|-near-/.test(slug) || /\/ca\/[a-z]/.test(p) || /^(we-buy-houses|sell-(my-)?house(-fast)?|cash-home-buyers?|realtors?|real-estate-agents?)-in-[a-z]/.test(slug);
@@ -221,7 +228,7 @@ export async function auditSite(pewp, input, { pages = 4, detect = LICENCE_DEFAU
     const sp = page(r.body, r.finalUrl || r.url, detect), ss = schema(r.body);
     samples.push({ kind, path: pa, status: 200, licences: sp.licences, title: sp.title, h1: sp.h1[0] ?? null, words: sp.words, mainWords: sp.mainWords, h2: sp.h2, schema: ss.types, faqQuestions: ss.questions, noindex: sp.noindex, internalLinks: sp.internalLinks });
   }
-  return done({ xRobotsTag: home.headers?.["x-robots-tag"] || null, page: p, schema: sc, robotsTxt: robotsOk ? "present" : "none or unreadable", crawlers, sitemap: { pages: sm.pages, sitemapsRead: sm.sitemapsRead, medianLastmodDays: sm.medianLastmodDays, errors: sm.errors, byKind: Object.fromEntries(Object.entries(byKind).map(([k, v]) => [k, v.length])) }, llms, samples, jsOnlyRisk: (p.mainWords ?? p.words) < 150 ? "HIGH: little text in the raw HTML; content probably needs JavaScript, which many AI crawlers do not run" : "low", seconds: Math.round((Date.now() - startedAt) / 1000) });
+  return done({ xRobotsTag: home.headers?.["x-robots-tag"] || null, page: p, schema: sc, robotsTxt: robotsOk ? "present" : "none or unreadable", crawlers, sitemap: { pages: sm.pages, sitemapsRead: sm.sitemapsRead, medianLastmodDays: sm.medianLastmodDays, errors: sm.errors, byKind: kindCounts(pool) }, llms, samples, jsOnlyRisk: (p.mainWords ?? p.words) < 150 ? "HIGH: little text in the raw HTML; content probably needs JavaScript, which many AI crawlers do not run" : "low", seconds: Math.round((Date.now() - startedAt) / 1000) });
 }
 
 // One PAGE of a SERP winner (not a whole site): robots.txt first, cached, one attempt, the host stops at its first 403/429/503 or bot check.

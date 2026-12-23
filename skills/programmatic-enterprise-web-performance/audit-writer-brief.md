@@ -63,6 +63,10 @@ The places of the business that may be said, each with the words the program pri
 - "numbers" holds the business's own numbers only: the searches it comes up in, the sites that link to it, its own pages, its phone test. A rival's number or a general search count is refused there.
 - The words on the business's own pages come from research/own-pages.json alone. A zero of faults is said as its strength with its total (its "strengths"), never as "0 pages".
 - Only the home page was timed: say "your home page", never that the site or its pages are fast or slow.
+- A site that shows up for a search is named only when it is the first result, a firm of research/web-rivals.json showing.firms (with a pointer to its searches in the same line or row) or a signed rival that stands in those results. The search beside it is the one whose results you point into.
+- Say a search was made only with the pointer to a search that was run. Never describe a search in your own words.
+- The program puts a search in quote marks, and prints under a Bing count whose it is, how long and where: write none of those words yourself, no "by estimate", no "in recent months", and no "a month" or "in your area" after such a count.
+- A verdict or a lede says something about the business or what to do, never only about a rival's page.
 
 ## The shape of your answer
 One JSON object with exactly these keys: business, verdict, numbers, have, back, sections, plan, charts. A key outside the list, a wrong type or a count outside the bounds is refused with the JSON path.

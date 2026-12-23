@@ -6,6 +6,7 @@
   { "file": "test-research-autocomplete.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
   { "file": "test-research-serp-import.mjs", "plain": ["--no-mutants"], "mutants": [], "weight": 1 },
   { "file": "test-web-read.mjs", "plain": [], "mutants": [], "weight": 60 },
+  { "file": "test-writer-truth.mjs", "plain": [], "mutants": [], "weight": 5 },
   { "file": "test-web-rivals.mjs", "plain": [], "mutants": [], "weight": 60 },
   { "file": "test-research-own-page.mjs", "plain": ["--no-mutants"], "mutants": ["--mutants"], "weight": 100 },
   { "file": "test-take-out.mjs", "plain": [], "mutants": [], "weight": 4 },

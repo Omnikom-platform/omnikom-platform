@@ -85,6 +85,16 @@ const LOOKED = /\b(checks?|tests?|audit|we) (looked at|looks at|examined|reviewe
 const PHRASE_KEY = /^(phrase|query|search|keyword|term)$/i;
 const NOT_TRADE = new Set(["and", "the", "for", "with", "near", "local", "firm", "business", "company", "service", "services", "repair", "repairs", "cleaning", "install", "installation", "replacement", "inspection", "maintenance", "general", "home", "shop", "your", "other"]);
 const words = (s) => String(s || "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+// writer-truth 2 (UNIFY's end check 10, 11, 13): who shows up is not picked by the model, a search said to be made was run, a count says whose, a line about a rival says something for the client.
+const SAID_SEARCH = /\b(?:a|an|the|one|this|that|our|your|we|i)\s+(?:(?!(?:who|that|to|can|would|will|when|which|they|you|buyers|people)\b)[a-z-]+\s+){0,2}?search(?:ed|es)?\s+(?:(?:google|bing|the web)\s+)?(?:for|about)\s+/gi;
+const NO_WHOSE = /\b(?:by (?:our |an |a )?estimates?|(?:in|over) (?:the )?(?:recent|last few|past few) (?:months?|weeks?))\b/i;
+const TO_DO = /^(add|build|write|put|make|name|list|show|answer|say|fix|start|give)\b|,\s*so (add|build|write|put|make|name|list|show|answer|say|fix|start|give)\b/i;
+const MOST = /\b(?:more than any(?:thing)? (?:other|else)|the most\b|most (?:often|searched|asked)|(?:search(?:es|ed)?|types?|typed)\b[^.]{0,80}?\bmost\b(?! (?:buyers|people|of))|(?:biggest|largest|highest) (?:search|number|count))/i;
+const ANSWERS = /\banswer(s|ing|ed)?\b/i;
+const hostOf = (s) => String(s || "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").split(/[/?#]/)[0];
+const siteOf = (row) => hostOf(row?.domain || row?.url);
+const sameSite = (host, domain) => !!host && !!domain && (host === domain || host.endsWith("." + domain));
+const sameSearch = (a, b) => words(a).join(" ") === words(b).join(" ");
 export function truthLines({ pewp, answer }) {
   const out = [], files = new Map();
   const read = (file) => { if (!files.has(file)) { let j = null; try { j = JSON.parse(fs.readFileSync(path.join(pewp, file), "utf8").replace(/^\uFEFF/, "")); } catch { /* none */ } files.set(file, j); } return files.get(file); };
@@ -92,15 +102,106 @@ export function truthLines({ pewp, answer }) {
   const trade = new Set([business.offer, business.industry === "general" ? "" : business.industry, business.kind, business.vocabulary].flat().flatMap((x) => words(typeof x === "string" ? x : "")).filter((w) => w.length > 2 && !NOT_TRADE.has(w)).map((w) => w.replace(/s$/, "")));
   const own = words(business.name).filter((w) => w.length > 2 && !NOT_TRADE.has(w));
   const pointers = (s) => [...String(s).matchAll(/\{\{([^{}#]+)#([^{}]+)\}\}/g)].map((m) => {
-    const keys = m[2].trim().split(/[.[\]]+/).filter(Boolean), key = keys.pop(), holder = keys.reduce((x, k) => x?.[k], read(m[1].trim()));
-    return { raw: m[0], key, value: holder?.[key], counted: Object.entries(holder || {}).some(([k, v]) => COUNT_KEY.test(k) && Number(v) > 0) };
+    const file = m[1].trim(), segs = m[2].trim().split(/[.[\]]+/).filter(Boolean), key = segs[segs.length - 1], walk = (to) => segs.slice(0, to).reduce((x, k) => x?.[k], read(file));
+    const holder = walk(segs.length - 1), o = segs.lastIndexOf("organic"), search = o >= 0 && segs.length === o + 3 ? walk(o) : null, result = search?.organic?.[segs[o + 1]];
+    return { raw: m[0], file, segs, key, holder, value: holder?.[key], counted: Object.entries(holder || {}).some(([k, v]) => COUNT_KEY.test(k) && Number(v) > 0),
+      pick: result ? { search, place: Number(segs[o + 1]) + 1, of: search.organic.length, host: siteOf(result) } : null };
   });
+  const mine = hostOf(business.domain), signed = (read("approved/competitors.json")?.rows || []).map(siteOf).filter(Boolean), firms = read("research/web-rivals.json")?.showing?.firms || [];
+  // the searches that were run: every list of results held, and the searches a directory named a firm for
+  const serp = read("research/serp.json") || {}, ran = [...(serp.captures || []), ...(serp.forDemand || []), ...(read("research/web-rivals.json")?.directories || [])].map((c) => c?.query).filter(Boolean);
+  const wasRun = (p) => Array.isArray(p.holder?.organic) || p.counted || (typeof p.value === "string" && ran.some((q) => sameSearch(q, p.value)));
+  const isFirm = (p) => p.file === "research/web-rivals.json" && p.segs[1] === "firms";
+  // a named rival: a signed one, or a firm of the counted list
+  const namedSite = (p) => (p.file === "approved/competitors.json" && p.segs[0] === "rows") || (isFirm(p) && /^(name|domain)$/.test(p.key)) ? siteOf(p.holder) : "";
+  const printed = (cell) => { let s = String(cell ?? ""); for (const p of pointers(s)) s = s.split(p.raw).join(p.value === undefined || p.value === null ? "" : String(p.value)); return s.trim(); };
+  // the list a pointed number comes from (file#list[i].path) and every row of it that could be shown; null when it is no list of search counts
+  const listOf = (p) => {
+    const i = p.segs.findLastIndex((s) => /^\d+$/.test(s)); if (i < 0 || !/impressions|searches|volume|showings|clicks/i.test(p.segs.join("."))) return null;
+    const rows = p.segs.slice(0, i).reduce((x, k) => x?.[k], read(p.file)), of = (row) => Number(p.segs.slice(i + 1).reduce((x, k) => x?.[k], row));
+    if (!Array.isArray(rows)) return null;
+    const shown = rows.filter((row) => !Object.entries(row || {}).some(([key, value]) => offTrade({ key, value }))).map(of).filter((n) => n > 0);
+    return { id: p.file + "#" + p.segs.slice(0, i).join(".") + "#" + p.segs.slice(i + 1).join("."), at: Number(p.segs[i]), value: of(rows[p.segs[i]]), shown };
+  };
+  // "most" is said only of the highest of its list
+  const most = (text, at) => {
+    if (!MOST.test(text)) return;
+    const ps = pointers(text), numbers = ps.map(listOf).filter(Boolean);
+    let high = numbers.length ? numbers.some((n) => n.value >= Math.max(...n.shown)) : ps.some((p) => {
+      const i = p.segs.findLastIndex((s) => /^\d+$/.test(s)), rows = i < 0 ? null : p.segs.slice(0, i).reduce((x, k) => x?.[k], read(p.file));
+      const count = (row) => Math.max(0, ...Object.entries(row || {}).map(([k, v]) => (COUNT_KEY.test(k) ? Number(v?.value ?? v) || 0 : 0)));
+      return Array.isArray(rows) && count(rows[p.segs[i]]) > 0 && count(rows[p.segs[i]]) >= Math.max(...rows.map(count));
+    });
+    if (!high) out.push(at + ': this says "most" or "more than any other", and the value it points to is not the highest of its list: point to the highest, or leave these words out');
+  };
+  // counts set side by side hold the highest rows of their list, so none that is higher is left out
+  const highest = (cells, at) => {
+    const lists = new Map();
+    for (const n of cells.flatMap((c) => pointers(c)).map(listOf).filter(Boolean)) { if (!lists.has(n.id)) lists.set(n.id, { shown: n.shown, held: new Map() }); lists.get(n.id).held.set(n.at, n.value); }
+    for (const { shown, held } of lists.values()) {
+      const had = [...held.values()].filter((v) => v > 0).sort((x, y) => y - x), top = [...shown].sort((x, y) => y - x).slice(0, had.length);
+      if (had.length > 1 && had.some((v, k) => v < top[k])) out.push(at + ": higher rows of the same list are left out: show the highest rows of the list (the highest is " + top[0] + "), or leave this out");
+    }
+  };
+  const table = (t, at) => {
+    const cols = t.columns.map(String), rows = t.rows.map((r) => (Array.isArray(r) ? r : [])), cells = rows.map((r) => cols.map((_, k) => printed(r[k])));
+    const sites = cols.map((_, k) => rows.map((r) => pointers(r[k] ?? "").map((p) => p.pick?.host || namedSite(p)).find(Boolean) || ""));
+    const shows = cols.some((c) => /show|come|appear/i.test(c)) || sites.some((s) => s.some(Boolean));
+    const numeric = cols.map((_, k) => cells.filter((r) => /^[\d.,]+%?$/.test(r[k])).length > 0);
+    cols.forEach((c, k) => {
+      if (rows.length > 1 && cells[0][k] && cells.every((r) => r[k].toLowerCase() === cells[0][k].toLowerCase())) out.push(at + ".columns[" + k + "]: every row says the same in this column, so it is no column: leave it out");
+      if (ANSWERS.test(c) && sites.some((s) => s.some(Boolean))) out.push(at + ".columns[" + k + ']: a site in these results is one that shows up, not one known to answer: the column says "site that shows up"');
+    });
+    rows.forEach((r, i) => {
+      if (cols.some((_, k) => !cells[i][k] || (numeric[k] && !/^[\d.,]+%?( |$)/.test(cells[i][k])))) out.push(at + ".rows[" + i + "]: this row has an empty cell or no number under a number: leave the row out");
+      const twice = shows && sites.map((s) => s[i] && s.indexOf(s[i]) < i && s[i]).find(Boolean);
+      if (twice) out.push(at + ".rows[" + i + "]: " + twice + " already stands in this table: name each firm once, with its count");
+    });
+    highest(rows.flat(), at + ".columns[0]");
+  };
+  // one unit is what a reader reads together: a line, a row of a table under its headings, a card
+  const who = (text, at, columns = []) => {
+    const ps = pointers(text), picks = ps.filter((p) => p.pick), searches = ps.filter((p) => !p.pick && PHRASE_KEY.test(p.key) && typeof p.value === "string");
+    for (const { pick } of picks) {
+      if (searches.length && !searches.some((q) => sameSearch(q.value, pick.search.query))) out.push(at + ": " + pick.host + " was read in the results of another search: point to the search whose results hold it");
+      const own = sameSite(pick.host, mine), rival = signed.some((d) => sameSite(pick.host, d)), firm = ps.some((p) => isFirm(p) && p.key === "searches" && sameSite(pick.host, siteOf(p.holder)));
+      const line = at + ": " + pick.host + " is result " + pick.place + " of " + pick.of + " for this search: name only the first result, a firm of showing.firms with its count (showing.firms[].searches) or a signed rival that stands in these results";
+      if (pick.place > 1 && !own && !rival && !firm && !out.includes(line)) out.push(line);
+    }
+    const lists = searches.map((q) => q.holder?.organic).filter(Array.isArray), counted = ps.some((p) => COUNT_KEY.test(p.key) && Number(p.value) > 0);
+    if (!lists.length || counted) return;
+    for (const p of ps) {
+      const site = namedSite(p), says = columns.some((c) => /show|come|appear/i.test(c)) || text.split(p.raw).slice(1).some((after) => /^[^.{}]{0,20}\b(shows? up|comes? up|appears)\b/i.test(after));
+      if (site && says && !lists.some((list) => list.some((r) => sameSite(siteOf(r), site)))) out.push(at + ": " + site + " stands in none of this search's results, so it is not said to show up for it");
+    }
+  };
   const offTrade = (p) => trade.size && PHRASE_KEY.test(p.key) && typeof p.value === "string" && words(p.value).length > 1 && !words(p.value).some((w) => trade.has(w.replace(/s$/, "")) || own.includes(w));
-  (function walk(v, at) {
-    if (Array.isArray(v)) return v.forEach((x, i) => walk(x, at + "[" + i + "]"));
-    if (isObj(v)) return Object.entries(v).forEach(([k, x]) => walk(x, at + "." + k));
+  (Array.isArray(answer?.charts) ? answer.charts : []).forEach((c, i) => highest((Array.isArray(c?.items) ? c.items : []).map((it) => it?.value ?? ""), "$.charts[" + i + "].items"));
+  (function walk(v, at, inUnit) {
+    if (Array.isArray(v)) return v.forEach((x, i) => walk(x, at + "[" + i + "]", inUnit));
+    if (isObj(v)) {
+      const card = typeof v.value === "string" && /^\$\.(numbers|have)\[\d+\]$/.test(at);
+      if (card) who([v.value, v.label, v.text].filter(Boolean).join(" "), at);
+      if (Array.isArray(v.columns) && Array.isArray(v.rows)) { table(v, at); v.rows.forEach((row, i) => { if (Array.isArray(row)) who(row.join(" | "), at + ".rows[" + i + "]", v.columns.map(String)); }); }
+      if (card) most([v.value, v.label, v.text].filter(Boolean).join(" "), at);
+      return Object.entries(v).forEach(([k, x]) => walk(x, at + "." + k, inUnit || card || (k === "rows" && Array.isArray(v.columns))));
+    }
     if (typeof v !== "string") return;
+    if (!inUnit) { who(v, at); most(v, at); }
     const ps = pointers(v);
+    // a search is said to be made only with the pointer of one that was run
+    for (const m of v.matchAll(SAID_SEARCH)) {
+      if (/searches\s+for\s+$/i.test(m[0]) && /^what\b/i.test(v.slice(m.index + m[0].length))) continue;   // "the searches for what you sell" names no one search
+      const rest = v.slice(m.index + m[0].length), next = /^["'\u201c\u2018\s]*\{/.test(rest) ? ps.find((p) => rest.indexOf(p.raw) >= 0 && rest.indexOf(p.raw) < 3) : null;
+      if (!rest.replace(/^["'\u201c\u2018\s]+/, "").startsWith("{place:") && !(next && wasRun(next))) out.push(at + ": this says a search was made: say only a search that was run, as the pointer to it, never in your own words");
+    }
+    const vague = NO_WHOSE.exec(v);
+    if (vague) out.push(at + ': "' + vague[0] + '" does not say whose count or how long: leave these words out (the program says it under a count from a search engine)');
+    if (/^\$(\.verdict|\.sections\[\d+\]\.lede)$/.test(at)) {
+      const t = v.replace(/\b(your|our)\s+(rivals?|competitors?)(?=(?:'s|')?\s+(?:have|has|pages?|sites?|websites?)\b)/gi, "$2"), aboutUs = /\b(you|your|yours|we|our|us)\b/i.test(t) || /\{place:/.test(v) || ps.some((p) => /(^|\/)business\.json$/.test(p.file));
+      const onlyRival = ps.length ? ps.every((p) => /competitor|rival/i.test(p.file) || (p.pick && !sameSite(p.pick.host, mine))) : /\b(rivals?|competitors?|their)\b/i.test(v);
+      if (!aboutUs && !TO_DO.test(v.trim()) && onlyRival && /\bpages?\b/i.test(v)) out.push(at + ": this speaks only of a rival's page: say what it means for the business or what to do, or leave it out");
+    }
     if (TYPED.test(v) && ps.length && !ps.some((p) => p.counted)) out.push(at + ': no count in the data for this search, so nobody is said to type or search it: write "a search we would build a page for"');
     for (const p of ps.filter(offTrade)) out.push(at + ': the search "' + p.value + '" holds no word of the trade of this business: leave it out');
     if (ps.some((p) => Number(p.value) <= 1 && p.value !== null && p.value !== "" && new RegExp(p.raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+(different|spellings|versions)\\b", "i").test(v))) out.push(at + ": with one there is no difference to tell: leave this out");
